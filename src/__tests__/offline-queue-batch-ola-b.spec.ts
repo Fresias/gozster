@@ -380,7 +380,7 @@ describe("GOZS-884 · Ola B · finalizar entrenamiento duradero y poda por snaps
     expect(cargarMiProgreso).toHaveBeenCalledTimes(1);
   });
 
-  it("syncSessionToSupabase envía estado COMPLETADA + finalizada_at, poda por id exacto (snapshot) y recarga miProgreso 1 vez", async () => {
+  it("syncSessionToSupabase envía estado COMPLETADA + finalizada_at, poda por id exacto (snapshot) y no fuerza la recarga de miProgreso", async () => {
     queue().enqueueEvent(set("serie-1", 1));
     queue().enqueueEvent({
       id: "cambio-1",
@@ -406,7 +406,8 @@ describe("GOZS-884 · Ola B · finalizar entrenamiento duradero y poda por snaps
     expect(series().filter((r) => r.video_url === "https://v")).toHaveLength(1);
     expect(queue().pendingEvents).toEqual([]);
     expect(useAthleteStore.getState().syncingSessionId).toBeNull();
-    expect(cargarMiProgreso).toHaveBeenCalledTimes(1);
+    // GOZS-1651 (OPT-06 + regla de OPT-13): Mi progreso se pide al entrar a la pantalla.
+    expect(cargarMiProgreso).not.toHaveBeenCalled();
   });
 
   it("repararSesionesNoUuid también repara WORKOUT_SESSION_COMPLETED y CAMBIO_DIA_REGISTRADO", async () => {

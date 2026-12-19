@@ -1780,6 +1780,82 @@ http
         return send(200, id);
       }
 
+      // GOZS-1651 (OPT-06): cabecera y series en una escritura, con las reglas de la función real.
+      if (rpcName === "registrar_entrenamiento_lote") {
+        const lote = body?.p_lote ?? {};
+        const ses = lote.sesion ?? {};
+        const series = Array.isArray(lote.series) ? lote.series : [];
+        const parciales = Array.isArray(lote.series_parciales) ? lote.series_parciales : [];
+        if (!ses.id || series.length + parciales.length > 500) {
+          return send(400, { code: "22023", message: "Lote invalido" });
+        }
+        if (!Array.isArray(fixtures.registro_sesiones)) fixtures.registro_sesiones = [];
+        if (!Array.isArray(fixtures.registro_series)) fixtures.registro_series = [];
+        const ahora = new Date().toISOString();
+        const cierra = ses.estado === "COMPLETADA";
+        let sesion = fixtures.registro_sesiones.find((s) => s.id === ses.id);
+        if (!sesion) {
+          // Sin cierre: INSERT .. ON CONFLICT DO NOTHING con EN_CURSO.
+          sesion = {
+            created_at: ahora,
+            fecha: ahora,
+            ...ses,
+            alumno_id: ses.alumno_id ?? activeUser.id,
+            estado: cierra ? "COMPLETADA" : "EN_CURSO",
+            updated_at: ahora,
+          };
+          fixtures.registro_sesiones.push(sesion);
+        } else if (cierra) {
+          // Cierre: solo las claves presentes; una serie tardía (sin cierre) no reabre la sesión.
+          Object.assign(sesion, ses, { estado: "COMPLETADA", updated_at: ahora });
+        }
+        const cambiadas = [];
+        let sinCambios = 0;
+        const aplicar = (item, parcial) => {
+          const nuevo = parcial
+            ? { peso_kg: item.peso_kg ?? 0, reps_hechas: item.reps_hechas ?? 0 }
+            : { ...item, sesion_id: ses.id, completada: true };
+          const idx = fixtures.registro_series.findIndex(
+            (s) =>
+              s.sesion_id === ses.id &&
+              s.ejercicio_id === item.ejercicio_id &&
+              Number(s.numero_serie) === Number(item.numero_serie),
+          );
+          if (idx >= 0) {
+            const previa = fixtures.registro_series[idx];
+            // WHERE .. IS DISTINCT FROM: una fila igual no se reescribe.
+            if (Object.keys(nuevo).every((k) => String(previa[k]) === String(nuevo[k]))) {
+              sinCambios += 1;
+              return;
+            }
+            fixtures.registro_series[idx] = { ...previa, ...nuevo, updated_at: ahora };
+            cambiadas.push(fixtures.registro_series[idx]);
+            return;
+          }
+          const fila = {
+            id: crypto.randomUUID(),
+            created_at: ahora,
+            updated_at: ahora,
+            completada: false,
+            ...nuevo,
+            sesion_id: ses.id,
+            ejercicio_id: item.ejercicio_id,
+            numero_serie: item.numero_serie,
+          };
+          fixtures.registro_series.push(fila);
+          cambiadas.push(fila);
+        };
+        for (const item of series) aplicar(item, false);
+        for (const item of parciales) aplicar(item, true);
+        return send(200, {
+          sesion,
+          series: cambiadas.map(({ id, ejercicio_id, numero_serie, updated_at }) => ({ id, ejercicio_id, numero_serie, updated_at })),
+          sin_cambios: sinCambios,
+          rechazadas: [],
+          dia_descartado: false,
+        });
+      }
+
       return send(200, {});
     }
 

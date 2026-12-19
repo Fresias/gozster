@@ -18,6 +18,11 @@ const PGRST202 = {
   message: "Could not find the function public.registrar_molestia",
 };
 
+// GOZS-1651 (OPT-06): la cola manda cada envío a `registrar_entrenamiento_lote`. PGRST202 ahí significa
+// "función sin desplegar" (respaldo de dos upsert), así que el fallo transitorio es un timeout.
+const TRANSITORIO = { code: "57014", message: "canceling statement due to statement timeout" };
+const LOTE_OK = { data: { sesion: null, series: [], sin_cambios: 0, rechazadas: [], dia_descartado: false }, error: null };
+
 const setEvent = (id: string) => ({
   id,
   action: "WORKOUT_SET_COMPLETED",
@@ -62,29 +67,29 @@ describe("GOZS-695 · cola de series", () => {
   });
 
   it.each([
-    ["PGRST202", PGRST202],
+    ["timeout", TRANSITORIO],
     ["red", { message: "Failed to fetch" }],
   ])("un fallo %s se reintenta solo con backoff y el evento se envía", async (_n, error) => {
-    const upsert = vi
+    const lote = vi
       .fn()
       .mockResolvedValueOnce({ data: null, error })
-      .mockResolvedValue({ data: null, error: null });
-    vi.spyOn(supabase, "from").mockImplementation(() => ({ upsert }) as any);
+      .mockResolvedValue(LOTE_OK);
+    vi.spyOn(supabase, "rpc").mockImplementation(lote as any);
 
     useOfflineQueueStore.getState().enqueueEvent(setEvent("e1"));
     await useOfflineQueueStore.getState().flushQueue();
     expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(1);
-    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(lote).toHaveBeenCalledTimes(1);
 
     await avanzarIntento(0);
-    expect(upsert).toHaveBeenCalledTimes(3); // sesión + serie
+    expect(lote).toHaveBeenCalledTimes(2); // GOZS-1651: 1 pedido por envío
     expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(0);
     expect(useOfflineQueueStore.getState().syncError).toBeNull();
   });
 
   it("si sigue fallando, al agotar los reintentos avisa y el evento queda guardado", async () => {
-    const upsert = vi.fn().mockResolvedValue({ data: null, error: PGRST202 });
-    vi.spyOn(supabase, "from").mockImplementation(() => ({ upsert }) as any);
+    const lote = vi.fn().mockResolvedValue({ data: null, error: TRANSITORIO });
+    vi.spyOn(supabase, "rpc").mockImplementation(lote as any);
 
     useOfflineQueueStore.getState().enqueueEvent(setEvent("e1"));
     await useOfflineQueueStore.getState().flushQueue();
@@ -93,27 +98,27 @@ describe("GOZS-695 · cola de series", () => {
       await avanzarIntento(i);
     }
 
-    expect(upsert).toHaveBeenCalledTimes(1 + SYNC_MAX_REINTENTOS);
+    expect(lote).toHaveBeenCalledTimes(1 + SYNC_MAX_REINTENTOS);
     expect(useOfflineQueueStore.getState().syncError).toBe(SYNC_REINTENTOS_AGOTADOS_MSG);
     expect(useOfflineQueueStore.getState().pendingEvents.map((e) => e.id)).toEqual(["e1"]);
 
     // Sin más reintentos programados: el próximo disparo externo (reconexión) lo envía.
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(upsert).toHaveBeenCalledTimes(1 + SYNC_MAX_REINTENTOS);
-    upsert.mockResolvedValue({ data: null, error: null });
+    expect(lote).toHaveBeenCalledTimes(1 + SYNC_MAX_REINTENTOS);
+    lote.mockResolvedValue(LOTE_OK);
     await useOfflineQueueStore.getState().flushQueue();
     expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(0);
   });
 });
 
 describe("GOZS-695 · QA r1: concurrencia, señal y ciclo de vida de timers", () => {
-  let upsert: ReturnType<typeof vi.fn>;
+  let lote: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     vi.useFakeTimers();
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
     vi.spyOn(supabase.auth, "getUser").mockResolvedValue({ data: { user: { id: ALUMNO } as any }, error: null });
-    upsert = vi.fn().mockResolvedValue({ data: null, error: PGRST202 });
-    vi.spyOn(supabase, "from").mockImplementation(() => ({ upsert }) as any);
+    lote = vi.fn().mockResolvedValue({ data: null, error: TRANSITORIO });
+    vi.spyOn(supabase, "rpc").mockImplementation(lote as any);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -124,15 +129,15 @@ describe("GOZS-695 · QA r1: concurrencia, señal y ciclo de vida de timers", ()
   async function fallarYProgramar() {
     useOfflineQueueStore.getState().enqueueEvent(setEvent("e1"));
     await useOfflineQueueStore.getState().flushQueue();
-    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(lote).toHaveBeenCalledTimes(1);
   }
 
   it("flushQueue concurrente no envía dos veces el mismo evento", async () => {
-    upsert.mockResolvedValue({ data: null, error: null });
+    lote.mockResolvedValue(LOTE_OK);
     useOfflineQueueStore.getState().enqueueEvent(setEvent("e1"));
     const { flushQueue } = useOfflineQueueStore.getState();
     await Promise.all([flushQueue(), flushQueue(), flushQueue()]);
-    expect(upsert).toHaveBeenCalledTimes(2); // una sesión + una serie
+    expect(lote).toHaveBeenCalledTimes(1); // GOZS-1651: sesión y serie en 1 pedido
     expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(0);
   });
 
@@ -140,7 +145,7 @@ describe("GOZS-695 · QA r1: concurrencia, señal y ciclo de vida de timers", ()
     await fallarYProgramar();
     useOfflineQueueStore.getState().setOnlineStatus(false);
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(lote).toHaveBeenCalledTimes(1);
     expect(useOfflineQueueStore.getState().syncError).toBeNull();
     expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(1);
 
@@ -148,7 +153,7 @@ describe("GOZS-695 · QA r1: concurrencia, señal y ciclo de vida de timers", ()
     useOfflineQueueStore.getState().setOnlineStatus(true);
     await useOfflineQueueStore.getState().flushQueue();
     await avanzarIntento(0);
-    expect(upsert).toHaveBeenCalledTimes(3);
+    expect(lote).toHaveBeenCalledTimes(3);
   });
 
   it("si el timer vence sin señal en el navegador no envía", async () => {
@@ -156,7 +161,7 @@ describe("GOZS-695 · QA r1: concurrencia, señal y ciclo de vida de timers", ()
     vi.stubGlobal("navigator", { onLine: false });
     try {
       await avanzarIntento(0);
-      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(lote).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -166,7 +171,7 @@ describe("GOZS-695 · QA r1: concurrencia, señal y ciclo de vida de timers", ()
     await fallarYProgramar();
     useOfflineQueueStore.getState().clearQueue();
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(lote).toHaveBeenCalledTimes(1);
     expect(useOfflineQueueStore.getState().syncError).toBeNull();
   });
 
@@ -175,7 +180,7 @@ describe("GOZS-695 · QA r1: concurrencia, señal y ciclo de vida de timers", ()
     await activarUsuarioStorage("00000000-0000-0000-0000-0000000000b2");
     useOfflineQueueStore.setState({ isOnline: true });
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(lote).toHaveBeenCalledTimes(1);
     expect(useOfflineQueueStore.getState().syncError).toBeNull();
   });
 });

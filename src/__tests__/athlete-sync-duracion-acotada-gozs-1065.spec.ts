@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { supabase } from "@/lib/supabase/client";
+import { simularLoteNoDesplegado } from "./helpers/lote-no-desplegado";
 import { setStorageUser } from "@/lib/user-storage";
 import { acotarDuracionParaPersistir, MAX_DURACION_SESION_MIN } from "@/lib/athlete/sesion-vigencia";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
@@ -87,6 +88,7 @@ describe("GOZS-1065 · syncSessionToSupabase nunca envía duracion_minutos fuera
       sessionStartedAt: null,
     });
     vi.restoreAllMocks();
+    simularLoteNoDesplegado(supabase);
   });
 
   afterEach(() => {

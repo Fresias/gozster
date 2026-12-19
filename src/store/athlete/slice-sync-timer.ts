@@ -1,5 +1,10 @@
 // Slice del store del alumno — partido de use-athlete-store.ts (GOZS-1128). API pública: "@/store/use-athlete-store".
 import { type RegistroSerieRow, toRegistroSerieRow } from "@/lib/athlete/registro-series-mapper";
+import {
+  clasificarRespuestaLote,
+  RPC_REGISTRAR_ENTRENAMIENTO_LOTE,
+  type LoteEntrenamiento,
+} from "@/lib/athlete/registrar-entrenamiento-lote";
 import { acotarDuracionParaPersistir, calcularDuracionMinutos } from "@/lib/athlete/sesion-vigencia";
 import { esUuid } from "@/lib/athlete/uuid";
 import { leerCantidadDiamantes, registrarLogroRachaIdempotente } from "@/lib/racha-logros";
@@ -7,7 +12,7 @@ import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { normalizeSerieTipo } from "@/lib/serie-tipo";
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
 import { supabase } from "@/lib/supabase/client";
-import { cancelarFlushProgramado, enviarEdicionSerieHistorial, haySenal, SESSION_COMPLETED_ACTION, SET_ACTIONS, useOfflineQueueStore } from "../use-offline-queue";
+import { cancelarFlushProgramado, enviarEdicionSerieHistorial, haySenal, SERIE_RECHAZADA_MSG, SESSION_COMPLETED_ACTION, SET_ACTIONS, useOfflineQueueStore } from "../use-offline-queue";
 import { resolverAlumnoIdParaEscritura, SIN_ALUMNO_ID_MSG } from "./helpers-sesion";
 import { esperarConAbort, SNAPSHOT_SESION_ACTIONS, SYNC_SESION_TIMEOUT_MS, SYNC_SIN_CONEXION_MSG, SYNC_TIMEOUT_MSG } from "./helpers-sync";
 import { DEFAULT_ATHLETE_ID } from "./sesion-default";
@@ -162,29 +167,8 @@ export const crearSliceSyncTimer = (set: AthleteSet, get: AthleteGet) =>
             finalizada_at: finalizadaAt,
             // volumen_total_kg / effective_volume_kg los calcula la base desde registro_series (GOZS-701).
           };
-          let { error: sesErr } = await esperarConAbort(
-            supabase.from("registro_sesiones").upsert(filaSesion, { onConflict: "id" }),
-            controller,
-            vencido,
-          );
-          // El coach borró el día en una edición in-place (FK 23503): misma regla que la base
-          // (ON DELETE SET NULL) y que la cola offline, para no perder la sesión.
-          if (sesErr?.code === "23503" && (filaSesion.dia_id || filaSesion.dia_sugerido_id)) {
-            filaSesion.dia_id = null;
-            filaSesion.dia_sugerido_id = null;
-            ({ error: sesErr } = await esperarConAbort(
-              supabase.from("registro_sesiones").upsert(filaSesion, { onConflict: "id" }),
-              controller,
-              vencido,
-            ));
-          }
 
-          if (sesErr) {
-            console.warn("Aviso guardando sesion en Supabase:", sesErr.message);
-            return { success: false, error: sesErr.message };
-          }
-
-          // Guardar todas las series completadas en un solo upsert en lote (deduplicadas por clave)
+          // Todas las series completadas, deduplicadas por clave.
           const seriesPorClave = new Map<string, RegistroSerieRow>();
           let seriesSinEjercicioValido = 0;
           for (const s of allSets) {
@@ -228,17 +212,89 @@ export const crearSliceSyncTimer = (set: AthleteSet, get: AthleteGet) =>
           }
 
           const seriesRows = Array.from(seriesPorClave.values());
-          if (seriesRows.length > 0) {
-            const { error: serErr } = await esperarConAbort(
-              supabase
-                .from("registro_series")
-                .upsert(seriesRows, { onConflict: "sesion_id,ejercicio_id,numero_serie" }),
+
+          // GOZS-1651 (OPT-06): 1 escritura con la cabecera COMPLETADA y solo las series cuyo evento
+          // sigue en la cola (las demás ya las confirmó el servidor). Sin la función, el camino de abajo.
+          let guardadoPorLote = false;
+          if (typeof supabase.rpc === "function") {
+            const pendientes = new Set(
+              eventosSesion
+                .filter((ev) => SET_ACTIONS.includes(ev.action))
+                .map((ev) => {
+                  const p = ev.payload as { ejercicioId?: unknown; setNumber?: unknown };
+                  return `${String(p.ejercicioId)}:${String(p.setNumber)}`;
+                }),
+            );
+            const lote: LoteEntrenamiento = {
+              sesion: filaSesion,
+              series: seriesRows.filter((f) => pendientes.has(`${f.ejercicio_id}:${f.numero_serie}`)),
+              series_parciales: [],
+            };
+            const r = clasificarRespuestaLote(
+              await esperarConAbort(
+                supabase.rpc(RPC_REGISTRAR_ENTRENAMIENTO_LOTE, { p_lote: lote as any }),
+                controller,
+                vencido,
+              ),
+            );
+            if (r.tipo === "error") {
+              const mensaje = r.error.message ?? "Error al sincronizar con Supabase";
+              console.warn("Aviso guardando sesion en Supabase:", mensaje);
+              return { success: false, error: mensaje };
+            }
+            if (r.tipo === "ok") {
+              guardadoPorLote = true;
+              if (r.respuesta.rechazadas.length > 0) {
+                useOfflineQueueStore.getState().setSyncError(SERIE_RECHAZADA_MSG);
+                void reportarErrorApp({
+                  contexto: "sync_sesion_serie_invalida",
+                  mensajeHumano: SERIE_RECHAZADA_MSG,
+                  error: `[${r.respuesta.rechazadas[0]!.codigo}] serie rechazada por la base`,
+                  payloadResumen: {
+                    sesion_id: session.id,
+                    series_descartadas: r.respuesta.rechazadas.length,
+                    motivo: "supabase_rejected",
+                  },
+                });
+              }
+            }
+          }
+
+          if (!guardadoPorLote) {
+            let { error: sesErr } = await esperarConAbort(
+              supabase.from("registro_sesiones").upsert(filaSesion, { onConflict: "id" }),
               controller,
               vencido,
             );
-            if (serErr) {
-              console.warn("Aviso guardando series en Supabase:", serErr.message);
-              return { success: false, error: serErr.message };
+            // El coach borró el día en una edición in-place (FK 23503): misma regla que la base
+            // (ON DELETE SET NULL) y que la cola offline, para no perder la sesión.
+            if (sesErr?.code === "23503" && (filaSesion.dia_id || filaSesion.dia_sugerido_id)) {
+              filaSesion.dia_id = null;
+              filaSesion.dia_sugerido_id = null;
+              ({ error: sesErr } = await esperarConAbort(
+                supabase.from("registro_sesiones").upsert(filaSesion, { onConflict: "id" }),
+                controller,
+                vencido,
+              ));
+            }
+
+            if (sesErr) {
+              console.warn("Aviso guardando sesion en Supabase:", sesErr.message);
+              return { success: false, error: sesErr.message };
+            }
+
+            if (seriesRows.length > 0) {
+              const { error: serErr } = await esperarConAbort(
+                supabase
+                  .from("registro_series")
+                  .upsert(seriesRows, { onConflict: "sesion_id,ejercicio_id,numero_serie" }),
+                controller,
+                vencido,
+              );
+              if (serErr) {
+                console.warn("Aviso guardando series en Supabase:", serErr.message);
+                return { success: false, error: serErr.message };
+              }
             }
           }
 
@@ -249,8 +305,8 @@ export const crearSliceSyncTimer = (set: AthleteSet, get: AthleteGet) =>
             void useOfflineQueueStore.getState().flushQueue();
           }
 
-          // Invalidar y recargar miProgreso tras guardar sesión (deduplicado)
-          void get().cargarMiProgreso({ forceRefresh: true });
+          // GOZS-1651 (OPT-06 + regla de OPT-13): sin recarga forzada de Mi progreso. La pantalla de
+          // progreso lo pide al entrar, así que el dato nuevo llega cuando el alumno lo va a ver.
 
           return { success: true };
         } catch (e: any) {

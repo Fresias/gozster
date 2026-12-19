@@ -1465,6 +1465,9 @@ isOneToOne: false
               "cierre_automatico": boolean,"destinatario_id": string,"id": string,"tipo": string
             }[]
                            },
+"registrar_entrenamiento_lote":
+{ Args: { "p_lote": Json }; Returns: Json
+                           },
 "registrar_logro_racha":
 { Args: { "numero_ciclo": number,"tipo"?: string }; Returns: {
               "alumno_id": string,

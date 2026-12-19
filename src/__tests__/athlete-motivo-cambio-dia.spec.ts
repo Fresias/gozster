@@ -5,6 +5,7 @@ import * as path from "path";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { supabase } from "@/lib/supabase/client";
+import { simularLoteNoDesplegado } from "./helpers/lote-no-desplegado";
 import {
   CHIPS_MOTIVOS_CAMBIO,
 } from "@/components/athlete/inicio-mis-dias";
@@ -34,6 +35,7 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
     useAthleteStore.getState().resetSessionToDefaults();
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
     vi.restoreAllMocks();
+    simularLoteNoDesplegado(supabase);
   });
 
   describe("1. Chips de motivo en el Sheet 'Hacer otro día'", () => {

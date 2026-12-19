@@ -582,13 +582,16 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
     await expect(page.getByTestId("atypical-confirmation-dialog")).toBeVisible();
   },
   "ex-rej": async (page, tema) => {
-    await page.route("**/rest/v1/registro_series*", async (route) => {
-      await route.fulfill({
-        status: 400,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "23514", message: "check constraint rejected" }),
+    // GOZS-1651: la cola escribe por `registrar_entrenamiento_lote` (y por registro_series en el respaldo).
+    for (const ruta of ["**/rest/v1/registro_series*", "**/rest/v1/rpc/registrar_entrenamiento_lote"]) {
+      await page.route(ruta, async (route) => {
+        await route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "23514", message: "check constraint rejected" }),
+        });
       });
-    });
+    }
     await entrarADia1(page, tema);
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));

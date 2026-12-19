@@ -90,6 +90,28 @@ function mockUpserts(resultado: (table: string, payload: unknown) => Promise<{ e
   return { llamadas, fromSpy };
 }
 
+type Lote = {
+  sesion: Record<string, unknown> & { id: string };
+  series: { sesion_id: string; ejercicio_id: string; numero_serie: number }[];
+  series_parciales: unknown[];
+};
+const respuestaLote = (lote: Lote) => ({
+  data: { sesion: { id: lote.sesion.id }, series: [], sin_cambios: 0, rechazadas: [], dia_descartado: false },
+  error: null,
+});
+
+/** GOZS-1651 (OPT-06): mock de `rpc("registrar_entrenamiento_lote")`; `from` no debería usarse. */
+function mockLote(resultado: (lote: Lote) => unknown = (l) => Promise.resolve(respuestaLote(l))) {
+  const lotes: Lote[] = [];
+  const fromSpy = vi.spyOn(supabase, "from");
+  const rpcSpy = vi.spyOn(supabase, "rpc").mockImplementation(((fn: string, args: { p_lote: Lote }) => {
+    expect(fn).toBe("registrar_entrenamiento_lote");
+    lotes.push(args.p_lote);
+    return resultado(args.p_lote);
+  }) as any);
+  return { lotes, fromSpy, rpcSpy };
+}
+
 function contarSetsCola() {
   let n = 0;
   const unsub = useOfflineQueueStore.subscribe(() => {
@@ -150,7 +172,7 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
   });
 
   describe("syncSessionToSupabase", () => {
-    it("GIVEN 26 series + 2 ediciones en cola WHEN finaliza THEN 2 upserts, poda los 28 en 1 set() y no reenvía con flushQueue", async () => {
+    it("GIVEN 26 series + 2 ediciones en cola WHEN finaliza THEN 1 escritura (RPC), poda los 28 en 1 set(), no reenvía con flushQueue ni fuerza Mi progreso", async () => {
       const sesion = sesionCompleta(13, 2); // 26 series
       useAthleteStore.setState({ currentSession: sesion });
       const eventos: OfflineSyncEvent[] = [];
@@ -172,20 +194,59 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       expect(eventos).toHaveLength(28);
       useOfflineQueueStore.setState({ pendingEvents: eventos });
 
-      const { llamadas } = mockUpserts(async () => ({ error: null }));
+      const { lotes, fromSpy, rpcSpy } = mockLote();
       const sets = contarSetsCola();
       const res = await useAthleteStore.getState().syncSessionToSupabase();
       sets.unsub();
 
       expect(res).toEqual({ success: true });
-      expect(llamadas.map((l) => l.table)).toEqual(["registro_sesiones", "registro_series"]);
-      expect(llamadas[1]!.opts).toEqual({ onConflict: "sesion_id,ejercicio_id,numero_serie" });
-      expect((llamadas[1]!.payload as unknown[]).length).toBe(26);
+      expect(rpcSpy).toHaveBeenCalledTimes(1);
+      expect(fromSpy).not.toHaveBeenCalled();
+      expect(lotes[0]!.sesion).toMatchObject({ id: S1, estado: "COMPLETADA", dia_id: DIA_ID });
+      expect(lotes[0]!.series).toHaveLength(26);
       expect(useOfflineQueueStore.getState().pendingEvents).toEqual([]);
       expect(sets.get()).toBe(1);
       expect(flushQueueMock).not.toHaveBeenCalled();
-      expect(cargarMiProgresoMock).toHaveBeenCalledTimes(1);
-      expect(cargarMiProgresoMock).toHaveBeenCalledWith({ forceRefresh: true });
+      // OPT-06 + regla de OPT-13: la pantalla de progreso lo pide al entrar; el cierre no lo fuerza.
+      expect(cargarMiProgresoMock).not.toHaveBeenCalled();
+    });
+
+    it("GHERKIN OPT-06 · el cierre no reenvía las series ya confirmadas: solo las que siguen en la cola", async () => {
+      useAthleteStore.setState({ currentSession: sesionCompleta(2, 2) });
+      // Solo la serie 2 del ejercicio 2 sigue sin confirmar; las otras 3 ya las aceptó el servidor.
+      useOfflineQueueStore.setState({
+        pendingEvents: [eventoSerie("e2-s2", { exerciseId: "er-2", ejercicioId: ejCatalogo(2), setNumber: 2 })],
+      });
+      const { lotes } = mockLote();
+
+      await expect(useAthleteStore.getState().syncSessionToSupabase()).resolves.toEqual({ success: true });
+      expect(lotes[0]!.series).toEqual([
+        expect.objectContaining({ ejercicio_id: ejCatalogo(2), numero_serie: 2, peso_kg: 51 }),
+      ]);
+
+      // Sin nada pendiente, solo viaja la cabecera.
+      useAthleteStore.setState({ currentSession: sesionCompleta(2, 2) });
+      await useAthleteStore.getState().syncSessionToSupabase();
+      expect(lotes[1]!.series).toEqual([]);
+      expect(lotes[1]!.sesion).toMatchObject({ id: S1, estado: "COMPLETADA" });
+    });
+
+    it("GIVEN una base sin la función (PGRST202) WHEN finaliza THEN usa el respaldo de 2 upserts con todas las series", async () => {
+      useAthleteStore.setState({ currentSession: sesionCompleta(1, 2) });
+      useOfflineQueueStore.setState({
+        pendingEvents: [eventoSerie("s1-a", { exerciseId: "er-1", ejercicioId: ejCatalogo(1), setNumber: 1 })],
+      });
+      const rpcSpy = vi
+        .spyOn(supabase, "rpc")
+        .mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function" } } as any);
+      const { llamadas } = mockUpserts(async () => ({ error: null }));
+
+      await expect(useAthleteStore.getState().syncSessionToSupabase()).resolves.toEqual({ success: true });
+      expect(rpcSpy).toHaveBeenCalledTimes(1);
+      expect(llamadas.map((l) => l.table)).toEqual(["registro_sesiones", "registro_series"]);
+      expect(llamadas[1]!.opts).toEqual({ onConflict: "sesion_id,ejercicio_id,numero_serie" });
+      expect((llamadas[1]!.payload as unknown[]).length).toBe(2);
+      expect(useOfflineQueueStore.getState().pendingEvents).toEqual([]);
     });
 
     it("GIVEN eventos de S1 + chat y entra un evento de S1 en vuelo WHEN termina OK THEN solo poda el snapshot y flushQueue corre en background", async () => {
@@ -199,13 +260,11 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       });
       // flushQueue nunca resuelve: si se esperara, syncSessionToSupabase quedaría colgado.
       flushQueueMock.mockReturnValue(new Promise(() => undefined));
-      mockUpserts(async (table) => {
-        if (table === "registro_sesiones") {
-          useOfflineQueueStore.getState().enqueueEvent({
-            ...eventoSerie("s1-video", { exerciseId: "er-1", ejercicioId: ejCatalogo(1), setNumber: 1 }),
-          });
-        }
-        return { error: null };
+      mockLote(async (lote) => {
+        useOfflineQueueStore.getState().enqueueEvent({
+          ...eventoSerie("s1-video", { exerciseId: "er-1", ejercicioId: ejCatalogo(1), setNumber: 1 }),
+        });
+        return respuestaLote(lote);
       });
 
       const res = await useAthleteStore.getState().syncSessionToSupabase();
@@ -229,7 +288,7 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       const eventos = [eventoSerie("s1-a", { exerciseId: "er-1", ejercicioId: ejCatalogo(1), setNumber: 1 })];
       useOfflineQueueStore.setState({ pendingEvents: eventos });
       sinSenal();
-      const { fromSpy } = mockUpserts(async () => ({ error: null }));
+      const { fromSpy, rpcSpy } = mockLote();
 
       const t0 = performance.now();
       const res = await useAthleteStore.getState().syncSessionToSupabase();
@@ -239,6 +298,7 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       expect(res.error).toBeTruthy();
       expect(ms).toBeLessThan(10);
       expect(fromSpy).not.toHaveBeenCalled();
+      expect(rpcSpy).not.toHaveBeenCalled();
       expect(useOfflineQueueStore.getState().pendingEvents).toEqual(eventos);
       expect(useOfflineQueueStore.getState().syncError).toBeNull();
       expect(flushQueueMock).not.toHaveBeenCalled();
@@ -251,34 +311,19 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       expect(useOfflineQueueStore.getState().pendingEvents).toEqual([]);
     });
 
-    it("GIVEN error en registro_sesiones WHEN finaliza THEN corta sin subir series, sin podar ni recargar", async () => {
+    it.each([
+      ["RLS", { code: "42501", message: "RLS sesiones" }],
+      ["red", { message: "Failed to fetch" }],
+    ])("GIVEN error %s del lote WHEN finaliza THEN corta sin podar ni recargar", async (_n, error) => {
       useAthleteStore.setState({ currentSession: sesionCompleta(1, 2) });
       const eventos = [eventoSerie("s1-a", { exerciseId: "er-1", ejercicioId: ejCatalogo(1), setNumber: 1 })];
       useOfflineQueueStore.setState({ pendingEvents: eventos });
-      const { llamadas } = mockUpserts(async (table) =>
-        table === "registro_sesiones" ? { error: { message: "RLS sesiones" } } : { error: null },
-      );
+      const { fromSpy } = mockLote(async () => ({ data: null, error }));
 
       const res = await useAthleteStore.getState().syncSessionToSupabase();
 
-      expect(res).toEqual({ success: false, error: "RLS sesiones" });
-      expect(llamadas.map((l) => l.table)).toEqual(["registro_sesiones"]);
-      expect(useOfflineQueueStore.getState().pendingEvents).toEqual(eventos);
-      expect(flushQueueMock).not.toHaveBeenCalled();
-      expect(cargarMiProgresoMock).not.toHaveBeenCalled();
-    });
-
-    it("GIVEN error en registro_series WHEN finaliza THEN corta sin podar ni recargar", async () => {
-      useAthleteStore.setState({ currentSession: sesionCompleta(1, 2) });
-      const eventos = [eventoSerie("s1-a", { exerciseId: "er-1", ejercicioId: ejCatalogo(1), setNumber: 1 })];
-      useOfflineQueueStore.setState({ pendingEvents: eventos });
-      mockUpserts(async (table) =>
-        table === "registro_series" ? { error: { message: "FK series" } } : { error: null },
-      );
-
-      const res = await useAthleteStore.getState().syncSessionToSupabase();
-
-      expect(res).toEqual({ success: false, error: "FK series" });
+      expect(res).toEqual({ success: false, error: error.message });
+      expect(fromSpy).not.toHaveBeenCalled();
       expect(useOfflineQueueStore.getState().pendingEvents).toEqual(eventos);
       expect(flushQueueMock).not.toHaveBeenCalled();
       expect(cargarMiProgresoMock).not.toHaveBeenCalled();
@@ -290,13 +335,11 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       const eventos = [eventoSerie("s1-a", { exerciseId: "er-1", ejercicioId: ejCatalogo(1), setNumber: 1 })];
       useOfflineQueueStore.setState({ pendingEvents: eventos });
       const senales: AbortSignal[] = [];
-      vi.spyOn(supabase, "from").mockImplementation((() => ({
-        upsert: () => ({
-          abortSignal: (signal: AbortSignal) => {
-            senales.push(signal);
-            return new Promise(() => undefined);
-          },
-        }),
+      vi.spyOn(supabase, "rpc").mockImplementation((() => ({
+        abortSignal: (signal: AbortSignal) => {
+          senales.push(signal);
+          return new Promise(() => undefined);
+        },
       })) as any);
 
       const pendiente = useAthleteStore.getState().syncSessionToSupabase();
@@ -316,7 +359,7 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
     it("GIVEN un mock sin abortSignal que nunca resuelve WHEN vencen 6.000 ms (6 s) THEN resuelve con error (fallback seguro)", async () => {
       vi.useFakeTimers();
       useAthleteStore.setState({ currentSession: sesionCompleta(1, 2) });
-      mockUpserts(() => new Promise(() => undefined));
+      mockLote(() => new Promise(() => undefined));
 
       const pendiente = useAthleteStore.getState().syncSessionToSupabase();
       await vi.advanceTimersByTimeAsync(6_000);
@@ -333,10 +376,10 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       expect(previa).toBe(40);
       expect(useAthleteStore.getState().sessionStartedAt).toBeNull();
 
-      const { llamadas } = mockUpserts(async () => ({ error: null }));
+      const { lotes } = mockLote();
       await useAthleteStore.getState().syncSessionToSupabase();
 
-      expect((llamadas[0]!.payload as { duracion_minutos: number }).duracion_minutos).toBe(previa);
+      expect(lotes[0]!.sesion.duracion_minutos).toBe(previa);
     });
   });
 
@@ -478,12 +521,10 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
             .getState()
             .pendingEvents.filter((e) => e.action !== "ENVIAR_MENSAJE_CHAT"),
         });
-        const { llamadas } = mockUpserts(async () => ({ error: null }));
+        const { lotes } = mockLote();
         await useOfflineQueueStore.getState().flushQueue();
-        // GOZS-884: la cola envía las series de cada sesión en lote (array por upsert).
-        const series = llamadas
-          .filter((l) => l.table === "registro_series")
-          .flatMap((l) => [l.payload].flat() as { sesion_id: string; numero_serie: number }[]);
+        // GOZS-884 / GOZS-1651: la cola envía las series de cada sesión en 1 lote (RPC).
+        const series = lotes.flatMap((l) => l.series);
         expect(series).toEqual([
           expect.objectContaining({ sesion_id: S1, numero_serie: 2 }),
           expect.objectContaining({ sesion_id: OTRA_SESION, numero_serie: 1 }),

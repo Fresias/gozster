@@ -72,7 +72,11 @@ vi.mock("@/lib/supabase/client", () => ({
       getSession: async () => ({ data: { session: { user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } } } }),
     },
     from: (table: string) => crearQueryBuilderTabla(table),
-    rpc: async () => ({ data: [], error: null }),
+    // GOZS-1651: sin registrar_entrenamiento_lote (PGRST202) la cola usa los upsert que este stub emula.
+    rpc: async (fn: string) =>
+      fn === "registrar_entrenamiento_lote"
+        ? { data: null, error: { code: "PGRST202", message: "Could not find the function" } }
+        : { data: [], error: null },
   },
 }));
 
