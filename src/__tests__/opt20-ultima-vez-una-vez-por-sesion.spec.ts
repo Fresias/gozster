@@ -116,7 +116,20 @@ describe("OPT-20: «la última vez» una vez por sesión", () => {
     expect(llamadasSeries(rpc)).toHaveLength(1);
   });
 
-  it("escenario trampa: otro usuario en el mismo dispositivo y la misma sesión vuelve a pedir y ve lo suyo", async () => {
+  it("escenario trampa: cambia solo el usuario del dispositivo (misma sesión y mismo studentId) y vuelve a pedir", async () => {
+    const rpc = mockRpc();
+    await useAthleteStore.getState().cargarUltimaVez();
+    const sesionAntes = useAthleteStore.getState().currentSession;
+
+    // Solo cambia la persona logueada; la sesión por defecto (id y studentId) se reutiliza tal cual.
+    vi.mocked(userStorage.getStorageUser).mockReturnValue(ALUMNO_2);
+    await useAthleteStore.getState().cargarUltimaVez();
+
+    expect(useAthleteStore.getState().currentSession).toBe(sesionAntes);
+    expect(llamadasSeries(rpc)).toHaveLength(2);
+  });
+
+  it("otro alumno en el mismo dispositivo y la misma sesión vuelve a pedir y ve lo suyo", async () => {
     const rpc = mockRpc();
     await useAthleteStore.getState().cargarUltimaVez();
     expect(useAthleteStore.getState().ultimaVez[SENTADILLA]?.series[0]?.peso_kg).toBe(80);
