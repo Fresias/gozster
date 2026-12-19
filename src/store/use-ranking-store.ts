@@ -51,6 +51,16 @@ export type ActividadRanking = "FUNCIONAL" | "BOXEO" | "RUTINAS";
 
 const hayRed = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
+/**
+ * OPT-23 (23.4): volver a Progreso dentro de esta ventana no repite `obtener_ranking_funcional_alumno`
+ * (el ranking de todo el gimnasio). Una marca enviada con éxito o el reintento la invalidan.
+ */
+export const RANKING_ALUMNO_FRESCURA_MS = 60_000;
+let ultimaCargaRankingAlumno: { ms: number; fecha: string } | null = null;
+
+/** OPT-23 (23.5): grupos (alumno, ejercicio) de la cola que se envían a la vez. */
+const MARCAS_GRUPOS_EN_PARALELO = 4;
+
 // Persiste una marca con registrar_marca_funcional (GOZS-824) o, con actividad, registrar_marca_ranking (GOZS-1588).
 async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: string; inscripto?: boolean }> {
   if (typeof supabase?.rpc !== "function") return { ok: false, error: "Cliente no disponible" };
@@ -68,6 +78,7 @@ async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: st
         p_sexo: m.sexo,
       });
       if (error) return { ok: false, error: error.message };
+      ultimaCargaRankingAlumno = null;
       return { ok: true, inscripto: Boolean((data as { inscripto?: boolean } | null)?.inscripto) };
     }
     const { error } = await supabase.rpc("registrar_marca_funcional", {
@@ -80,7 +91,9 @@ async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: st
       p_peso_corporal_kg: m.peso_corporal_kg,
       p_sexo: m.sexo,
     });
-    return error ? { ok: false, error: error.message } : { ok: true };
+    if (error) return { ok: false, error: error.message };
+    ultimaCargaRankingAlumno = null;
+    return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error de red" };
   }
@@ -173,7 +186,8 @@ export interface RankingState {
     ejercicioId: string | null,
     opciones?: { forzar?: boolean; inicial?: VistaRanking },
   ) => Promise<void>;
-  cargarRankingAlumno: () => Promise<void>;
+  /** OPT-23: dentro de `RANKING_ALUMNO_FRESCURA_MS` no repite la lectura salvo `forzar`. */
+  cargarRankingAlumno: (opciones?: { forzar?: boolean }) => Promise<void>;
   sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
     clase_id: string;
@@ -466,12 +480,24 @@ export const useRankingStore = create<RankingState>()(
         }
       },
 
-      cargarRankingAlumno: async () => {
+      cargarRankingAlumno: async (opciones) => {
         if (typeof supabase?.rpc !== "function" || !hayRed()) return;
+        const previa = ultimaCargaRankingAlumno;
+        if (
+          opciones?.forzar !== true &&
+          previa &&
+          previa.fecha === get().rankingAlumnoFecha &&
+          Date.now() - previa.ms >= 0 &&
+          Date.now() - previa.ms < RANKING_ALUMNO_FRESCURA_MS
+        ) {
+          return;
+        }
         set({ cargandoRankingAlumno: true, rankingAlumnoError: null });
         try {
           const { data, error } = await supabase.rpc("obtener_ranking_funcional_alumno", {});
           if (!error && Array.isArray(data)) {
+            const fecha = new Date().toISOString();
+            ultimaCargaRankingAlumno = { ms: Date.now(), fecha };
             set({
               rankingAlumno: (data as RankingFuncionalFila[]).map((f) => ({
                 ...f,
@@ -479,7 +505,7 @@ export const useRankingStore = create<RankingState>()(
                 ratio: f.ratio === null ? null : Number(f.ratio),
                 posicion: f.posicion === null ? null : Number(f.posicion),
               })),
-              rankingAlumnoFecha: new Date().toISOString(),
+              rankingAlumnoFecha: fecha,
               rankingAlumnoError: null,
               cargandoRankingAlumno: false,
             });
@@ -500,10 +526,30 @@ export const useRankingStore = create<RankingState>()(
       sincronizarMarcasPendientes: async () => {
         const cola = get().pendientesMarcas;
         if (cola.length === 0 || !hayRed()) return;
-        const fallidas: MarcaPendiente[] = [];
+        // OPT-23 (23.5): por par (alumno, ejercicio) se envía en orden, porque la mejor marca depende de
+        // él; hasta MARCAS_GRUPOS_EN_PARALELO pares a la vez. Si una falla, las siguientes del par no se
+        // envían y quedan en la cola en su orden.
+        const grupos = new Map<string, MarcaPendiente[]>();
         for (const m of cola) {
-          if (!(await enviarMarca(m)).ok) fallidas.push(m);
+          const clave = `${m.alumno_id}|${m.ejercicio_id}`;
+          grupos.set(clave, [...(grupos.get(clave) ?? []), m]);
         }
+        const fallidasSet = new Set<MarcaPendiente>();
+        const pendientesGrupos = [...grupos.values()];
+        const trabajador = async () => {
+          for (let grupo = pendientesGrupos.shift(); grupo; grupo = pendientesGrupos.shift()) {
+            for (const [i, m] of grupo.entries()) {
+              if (!(await enviarMarca(m)).ok) {
+                grupo.slice(i).forEach((m) => fallidasSet.add(m));
+                break;
+              }
+            }
+          }
+        };
+        await Promise.all(
+          Array.from({ length: Math.min(MARCAS_GRUPOS_EN_PARALELO, pendientesGrupos.length) }, trabajador),
+        );
+        const fallidas = cola.filter((m) => fallidasSet.has(m));
         // Se conserva lo que se agregó mientras se sincronizaba.
         set((state) => ({
           pendientesMarcas: [...fallidas, ...state.pendientesMarcas.filter((p) => !cola.includes(p))],

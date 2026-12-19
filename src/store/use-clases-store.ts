@@ -218,12 +218,9 @@ async function obtenerClasesFijasCacheadas(
     const fijasJoinRes = await supabase
       .from("clases_fijas")
       .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)");
-    let fijasData = fijasJoinRes.data as any[] | null;
-    if (fijasJoinRes.error) {
-      const fallbackFijas = await supabase.from("clases_fijas").select("*");
-      if (fallbackFijas.error) return null;
-      fijasData = Array.isArray(fallbackFijas.data) ? fallbackFijas.data : [];
-    }
+    // OPT-23 (23.2): sin respaldo `select("*")`; un error conserva lo que ya había (null).
+    if (fijasJoinRes.error) return null;
+    const fijasData = fijasJoinRes.data as any[] | null;
     const clasesFijasReales: ClaseFijaItem[] = (fijasData ?? []).map((f) => {
       const horario = Array.isArray(f.clases_horario) ? f.clases_horario[0] : f.clases_horario;
       return {

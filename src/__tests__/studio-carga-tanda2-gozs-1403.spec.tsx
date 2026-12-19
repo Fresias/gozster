@@ -373,6 +373,15 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     expect(contarTabla("clases_fijas")).toBe(2);
   });
 
+  it("1.3b OPT-23 (23.2): clases_fijas pide solo sus columnas y el join; si falla no hay respaldo select('*')", async () => {
+    (mocks.tableDeferred as Record<string, unknown>).clases_fijas = Promise.resolve({ data: null, error: { message: "join roto" } });
+    await useClasesStore.getState().cargarAgenda(semanaN(0), { forzar: true });
+    const fijas = mocks.queries.filter((q) => q.tabla === "clases_fijas");
+    expect(fijas.map((q) => q.select)).toEqual([
+      "id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)",
+    ]);
+  });
+
   it("1.4 Prefetch oportunista: al estabilizar semana N precalienta N+1 en LRU y navegar no re-consulta; desmontar antes cancela", async () => {
     vi.useFakeTimers();
     const hoy = new Date("2026-12-07T15:00:00-03:00");
