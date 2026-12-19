@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
@@ -57,6 +57,13 @@ interface FilaCupo {
 let db: PGlite;
 let contratacionId: string;
 
+/**
+ * GOZS-1662: reloj fijo. `now()` de PGlite lee `Date` de JS, así que el reloj falso de vitest
+ * decide el "hoy" de la función. Sin esto el ciclo dependía del día en que corría el gate.
+ * El 10-dic no hay recorte de fin de mes en `venceEnDias(10)` (vence el 20) ni al sumarle meses.
+ */
+const RELOJ_BASE = "2026-12-10T13:00:00Z";
+
 function como<T>(sub: string, sql: string, params: unknown[] = []) {
   return db.transaction(async (tx: Transaction) => {
     await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
@@ -104,6 +111,8 @@ async function venceEnDias(dias: number) {
 
 describe("GOZS-1494: cupo mensual por asistencias (sin días fijos)", () => {
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(RELOJ_BASE));
     db = await crearDbMigrada();
     await db.exec(SEED);
     const alta = await como<{ contratacion_id: string }>(
@@ -116,8 +125,13 @@ describe("GOZS-1494: cupo mensual por asistencias (sin días fijos)", () => {
   }, 60_000);
 
   beforeEach(async () => {
+    vi.setSystemTime(new Date(RELOJ_BASE));
     await db.exec(`DELETE FROM public.reservas; DELETE FROM public.clases;`);
     await venceEnDias(10);
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
   });
 
   it("GIVEN funcional 2x sin días fijos WHEN registro 3 asistencias en el ciclo THEN le quedan 5", async () => {
@@ -164,15 +178,36 @@ describe("GOZS-1494: cupo mensual por asistencias (sin días fijos)", () => {
     expect(fila).toMatchObject({ cupo_mensual: 8, clases_usadas: 0, clases_restantes: 8 });
   });
 
-  it("el ciclo sigue siendo el que contiene hoy aunque la cuota se pague por adelantado", async () => {
-    await asistencia(ALUMNO, 1);
-    const antes = (await cupo(ALUMNO))[0]!;
-    await db.query(
-      `UPDATE public.contrataciones SET fecha_fin = (fecha_fin + INTERVAL '2 month')::date WHERE id = $1`,
-      [contratacionId],
-    );
-    const despues = (await cupo(ALUMNO))[0]!;
-    expect(despues).toMatchObject({ ciclo_inicio: antes.ciclo_inicio, ciclo_fin: antes.ciclo_fin, clases_restantes: 7 });
+  // GOZS-1662: 03:10 UTC es 00:10 ART (la hora en que falló el gate) y 13:00 UTC es 10:00 ART.
+  it.each(["2026-12-10T03:10:00Z", "2026-12-10T13:00:00Z"])(
+    "el ciclo sigue siendo el que contiene hoy aunque la cuota se pague por adelantado (reloj %s)",
+    async (instante) => {
+      vi.setSystemTime(new Date(instante));
+      await venceEnDias(10);
+      await asistencia(ALUMNO, 1);
+      const antes = (await cupo(ALUMNO))[0]!;
+      expect(antes).toMatchObject({ ciclo_inicio: "2026-11-20", ciclo_fin: "2026-12-20" });
+      await db.query(
+        `UPDATE public.contrataciones SET fecha_fin = (fecha_fin + INTERVAL '2 month')::date WHERE id = $1`,
+        [contratacionId],
+      );
+      const despues = (await cupo(ALUMNO))[0]!;
+      expect(despues).toMatchObject({ ciclo_inicio: "2026-11-20", ciclo_fin: "2026-12-20", clases_restantes: 7 });
+    },
+  );
+
+  // TRAMPA GOZS-1662: entre las 21:00 y las 24:00 ART la fecha UTC ya es la del día siguiente.
+  // Con la cuota que vence el 10-dic, a las 23:00 ART del 9-dic el ciclo vigente todavía es el que
+  // termina el 10; si "hoy" se tomara en UTC (10-dic) el ciclo saltaría al que termina el 10-ene.
+  it.each([
+    ["2026-12-10T02:00:00Z", "2026-11-10", "2026-12-10"],
+    ["2026-12-10T03:10:00Z", "2026-12-10", "2027-01-10"],
+    ["2026-12-10T13:00:00Z", "2026-12-10", "2027-01-10"],
+  ])("el ciclo que contiene hoy es el de la fecha en Argentina (reloj %s)", async (instante, inicio, fin) => {
+    vi.setSystemTime(new Date(instante));
+    await db.query(`UPDATE public.contrataciones SET fecha_fin = '2026-12-10' WHERE id = $1`, [contratacionId]);
+    const [fila] = await cupo(ALUMNO);
+    expect(fila).toMatchObject({ ciclo_inicio: inicio, ciclo_fin: fin });
   });
 
   it("TRAMPA: GIVEN una asistencia registrada y luego anulada WHEN miro el cupo THEN la clase vuelve a estar disponible", async () => {
