@@ -32,6 +32,16 @@ import {
   type RutinaAsignable,
 } from "@/lib/rutinas-asignables";
 import { useVolverFoco } from "./use-volver-foco";
+import { crearCacheFresca } from "@/lib/frescura";
+import { getStorageUser } from "@/lib/user-storage";
+
+/**
+ * OPT-11 (e4): ids de las plantillas genéricas (catálogo fijo, GOZS-1381) por usuario, 5 minutos.
+ * Las plantillas propias del coach no entran en esta lista, así que crearlas o editarlas no la cambia.
+ * Una lista vacía no se guarda: la RPC devuelve [] también ante un error.
+ */
+const PLANTILLAS_GENERICAS_FRESCURA_MS = 5 * 60_000;
+const cachePlantillasGenericas = crearCacheFresca<string[]>(PLANTILLAS_GENERICAS_FRESCURA_MS);
 
 export interface AssignRoutinePreviewModalProps {
   isOpen: boolean;
@@ -109,8 +119,14 @@ export function AssignRoutinePreviewModal({
   React.useEffect(() => {
     if (!isOpen || idsDisponiblesProp !== undefined) return;
     let vigente = true;
+    const clave = getStorageUser();
+    if (cachePlantillasGenericas.faltaParaVencer(clave) > 0) {
+      setIdsCargados(cachePlantillasGenericas.leer(clave));
+      return;
+    }
     setIdsCargados(null);
     obtenerPlantillasGenericasDisponibles().then((ids) => {
+      if (ids.length > 0) cachePlantillasGenericas.guardar(clave, ids);
       if (vigente) setIdsCargados(ids);
     });
     return () => {

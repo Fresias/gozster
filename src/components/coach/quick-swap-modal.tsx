@@ -36,6 +36,16 @@ import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { useVolverFoco } from "./use-volver-foco";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
+import { crearCacheFresca } from "@/lib/frescura";
+import { getStorageUser } from "@/lib/user-storage";
+
+type TablasMolestia = NonNullable<Awaited<ReturnType<typeof fetchSustitutosYAvisosMolestia>>>;
+/**
+ * OPT-11 (e4): sustitutos por molestia y avisos por bloque son tablas de referencia que solo cambian
+ * por migración: se leen una vez por usuario en la vida de la pestaña. Solo se guarda una lectura
+ * buena; ante un error, la próxima apertura vuelve a pedir.
+ */
+const cacheTablasMolestia = crearCacheFresca<TablasMolestia>(Number.POSITIVE_INFINITY);
 
 export interface QuickSwapModalProps {
   isOpen: boolean;
@@ -246,7 +256,15 @@ export function QuickSwapModal({
   React.useEffect(() => {
     if (!isOpen || propReglas) return;
     let cancelado = false;
-    void fetchSustitutosYAvisosMolestia(supabase).then((res) => {
+    const clave = getStorageUser();
+    const guardadas = cacheTablasMolestia.leer(clave);
+    const lectura = guardadas
+      ? Promise.resolve(guardadas)
+      : fetchSustitutosYAvisosMolestia(supabase).then((res) => {
+          if (res) cacheTablasMolestia.guardar(clave, res);
+          return res;
+        });
+    void lectura.then((res) => {
       if (cancelado || !res) return;
       if (res.reglas.length > 0) setReglasLive(res.reglas);
       if (res.avisos.length > 0) setAvisosLive(res.avisos);
