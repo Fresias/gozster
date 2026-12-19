@@ -35,7 +35,8 @@ export interface ProcesarPushDeps {
   suscripciones(usuarioIds: string[]): Promise<SuscripcionPush[]>;
   /** Devuelve el status HTTP del servicio push (201 = ok). Lanza solo si no hay red. */
   enviar(sub: SuscripcionPush, payload: PushPayload): Promise<number>;
-  eliminarSuscripcion(id: string): Promise<void>;
+  /** OPT-22: una sola llamada con todos los ids vencidos del lote. No se llama si la lista está vacía. */
+  eliminarSuscripciones(ids: string[]): Promise<void>;
 }
 
 export interface ResultadoPush {
@@ -47,6 +48,8 @@ export interface ResultadoPush {
 }
 
 export const LIMITE_LOTE = 100;
+/** OPT-22: tope de envíos en vuelo a la vez (conservador ante límites de tasa del servicio push). */
+export const CONCURRENCIA_ENVIO = 8;
 
 export const LEYENDA_CIERRE_AUTOMATICO = "Cierre automático tras 3 horas de inactividad";
 
@@ -69,7 +72,11 @@ export function payloadPara(cantidad: number, tipo: PushTipo = "MENSAJE_CHAT", c
   };
 }
 
-export async function procesarCola(deps: ProcesarPushDeps, limite = LIMITE_LOTE): Promise<ResultadoPush> {
+export async function procesarCola(
+  deps: ProcesarPushDeps,
+  limite = LIMITE_LOTE,
+  concurrencia = CONCURRENCIA_ENVIO,
+): Promise<ResultadoPush> {
   const pendientes = await deps.reclamarPendientes(limite);
   const res: ResultadoPush = { procesados: pendientes.length, enviados: 0, sinSuscripcion: 0, expiradas: 0, fallidos: 0 };
   if (pendientes.length === 0) return res;
@@ -90,6 +97,8 @@ export async function procesarCola(deps: ProcesarPushDeps, limite = LIMITE_LOTE)
   const subsPorUsuario = new Map<string, SuscripcionPush[]>();
   for (const s of subs) subsPorUsuario.set(s.usuario_id, [...(subsPorUsuario.get(s.usuario_id) ?? []), s]);
 
+  // OPT-22: lista plana de envíos (grupo × suscripción) procesada con un grupo de trabajo de tamaño fijo.
+  const envios: { sub: SuscripcionPush; payload: PushPayload }[] = [];
   for (const { destinatario_id: usuarioId, tipo, cierre, cantidad } of grupos.values()) {
     const suscripciones = subsPorUsuario.get(usuarioId) ?? [];
     if (suscripciones.length === 0) {
@@ -97,17 +106,36 @@ export async function procesarCola(deps: ProcesarPushDeps, limite = LIMITE_LOTE)
       continue;
     }
     const payload = payloadPara(cantidad, tipo, cierre);
-    for (const sub of suscripciones) {
+    for (const sub of suscripciones) envios.push({ sub, payload });
+  }
+
+  const vencidas: string[] = [];
+  let siguiente = 0;
+  // Cada trabajador toma el próximo envío; los contadores se tocan en un solo hilo de JS.
+  async function trabajador() {
+    while (siguiente < envios.length) {
+      const { sub, payload } = envios[siguiente++]!;
       try {
         const status = await deps.enviar(sub, payload);
         if (status === 404 || status === 410) {
-          await deps.eliminarSuscripcion(sub.id);
+          vencidas.push(sub.id);
           res.expiradas++;
         } else if (status >= 200 && status < 300) res.enviados++;
         else res.fallidos++;
       } catch {
         res.fallidos++;
       }
+    }
+  }
+  const tope = Math.max(1, Math.min(Math.floor(concurrencia) || 1, envios.length));
+  await Promise.all(Array.from({ length: tope }, trabajador));
+
+  if (vencidas.length > 0) {
+    // Lo enviado no se revierte: un fallo al borrar no cambia el resultado del lote.
+    try {
+      await deps.eliminarSuscripciones(vencidas);
+    } catch {
+      /* se reintenta en el próximo envío que devuelva 404/410 */
     }
   }
   return res;
@@ -136,7 +164,7 @@ export interface AvisoVersionDeps {
   /** Suscripciones de alumnos (rol ALUMNO o staff que también entrena). */
   suscripcionesDeAlumnos(): Promise<SuscripcionPush[]>;
   enviar: ProcesarPushDeps["enviar"];
-  eliminarSuscripcion: ProcesarPushDeps["eliminarSuscripcion"];
+  eliminarSuscripcion(id: string): Promise<void>;
 }
 
 export async function avisarVersionNueva(deps: AvisoVersionDeps): Promise<ResultadoPush> {

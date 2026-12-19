@@ -25,7 +25,7 @@ function deps(over: Partial<ProcesarPushDeps> & { pendientes?: string[]; subs?: 
     reclamarPendientes: vi.fn().mockResolvedValue(pendientes.map((d, i) => ({ id: `c${i}`, destinatario_id: d }))),
     suscripciones: vi.fn().mockResolvedValue(subs),
     enviar: vi.fn().mockResolvedValue(201),
-    eliminarSuscripcion: vi.fn().mockResolvedValue(undefined),
+    eliminarSuscripciones: vi.fn().mockResolvedValue(undefined),
     ...resto,
   } satisfies ProcesarPushDeps;
 }
@@ -57,7 +57,60 @@ describe("enviar-push: procesarCola", () => {
     const d = deps({ pendientes: ["u1"], subs: [sub("s1", "u1"), sub("s2", "u1"), sub("s3", "u1")], enviar });
     const r = await procesarCola(d);
     expect(r).toMatchObject({ expiradas: 1, fallidos: 2, enviados: 0 });
-    expect(d.eliminarSuscripcion).toHaveBeenCalledWith("s1");
+    expect(d.eliminarSuscripciones).toHaveBeenCalledWith(["s1"]);
+  });
+
+  it("OPT-22: los envíos van en paralelo con tope de concurrencia", async () => {
+    const usuarios = Array.from({ length: 40 }, (_, i) => `u${i}`);
+    let enVuelo = 0;
+    let maxEnVuelo = 0;
+    const enviar = vi.fn(async () => {
+      enVuelo++;
+      maxEnVuelo = Math.max(maxEnVuelo, enVuelo);
+      await new Promise((r) => setTimeout(r, 50));
+      enVuelo--;
+      return 201;
+    });
+    const d = deps({ pendientes: usuarios, subs: usuarios.map((u) => sub(`s-${u}`, u)), enviar });
+    const r = await procesarCola(d, 100, 8);
+    expect(r).toEqual({ procesados: 40, enviados: 40, sinSuscripcion: 0, expiradas: 0, fallidos: 0 });
+    expect(enviar).toHaveBeenCalledTimes(40);
+    expect(maxEnVuelo).toBe(8);
+    expect(d.eliminarSuscripciones).not.toHaveBeenCalled();
+  });
+
+  it("OPT-22: un enviar que rechaza no impide contar los demás ni supera la concurrencia; las vencidas se borran juntas", async () => {
+    let enVuelo = 0;
+    let maxEnVuelo = 0;
+    const respuestas: Record<string, number | Error> = { s1: 410, s2: new Error("red"), s3: 201, s4: 404, s5: 201 };
+    const enviar = vi.fn(async (s: SuscripcionPush) => {
+      enVuelo++;
+      maxEnVuelo = Math.max(maxEnVuelo, enVuelo);
+      await new Promise((r) => setTimeout(r, 5));
+      enVuelo--;
+      const v = respuestas[s.id]!;
+      if (v instanceof Error) throw v;
+      return v;
+    });
+    const subs = ["s1", "s2", "s3", "s4", "s5"].map((id, i) => sub(id, `u${i}`));
+    const d = deps({ pendientes: ["u0", "u1", "u2", "u3", "u4"], subs, enviar });
+    const r = await procesarCola(d, 100, 2);
+    expect(r).toEqual({ procesados: 5, enviados: 2, sinSuscripcion: 0, expiradas: 2, fallidos: 1 });
+    expect(maxEnVuelo).toBe(2);
+    expect(d.eliminarSuscripciones).toHaveBeenCalledTimes(1);
+    expect((d.eliminarSuscripciones as Mock).mock.calls[0]![0].slice().sort()).toEqual(["s1", "s4"]);
+  });
+
+  it("OPT-22: si el borrado en lote falla, el resultado del lote no cambia", async () => {
+    const enviar = vi.fn().mockResolvedValueOnce(410).mockResolvedValueOnce(201);
+    const d = deps({
+      pendientes: ["u1"],
+      subs: [sub("s1", "u1"), sub("s2", "u1")],
+      enviar,
+      eliminarSuscripciones: vi.fn().mockRejectedValue(new Error("db")),
+    });
+    const r = await procesarCola(d);
+    expect(r).toEqual({ procesados: 1, enviados: 1, sinSuscripcion: 0, expiradas: 1, fallidos: 0 });
   });
 
   it("emite payload diferenciado sin PII para SESION_COMPLETADA (singular y plural) y agrupa por (destinatario_id, tipo)", async () => {
