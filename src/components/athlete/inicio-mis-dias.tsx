@@ -346,7 +346,9 @@ export function InicioMisDias() {
     return Math.floor(diffMs / (1000 * 60 * 60 * 24));
   }, [student]);
 
-  const debeRecordarPeso = !recordatorioDescartado && diasSinActualizarPeso >= 30;
+  // GOZS-1642 (OPT-09, decisión de Gabriel): a los 60 días del último cambio real del perfil. El
+  // `updated_at` en caché ya no se renueva con cada entrenamiento, porque el plan solo baja si el perfil cambia.
+  const debeRecordarPeso = !recordatorioDescartado && diasSinActualizarPeso >= 60;
 
   const showToast = (message: string, variant: "ok" | "warn" = "ok", canUndo = false) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
