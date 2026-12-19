@@ -27,6 +27,15 @@ import type { AthleteGet, AthleteSet, AthleteStoreState } from "./types";
 let activeMiProgresoPromise: Promise<void> | null = null;
 let miProgresoPendienteRefetch = false;
 
+// OPT-20 (GOZS-1643): clave (usuario, sesión, ejercicios) de la última descarga de «la última vez» que salió bien
+// o está en curso. Solo en memoria: cubre los montajes repetidos de useLiveWorkout y las reconexiones.
+let ultimaVezClave: string | null = null;
+
+/** Olvida la clave de deduplicación de `cargarUltimaVez` (tests y cambios de usuario). */
+export function reiniciarDedupUltimaVez(): void {
+  ultimaVezClave = null;
+}
+
 /** Descarta el refresco pendiente de `cargarMiProgreso` (lo usa `resetSessionToDefaults`). */
 export function cancelarRefetchMiProgreso(): void {
   miProgresoPendienteRefetch = false;
@@ -259,6 +268,11 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
 
       const resolvedAlumnoId = resolverAlumnoIdParaEscritura(get(), session);
       const alumnoId = resolvedAlumnoId && esUuid(resolvedAlumnoId) ? resolvedAlumnoId : null;
+      // La clave incluye al usuario de la sesión de auth guardada y al alumno pedido: si cambia la persona en el
+      // mismo dispositivo con la misma sesión por defecto, se vuelve a pedir y no se muestra la marca de otro.
+      const clave = JSON.stringify([getStorageUser(), alumnoId, session.id, [...ids].sort()]);
+      if (clave === ultimaVezClave) return;
+      ultimaVezClave = clave;
       set({ cargandoUltimaVez: true });
       try {
         // GOZS-1255: 1 sola lectura para todo el día (las 50 series más recientes de cada ejercicio).
@@ -276,6 +290,8 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
           marcas: { ...s.marcas, ...nuevasMarcas },
         }));
       } catch (e) {
+        // Si falló, la próxima llamada vuelve a pedir.
+        if (ultimaVezClave === clave) ultimaVezClave = null;
         console.warn("No se pudo descargar «la última vez»:", e);
       } finally {
         set({ cargandoUltimaVez: false });
