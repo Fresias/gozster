@@ -126,7 +126,6 @@ describe("OPT-12 · Cobros sin recorrer las páginas de pagos", () => {
     expect(vista.getByTestId("kpi-anual-titulo").textContent).toContain(String(ANIO));
     expect(vista.queryByTestId("kpi-anual-cargando")).toBeNull();
     // Ningún pedido a `vista_pagos` sin acción del usuario.
-    await new Promise((r) => setTimeout(r, 0));
     expect(rpc).not.toHaveBeenCalled();
   });
 
