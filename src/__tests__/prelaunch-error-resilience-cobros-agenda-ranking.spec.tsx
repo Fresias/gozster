@@ -92,6 +92,13 @@ afterEach(() => vi.restoreAllMocks());
 describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
   it("GIVEN perfilesRes.error en cargarCobros THEN el store expone el error real (no mapea en silencio)", async () => {
     mocks.browserClient = crearCliente({ perfiles: { data: null, error: ERROR_DB } });
+    // OPT-12: los perfiles se leen por los ids de los alumnos de las cuotas cargadas.
+    mocks.fetchCobros = vi.fn().mockResolvedValue({
+      ...DATASET_VACIO,
+      cobros: [{ id: "c-1", alumno_id: "alu-1", contratacion_id: "k-1", estado: "PENDIENTE", monto: 1, fecha_vencimiento: "2999-01-01" }],
+      cursorCuotasPagadas: null,
+      cuotasImpagasAlTope: false,
+    });
     await useCobrosStore.getState().cargarCobros();
     const { error, cargando } = useCobrosStore.getState();
     expect(cargando).toBe(false);
@@ -109,12 +116,16 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
     expect(datos.pagos).toEqual([]);
   });
 
-  it("GIVEN carga correcta THEN initialError es null y solo se lee la primera página de pagos (GOZS-1408, GOZS-1446)", async () => {
+  it("GIVEN carga correcta THEN initialError es null y solo se lee la primera página de pagos y el agregado de ingresos (GOZS-1408, GOZS-1446, OPT-12)", async () => {
     const from = vi.spyOn(mocks.browserClient, "from");
     const datos = await cargarDatosCobros("ADMIN");
     expect(datos.initialError).toBeNull();
     expect(from.mock.calls.map(([t]) => t)).toEqual([]);
-    expect(mocks.browserClient.rpc.mock.calls.map(([n]: [string]) => n)).toEqual(["vista_pagos"]);
+    // OPT-12: como máximo 1 pedido a `vista_pagos` y 1 a `kpi_ingresos_mensuales`, en paralelo.
+    expect(mocks.browserClient.rpc.mock.calls.map(([n]: [string]) => n).sort()).toEqual([
+      "kpi_ingresos_mensuales",
+      "vista_pagos",
+    ]);
     expect(mocks.fetchCobros).not.toHaveBeenCalled();
     expect(mocks.serverClient.rpc).not.toHaveBeenCalled();
   });

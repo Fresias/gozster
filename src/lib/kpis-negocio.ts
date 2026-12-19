@@ -6,7 +6,7 @@ import type {
   PlanMembresia,
 } from "@/types/database.types";
 import { esSinEntrenar7d } from "@/lib/sin-entrenar";
-import type { PagoMensualInput } from "@/lib/kpi-anual";
+import type { IngresosMensuales, PagoMensualInput } from "@/lib/kpi-anual";
 import { esAlumno } from "@/lib/es-alumno";
 
 export interface PeriodoKpisNegocio {
@@ -125,6 +125,37 @@ export function totalCobradoEnRango(
     if (dia < rango.desde || dia > rango.hasta) continue;
     total += Number(p.montoCobrado ?? p.monto ?? 0);
     cantidad++;
+  }
+  return { total, cantidad };
+}
+
+/**
+ * OPT-12: total cobrado del rango desde `kpi_ingresos_mensuales`. "dia" suma el detalle por día (semana);
+ * "mes" suma los grupos de los meses del rango (últimos 3 meses). Suma también los pagos registrados en
+ * la sesión después de leer el agregado.
+ */
+export function cobradoEnRangoDesdeIngresos(
+  agregado: Pick<IngresosMensuales, "meses" | "dias">,
+  rango: RangoPeriodoResultado,
+  granularidad: "dia" | "mes",
+  pagosLocales: ReadonlyArray<Pick<PagoMensualInput, "monto" | "montoCobrado" | "fechaPago">> = [],
+): { total: number; cantidad: number } {
+  const local = totalCobradoEnRango(pagosLocales, rango);
+  let total = local.total;
+  let cantidad = local.cantidad;
+  if (granularidad === "dia") {
+    for (const d of agregado.dias) {
+      if (d.dia < rango.desde || d.dia > rango.hasta) continue;
+      total += Number(d.total);
+      cantidad += Number(d.cantidad);
+    }
+  } else {
+    const desdeMes = `${rango.desde.slice(0, 7)}-01`;
+    for (const m of agregado.meses) {
+      if (m.mes < desdeMes || m.mes > rango.hasta) continue;
+      total += Number(m.total);
+      cantidad += Number(m.cantidad);
+    }
   }
   return { total, cantidad };
 }

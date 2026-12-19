@@ -14,7 +14,7 @@ const red = vi.hoisted(() => {
   const query = (tabla: string) => {
     tablas.push(tabla);
     const chain: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "order", "limit", "range", "gte", "lte", "or", "is", "not"]) chain[m] = () => chain;
+    for (const m of ["select", "eq", "neq", "in", "order", "limit", "range", "gte", "lte", "or", "is", "not"]) chain[m] = () => chain;
     chain.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok);
     return chain;
   };
