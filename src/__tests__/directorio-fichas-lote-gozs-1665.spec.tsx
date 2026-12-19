@@ -72,7 +72,6 @@ function crearCliente() {
 }
 
 const contar = (pedidos: Pedido[], tabla: string) => pedidos.filter((p) => p.tabla === tabla).length;
-const esperarLotes = () => new Promise((r) => setTimeout(r, 0));
 
 function renderListado() {
   return render(
@@ -112,7 +111,8 @@ describe("GOZS-1665 · listado de alumnos sin N+1", () => {
         const fila = vista.getByTestId(`fila-${id}`);
         fireEvent.mouseEnter(fila);
         fireEvent.pointerDown(fila);
-        await esperarLotes();
+        // Espera el pedido de esa fila (devuelve el lote en curso; no agrega pedidos).
+        await useCoachStudioStore.getState().cargarFichaAlumnoLazy(id);
       }
     }
     // Abrir la ficha (efecto de la vista) también pide la parte comercial del alumno.
