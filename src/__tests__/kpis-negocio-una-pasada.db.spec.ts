@@ -183,7 +183,7 @@ beforeAll(async () => {
 }, 300_000);
 
 describe("GOZS-1644 · OPT-14 · obtener_kpis_negocio en una pasada (PGlite)", () => {
-  it("la migración OPT-14 existe y es la última que redefine la función", () => {
+  it("la migración OPT-14 existe", () => {
     expect(listarMigraciones()).toContain(MIGRACION_OPT14);
   });
 
