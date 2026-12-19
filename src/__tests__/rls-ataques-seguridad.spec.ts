@@ -2565,16 +2565,18 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
     });
 
     describe("Precios, pagos y finanzas", () => {
-      it("planes_membresia_precios: anon rechazado; solo ADMIN inserta; nadie actualiza ni borra", async () => {
+      // GOZS-1639: inserta quien opera dinero (ADMIN o ENTRENADOR con acceso_financiero, como C1).
+      it("planes_membresia_precios: anon rechazado; inserta ADMIN o entrenador con acceso financiero; nadie actualiza ni borra", async () => {
         expect(await codigo(como("anon", null, `SELECT * FROM public.planes_membresia_precios`))).toBe("42501");
         expect(await codigo(como("authenticated", A1, `SELECT * FROM public.planes_membresia_precios`))).toBe("OK");
         const insertar = `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde) VALUES ('${MEMBRESIA_ID}', 99999, DATE '2099-01-01')`;
-        for (const sub of [A1, C1, C_AJENO10]) {
+        for (const sub of [A1, C_AJENO10]) {
           expect(await codigo(como("authenticated", sub, insertar)), `INSERT ${sub}`).toBe("42501");
         }
         expect(await codigo(como("anon", null, insertar))).toBe("42501");
         expect(await contarComo("authenticated", ADMIN, "planes_membresia_precios", `precio = 99999`)).toBe(0);
         expect(await codigo(como("authenticated", ADMIN, insertar))).toBe("OK");
+        expect(await codigo(como("authenticated", C1, insertar.replace("2099-01-01", "2099-02-01")))).toBe("OK");
         for (const sub of [A1, C1, ADMIN]) {
           expect(await codigo(como("authenticated", sub, `UPDATE public.planes_membresia_precios SET precio = 1`)), `UPDATE ${sub}`).toBe("42501");
           expect(await codigo(como("authenticated", sub, `DELETE FROM public.planes_membresia_precios`)), `DELETE ${sub}`).toBe("42501");
