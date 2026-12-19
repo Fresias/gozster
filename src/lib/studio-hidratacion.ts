@@ -253,6 +253,7 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     estadosAlumno: conservarFichaComercial ? prev.estadosAlumno : dataset.estadosAlumno,
     alumnoActividades: conservarFichaComercial ? prev.alumnoActividades : dataset.alumnoActividades || [],
     historialCargas: mismaCuenta ? prev.historialCargas : {},
+    fichaAlumno: mismaCuenta ? prev.fichaAlumno : {},
     sustituciones: [],
     isLiveDatabase: true,
     currentUserId: dataset.currentUserId ?? null,

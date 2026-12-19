@@ -372,7 +372,13 @@ export function IslaMetricas1RM({
             </Badge>
           ) : null
         }
-        meta="últimos 2 meses"
+        // OPT-03 (opción A, pendiente de Gabriel): el historial de la ficha llega paginado; se aclara sobre
+        // cuántas sesiones se calcula para que un número menor no se lea como una caída de rendimiento.
+        meta={
+          historialCargas.length > 0
+            ? `últimos 2 meses · sobre las últimas ${historialCargas.length} ${historialCargas.length === 1 ? "sesión cargada" : "sesiones cargadas"}`
+            : "últimos 2 meses"
+        }
         isCollapsed={isCollapsed}
         onToggleCollapse={onToggleCollapse}
         isCanvasMode={isCanvasMode}

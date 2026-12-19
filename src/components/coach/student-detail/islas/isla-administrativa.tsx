@@ -123,6 +123,16 @@ export function IslaAdministrativa({
     }
   }, [ocultarFinanzas, activeTab]);
 
+  // OPT-03: el panel de clases fijas pide sus datos al montarse; se monta recién la primera vez que su
+  // pestaña queda a la vista (gestión desplegada y pestaña activa) y después queda montado.
+  const [gestionAbierta, setGestionAbierta] = React.useState(false);
+  const [clasesFijasVistas, setClasesFijasVistas] = React.useState(false);
+  const pestanaClasesFijas = ocultarFinanzas ? "config" : "contratacion";
+  React.useEffect(() => {
+    if (gestionAbierta && activeTab === pestanaClasesFijas) setClasesFijasVistas(true);
+  }, [gestionAbierta, activeTab, pestanaClasesFijas]);
+  const clasesFijas = clasesFijasVistas ? clasesFijasNode : null;
+
   const tienePlan = Boolean(planActivo && planActivo.trim().length > 0 && planActivo !== "Sin plan asignado");
   const displayPlanActivo = tienePlan ? planActivo! : "Sin plan asignado";
 
@@ -360,6 +370,7 @@ export function IslaAdministrativa({
         <Collapsible
           title={ocultarFinanzas ? "Más gestión de staff y seguimiento" : "Más gestión de la membresía"}
           className="border-t border-border pt-3"
+          onOpenChange={setGestionAbierta}
         >
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mt-3">
           <TabsList className="flex-wrap border-b border-border pb-2">
@@ -394,7 +405,7 @@ export function IslaAdministrativa({
         {!ocultarFinanzas && (
           <div className={activeTab === "contratacion" ? "space-y-4" : "hidden"}>
             {contratacionNode}
-            {clasesFijasNode}
+            {clasesFijas}
           </div>
         )}
 
@@ -405,7 +416,7 @@ export function IslaAdministrativa({
 
         {/* Tab 4: Configuración y Cuestionario */}
         <div className={activeTab === "config" ? "space-y-4" : "hidden"}>
-          {ocultarFinanzas && clasesFijasNode}
+          {ocultarFinanzas && clasesFijas}
           {nivelVistaNode}
           {cuestionarioNode}
           {accesoNode}

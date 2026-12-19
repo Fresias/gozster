@@ -9,6 +9,7 @@ import type {
 } from "@/services/vista-alumnos-service";
 import type {
   AlumnoActividad,
+  AlumnoCuestionarioInicial,
   Cobro,
   Contratacion,
   Database,
@@ -1145,6 +1146,91 @@ export async function fetchHistorialCargasAlumno(
   } catch {
     return null;
   }
+}
+
+/** OPT-03: cursor del historial de la ficha (clave `(fecha, id)`, de la más nueva a la más vieja). */
+export interface CursorHistorialFicha {
+  fecha: string;
+  id: string;
+}
+
+/** OPT-03: entrada de `public.ficha_alumno(p_alumno_id, p_sesiones)`. */
+export interface PaginaFichaAlumno {
+  limite?: number;
+  cursor?: CursorHistorialFicha | null;
+  /** true al pedir más sesiones por scroll: la respuesta trae solo `historial`. */
+  soloHistorial?: boolean;
+}
+
+/** OPT-03: la ficha del alumno en un pedido. Los bloques que no sean `historial` faltan con `soloHistorial`. */
+export interface FichaAlumnoRespuesta {
+  historial: HistoricalLoadEntry[];
+  siguiente: CursorHistorialFicha | null;
+  adherencia?: { fechas: string[]; primera: string | null };
+  cuestionario?: AlumnoCuestionarioInicial | null;
+  cuestionarioRequerido?: boolean | null;
+  rutinas?: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] };
+}
+
+/** Error de la ficha: `sinAcceso` cuando la base respondió 42501 (entrenador ajeno). */
+export class FichaAlumnoError extends Error {
+  constructor(
+    message: string,
+    readonly sinAcceso: boolean,
+  ) {
+    super(message);
+    this.name = "FichaAlumnoError";
+  }
+}
+
+/**
+ * OPT-03 (GOZS-1654): historial paginado, adherencia, cuestionario y rutinas del alumno en 1 RPC.
+ * Reemplaza 8 a 12 lecturas sueltas al abrir la ficha. Lanza `FichaAlumnoError` si la lectura falla.
+ */
+export async function fetchFichaAlumno(
+  alumnoId: string,
+  pagina?: PaginaFichaAlumno,
+  clientParam?: SupabaseClient<Database>,
+): Promise<FichaAlumnoRespuesta> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const p_sesiones = pagina
+    ? ({
+        limite: pagina.limite ?? null,
+        cursor: pagina.cursor ?? null,
+        solo_historial: pagina.soloHistorial ?? false,
+      } as Json)
+    : undefined;
+  const { data, error } = await client.rpc("ficha_alumno", {
+    p_alumno_id: alumnoId,
+    ...(p_sesiones !== undefined ? { p_sesiones } : {}),
+  });
+  if (error || !data || typeof data !== "object") {
+    const sinAcceso = (error as { code?: string } | null)?.code === "42501";
+    throw new FichaAlumnoError(
+      sinAcceso ? "No tenés acceso a la ficha de este alumno." : "No pudimos cargar la ficha del alumno.",
+      sinAcceso,
+    );
+  }
+  type Bruta = {
+    historial?: { filas?: HistoricalLoadEntry[] | null; siguiente?: CursorHistorialFicha | null };
+    adherencia?: { fechas?: string[] | null; primera?: string | null };
+    cuestionario?: AlumnoCuestionarioInicial | null;
+    cuestionario_requerido?: boolean | null;
+    rutinas?: { dias?: DiaRutina[] | null; ejercicios_en_rutina?: EjercicioEnRutina[] | null };
+  };
+  const r = data as unknown as Bruta;
+  return {
+    historial: r.historial?.filas ?? [],
+    siguiente: r.historial?.siguiente ?? null,
+    ...(r.adherencia
+      ? { adherencia: { fechas: r.adherencia.fechas ?? [], primera: r.adherencia.primera ?? null } }
+      : {}),
+    ...("cuestionario" in r ? { cuestionario: r.cuestionario ?? null } : {}),
+    ...("cuestionario_requerido" in r ? { cuestionarioRequerido: r.cuestionario_requerido ?? null } : {}),
+    ...(r.rutinas
+      ? { rutinas: { dias: r.rutinas.dias ?? [], ejerciciosEnRutina: r.rutinas.ejercicios_en_rutina ?? [] } }
+      : {}),
+  };
 }
 
 export interface SesionFechaResumen {

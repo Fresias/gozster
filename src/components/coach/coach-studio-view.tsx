@@ -1047,23 +1047,38 @@ function CoachStudioViewContenido({
   // GOZS-1095 (B1): la ficha lee sesiones/series reales del alumno al abrirse.
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide recién al abrir ficha, constructor o vista previa.
   const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
-  const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
+  const cargarFichaAlumno = store.cargarFichaAlumno;
   const cargarFichaAlumnoLazy = store.cargarFichaAlumnoLazy;
-  const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno || assignRoutineTarget);
+  // OPT-03: la ficha ya no baja el árbol global de rutinas: `ficha_alumno` trae los días del alumno.
+  // El constructor, la vista previa y la asignación sí lo necesitan.
+  const necesitaArbolRutinas = Boolean(isBuilderModalVisible || previewAlumno || assignRoutineTarget);
   // GOZS-1595: un `sync_studio` con cambios deja las rutinas pendientes (se siguen viendo las ya leídas);
   // con la ficha o el constructor abiertos, se vuelven a pedir en el acto.
   const planesPendientesStore = store.planesPendientes;
+  const fichaAbierta = Boolean(selectedAlumno);
   React.useEffect(() => {
     if (necesitaArbolRutinas) {
       void useCoachStudioStore.getState().asegurarArbolRutinas();
+    } else if (fichaAbierta) {
+      void useCoachStudioStore.getState().asegurarPlanesRutinas();
     }
-  }, [necesitaArbolRutinas, planesPendientesStore]);
+  }, [necesitaArbolRutinas, fichaAbierta, planesPendientesStore]);
   React.useEffect(() => {
     if (idAlumnoFichaLive) {
-      void loadHistorialCargasAlumno(idAlumnoFichaLive);
+      void cargarFichaAlumno(idAlumnoFichaLive);
       void cargarFichaAlumnoLazy(idAlumnoFichaLive);
     }
-  }, [idAlumnoFichaLive, loadHistorialCargasAlumno, cargarFichaAlumnoLazy]);
+  }, [idAlumnoFichaLive, cargarFichaAlumno, cargarFichaAlumnoLazy]);
+  // GOZS-1595: si un sync con cambios vuelve a dejar pendientes las rutinas con la ficha abierta, la ficha
+  // (días de sus rutinas y sesiones) se relee una vez. La primera apertura no cuenta: ya la pidió el efecto de arriba.
+  const planesPendientesPrevio = React.useRef(planesPendientesStore);
+  React.useEffect(() => {
+    const antes = planesPendientesPrevio.current;
+    planesPendientesPrevio.current = planesPendientesStore;
+    if (idAlumnoFichaLive && planesPendientesStore && !antes) {
+      void useCoachStudioStore.getState().cargarFichaAlumno(idAlumnoFichaLive);
+    }
+  }, [planesPendientesStore, idAlumnoFichaLive]);
   // GOZS-1095 (B2): en vivo solo se inyecta una contratación real; la derivada del
   // perfil haría que un alumno "Sin plan" figure "Al día · Pagado" en la ficha.
   // Se lee de lo que este render ya tiene (dataset del servidor o estado suscripto), no con `get()`:

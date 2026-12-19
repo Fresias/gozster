@@ -1,5 +1,5 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { ClasesFijasPanel, CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
+import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import {
   type CanvasLayoutV2,
@@ -370,6 +370,8 @@ export function StudentDetail({
   );
   const chatConv = getConversation(alumno.id, alumno.nombre_completo);
 
+  // TODO(OPT-04): pasar a la lista de staff del arranque (`sync_studio.staff`) cuando traiga el rol; hoy sin
+  // rol un ADMIN figuraría como «Entrenador» en los selectores de transferencia y de apoyo (decisión del PM).
   React.useEffect(() => {
     if (isLiveStudent && staffCoaches.length === 0) {
       void loadStaffCoaches();
@@ -562,7 +564,6 @@ export function StudentDetail({
     cuestionarioProp ?? null,
   );
   const [cuestionarioError, setCuestionarioError] = React.useState<string | null>(null);
-  const [recargaCuestionario, setRecargaCuestionario] = React.useState(0);
   // GOZS-1495: el dataset de Studio (RPC y directorio) no trae la bandera; se confirma en perfiles.
   const [cuestionarioRequerido, setCuestionarioRequerido] = React.useState(alumno.cuestionario_requerido === true);
   const [isUpdatingNivel, setIsUpdatingNivel] = React.useState(false);
@@ -580,6 +581,15 @@ export function StudentDetail({
     setNivelVista(alumno.nivel_vista_alumno ?? "SIMPLE");
   }, [alumno.id, alumno.nivel_vista_alumno]);
 
+  // OPT-03: el cuestionario y la bandera del perfil llegan en `ficha_alumno` (lo pide la vista de Studio
+  // al abrir la ficha). La ficha ya no los consulta por su cuenta.
+  const fichaBloques = useCoachStudioStore((s) => s.fichaAlumno[alumno.id]);
+  const reintentarFicha = React.useCallback(() => {
+    void useCoachStudioStore.getState().cargarFichaAlumno(alumno.id);
+  }, [alumno.id]);
+  const estadoFicha = fichaBloques?.estado;
+  const cuestionarioFicha = fichaBloques?.cuestionario;
+  const requeridoFicha = fichaBloques?.cuestionarioRequerido;
   React.useEffect(() => {
     setCuestionarioRequerido(alumno.cuestionario_requerido === true);
     if (cuestionarioProp !== undefined) {
@@ -587,58 +597,31 @@ export function StudentDetail({
       setCuestionarioError(null);
       return;
     }
-    let isMounted = true;
-    // G12: con alumno real, un fallo de lectura no se disfraza de "cuestionario pendiente".
-    function marcarFalloCuestionario(error: unknown) {
-      if (!isMounted) return;
+    if (!estadoFicha) {
+      setCuestionario(null);
+      setCuestionarioError(null);
+      return;
+    }
+    // Mientras se relee se sigue mostrando lo que había.
+    if (estadoFicha === "cargando") return;
+    if (estadoFicha === "error") {
+      // G12: con alumno real, un fallo de lectura no se disfraza de "cuestionario pendiente".
       const mensaje = "No pudimos cargar el cuestionario inicial del alumno.";
       setCuestionario(null);
       setCuestionarioError(mensaje);
       void reportarErrorApp({
         contexto: "coach.student_detail.cuestionario",
         mensajeHumano: mensaje,
-        error,
+        error: new Error("ficha_alumno falló"),
         payloadResumen: { alumno_id: alumno.id },
       });
+      return;
     }
-    async function loadCuestionario() {
-      try {
-        if (!supabase) {
-          return;
-        }
-        const { data, error } = await supabase
-          .from("alumno_cuestionario_inicial")
-          .select("*")
-          .eq("alumno_id", alumno.id)
-          .maybeSingle();
-        if (error) {
-          marcarFalloCuestionario(error);
-          return;
-        }
-        if (!isMounted) return;
-        setCuestionarioError(null);
-        if (data) {
-          setCuestionario(data as AlumnoCuestionarioInicial);
-          return;
-        }
-        // Sin cuestionario: ¿lo pidió el coach en el alta? Si la lectura falla, queda lo que trajo el perfil.
-        const perfil = await supabase
-          .from("perfiles")
-          .select("cuestionario_requerido")
-          .eq("id", alumno.id)
-          .maybeSingle();
-        if (isMounted && !perfil.error && perfil.data) {
-          setCuestionarioRequerido((perfil.data as { cuestionario_requerido?: boolean }).cuestionario_requerido === true);
-        }
-      } catch (e) {
-        marcarFalloCuestionario(e);
-      }
-    }
-    loadCuestionario();
-    return () => {
-      isMounted = false;
-    };
-  }, [alumno.id, alumno.cuestionario_requerido, cuestionarioProp, recargaCuestionario]);
+    setCuestionarioError(null);
+    setCuestionario(cuestionarioFicha ?? null);
+    // Sin cuestionario: ¿lo pidió el coach en el alta? Si el perfil no lo informa, queda lo que trajo el directorio.
+    if (typeof requeridoFicha === "boolean") setCuestionarioRequerido(requeridoFicha);
+  }, [alumno.id, alumno.cuestionario_requerido, cuestionarioProp, estadoFicha, cuestionarioFicha, requeridoFicha]);
 
   // GOZS-163 (§5): calendario de adherencia. Lee registro_sesiones del alumno con el
   // cliente del coach (RLS lo permite) y arma el modelo con la función pura.
@@ -650,7 +633,6 @@ export function StudentDetail({
   } | null>(null);
   const [estadoAdherencia, setEstadoAdherencia] =
     React.useState<EstadoAdherencia>("cargando");
-  const [recargaAdherencia, setRecargaAdherencia] = React.useState(0);
   const objetivoAdherencia = rutinaActiva
     ? dias.filter((d) => d.plan_id === rutinaActiva.id).length
     : null;
@@ -662,8 +644,9 @@ export function StudentDetail({
     [fuenteAdherencia, objetivoAdherencia],
   );
 
+  // OPT-03: las fechas llegan en el bloque `adherencia` de `ficha_alumno`; la ficha no lee registro_sesiones.
+  const adherenciaFicha = fichaBloques?.adherencia;
   React.useEffect(() => {
-    let isMounted = true;
     // GOZS-1375: el dato llega dentro de una Transition (tipo `revela`) para que el <ViewTransition
     // update> de la tarjeta funda el esqueleto en el contenido. Un setState suelto cambia sin animar.
     function revelarAdherencia(
@@ -676,51 +659,33 @@ export function StudentDetail({
         setEstadoAdherencia(estado);
       });
     }
-    async function cargarAdherencia() {
-      setEstadoAdherencia("cargando");
-      try {
-        if (!supabase) {
-          if (isMounted) {
-            const fallbackSesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
-            const primeraSes = fallbackSesiones[fallbackSesiones.length - 1]?.fecha ?? null;
-            revelarAdherencia({ sesiones: fallbackSesiones, primeraSesion: primeraSes }, "listo");
-          }
-          return;
-        }
-        const desde = new Date(Date.now() - 371 * 86_400_000).toISOString();
-        const [recientes, primera] = await Promise.all([
-          supabase
-            .from("registro_sesiones")
-            .select("fecha")
-            .eq("alumno_id", alumno.id)
-            .gte("fecha", desde)
-            .order("fecha", { ascending: false })
-            .limit(1000),
-          supabase
-            .from("registro_sesiones")
-            .select("fecha")
-            .eq("alumno_id", alumno.id)
-            .order("fecha", { ascending: true })
-            .limit(1),
-        ]);
-        if (recientes.error || primera.error) throw recientes.error ?? primera.error;
-        if (!isMounted) return;
-        let sesiones = (recientes.data ?? []) as { fecha: string }[];
-        if (sesiones.length === 0 && historialCargas && historialCargas.length > 0) {
-          sesiones = historialCargas.map((e) => ({ fecha: e.sesion.fecha }));
-        }
-        const primeraSesion =
-          (primera.data?.[0] as { fecha: string } | undefined)?.fecha ?? (sesiones[sesiones.length - 1]?.fecha ?? null);
-        revelarAdherencia({ sesiones, primeraSesion }, "listo");
-      } catch {
-        if (isMounted) revelarAdherencia(null, "error");
-      }
+    if (!isLiveDatabase) {
+      // Sin base en vivo (demo o vista suelta) se arma con el historial que recibió la ficha.
+      const sesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
+      revelarAdherencia({ sesiones, primeraSesion: sesiones[sesiones.length - 1]?.fecha ?? null }, "listo");
+      return;
     }
-    cargarAdherencia();
-    return () => {
-      isMounted = false;
-    };
-  }, [alumno.id, recargaAdherencia]);
+    if (!estadoFicha) {
+      setFuenteAdherencia(null);
+      setEstadoAdherencia("cargando");
+      return;
+    }
+    if (estadoFicha === "error") {
+      revelarAdherencia(null, "error");
+      return;
+    }
+    if (!adherenciaFicha) {
+      if (estadoFicha === "cargando") setEstadoAdherencia("cargando");
+      return;
+    }
+    const sesiones = adherenciaFicha.fechas.map((fecha) => ({ fecha }));
+    revelarAdherencia(
+      { sesiones, primeraSesion: adherenciaFicha.primera ?? sesiones[sesiones.length - 1]?.fecha ?? null },
+      "listo",
+    );
+    // historialCargas solo alimenta el modo sin base: no hace falta re-ejecutar cuando pagina.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alumno.id, isLiveDatabase, estadoFicha, adherenciaFicha]);
 
   const handleToggleNivelVista = async (nuevoNivel: NivelVistaAlumno) => {
     if (nuevoNivel === nivelVista) return;
@@ -1720,7 +1685,7 @@ export function StudentDetail({
       <AdherenciaCard
         estado={estadoAdherencia}
         data={adherencia}
-        onReintentar={() => setRecargaAdherencia((n) => n + 1)}
+        onReintentar={reintentarFicha}
       />
     </ViewTransition>
   );
@@ -1778,7 +1743,7 @@ export function StudentDetail({
                 variant="outline"
                 size="sm"
                 className="shrink-0"
-                onClick={() => setRecargaCuestionario((n) => n + 1)}
+                onClick={reintentarFicha}
                 data-testid="btn-reintentar-cuestionario"
               >
                 Reintentar
@@ -3267,14 +3232,13 @@ export function StudentDetail({
               isLiveStudent ? (
                 <>
                   {/* Se vuelve a pedir el cupo cuando cambian las actividades (p. ej. al editar «Sin días fijos»). */}
-                  <CupoClasesPanel
-                    key={alumnoActividadesStudio
+                  <ClasesFijasPanel
+                    alumnoId={alumno.id}
+                    claveCupo={alumnoActividadesStudio
                       .filter((a) => a.alumno_id === alumno.id)
                       .map((a) => `${a.actividad}:${a.veces_por_semana}:${a.pase_libre}:${a.sin_dias_fijos}`)
                       .join("|")}
-                    alumnoId={alumno.id}
                   />
-                  <ClasesFijasPanel alumnoId={alumno.id} />
                 </>
               ) : undefined
             }
