@@ -670,9 +670,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const promesa = (async () => {
         const actual = get();
         const res = await fetchPlanesYCompartidosLazy({
-          userId: actual.currentUserId,
           userRol: actual.currentUserRol,
-          alumnoIds: actual.alumnos.map((a) => a.id),
         });
         if (res.planesError) {
           set({ planesError: res.planesError, planesPendientes: false, arbolRutinasPendiente: false });
@@ -916,9 +914,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     recargarRutinasAfectadas: async (planIdsAfectados = []) => {
       const state = get();
       const res = await fetchPlanesYArbolAfectado({
-        userId: state.currentUserId,
-        userRol: state.currentUserRol,
-        alumnoIds: state.alumnos.map((a) => a.id),
         planIdsAfectados,
       });
       if (!res || res.planesError) {
@@ -2205,9 +2200,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
       // ADR-007 T05b: solo planes_entrenamiento + árbol del clon (sin cobros, contrataciones ni catálogo).
       const recarga = await fetchPlanesYArbolAfectado({
-        userId: get().currentUserId,
-        userRol: get().currentUserRol,
-        alumnoIds: get().alumnos.map((a) => a.id),
         planIdsAfectados: [nuevoPlanId],
       });
       const planesFrescos = recarga && !recarga.planesError ? recarga.planes : null;

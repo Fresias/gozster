@@ -166,9 +166,6 @@ export function RutinasLibrary({
    */
   const recargarRutinas = async (planIdsAfectados: string[] = []): Promise<LiveSupabaseDataset> => {
     const res = await fetchPlanesYArbolAfectado({
-      userId: currentUserId,
-      userRol: currentUserRol,
-      alumnoIds: dataset.alumnos.map((a) => a.id),
       planIdsAfectados,
     });
     if (!res || res.planesError) {
@@ -243,9 +240,7 @@ export function RutinasLibrary({
     // (`useCatalogoBajoDemanda`) y lo edita la sección Ejercicios.
     // ADR-007 T05b: recarga acotada a `planes_entrenamiento` + `planes_compartidos` (sin cobros ni perfiles).
     const planesRes = await fetchPlanesYCompartidosLazy({
-      userId: dataset.currentUserId,
       userRol: dataset.currentUserRol,
-      alumnoIds: dataset.alumnos.map((a) => a.id),
     });
     // OPT-15 (GOZS-1667): no se relee el árbol de todos los planes. Queda el ya cargado de los planes que
     // siguen vigentes; si alguno cambió, su `updated_at` no coincide y se vuelve a pedir al abrirlo.

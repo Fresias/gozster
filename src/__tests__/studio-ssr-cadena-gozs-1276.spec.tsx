@@ -252,7 +252,7 @@ describe("GOZS-1276 / ADR-007 T05b · Planes lazy y fetchArbolRutinas", () => {
   it("GIVEN claims de coach WHEN se piden planes lazy THEN no llama getUser ni lee perfiles", async () => {
     const { client, peticiones, getUser } = crearCliente({ claims: CLAIMS_COACH });
 
-    const res = await fetchPlanesYCompartidosLazy({ userId: COACH, userRol: "ENTRENADOR", alumnoIds: [ALUMNO] }, client as never);
+    const res = await fetchPlanesYCompartidosLazy({ userRol: "ENTRENADOR" }, client as never);
 
     expect(getUser).not.toHaveBeenCalled();
     expect(peticiones.some((p) => p.tabla === "perfiles")).toBe(false);

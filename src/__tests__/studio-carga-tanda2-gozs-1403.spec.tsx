@@ -552,7 +552,7 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
     });
 
     const promesa = fetchPlanesYCompartidosLazy(
-      { userId: COACH_ID, userRol: "ENTRENADOR", alumnoIds: [] },
+      { userRol: "ENTRENADOR" },
       mockClientRef.current,
     );
 
@@ -758,9 +758,6 @@ describe("GOZS-1403 · Bloque 4: Recarga liviana de rutinas y userId síncrono e
 
     const res = await fetchPlanesYArbolAfectado(
       {
-        userId: COACH_ID,
-        userRol: "ENTRENADOR",
-        alumnoIds: [ALUMNO_ID],
         planIdsAfectados: [PLAN_A_ID],
       },
       mockClientRef.current,
