@@ -2618,6 +2618,23 @@ http
       }
     }
 
+    // `select(..., { count: "exact", head: true })`: HEAD sin cuerpo y el total en Content-Range, como
+    // PostgREST. Lo usa el conteo de uso de un ejercicio al pedir su borrado (OPT-15, GOZS-1667).
+    if (req.method === "HEAD" && tabla) {
+      const filas = Array.isArray(fixtures[tabla]) ? fixtures[tabla] : [];
+      const total = applyPostgrestQuery(tabla, filas, parsedUrl.searchParams, activeUser, undefined).length;
+      res.writeHead(200, {
+        "content-type": "application/json",
+        "content-range": `*/${total}`,
+        "access-control-allow-origin": req.headers.origin || "*",
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "*",
+        "access-control-allow-methods": "*",
+        "access-control-expose-headers": "content-range",
+      });
+      return res.end();
+    }
+
     if ((req.method === "POST" || req.method === "PATCH" || req.method === "PUT" || req.method === "DELETE") && pathname.startsWith("/rest/v1/")) {
       const rawBuf = await readRawBody(req);
       const body = tryParseJson(rawBuf);
