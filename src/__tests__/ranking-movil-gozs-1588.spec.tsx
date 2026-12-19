@@ -82,8 +82,9 @@ const montados: Array<() => void> = [];
 afterEach(() => {
   while (montados.length > 0) montados.pop()!();
 });
+// Las RPC del mock resuelven en microtareas: se vacía la cola, sin esperar un tiempo fijo.
 const esperar = async () => {
-  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 50; i++) await Promise.resolve();
 };
 
 async function abrir() {
