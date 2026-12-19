@@ -228,10 +228,16 @@ interface CoachStudioState {
   asegurarAlumnosDirectorio: (opciones?: { forzar?: boolean }) => Promise<void>;
   /** ADR-007 T05b: carga comercial y de actividades acotada a 1 alumno al abrir su ficha. */
   cargarFichaAlumnoLazy: (alumnoId: string) => Promise<void>;
-  /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
-  cargarArbolRutinas: () => Promise<void>;
-  /** GOZS-1403: pide el árbol días/ejercicios solo si sigue pendiente (lazy al entrar/señalar Rutinas o abrir ficha). */
-  asegurarArbolRutinas: () => Promise<void>;
+  /**
+   * OPT-15 (GOZS-1667): árboles por plan ya cargados. La clave es el id del plan y `version` es el
+   * `updated_at` del plan cuando se pidió; los días y ejercicios viven en `dias` y `ejerciciosEnRutina`.
+   */
+  arbolesPlan: Record<string, ArbolDePlanEstado>;
+  /**
+   * OPT-15 (GOZS-1667): pide el árbol de un solo plan al abrirlo. No pide nada si ya está cargado con el
+   * mismo `updated_at` que tiene la lista. Reemplaza a la carga del árbol de todos los planes.
+   */
+  asegurarArbolDePlan: (planId: string) => Promise<void>;
   /** GOZS-1403: recarga liviana tras guardar, asignar o archivar una rutina (solo planes + árbol afectado). */
   recargarRutinasAfectadas: (planIdsAfectados?: string[]) => Promise<PlanEntrenamiento[] | null>;
   /** OPT-07: aplica el plan, su árbol y los otros planes que devolvió `guardar_rutina_con_arbol`, sin releer. */
@@ -457,7 +463,70 @@ export interface FichaAlumnoEstado {
   errorMas?: boolean;
 }
 
-let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> } | null = null;
+/** OPT-15: estado del árbol de un plan en `arbolesPlan`. */
+export interface ArbolDePlanEstado {
+  /** `updated_at` del plan en la lista cuando se pidió el árbol. */
+  version: string | null;
+  estado: "cargando" | "listo" | "error";
+}
+
+/** OPT-15: tope de árboles por plan en memoria; al pasarlo se descarta el abierto hace más tiempo. */
+export const MAX_ARBOLES_PLAN = 50;
+
+/**
+ * OPT-15: true si el árbol del plan está en el store y corresponde a la versión de la lista. Sin base en
+ * vivo (demo) el árbol completo ya está en memoria. Sin plan (rutina nueva) no hay nada que esperar.
+ */
+export function arbolDePlanListo(
+  state: Pick<CoachStudioState, "isLiveDatabase" | "planes" | "arbolesPlan">,
+  planId: string | null | undefined,
+): boolean {
+  if (!planId || !state.isLiveDatabase) return true;
+  const registro = state.arbolesPlan[planId];
+  if (!registro || registro.estado !== "listo") return false;
+  const plan = state.planes.find((p) => p.id === planId);
+  return registro.version === (plan?.updated_at ?? null);
+}
+
+type ArbolRutinas = { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] };
+
+/** OPT-15: saca del árbol en memoria los planes dados y suma el árbol nuevo de los que llegan. */
+function reemplazarArbolDePlanes(
+  prev: ArbolRutinas,
+  quitar: ReadonlySet<string>,
+  arbol: ArbolRutinas,
+): ArbolRutinas {
+  const diasQuitados = new Set(prev.dias.filter((d) => quitar.has(d.plan_id)).map((d) => d.id));
+  return {
+    dias: [...prev.dias.filter((d) => !quitar.has(d.plan_id)), ...arbol.dias].sort((a, b) => a.orden - b.orden),
+    ejerciciosEnRutina: [
+      ...prev.ejerciciosEnRutina.filter((e) => !diasQuitados.has(e.dia_id)),
+      ...arbol.ejerciciosEnRutina,
+    ].sort((a, b) => a.orden - b.orden),
+  };
+}
+
+/**
+ * OPT-15: registra árboles listos (el último queda como el más reciente) y devuelve los planes que salen
+ * por el tope de `MAX_ARBOLES_PLAN`.
+ */
+function registrarArboles(
+  previos: Record<string, ArbolDePlanEstado>,
+  listos: Record<string, string | null>,
+): { arbolesPlan: Record<string, ArbolDePlanEstado>; descartados: string[] } {
+  const siguiente: Record<string, ArbolDePlanEstado> = {};
+  for (const [id, reg] of Object.entries(previos)) if (!(id in listos)) siguiente[id] = reg;
+  for (const [id, version] of Object.entries(listos)) siguiente[id] = { version, estado: "listo" };
+  const descartados: string[] = [];
+  const idsListos = Object.keys(siguiente).filter((id) => siguiente[id]?.estado === "listo");
+  for (const id of idsListos.slice(0, Math.max(0, idsListos.length - MAX_ARBOLES_PLAN))) {
+    delete siguiente[id];
+    descartados.push(id);
+  }
+  return { arbolesPlan: siguiente, descartados };
+}
+
+const arbolesPlanEnCurso = new Map<string, Promise<void>>();
 let planesRutinasEnCurso: Promise<void> | null = null;
 let alumnosDirectorioEnCurso: Promise<void> | null = null;
 const fichasLazyEnCurso = new Map<string, Promise<void>>();
@@ -494,6 +563,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     currentUserId: null,
     currentUserRol: null,
     arbolRutinasPendiente: false,
+    arbolesPlan: {},
     planesPendientes: false,
     hayMasAlumnosDirectorio: false,
     cursorDirectorioSiguiente: null,
@@ -808,39 +878,39 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       }
     },
 
-    cargarArbolRutinas: async () => {
-      const planes = get().planes;
-      if (arbolRutinasEnCurso && arbolRutinasEnCurso.planes === planes) {
-        return arbolRutinasEnCurso.promesa;
-      }
-      const promesa = (async () => {
-        const arbol = await fetchArbolRutinas(planes.map((p) => p.id));
-        // Si otra carga reemplazó los planes mientras tanto, ya trajo su propio árbol.
-        if (!arbol || get().planes !== planes) return;
-        set({
-          dias: arbol.dias,
-          ejerciciosEnRutina: arbol.ejerciciosEnRutina,
-          arbolRutinasPendiente: false,
-        });
-      })();
-      const registro = { planes, promesa };
-      arbolRutinasEnCurso = registro;
-      void promesa.finally(() => {
-        if (arbolRutinasEnCurso === registro) arbolRutinasEnCurso = null;
-      });
-      return promesa;
-    },
+    asegurarArbolDePlan: async (planId) => {
+      if (!get().isLiveDatabase || typeof planId !== "string" || planId.length === 0) return;
+      // La versión sale de la lista: si las rutinas quedaron pendientes tras un sync, se piden primero.
+      if (get().planesPendientes) await get().asegurarPlanesRutinas();
+      if (arbolDePlanListo(get(), planId)) return;
+      const existente = arbolesPlanEnCurso.get(planId);
+      if (existente) return existente;
 
-    asegurarArbolRutinas: async () => {
-      const state = get();
-      if (
-        state.planesPendientes ||
-        (state.isLiveDatabase && state.planes.length === 0 && state.arbolRutinasPendiente && !state.planesError)
-      ) {
-        await get().asegurarPlanesRutinas();
-      }
-      if (!get().arbolRutinasPendiente || get().planesError) return;
-      await get().cargarArbolRutinas();
+      const usuario = get().currentUserId;
+      const version = get().planes.find((p) => p.id === planId)?.updated_at ?? null;
+      const marcar = (estado: ArbolDePlanEstado["estado"]) =>
+        set((prev) => ({ arbolesPlan: { ...prev.arbolesPlan, [planId]: { version, estado } } }));
+      const promesa = (async () => {
+        marcar("cargando");
+        const arbol = await fetchArbolRutinas([planId]);
+        // R-01: si cambió la cuenta mientras tanto, el store ya se reinició y este árbol no es de ella.
+        if (get().currentUserId !== usuario) return;
+        if (!arbol) {
+          marcar("error");
+          return;
+        }
+        set((prev) => {
+          const { arbolesPlan, descartados } = registrarArboles(prev.arbolesPlan, { [planId]: version });
+          return {
+            ...reemplazarArbolDePlanes(prev, new Set([planId, ...descartados]), arbol),
+            arbolesPlan,
+          };
+        });
+      })().finally(() => {
+        arbolesPlanEnCurso.delete(planId);
+      });
+      arbolesPlanEnCurso.set(planId, promesa);
+      return promesa;
     },
 
     recargarRutinasAfectadas: async (planIdsAfectados = []) => {
@@ -879,10 +949,23 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             (a, b) => a.orden - b.orden,
           );
         }
+        // OPT-15: el árbol releído de los planes afectados queda como versión cargada.
+        const versiones: Record<string, string | null> = {};
+        if (res.arbolAfectado) {
+          for (const id of res.planIdsAfectados) {
+            const plan = res.planes.find((p) => p.id === id);
+            if (plan) versiones[id] = plan.updated_at ?? null;
+          }
+        }
+        const { arbolesPlan, descartados } = registrarArboles(prev.arbolesPlan, versiones);
         return {
           planes: res.planes,
-          dias: nextDias,
-          ejerciciosEnRutina: nextEer,
+          ...reemplazarArbolDePlanes(
+            { dias: nextDias, ejerciciosEnRutina: nextEer },
+            new Set(descartados),
+            { dias: [], ejerciciosEnRutina: [] },
+          ),
+          arbolesPlan,
           planesError: null,
         };
       });
@@ -894,7 +977,18 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       // OPT-07: la RPC ya devolvió el plan, su árbol y los otros planes que tocó; no se relee nada.
       // ADR-007 T07: la fusión de la Biblioteca baja al guardar una rutina, no en el primer paint.
       const { fusionarRutinaGuardada } = await import("@/lib/rutinas-biblioteca");
-      set((prev) => fusionarRutinaGuardada(prev, plan, guardada, guardada.otrosPlanes));
+      set((prev) => {
+        const fusion = fusionarRutinaGuardada(prev, plan, guardada, guardada.otrosPlanes);
+        // OPT-15: el árbol que devolvió el guardado queda en la caché por plan con su `updated_at` nuevo.
+        const { arbolesPlan, descartados } = registrarArboles(prev.arbolesPlan, {
+          [plan.id]: plan.updated_at ?? null,
+        });
+        return {
+          ...fusion,
+          ...reemplazarArbolDePlanes(fusion, new Set(descartados), { dias: [], ejerciciosEnRutina: [] }),
+          arbolesPlan,
+        };
+      });
       // ADR-007 T06: sincroniza plan activo en snapshot local tras guardar la rutina.
       const userId = get().currentUserId;
       if (userId && plan.alumno_id && plan.estado === "ACTIVO") {
@@ -2375,7 +2469,7 @@ export const useCoachStudio = useCoachStudioStore;
 registerScopedStore({
   id: "coach-studio",
   reset: () => {
-    arbolRutinasEnCurso = null;
+    arbolesPlanEnCurso.clear();
     useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
   },
 });

@@ -20,6 +20,7 @@ import { Field } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { StudioButton } from "@/components/coach/glass";
+import { useArbolDePlan } from "@/lib/studio-hidratacion";
 import {
   PLANTILLAS_GENERICAS,
   type PlantillaGenerica,
@@ -149,6 +150,11 @@ export function AssignRoutinePreviewModal({
   // Si un filtro oculta la elegida, queda elegida la primera visible
   const plantillaSeleccionada: RutinaAsignable | undefined =
     plantillas.find((p) => p.id === selectedPlantillaId) || plantillas[0];
+  // OPT-15 (GOZS-1667): el detalle de días de una plantilla propia o de alumno se pide al elegirla.
+  // Las genéricas son del catálogo fijo y ya traen sus días.
+  const arbolSeleccionada = useArbolDePlan(
+    isOpen && plantillaSeleccionada && plantillaSeleccionada.origen !== "generica" ? plantillaSeleccionada.id : null,
+  );
 
   const abierto = isOpen && alumno !== null;
   useVolverFoco(abierto);
@@ -345,9 +351,11 @@ export function AssignRoutinePreviewModal({
                       <span className="s-t-label text-muted-foreground">
                         Previsualización de la Rutina
                       </span>
-                      <span className="s-t-sec text-subtle-foreground">
-                        {plantillaSeleccionada.dias.length} Día(s) · {totalEjercicios} Ejercicios
-                      </span>
+                      {arbolSeleccionada.listo && (
+                        <span className="s-t-sec text-subtle-foreground">
+                          {plantillaSeleccionada.dias.length} Día(s) · {totalEjercicios} Ejercicios
+                        </span>
+                      )}
                     </div>
                     <h3 className="s-t-bs mt-1 text-foreground">{plantillaSeleccionada.nombre}</h3>
                     {plantillaSeleccionada.comentarios && (
@@ -356,6 +364,17 @@ export function AssignRoutinePreviewModal({
                       </p>
                     )}
                   </div>
+
+                  {!arbolSeleccionada.listo && (
+                    <div className="s-t-sec flex flex-col items-start gap-2 text-muted-foreground" role="status" data-testid="preview-rutina-cargando">
+                      <p>{arbolSeleccionada.error ? "No pudimos cargar los días de esta rutina." : "Cargando los días de la rutina…"}</p>
+                      {arbolSeleccionada.error && (
+                        <StudioButton variant="secondary" size="sm" onClick={arbolSeleccionada.reintentar}>
+                          Reintentar
+                        </StudioButton>
+                      )}
+                    </div>
+                  )}
 
                   {/* Detalle de Días y Ejercicios */}
                   <div className="space-y-4">

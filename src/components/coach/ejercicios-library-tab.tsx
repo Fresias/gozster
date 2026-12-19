@@ -277,6 +277,7 @@ export function EjerciciosLibraryTab({
 
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [deletingEjercicio, setDeletingEjercicio] = React.useState<Ejercicio | null>(null);
+  const [usoAlBorrar, setUsoAlBorrar] = React.useState<{ id: string; cantidad: number } | null>(null);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const handleDeleteDialogOpenChange = (open: boolean) => {
     setDeleteError(null);
@@ -492,6 +493,22 @@ export function EjerciciosLibraryTab({
     setDeletingEjercicio(ej);
     setDeleteError(null);
     setDeleteDialogOpen(true);
+    // OPT-15 (GOZS-1667): el árbol de rutinas ya no está entero en memoria; el uso se cuenta en la base
+    // al pedir el borrado (decisión del PM en GOZS-1658). Si la consulta falla, queda el conteo local.
+    setUsoAlBorrar(null);
+    void (async () => {
+      try {
+        const supabase = createClient();
+        if (!supabase || typeof supabase.from !== "function") return;
+        const { count, error } = await supabase
+          .from("ejercicios_en_rutina")
+          .select("id", { count: "exact", head: true })
+          .eq("ejercicio_id", ej.id);
+        if (!error && typeof count === "number") setUsoAlBorrar({ id: ej.id, cantidad: count });
+      } catch {
+        // Sin red: el borrado igual lo frena la FK si el ejercicio está en una rutina.
+      }
+    })();
   };
 
   /** G12: el fallo real queda visible en el diálogo (que sigue abierto) y reportado, sin mutar la lista local. */
@@ -614,8 +631,7 @@ export function EjerciciosLibraryTab({
 
   const handleConfirmarEliminar = async () => {
     if (!deletingEjercicio) return;
-    const cantEnUso = conteoUso.get(deletingEjercicio.id) ?? 0;
-    if (cantEnUso > 0) {
+    if (deletingEnUsoCount > 0) {
       // Bloqueado: en uso
       return;
     }
@@ -659,7 +675,12 @@ export function EjerciciosLibraryTab({
     }
   };
 
-  const deletingEnUsoCount = deletingEjercicio ? conteoUso.get(deletingEjercicio.id) ?? 0 : 0;
+  const deletingEnUsoCount = deletingEjercicio
+    ? Math.max(
+        conteoUso.get(deletingEjercicio.id) ?? 0,
+        usoAlBorrar?.id === deletingEjercicio.id ? usoAlBorrar.cantidad : 0,
+      )
+    : 0;
 
   return (
     <div className="space-y-4" data-testid="ejercicios-library-tab">

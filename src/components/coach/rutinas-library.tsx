@@ -45,7 +45,6 @@ import {
   conteosDePlan,
 } from "@/lib/rutinas-biblioteca";
 import {
-  fetchArbolRutinas,
   fetchPlanesYArbolAfectado,
   fetchPlanesYCompartidosLazy,
   type LiveSupabaseDataset,
@@ -248,10 +247,8 @@ export function RutinasLibrary({
       userRol: dataset.currentUserRol,
       alumnoIds: dataset.alumnos.map((a) => a.id),
     });
-    const arbol = !planesRes.planesError
-      ? await fetchArbolRutinas(planesRes.planes.map((p) => p.id))
-      : null;
-    // Si el árbol no llegó, queda el ya cargado de los planes que siguen vigentes.
+    // OPT-15 (GOZS-1667): no se relee el árbol de todos los planes. Queda el ya cargado de los planes que
+    // siguen vigentes; si alguno cambió, su `updated_at` no coincide y se vuelve a pedir al abrirlo.
     const planesActualizados = planesRes.planesError ? dataset.planes : planesRes.planes;
     const vigentes = new Set(planesActualizados.map((p) => p.id));
     const diasPrevios = dataset.dias.filter((d) => vigentes.has(d.plan_id));
@@ -262,12 +259,8 @@ export function RutinasLibrary({
       planesCompartidos: planesRes.planesError ? dataset.planesCompartidos : planesRes.planesCompartidos,
       planesError: planesRes.planesError,
       planesPendientes: false,
-      ...(arbol
-        ? { ...arbol, arbolRutinasPendiente: false }
-        : {
-            dias: diasPrevios,
-            ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
-          }),
+      dias: diasPrevios,
+      ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
     };
     setDataset((prev) => ({
       ...fresco,

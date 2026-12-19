@@ -18,7 +18,7 @@ import {
   fetchVersionCatalogoEjercicios,
   type LiveSupabaseDataset,
 } from "@/services/alumnos-service";
-import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { arbolDePlanListo, useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 import { comoVolcado, volcandoStores } from "@/lib/volcado-stores";
@@ -122,6 +122,31 @@ export function useCatalogoBajoDemanda(): void {
     if (!pendiente) return;
     void cargarCatalogoEjercicios({ versionConocida: versionCatalogo });
   }, [pendiente, versionCatalogo]);
+}
+
+/**
+ * OPT-15 (GOZS-1667): pide el árbol de un plan al montarse y avisa cuándo está. `listo` es true sin base en
+ * vivo o sin plan; `error` se muestra con «Reintentar» (`reintentar`).
+ */
+export function useArbolDePlan(planId: string | null | undefined): {
+  listo: boolean;
+  error: boolean;
+  reintentar: () => void;
+} {
+  const listo = useCoachStudioStore((s) => arbolDePlanListo(s, planId));
+  const estado = useCoachStudioStore((s) => (planId ? s.arbolesPlan[planId]?.estado : undefined));
+  const version = useCoachStudioStore((s) =>
+    planId ? (s.planes.find((p) => p.id === planId)?.updated_at ?? null) : null,
+  );
+  const error = !listo && estado === "error";
+  React.useEffect(() => {
+    if (!planId || listo || error) return;
+    void useCoachStudioStore.getState().asegurarArbolDePlan(planId);
+  }, [planId, listo, error, version]);
+  const reintentar = React.useCallback(() => {
+    if (planId) void useCoachStudioStore.getState().asegurarArbolDePlan(planId);
+  }, [planId]);
+  return { listo, error, reintentar };
 }
 
 let catalogoEnCurso: Promise<void> | null = null;
@@ -259,6 +284,8 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     currentUserId: dataset.currentUserId ?? null,
     currentUserRol: dataset.currentUserRol ?? null,
     arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
+    // OPT-15: los árboles por plan siguen valiendo solo si se conservaron los días de la misma cuenta.
+    arbolesPlan: conservarRutinas ? prev.arbolesPlan : {},
     planesPendientes: Boolean(dataset.planesPendientes),
     hayMasAlumnosDirectorio: Boolean(dataset.hayMasAlumnosDirectorio),
     cursorDirectorioSiguiente: dataset.cursorDirectorioSiguiente ?? null,

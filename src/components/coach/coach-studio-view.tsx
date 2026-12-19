@@ -1050,19 +1050,18 @@ function CoachStudioViewContenido({
   const cargarFichaAlumno = store.cargarFichaAlumno;
   const cargarFichaAlumnoLazy = store.cargarFichaAlumnoLazy;
   // OPT-03: la ficha ya no baja el árbol global de rutinas: `ficha_alumno` trae los días del alumno.
-  // El constructor, la vista previa y la asignación sí lo necesitan.
-  const necesitaArbolRutinas = Boolean(isBuilderModalVisible || previewAlumno || assignRoutineTarget);
+  // OPT-15 (GOZS-1667): el constructor, la vista previa y la asignación piden la lista; cada uno pide el
+  // árbol del plan que abre (`useArbolDePlan`).
+  const necesitaPlanesRutinas = Boolean(isBuilderModalVisible || previewAlumno || assignRoutineTarget);
   // GOZS-1595: un `sync_studio` con cambios deja las rutinas pendientes (se siguen viendo las ya leídas);
   // con la ficha o el constructor abiertos, se vuelven a pedir en el acto.
   const planesPendientesStore = store.planesPendientes;
   const fichaAbierta = Boolean(selectedAlumno);
   React.useEffect(() => {
-    if (necesitaArbolRutinas) {
-      void useCoachStudioStore.getState().asegurarArbolRutinas();
-    } else if (fichaAbierta) {
+    if (necesitaPlanesRutinas || fichaAbierta) {
       void useCoachStudioStore.getState().asegurarPlanesRutinas();
     }
-  }, [necesitaArbolRutinas, fichaAbierta, planesPendientesStore]);
+  }, [necesitaPlanesRutinas, fichaAbierta, planesPendientesStore]);
   React.useEffect(() => {
     if (idAlumnoFichaLive) {
       void cargarFichaAlumno(idAlumnoFichaLive);

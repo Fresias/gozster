@@ -515,8 +515,10 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
     net.tablas = [];
     net.rpcs = [];
 
-    await useCoachStudioStore.getState().asegurarArbolRutinas();
+    await useCoachStudioStore.getState().asegurarPlanesRutinas();
     expect(useCoachStudioStore.getState().planes.some((p) => p.id === PLAN_RUTINA_ID)).toBe(true);
+    // OPT-15 (GOZS-1667): el árbol se pide por plan, al abrirlo.
+    await useCoachStudioStore.getState().asegurarArbolDePlan(PLAN_RUTINA_ID);
     expect(useCoachStudioStore.getState().dias.some((d) => d.id === DIA_ID)).toBe(true);
     expect(net.tablas).not.toContain("cobros");
 
@@ -533,7 +535,7 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
     expect(net.rpcs.some((r) => r.nombre === MONOLITO_DATASET || r.nombre === MONOLITO_BOOTSTRAP)).toBe(false);
   });
 
-  it("TRAMPA · Carga fría RutinasStudio: hidrata vía StudioDatosProvider y dispara asegurarArbolRutinas al hidratar sin quedar con lista vacía", async () => {
+  it("TRAMPA · Carga fría RutinasStudio: hidrata vía StudioDatosProvider y pide la lista al hidratar sin quedar vacía ni bajar el árbol (OPT-15)", async () => {
     const datos = await cargarDatosStudio();
     net.tablas = [];
     net.rpcs = [];
@@ -546,7 +548,6 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
 
     await vi.waitFor(() => {
       expect(useCoachStudioStore.getState().planes.some((p) => p.id === PLAN_RUTINA_ID)).toBe(true);
-      expect(useCoachStudioStore.getState().dias.some((d) => d.id === DIA_ID)).toBe(true);
       expect(view.container.textContent).toContain("De alumnos");
       expect(view.container.textContent).toContain("De alumnos 1");
     });
@@ -561,7 +562,8 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
     view.unmount();
     expect(net.rpcs.some((r) => r.nombre === "vista_planes_rutinas")).toBe(true);
     expect(net.tablas).not.toContain("planes_entrenamiento");
-    expect(net.tablas).toContain("dias_rutina");
+    // OPT-15 (GOZS-1667): entrar a Rutinas no baja el árbol de ningún plan.
+    expect(net.tablas).not.toContain("dias_rutina");
     expect(net.rpcs.some((r) => r.nombre === MONOLITO_DATASET || r.nombre === MONOLITO_BOOTSTRAP)).toBe(false);
   });
 

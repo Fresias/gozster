@@ -285,19 +285,23 @@ describe("GOZS-1276 · fetchArbolRutinas y carga diferida del store", () => {
     expect(await fetchArbolRutinas([], falla)).toEqual({ dias: [], ejerciciosEnRutina: [] });
   });
 
-  it("cargarArbolRutinas completa dias del store y no pisa una recarga posterior", async () => {
-    const { client } = crearCliente({});
+  it("OPT-15: asegurarArbolDePlan completa los días de ese plan sin pisar los de otro", async () => {
+    const { client, peticiones } = crearCliente({});
     clientes.browser = client;
     const planes = [plan(PLAN_A, ALUMNO), plan(PLAN_B, null)] as any;
 
-    useCoachStudioStore.setState({ planes, dias: [], ejerciciosEnRutina: [] });
-    await useCoachStudioStore.getState().cargarArbolRutinas();
-    expect(useCoachStudioStore.getState().dias.map((d) => d.id)).toEqual(["d-a1", "d-b1", "d-a2"]);
-
-    useCoachStudioStore.setState({ planes, dias: [], ejerciciosEnRutina: [] });
-    const pendiente = useCoachStudioStore.getState().cargarArbolRutinas();
-    useCoachStudioStore.setState({ planes: [plan(PLAN_B, null)] as any, dias: [dia("otra", PLAN_B, 1)] as any });
-    await pendiente;
-    expect(useCoachStudioStore.getState().dias.map((d) => d.id)).toEqual(["otra"]);
+    useCoachStudioStore.setState({
+      planes,
+      dias: [dia("d-b1", PLAN_B, 1)] as any,
+      ejerciciosEnRutina: [],
+      arbolesPlan: {},
+      isLiveDatabase: true,
+      planesPendientes: false,
+    });
+    await useCoachStudioStore.getState().asegurarArbolDePlan(PLAN_A);
+    expect(peticiones.filter((p) => p.tabla === "dias_rutina")).toHaveLength(1);
+    expect(peticiones[0]!.ops.find(([n]) => n === "in")?.[1]).toEqual(["plan_id", [PLAN_A]]);
+    expect(useCoachStudioStore.getState().dias.map((d) => d.id)).toEqual(["d-b1", "d-a1", "d-a2"]);
+    expect(useCoachStudioStore.getState().ejerciciosEnRutina.map((e) => e.id)).toEqual(["x3", "x1", "x2"]);
   });
 });

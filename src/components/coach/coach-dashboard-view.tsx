@@ -172,7 +172,8 @@ export function CoachDashboardView({
     [assignRoutineTarget, planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
   );
   React.useEffect(() => {
-    if (assignRoutineTarget) void useCoachStudioStore.getState().asegurarArbolRutinas();
+    // OPT-15 (GOZS-1667): la lista; el árbol de una plantilla se pide al elegirla en la vista previa.
+    if (assignRoutineTarget) void useCoachStudioStore.getState().asegurarPlanesRutinas();
   }, [assignRoutineTarget]);
 
   // Retention metrics from RPC sincronizadas con KpisNegocio (GOZS-401)

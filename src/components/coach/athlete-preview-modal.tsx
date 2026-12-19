@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useArbolDePlan } from "@/lib/studio-hidratacion";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type {
@@ -44,10 +46,11 @@ export function AthletePreviewModal({
     if (dataset.alumnos.length === 0 || st.hayMasAlumnosDirectorio) {
       void st.asegurarAlumnosDirectorio();
     }
-    if (dataset.planes.length === 0 || dataset.dias.length === 0 || st.planesPendientes || st.arbolRutinasPendiente) {
-      void st.asegurarArbolRutinas();
+    // OPT-15 (GOZS-1667): acá solo la lista de planes; el árbol se pide para el plan que se muestra.
+    if (dataset.planes.length === 0 || st.planesPendientes) {
+      void st.asegurarPlanesRutinas();
     }
-  }, [isOpen, isLiveDatabase, dataset.alumnos.length, dataset.planes.length, dataset.dias.length]);
+  }, [isOpen, isLiveDatabase, dataset.alumnos.length, dataset.planes.length]);
 
   const alumnosEfectivos = dataset.alumnos.length > 0 ? dataset.alumnos : storeAlumnos;
   const planesEfectivos = dataset.planes.length > 0 ? dataset.planes : storePlanes;
@@ -83,6 +86,8 @@ export function AthletePreviewModal({
       planesEfectivos.find((p) => p.alumno_id === alumno.id)
     );
   }, [alumno, planesEfectivos]);
+
+  const arbolPlan = useArbolDePlan(isOpen ? plan?.id : null);
 
   const dias: DiaRutina[] = React.useMemo(() => {
     if (!plan) return [];
@@ -391,6 +396,19 @@ export function AthletePreviewModal({
                     })
                   )}
                 </div>
+              </div>
+            ) : plan && !arbolPlan.listo ? (
+              <div
+                className="p-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl space-y-3"
+                data-testid="preview-cargando-arbol"
+                role="status"
+              >
+                <p>{arbolPlan.error ? "No pudimos cargar los días de la rutina." : "Cargando la rutina…"}</p>
+                {arbolPlan.error && (
+                  <Button variant="outline" size="sm" className="min-h-11" onClick={arbolPlan.reintentar}>
+                    Reintentar
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="p-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl">

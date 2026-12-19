@@ -95,8 +95,8 @@ export function pedirEnLaIntencion(
   else router.prefetch(ruta, { kind: "full" });
 
   if (ruta === "/studio/rutinas") {
-    // Árbol días → ejercicios (lazy): si todavía está pendiente, adelantarlo al señalar Rutinas.
-    void useCoachStudioStore.getState().asegurarArbolRutinas().catch(() => {});
+    // OPT-15 (GOZS-1667): al señalar Rutinas se adelanta la lista con conteos, no el árbol de los planes.
+    void useCoachStudioStore.getState().asegurarPlanesRutinas().catch(() => {});
   }
 
   // Inicio: el chunk de la ficha del alumno. Sin red no pasa nada: la ficha lo vuelve a pedir al abrirse.
