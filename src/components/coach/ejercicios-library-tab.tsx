@@ -78,6 +78,7 @@ import {
   type FiltrosPrincipales,
 } from "@/lib/filtros-ejercicios";
 import type { FiltrosBiblioteca, PaginaBiblioteca } from "@/services/biblioteca-ejercicios-service";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 export interface EjerciciosLibraryTabProps {
   ejercicios: Ejercicio[];
@@ -176,13 +177,10 @@ export function EjerciciosLibraryTab({
       return;
     }
     try {
-      const supabase = createClient();
-      if (supabase?.auth && typeof supabase.auth.getUser === "function") {
-        void supabase.auth.getUser().then((res: any) => {
-          const uid = res?.data?.user?.id;
-          if (typeof uid === "string" && uid) coachIdRef.current = uid;
-        });
-      }
+      // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
+      void idUsuarioValidado(createClient()).then((uid) => {
+        if (uid) coachIdRef.current = uid;
+      });
     } catch {
       // en tests sin auth mockeado se conserva null
     }

@@ -11,7 +11,7 @@ import {
   validarVigenciaFutura,
 } from "@/lib/planes";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
-import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
+import { idUsuarioValidado, obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
 import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
 import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
@@ -604,22 +604,9 @@ export const useCobrosStore = create<CobrosState>()(
       },
 
       cargarCobros: async (opciones) => {
-        let userId: string | null = null;
         const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-        try {
-          const identidad = await obtenerIdentidadAlumno(supabase);
-          userId = identidad.userId;
-        } catch {
-          userId = null;
-        }
-        if (!userId && typeof supabase.auth?.getUser === "function") {
-          try {
-            const authRes = await supabase.auth.getUser();
-            userId = authRes.data?.user?.id ?? null;
-          } catch {
-            userId = null;
-          }
-        }
+        // OPT-11 (c): identidad ya validada en esta carga; sin un segundo `getUser()` de respaldo.
+        const userId = await idUsuarioValidado(supabase);
 
         if (!userId) {
           set({ cargando: false });

@@ -55,6 +55,7 @@ import type { PlanMembresiaConVigencia } from "@/lib/planes";
 // GOZS-1638: de `formulas-1rm` y no de `strength-metrics`, que entero pesa en el JS inicial de /studio.
 import { calculateBrzycki1RM, calculateEpley1RM } from "@/lib/formulas-1rm";
 import { esAlumno } from "@/lib/es-alumno";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 export type CoachStudioTab = "rutina_actual" | "historial_rutinas" | "registros_sesiones";
 
@@ -1050,14 +1051,10 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           ? "Rutinas Online"
           : "Plan Membresía");
 
-      let userAuth: { id: string } | null = null;
       const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-      try {
-        const authRes = await supabase.auth.getUser();
-        userAuth = authRes.data?.user ?? null;
-      } catch {
-        userAuth = null;
-      }
+      // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
+      const idAuth = await idUsuarioValidado(supabase);
+      const userAuth: { id: string } | null = idAuth ? { id: idAuth } : null;
 
       let rpcContratacionId: string | null = null;
       let rpcCobroId: string | null = null;

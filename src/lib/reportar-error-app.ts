@@ -1,5 +1,6 @@
 import { clienteNavegadorSiCargado, obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import type { Database } from "@/types/database.types";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 type JsonValue = Exclude<
   Database["public"]["Tables"]["errores_app"]["Insert"]["payload_resumen"],
@@ -124,9 +125,9 @@ function construirPayloadResumen(
 export async function reportarErrorApp(params: ReportarErrorAppParams): Promise<boolean> {
   try {
     const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
-    const { data, error: authError } = await supabase.auth.getUser();
-    const userId = data?.user?.id;
-    if (authError || !userId) {
+    // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
+    const userId = await idUsuarioValidado(supabase);
+    if (!userId) {
       return false;
     }
 

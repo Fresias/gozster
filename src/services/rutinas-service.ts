@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type { Database, EntrenadorStaff, PlanCompartido } from "@/types/database.types";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 const MENSAJE_GENERICO = "No pudimos asignar la rutina. Intenta de nuevo.";
 
@@ -25,10 +26,11 @@ export async function asignarRutinaAAlumno(
   if (!error && data) return data as string;
 
   const mensaje = error?.code === "GZ010" ? error.message : MENSAJE_GENERICO;
-  const { data: auth } = await client.auth.getUser();
-  if (auth.user) {
+  // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
+  const usuarioId = await idUsuarioValidado(client);
+  if (usuarioId) {
     await client.from("errores_app").insert({
-      usuario_id: auth.user.id,
+      usuario_id: usuarioId,
       contexto: "asignar_rutina",
       mensaje_humano: mensaje,
       detalle_tecnico: error ? `${error.code}: ${error.message}` : "La RPC no devolvió el plan nuevo",
@@ -114,8 +116,7 @@ export async function compartirPlantillaConEntrenador(
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   let autorId = compartidoPor ?? null;
   if (!autorId) {
-    const { data: auth } = await client.auth.getUser();
-    autorId = auth.user?.id ?? null;
+    autorId = await idUsuarioValidado(client);
   }
   if (!autorId) {
     throw new Error("Necesitás iniciar sesión para compartir una plantilla.");

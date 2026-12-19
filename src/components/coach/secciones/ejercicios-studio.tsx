@@ -4,7 +4,7 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import { useDatasetVivo } from "@/components/coach/studio-datos";
 import { supabase } from "@/lib/supabase/client";
-import { buscarEjerciciosBiblioteca, type FiltrosBiblioteca } from "@/services/biblioteca-ejercicios-service";
+import { buscarEjerciciosBiblioteca, buscarEnCatalogo, type FiltrosBiblioteca } from "@/services/biblioteca-ejercicios-service";
 import type { Ejercicio } from "@/types/database.types";
 import { ConDatos, useDatos } from "./base";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
@@ -28,9 +28,15 @@ function Ejercicios() {
   const userId = dataset.currentUserId ?? null;
   const esAdmin = (dataset.currentUserRol ?? "").toUpperCase() === "ADMIN";
 
+  // OPT-11 (a): con el catálogo ya en memoria la página se arma acá (0 pedidos por tecla y funciona
+  // sin red); la RPC queda de respaldo mientras el catálogo no llegó.
+  const catalogo = dataset.ejercicios;
   const buscarPagina = React.useCallback(
-    (filtros: FiltrosBiblioteca, offset: number) => buscarEjerciciosBiblioteca(supabase, filtros, offset),
-    [],
+    (filtros: FiltrosBiblioteca, offset: number) =>
+      catalogo.length > 0
+        ? Promise.resolve(buscarEnCatalogo(catalogo, filtros, offset))
+        : buscarEjerciciosBiblioteca(supabase, filtros, offset),
+    [catalogo],
   );
   const puedeEditar = React.useCallback(
     (ej: Ejercicio) => esAdmin || (userId !== null && ej.creado_por === userId),

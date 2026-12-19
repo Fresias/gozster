@@ -89,6 +89,7 @@ import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 export const TAGS_RUTINA_PREDEFINIDAS = [
   "Fuerza",
@@ -1108,10 +1109,11 @@ export function RoutineBuilderModal({
       setErrorMessage(mensaje);
       setNeedsNewVersion(nueva);
       try {
-        const { data: authData } = await supabase.auth.getUser();
-        if (authData.user) {
+        // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
+        const usuarioId = await idUsuarioValidado(supabase);
+        if (usuarioId) {
           await supabase.from("errores_app").insert({
-            usuario_id: authData.user.id,
+            usuario_id: usuarioId,
             contexto: "guardar_rutina",
             mensaje_humano: mensaje,
             detalle_tecnico: detalle,

@@ -121,3 +121,17 @@ export async function obtenerIdentidadAlumno(
   });
   return promesa;
 }
+
+/**
+ * OPT-11 (c): único punto de entrada para "quién soy" en caminos de datos (escrituras, registro de
+ * errores, carga del dataset). Usa la identidad ya validada en esta carga: tras la primera
+ * validación no hay más `GET /auth/v1/user`. Nunca lanza; sin usuario devuelve null.
+ * Fuera de este archivo, `auth.getUser()` directo solo vive en la lista blanca del test de guardia.
+ */
+export async function idUsuarioValidado(client: ClienteAuth): Promise<string | null> {
+  try {
+    return (await obtenerIdentidadAlumno(client)).userId;
+  } catch {
+    return null;
+  }
+}

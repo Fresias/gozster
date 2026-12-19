@@ -110,6 +110,7 @@ import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
 import { elegirConversacionChat } from "@/store/chat-store-registro";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
@@ -592,7 +593,9 @@ function CoachStudioViewContenido({
     async function detectRole() {
       try {
         const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
-        const { data: { user } } = await supabase.auth.getUser();
+        // OPT-11 (c): identidad ya validada en esta carga (la publica el layout de Studio).
+        const uid = await idUsuarioValidado(supabase);
+        const user = uid ? { id: uid } : null;
         if (!active || !user) return;
         if (!userId) {
           setActiveUserId(user.id);

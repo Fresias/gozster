@@ -27,7 +27,7 @@ import {
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { getStorageUser } from "@/lib/user-storage";
 import { safeStorage, useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
+import { chatRealtimeActivo, useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import type {
@@ -309,6 +309,18 @@ function extraerMensajeRpcError(
   return error.message || fallback;
 }
 
+/**
+ * OPT-11 (e3): tras cancelar o reactivar una clase, el aviso de chat llega por Realtime si el canal
+ * está activo y la conversación de cada alumno ya está en el store (el handler ignora conversaciones
+ * desconocidas). Solo si falta alguna de las dos cosas se baja la bandeja completa.
+ */
+function sincronizarChatSiHaceFalta(alumnoIds: string[]): void {
+  const chat = useChatStore.getState();
+  const conocidas = alumnoIds.every((id) => UUID_RE.test(chat.conversations[id]?.id ?? ""));
+  if (chatRealtimeActivo() && conocidas) return;
+  void chat.syncWithSupabase();
+}
+
 async function getAuthenticatedUserId(): Promise<string | null> {
   const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   return (await obtenerIdentidadAlumno(supabase)).userId;
@@ -588,16 +600,28 @@ export const useClasesStore = create<ClasesState>()(
 
           const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (isOnline && typeof supabase?.from === "function") {
+            // Datos frescos del mismo alumno (y el store no fue reseteado desde entonces): no se relee.
+            const fresco = (id: string) =>
+              opciones?.forzar !== true &&
+              !!ultimaCargaClases &&
+              ultimaCargaClases.userId === id &&
+              ultimaCargaClases.actualizadoAt === get().actualizadoAt &&
+              Date.now() - ultimaCargaClases.ms < CLASES_FRESCURA_MS;
+            // OPT-11 (e2): igual que el plan (slice-plan), `sync_alumno` sale con el id local (sin red) y
+            // se suma al pedido en curso; la validación en vivo corre en paralelo y decide si se usa.
+            let idLocal: string | null = getStorageUser();
+            if (!idLocal) {
+              try {
+                idLocal = (await supabase.auth.getSession()).data?.session?.user?.id ?? null;
+              } catch {
+                idLocal = null;
+              }
+            }
+            const syncTemprano =
+              idLocal && !fresco(idLocal) ? sincronizarAlumno(idLocal, { reusar: opciones?.forzar !== true }) : null;
             const userId = await getAuthenticatedUserId();
             if (userId) {
-              // Datos frescos del mismo alumno (y el store no fue reseteado desde entonces): no se relee.
-              if (
-                opciones?.forzar !== true &&
-                ultimaCargaClases &&
-                ultimaCargaClases.userId === userId &&
-                ultimaCargaClases.actualizadoAt === get().actualizadoAt &&
-                Date.now() - ultimaCargaClases.ms < CLASES_FRESCURA_MS
-              ) {
+              if (fresco(userId)) {
                 return;
               }
               const { desde, hasta } = rangoClasesAlumno(ahora);
@@ -692,7 +716,10 @@ export const useClasesStore = create<ClasesState>()(
 
               // GOZS-1442: 1 viaje compartido con el plan (`sync_alumno`); el bloque vuelve solo si cambió.
               // Sin la RPC (PGRST202) o sin el bloque (rango inválido), se leen las tablas como antes.
-              const sync = await sincronizarAlumno(userId, { reusar: opciones?.forzar !== true });
+              const sync =
+                syncTemprano && idLocal === userId
+                  ? await syncTemprano
+                  : await sincronizarAlumno(userId, { reusar: opciones?.forzar !== true });
               const bloque =
                 sync.ok &&
                 bloqueValido<BloqueClasesSync>(sync.datos.clases, ["resumen", "clases", "reservas", "contrataciones", "actividades", "planesMembresia"])
@@ -2000,7 +2027,7 @@ export const useClasesStore = create<ClasesState>()(
         });
 
         if (syncedViaRpc) {
-          void useChatStore.getState().syncWithSupabase();
+          sincronizarChatSiHaceFalta(inscriptos.map((r) => r.alumno_id));
         } else {
           const alumnoIds = Array.from(new Set(inscriptos.map((r) => r.alumno_id)));
           const remitente = useChatStore.getState().activeCoachSender || STAFF_COACH_PRINCIPAL;
@@ -2064,7 +2091,7 @@ export const useClasesStore = create<ClasesState>()(
           if (data) {
             claseReactivada = data as Clase;
           }
-          void useChatStore.getState().syncWithSupabase();
+          sincronizarChatSiHaceFalta(get().agendaReservas.filter((r) => r.clase_id === claseId).map((r) => r.alumno_id));
         }
 
         const nuevaAgenda = get().agendaReservas.map((r) =>
