@@ -69,13 +69,17 @@ vi.mock("@/lib/supabase/client", () => ({
   supabase: new Proxy({}, { get: (_t, k) => clienteRef.current?.[k as string] }),
 }));
 
+vi.mock("@/services/sesion-alumno-service", async (orig) => ({
+  ...(await orig<typeof import("@/services/sesion-alumno-service")>()),
+  fetchSesionesRecientesAlumno: (...args: unknown[]) => mocks.fetchSesionesRecientesAlumno(...args),
+  fetchSesionEnCursoAlumno: (...args: unknown[]) => mocks.fetchSesionEnCursoAlumno(...args),
+}));
+
 vi.mock("@/services/alumnos-service", async (orig) => {
   const real = await orig<typeof import("@/services/alumnos-service")>();
   return {
     ...real,
     fetchPlanAlumno: (...args: unknown[]) => mocks.fetchPlanAlumno(...args),
-    fetchSesionesRecientesAlumno: (...args: unknown[]) => mocks.fetchSesionesRecientesAlumno(...args),
-    fetchSesionEnCursoAlumno: (...args: unknown[]) => mocks.fetchSesionEnCursoAlumno(...args),
   };
 });
 

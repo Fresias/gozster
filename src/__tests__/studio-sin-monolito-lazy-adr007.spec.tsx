@@ -372,6 +372,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { crearKpisNegocioVacios } from "@/lib/kpis-negocio";
+import { olvidarSyncStudioUnificado } from "@/lib/sync-studio-unificado";
 
 function listarArchivosProduccion(dir: string): string[] {
   const salida: string[] = [];
@@ -389,6 +390,8 @@ function listarArchivosProduccion(dir: string): string[] {
 
 describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por dominio", () => {
   beforeEach(() => {
+    // GOZS-1664: el unificador guarda la última respuesta por cliente; cada test arranca limpio.
+    olvidarSyncStudioUnificado();
     net.tablas = [];
     net.rpcs = [];
     net.directorioSiguiente = null;

@@ -225,7 +225,7 @@ async function conectarBdCrear(page: Page, db: Db) {
 
 async function agregarDesdeCatalogo(page: Page, info: TestInfo, carga: Carga) {
   await builder(page).getByTestId("open-exercise-catalog-btn").click();
-  const buscador = page.getByPlaceholder("Buscar ejercicio por nombre o músculo...");
+  const buscador = page.getByTestId("catalog-search-input");
   await tipear(buscador, carga.buscar);
   await expect(buscador).toHaveValue(carga.buscar);
   const fila = page.locator("div.s-fila", { has: page.getByText(carga.nombre, { exact: true }) });
@@ -292,7 +292,7 @@ async function recorrido(page: Page, info: TestInfo) {
     if (d === 0) {
       // El placeholder promete búsqueda por músculo.
       await m.getByTestId("open-exercise-catalog-btn").click();
-      const buscador = page.getByPlaceholder("Buscar ejercicio por nombre o músculo...");
+      const buscador = page.getByTestId("catalog-search-input");
       await tipear(buscador, "pectoral");
       await expect(buscador).toHaveValue("pectoral");
       const porMusculo = await page.getByText("Press de Banca Plano", { exact: true }).isVisible();

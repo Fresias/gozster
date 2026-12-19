@@ -273,6 +273,36 @@ describe("OPT-03 · clases_fijas_alumno", () => {
     expect(Array.isArray(r.cupo)).toBe(true);
   });
 
+  // GOZS-1666 (nota de QA en #1177): `Array.isArray(r.cupo)` también pasa con el cupo vacío. Con una actividad
+  // sin días fijos, el cupo trae una fila con la forma de `CupoClasesAlumno`.
+  it("con una actividad sin días fijos, el cupo trae la fila del ciclo con la forma de CupoClasesAlumno", async () => {
+    await db.query(
+      `INSERT INTO public.alumno_actividades (alumno_id, actividad, veces_por_semana, pase_libre, sin_dias_fijos)
+       VALUES ($1::uuid, 'BOXEO', 2, false, true)`,
+      [A],
+    );
+    try {
+      const r = await comoUsuario<{ cupo: Record<string, unknown>[] }>(
+        COACH,
+        `SELECT public.clases_fijas_alumno($1::uuid) AS r`,
+        [A],
+      );
+      expect(r.cupo).toHaveLength(1);
+      expect(r.cupo[0]).toEqual({
+        actividad: "BOXEO",
+        pase_libre: false,
+        cupo_mensual: expect.any(Number),
+        clases_usadas: 0,
+        clases_restantes: expect.any(Number),
+        ciclo_inicio: expect.stringMatching(/^\d{4}-\d{2}-\d{2}/),
+        ciclo_fin: expect.stringMatching(/^\d{4}-\d{2}-\d{2}/),
+      });
+      expect(r.cupo[0]!.clases_restantes).toBe(r.cupo[0]!.cupo_mensual);
+    } finally {
+      await db.query(`DELETE FROM public.alumno_actividades WHERE alumno_id = $1::uuid AND actividad = 'BOXEO'`, [A]);
+    }
+  });
+
   it("es INVOKER: devuelve lo mismo que la lectura directa bajo la RLS vigente (sin abrir nada nuevo)", async () => {
     // La política de clases_fijas deja leer a todo el staff (la Agenda lo usa); la RPC no amplía ni recorta eso.
     for (const sub of [COACH, AJENO, B]) {

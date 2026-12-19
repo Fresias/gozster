@@ -1,7 +1,7 @@
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const reportarErrorAppMock = vi.hoisted(() => vi.fn(async () => true));
@@ -102,9 +102,19 @@ describe("GOZS-935 · G12: Alta de alumno con persistencia parcial", () => {
     useClasesStore.setState({ asignarClaseFija: vi.fn(async () => true) } as any);
     useCobrosStore.setState({
       cargarCobros: vi.fn(async () => {}),
-      cobros: [{ id: "cobro-1" }],
+      // GOZS-1666 (nota de QA en #1180): sin alumnoId/contratacionId, isDemoCobro tiraba TypeError al refrescar.
+      cobros: [{ id: "cobro-1", alumnoId: "alumno-1", contratacionId: "contratacion-1" }],
       registrarCobroInicial: vi.fn(async () => ({})),
     } as any);
+    avisosRefresco = vi.spyOn(console, "warn");
+  });
+
+  let avisosRefresco: ReturnType<typeof vi.spyOn>;
+  afterEach(() => {
+    // El refresco de Cobros tras el alta no tiene que fallar por el fixture (GOZS-1666).
+    const avisos = avisosRefresco.mock.calls.filter((c) => String(c[0]).startsWith("Aviso al refrescar cobros"));
+    avisosRefresco.mockRestore();
+    expect(avisos).toEqual([]);
   });
 
   it("Caso 1: GIVEN alta 201 WHEN perfiles.update devuelve { error } THEN muestra credenciales y advertencia de perfil", async () => {
