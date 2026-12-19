@@ -376,7 +376,7 @@ export function IslaMetricas1RM({
         // cuántas sesiones se calcula para que un número menor no se lea como una caída de rendimiento.
         meta={
           historialCargas.length > 0
-            ? `últimos 2 meses · sobre las últimas ${historialCargas.length} ${historialCargas.length === 1 ? "sesión cargada" : "sesiones cargadas"}`
+            ? `últimos 2 meses · ${historialCargas.length === 1 ? "sobre la última sesión cargada" : `sobre las últimas ${historialCargas.length} sesiones cargadas`}`
             : "últimos 2 meses"
         }
         isCollapsed={isCollapsed}
