@@ -358,4 +358,81 @@ describe("GOZS-1659 · OPT-04: chat de Studio sin viajes extra", () => {
     expect(useChatStore.getState().siguienteBandeja).toBeNull();
     expect(useChatStore.getState().versionBandeja).toBe("v4");
   });
+
+  describe("globo de no leídos con la bandeja paginada (CHANGES_REQUESTED 1/2)", () => {
+    const OTRO_ALUMNO = "11111111-1111-4111-8111-111111112659";
+    const OTRA_CONV = "33333333-3333-4333-8333-333333332659";
+    const globo = () => {
+      const { queryByTestId } = render(<ChatFab alumno={null} isOpen onToggle={vi.fn()} isLiveMode />);
+      return queryByTestId("chat-inbox-unread-count-badge")?.textContent ?? null;
+    };
+
+    it("una conversación leída en otro lado que no vuelve en la página deja de contar", async () => {
+      // Snapshot previo: X con 2 no leídos (p. ej. de la bandeja completa anterior al deploy).
+      useChatStore.setState({
+        conversations: {
+          [OTRO_ALUMNO]: conversacion({
+            id: OTRA_CONV,
+            alumno_id: OTRO_ALUMNO,
+            mensajesCargados: false,
+            mensajes: [],
+            unreadCount: 2,
+            noLeidosSinCargar: 2,
+          }),
+        },
+        versionBandeja: "v-vieja",
+      });
+      expect(globo()).toContain("2");
+
+      red.estado.respuestasRpc.bandeja_chat = {
+        version: "v-nueva",
+        total: 31,
+        no_leidos_total: 0,
+        siguiente: { con_no_leidos: false, updated_at: "2026-12-01T00:00:00.000Z", id: CONV },
+        conversaciones: [filaBandeja({ no_leidos: 0, ultimo_truncado: false, ultimo_contenido: "hola" })],
+        staff_baja: [],
+      };
+      await useChatStore.getState().syncWithSupabase();
+
+      expect(useChatStore.getState().conversations[OTRO_ALUMNO]!.unreadCount).toBe(0);
+      expect(globo()).toBeNull();
+    });
+
+    it("una recarga después de «Ver más» no cuenta dos veces los no leídos de la página 2", async () => {
+      const pagina1 = {
+        version: "v1",
+        total: 45,
+        no_leidos_total: 5,
+        siguiente: { con_no_leidos: true, updated_at: "2026-12-01T00:00:00.000Z", id: CONV },
+        conversaciones: [filaBandeja({ no_leidos: 3, ultimo_truncado: false, ultimo_contenido: "hola" })],
+        staff_baja: [],
+      };
+      red.estado.respuestasRpc.bandeja_chat = pagina1;
+      await useChatStore.getState().syncWithSupabase();
+      expect(globo()).toContain("5 sin leer");
+
+      red.estado.respuestasRpc.bandeja_chat = {
+        ...pagina1,
+        siguiente: null,
+        conversaciones: [
+          filaBandeja({
+            id: OTRA_CONV,
+            alumno_id: OTRO_ALUMNO,
+            no_leidos: 2,
+            ultimo_remitente_id: OTRO_ALUMNO,
+            ultimo_truncado: false,
+            ultimo_contenido: "¿mañana hay clase?",
+          }),
+        ],
+      };
+      await useChatStore.getState().cargarMasConversaciones();
+      expect(globo()).toContain("5 sin leer");
+
+      // Llega un mensaje nuevo: cambia la versión y la recarga trae solo la página 1.
+      red.estado.respuestasRpc.bandeja_chat = { ...pagina1, version: "v2" };
+      await useChatStore.getState().syncWithSupabase();
+      expect(globo()).toContain("5 sin leer");
+      expect(globo()).not.toContain("7");
+    });
+  });
 });

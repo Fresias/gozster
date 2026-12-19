@@ -387,6 +387,17 @@ export const useChatStore = create<ChatStoreState>()(
               noLeidosSinCargar,
             };
           }
+          // Recarga completa: la primera página trae primero todas las conversaciones con no leídos.
+          // Las del store que no volvieron no tienen no leídos o ya entran en `noLeidosFueraDePagina`;
+          // si conservaran su conteo viejo el globo quedaría inflado (y persistido).
+          if (!pagina) {
+            const enRespuesta = new Set(filas.map((c) => c.alumno_id));
+            for (const [alumnoId, conv] of Object.entries(nextConversations)) {
+              if (enRespuesta.has(alumnoId)) continue;
+              if ((conv.unreadCount ?? 0) === 0 && (conv.noLeidosSinCargar ?? 0) === 0) continue;
+              nextConversations[alumnoId] = { ...conv, unreadCount: 0, noLeidosSinCargar: 0 };
+            }
+          }
           // No leídos de conversaciones que todavía no bajaron (fuera de las páginas pedidas).
           const enPagina = filas.reduce((sum, c) => sum + (c.no_leidos ?? 0), 0);
           const noLeidosFueraDePagina = pagina
