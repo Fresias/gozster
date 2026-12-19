@@ -441,7 +441,7 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
     useCoachStudioStore.setState({ isLiveDatabase: false });
   });
 
-  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN recarga solo la lista (vista_planes_rutinas) + árbol (sin cobros ni perfiles)", async () => {
+  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN recarga solo la lista (vista_planes_rutinas), sin árbol (OPT-15), cobros ni perfiles", async () => {
     red.estado.filas.planes_entrenamiento = [
       plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", nombre: "Hipertrofia base" }),
     ];
@@ -456,8 +456,10 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
     fireEvent.click(getByTestId("btn-reintentar-carga-rutinas"));
 
     await vi.waitFor(() => expect(getByText("Hipertrofia base")).toBeTruthy());
-    await vi.waitFor(() => expect(red.estado.arbolPedido).toEqual([[PLANTILLA]]));
     expect(llamadas("vista_planes_rutinas")).toBe(1);
+    // OPT-15 (GOZS-1667): reintentar la lista no baja el árbol; se pide por plan al abrir la rutina.
+    expect(red.estado.arbolPedido).toEqual([]);
+    expect(red.estado.tablas).not.toContain("dias_rutina");
     expect(red.estado.tablas).not.toContain("planes_entrenamiento");
     expect(red.estado.tablas).not.toContain("cobros");
     expect(red.estado.tablas).not.toContain("perfiles");

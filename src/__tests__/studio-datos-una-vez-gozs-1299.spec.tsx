@@ -140,8 +140,8 @@ describe("GOZS-1299 · Studio hidrata el dataset una sola vez", () => {
     vista.rerender(ui(<RutinasStudio />));
     await vaciar();
     expect(vista.container.textContent).toContain("Fuerza base");
-    // Al entrar a Rutinas se pide el árbol días → ejercicios exactamente una vez.
-    expect(pedidosDelDataset()).toEqual(["dias_rutina"]);
+    // OPT-15 (GOZS-1667): entrar a Rutinas no baja el árbol días → ejercicios; se pide por plan al abrirlo.
+    expect(pedidosDelDataset()).toEqual([]);
 
     // La vista hidrata en un setTimeout(0): con timers falsos se corre ese timer y no una espera fija.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -156,7 +156,7 @@ describe("GOZS-1299 · Studio hidrata el dataset una sola vez", () => {
 
     expect(useCoachStudioStore.getState().alumnos.map((a) => a.nombre_completo)).toEqual(["Ana Torres", "Bruno Díaz"]);
     expect(vista.container.textContent).toContain("Bruno Díaz");
-    expect(pedidosDelDataset()).toEqual(["dias_rutina"]);
+    expect(pedidosDelDataset()).toEqual([]);
     vista.unmount();
   });
 

@@ -77,10 +77,11 @@ export function HistoricalLoadsDrawer({
 
   React.useEffect(() => {
     if (!isOpen || !alumno || !isLiveDatabase) return;
-    if (storePlanes.length === 0 || storeDias.length === 0) {
-      void useCoachStudioStore.getState().asegurarArbolRutinas();
+    // OPT-15 (GOZS-1667): los días de las rutinas del alumno los trae la ficha (`ficha_alumno`); acá solo la lista.
+    if (storePlanes.length === 0) {
+      void useCoachStudioStore.getState().asegurarPlanesRutinas();
     }
-  }, [isOpen, alumno, isLiveDatabase, storePlanes.length, storeDias.length]);
+  }, [isOpen, alumno, isLiveDatabase, storePlanes.length]);
 
   const [selectedEjercicioId, setSelectedEjercicioId] = React.useState<string | null>(null);
 

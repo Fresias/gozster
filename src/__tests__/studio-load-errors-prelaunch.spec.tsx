@@ -106,7 +106,7 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
 
     it("GIVEN error en planes_entrenamiento THEN planesError poblado y planes=[]", async () => {
       const res = await fetchPlanesYCompartidosLazy(
-        { userId: "coach-1", userRol: "ENTRENADOR" },
+        { userRol: "ENTRENADOR" },
         crearCliente({ planes_entrenamiento: { data: null, error: errorPg } }),
       );
       expect(res.planesError).toBeTruthy();
@@ -118,7 +118,7 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
         crearCliente({ perfiles: { data: [alumno], error: null } }),
       );
       const planesRes = await fetchPlanesYCompartidosLazy(
-        { userId: "coach-1", userRol: "ENTRENADOR" },
+        { userRol: "ENTRENADOR" },
         crearCliente({ planes_entrenamiento: { data: [plan], error: null } }),
       );
       expect(sync.dataset.datasetError).toBeNull();

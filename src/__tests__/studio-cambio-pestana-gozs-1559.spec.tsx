@@ -33,7 +33,7 @@ vi.mock("@/components/coach/secciones/rutinas-studio", () => seccionFalsa("/stud
 vi.mock("@/components/coach/secciones/cobros-studio", () => seccionFalsa("/studio/cobros", "CobrosStudioCliente"));
 vi.mock("@/components/coach/secciones/auditoria-studio", () => seccionFalsa("/studio/auditoria", "AuditoriaStudio"));
 vi.mock("@/store/use-coach-studio", () => ({
-  useCoachStudioStore: { getState: () => ({ asegurarArbolRutinas: async () => {} }) },
+  useCoachStudioStore: { getState: () => ({ asegurarPlanesRutinas: async () => {} }) },
 }));
 
 import { SeccionCliente } from "@/components/coach/secciones/seccion-cliente";

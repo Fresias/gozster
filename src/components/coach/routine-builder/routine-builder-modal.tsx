@@ -88,6 +88,7 @@ import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
+import { useArbolDePlan } from "@/lib/arbol-de-plan";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 export const TAGS_RUTINA_PREDEFINIDAS = [
@@ -328,7 +329,63 @@ function Ayuda({ texto, children }: { texto?: string; children: React.ReactEleme
   );
 }
 
-export function RoutineBuilderModal({
+/**
+ * OPT-15 (GOZS-1667): el árbol de cada plan se pide al abrirlo. El editor se monta recién cuando el árbol
+ * de `planInicial` está en el store: abrirlo antes lo mostraría vacío y guardar borraría los días.
+ */
+export function RoutineBuilderModal(props: RoutineBuilderModalProps) {
+  const { isOpen, embedded = false, onClose, planInicial } = props;
+  const arbol = useArbolDePlan(isOpen && planInicial ? planInicial.id : null);
+  if (!isOpen || arbol.listo) return <RoutineBuilderEditor {...props} />;
+
+  const contenido = (
+    <div
+      className="flex flex-col items-center gap-3 py-10 text-center"
+      data-testid="routine-builder-cargando-arbol"
+      role="status"
+      aria-live="polite"
+    >
+      {arbol.error ? (
+        <>
+          <p className="text-sm text-muted-foreground">No pudimos cargar los días de esta rutina.</p>
+          <StudioButton variant="secondary" size="sm" onClick={arbol.reintentar} data-testid="routine-builder-reintentar-arbol">
+            Reintentar
+          </StudioButton>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">Cargando la rutina…</p>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <Card className="flex w-full flex-col p-4 lg:p-5" data-testid="routine-builder-modal" data-constructor-rutina="">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">{planInicial?.nombre}</h2>
+          <StudioButton variant="ghost" size="sm" onClick={onClose} data-testid="routine-builder-back-btn">
+            <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
+            Volver a Biblioteca
+          </StudioButton>
+        </div>
+        {contenido}
+      </Card>
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={(abierto) => !abierto && onClose()}>
+      <DialogContent layout="sections" size="xl" fullOnMobile aria-labelledby="routine-builder-titulo" data-testid="routine-builder-modal">
+        <DialogHeader>
+          <DialogTitle id="routine-builder-titulo">{planInicial?.nombre}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>{contenido}</DialogBody>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RoutineBuilderEditor({
   isOpen,
   onClose,
   alumnoId,
