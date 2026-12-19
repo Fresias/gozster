@@ -25,6 +25,7 @@ export const CLASES_DE_PANTALLAS = [
   "md:w-72",
   "min-h-11",
   "min-h-12",
+  "min-h-14",
   "ml-auto",
   "mt-2",
   "pb-2.5",

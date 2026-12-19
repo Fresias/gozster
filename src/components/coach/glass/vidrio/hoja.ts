@@ -478,6 +478,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.min-h-12):where(.s-vidrio, .s-vidrio *) {
   min-height: calc(var(--spacing) * 12);
 }
+:is(.min-h-14):where(.s-vidrio, .s-vidrio *) {
+  min-height: calc(var(--spacing) * 14);
+}
 :is(.w-0):where(.s-vidrio, .s-vidrio *) {
   width: 0px;
 }
