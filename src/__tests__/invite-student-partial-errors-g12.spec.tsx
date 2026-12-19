@@ -65,15 +65,14 @@ const DATOS: DatosPostAlta = {
   planNombre: null,
 };
 
+// GOZS-1656 (OPT-08): perfil y actividades del alta viajan juntos en `actualizar_perfil_alumno`
+// (una transacción): si la RPC falla, no quedó guardada ninguna de las dos partes.
 function fakeSupabase(opts: { perfilError?: unknown; actividadesError?: unknown } = {}) {
-  const eq = vi.fn(async () => ({ error: opts.perfilError ?? null }));
-  const update = vi.fn(() => ({ eq }));
-  const upsert = vi.fn(async () => ({ error: opts.actividadesError ?? null }));
-  return {
-    client: { from: vi.fn((t: string) => (t === "perfiles" ? { update } : { upsert })) } as any,
-    update,
-    upsert,
-  };
+  const rpc = vi.fn(async (_nombre: string, _args: Record<string, unknown>) => ({
+    data: {},
+    error: opts.perfilError ?? opts.actividadesError ?? null,
+  }));
+  return { client: { rpc } as any, rpc };
 }
 
 async function altaRenderizada(supabase: any) {
@@ -115,7 +114,12 @@ describe("GOZS-935 · G12: Alta de alumno con persistencia parcial", () => {
     expectCredenciales(html);
     expect(bloqueAdvertencias(html)).toContain("No pudimos guardar el sexo/peso en el perfil.");
     expect(html).toContain("Podés completarlos desde la ficha del alumno.");
-    expect(resultado.advertencias).toHaveLength(1);
+    // Todo o nada: el mismo fallo deja sin guardar también las actividades, y se avisa.
+    expect(resultado.advertencias).toEqual([
+      "No pudimos guardar el sexo/peso en el perfil.",
+      "No pudimos guardar las actividades seleccionadas.",
+    ]);
+    expect(resultado.actividadesGuardadas).toBe(false);
     expect(reportarErrorAppMock).toHaveBeenCalledWith(
       expect.objectContaining({
         contexto: "alta_alumno_post_creacion",
@@ -162,12 +166,14 @@ describe("GOZS-935 · G12: Alta de alumno con persistencia parcial", () => {
   });
 
   it("Caso 4: GIVEN alta 201 WHEN todo se guarda THEN muestra todas las secciones confirmadas y sin advertencias", async () => {
-    const { client, update, upsert } = fakeSupabase();
+    const { client, rpc } = fakeSupabase();
     const { html, resultado } = await altaRenderizada(client);
 
     expectCredenciales(html);
-    expect(update).toHaveBeenCalledWith({ sexo: "F", peso_corporal_kg: 62 });
-    expect(upsert).toHaveBeenCalledTimes(1);
+    const perfil = rpc.mock.calls.filter((c) => c[0] === "actualizar_perfil_alumno");
+    expect(perfil).toHaveLength(1);
+    expect(perfil[0]![1]).toMatchObject({ p_cambios: { perfil: { sexo: "F", peso_corporal_kg: 62 } } });
+    expect((perfil[0]![1].p_cambios as { actividades: unknown[] }).actividades).toHaveLength(DATOS.actividades.length);
     expect(resultado.advertencias).toEqual([]);
     expect(html).not.toContain('data-testid="alta-alumno-advertencias"');
     expect(html).toContain('data-testid="alta-success-actividades"');

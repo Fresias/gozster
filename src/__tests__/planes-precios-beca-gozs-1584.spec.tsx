@@ -246,6 +246,8 @@ const BASE: DatosPostAlta = {
 function supabaseAlta() {
   const updates: Array<{ tabla: string; valores: unknown; id: unknown }> = [];
   const cliente = {
+    // GOZS-1656 (OPT-08): perfil y actividades viajan en la RPC `actualizar_perfil_alumno`.
+    rpc: async () => ({ data: {}, error: null }),
     from: (tabla: string) => ({
       upsert: async () => ({ error: null }),
       update: (valores: unknown) => ({
