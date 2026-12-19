@@ -19,6 +19,11 @@ const sub = (id: string, usuario_id: string): SuscripcionPush => ({
   auth: "a",
 });
 
+/** Cede el turno varias veces: el resto de los trabajadores arranca antes de que termine este envío. */
+async function ceder() {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+}
+
 function deps(over: Partial<ProcesarPushDeps> & { pendientes?: string[]; subs?: SuscripcionPush[] }) {
   const { pendientes = [], subs = [], ...resto } = over;
   return {
@@ -67,7 +72,7 @@ describe("enviar-push: procesarCola", () => {
     const enviar = vi.fn(async () => {
       enVuelo++;
       maxEnVuelo = Math.max(maxEnVuelo, enVuelo);
-      await new Promise((r) => setTimeout(r, 50));
+      await ceder();
       enVuelo--;
       return 201;
     });
@@ -86,7 +91,7 @@ describe("enviar-push: procesarCola", () => {
     const enviar = vi.fn(async (s: SuscripcionPush) => {
       enVuelo++;
       maxEnVuelo = Math.max(maxEnVuelo, enVuelo);
-      await new Promise((r) => setTimeout(r, 5));
+      await ceder();
       enVuelo--;
       const v = respuestas[s.id]!;
       if (v instanceof Error) throw v;
