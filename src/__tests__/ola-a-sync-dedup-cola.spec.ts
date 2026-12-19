@@ -394,25 +394,23 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
         data: { user: { id: ALUMNO_ID } },
         error: null,
       } as any);
-      // GOZS-1403: la identidad se resuelve 1 sola vez vía obtenerIdentidadAlumno; la corrida activa se mide por la consulta real de progreso.
-      vi.spyOn(supabase, "from").mockImplementation(((table: string) => {
-        const cadena: Record<string, unknown> = {};
-        for (const m of ["select", "eq", "gte", "or", "order", "limit", "in"]) cadena[m] = () => cadena;
-        if (table === "registro_sesiones") {
-          corridasSesiones += 1;
-          activas += 1;
-          maxActivas = Math.max(maxActivas, activas);
-          const pendiente = new Promise<{ data: unknown[] }>((ok) => {
-            resolvers.push(() => {
-              activas -= 1;
-              ok({ data: [] });
+      // GOZS-1403: la identidad se resuelve 1 sola vez vía obtenerIdentidadAlumno. OPT-13: la corrida activa
+      // se mide por la RPC agregada de progreso (una por corrida).
+      const rpcOriginal = supabase.rpc.bind(supabase);
+      vi.spyOn(supabase, "rpc").mockImplementation(((fn: string, ...resto: unknown[]) => {
+        if (fn !== "mi_progreso_alumno") return (rpcOriginal as any)(fn, ...resto);
+        corridasSesiones += 1;
+        activas += 1;
+        maxActivas = Math.max(maxActivas, activas);
+        return new Promise((ok) => {
+          resolvers.push(() => {
+            activas -= 1;
+            ok({
+              data: { version: "v", sesiones_mes: 0, sesiones_mes_anterior: 0, volumen_mes_kg: 0, ejercicios: [] },
+              error: null,
             });
           });
-          cadena.then = pendiente.then.bind(pendiente);
-        } else {
-          cadena.then = (ok: (r: unknown) => unknown) => Promise.resolve(ok({ data: [] }));
-        }
-        return cadena;
+        });
       }) as any);
       const { cargarMiProgreso } = useAthleteStore.getState();
 
