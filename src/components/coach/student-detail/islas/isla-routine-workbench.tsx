@@ -20,6 +20,8 @@ import { isWorkingSet } from "@/lib/serie-tipo";
 import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
 
 export interface IslaRoutineWorkbenchProps {
+  /** OPT-03: total real de sesiones (`ficha_alumno.total_sesiones`); sin él se cuentan las cargadas. */
+  totalRegistros?: number;
   rutinaActiva: PlanEntrenamiento | null;
   dias: DiaRutina[];
   ejerciciosEnRutina: EjercicioEnRutina[];
@@ -173,6 +175,7 @@ export function IslaRoutineWorkbench({
   alumnoNombre,
   alertasDolor,
   historialCargas,
+  totalRegistros,
   historialPlanes,
   historialNode,
   registrosNode,
@@ -315,7 +318,7 @@ export function IslaRoutineWorkbench({
   };
 
   const historialCount = historialPlanes?.length ?? 0;
-  const registrosCount = historialCargas?.length ?? 0;
+  const registrosCount = totalRegistros ?? historialCargas?.length ?? 0;
   const diasRestantes = rutinaActiva ? calcularDiasRestantes(rutinaActiva.fecha_fin) : null;
 
   return (

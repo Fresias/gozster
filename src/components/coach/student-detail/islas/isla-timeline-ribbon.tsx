@@ -7,6 +7,14 @@ import { StudioButton } from "@/components/coach/glass";
 
 export interface IslaTimelineRibbonProps {
   historialCargas?: HistoricalLoadEntry[];
+  /** OPT-03: total real de sesiones (`ficha_alumno.total_sesiones`); sin él se cuentan las cargadas. */
+  totalSesiones?: number;
+  /** OPT-03: fecha de la primera sesión del alumno, para la frecuencia sobre todo el historial. */
+  primeraSesionFecha?: string | null;
+  /** OPT-03: PR de todo el historial (`ficha_alumno.marcas.prs`), para que una sesión vieja no cargada compita. */
+  prsServidor?: { sesion_id: string; ejercicio_id: string; peso_kg: number }[];
+  /** OPT-03: mejor peso de cualquier ejercicio en todo el historial. */
+  mejorPesoGlobal?: number;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isCanvasMode?: boolean;
@@ -32,6 +40,10 @@ export interface IslaTimelineRibbonProps {
 
 export function IslaTimelineRibbon({
   historialCargas = [],
+  totalSesiones,
+  primeraSesionFecha,
+  prsServidor,
+  mejorPesoGlobal,
   isCollapsed,
   onToggleCollapse,
   isCanvasMode = false,
@@ -60,28 +72,34 @@ export function IslaTimelineRibbon({
     );
   }, [historialCargas]);
 
+  // OPT-03: con el total del servidor, "N en total" y la frecuencia salen de todo el historial.
+  const totalReal = totalSesiones ?? sortedSessions.length;
   const frecuenciaSemanal = React.useMemo(() => {
-    if (sortedSessions.length < 2) return null;
+    if (totalReal < 2) return null;
     const first = sortedSessions[0];
     const last = sortedSessions[sortedSessions.length - 1];
     if (!first || !last) return null;
-    const primera = new Date(first.sesion.fecha).getTime();
+    const desde = totalSesiones !== undefined && primeraSesionFecha ? primeraSesionFecha : first.sesion.fecha;
+    const primera = new Date(desde).getTime();
     const ultima = new Date(last.sesion.fecha).getTime();
     const semanas = Math.max(1, (ultima - primera) / (1000 * 60 * 60 * 24 * 7));
-    return (sortedSessions.length / semanas).toFixed(1).replace(".", ",");
-  }, [sortedSessions]);
+    return (totalReal / semanas).toFixed(1).replace(".", ",");
+  }, [sortedSessions, totalReal, totalSesiones, primeraSesionFecha]);
 
   // Detección biomecánica de récord personal (PR) por ejercicio en orden cronológico
   const prSessionMap = React.useMemo(() => {
     const historicalBest = new Map<string, number>();
     const map = new Map<string, { esPR: boolean; ejercicio: string; peso: number }>();
 
-    let globalMaxAll = 0;
+    let globalMaxAll = mejorPesoGlobal ?? 0;
     sortedSessions.forEach((s) => {
       s.series?.forEach((ser) => {
         if (ser.peso_kg > globalMaxAll) globalMaxAll = ser.peso_kg;
       });
     });
+    const prsPorClave = prsServidor
+      ? new Map(prsServidor.map((p) => [`${p.sesion_id}|${p.ejercicio_id}`, p.peso_kg]))
+      : null;
 
     sortedSessions.forEach((s, idx) => {
       let isPr = false;
@@ -93,6 +111,16 @@ export function IslaTimelineRibbon({
         : null;
 
       s.series?.forEach((ser) => {
+        if (prsPorClave) {
+          // Contra todo el historial: el servidor ya comparó con las sesiones anteriores, cargadas o no.
+          const pr = prsPorClave.get(`${s.sesion.id}|${ser.ejercicio_id}`);
+          if (pr !== undefined && ser.peso_kg >= pr && ser.peso_kg > prWeight) {
+            isPr = true;
+            prExName = ser.ejercicioNombre;
+            prWeight = ser.peso_kg;
+          }
+          return;
+        }
         const prev = historicalBest.get(ser.ejercicioNombre) ?? 0;
         if (prev > 0 && ser.peso_kg > prev) {
           isPr = true;
@@ -106,7 +134,7 @@ export function IslaTimelineRibbon({
 
       // Compatibilidad con registros estáticos y picos globales
       if (!isPr && seriePico) {
-        if (globalMaxAll > 0 && seriePico.peso_kg >= globalMaxAll && (sortedSessions.length > 1 || idx > 0)) {
+        if (globalMaxAll > 0 && seriePico.peso_kg >= globalMaxAll && (totalReal > 1 || idx > 0)) {
           isPr = true;
           prExName = seriePico.ejercicioNombre;
           prWeight = seriePico.peso_kg;
@@ -121,7 +149,7 @@ export function IslaTimelineRibbon({
     });
 
     return map;
-  }, [sortedSessions]);
+  }, [sortedSessions, prsServidor, mejorPesoGlobal, totalReal]);
 
   const ultimaSesion = sortedSessions[sortedSessions.length - 1];
   const ultimaSeriePico = ultimaSesion?.series?.length
@@ -135,7 +163,7 @@ export function IslaTimelineRibbon({
       title="Últimas sesiones"
       meta={
         <>
-          {sortedSessions.length} en total
+          {totalReal} en total
           {frecuenciaSemanal ? ` · ${frecuenciaSemanal} por semana` : ""}
         </>
       }

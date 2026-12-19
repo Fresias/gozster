@@ -6,7 +6,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 
 // OPT-03 (GOZS-1654): public.ficha_alumno y public.clases_fijas_alumno. Datos inventados.
 
-const MIG = "20261230211654_opt03_ficha_alumno.sql";
+const MIG = "20261231160000_opt03_ficha_alumno.sql";
 const SQL_MIG = fs.readFileSync(path.join(MIGRATIONS_DIR, MIG), "utf-8");
 
 const COACH = "00000000-0000-4000-8000-0000001654c1"; // asignado de A
@@ -35,6 +35,11 @@ type Ficha = {
   cuestionario?: Record<string, unknown> | null;
   cuestionario_requerido?: boolean | null;
   rutinas?: { dias: { id: string; plan_id: string }[]; ejercicios_en_rutina: { dia_id: string }[] };
+  total_sesiones?: number;
+  marcas?: {
+    mejores: { ejercicio_id: string; ejercicioNombre: string; reps: number; peso_kg: number }[];
+    prs: { sesion_id: string; ejercicio_id: string; peso_kg: number }[];
+  };
 };
 
 async function comoUsuario<T>(sub: string, sql: string, params: unknown[]): Promise<T> {
@@ -206,6 +211,53 @@ describe("OPT-03 · ficha_alumno", () => {
     );
     expect(r.rows).toHaveLength(2);
     expect(r.rows.every((x) => x.prosecdef === false && x.anon === false)).toBe(true);
+  });
+});
+
+describe("OPT-03 · totales y marcas de todo el historial (decisión de Gabriel)", () => {
+  it("total_sesiones cuenta todas las sesiones, no la página", async () => {
+    const f = await ficha(COACH, A);
+    expect(f.historial.filas).toHaveLength(10);
+    expect(f.total_sesiones).toBe(142);
+  });
+
+  it("mejores: el mejor peso por (ejercicio, reps) de todo el historial, aunque esté fuera de la página", async () => {
+    const f = await ficha(COACH, A);
+    // A hizo 3 series de 8 reps por sesión con 100 + días atrás: la mejor es la más vieja (140 días, 240 kg).
+    expect(f.marcas!.mejores).toEqual([{ ejercicio_id: EJ, ejercicioNombre: "Sentadilla 1654", reps: 8, peso_kg: 240 }]);
+    // Ninguna sesión de A superó a las anteriores (el peso baja con el tiempo).
+    expect(f.marcas!.prs).toEqual([]);
+  });
+
+  it("prs: marca solo las sesiones que superaron su mejor peso anterior (la primera no cuenta)", async () => {
+    // B, de la más vieja a la más nueva: 100, 90, 110, 105, 120 kg → PR en la de 110 y en la de 120.
+    await db.exec(`
+      INSERT INTO public.registro_series (sesion_id, ejercicio_id, numero_serie, peso_kg, reps_hechas, completada, set_type)
+      VALUES (md5('${B}' || 5)::uuid, '${EJ}', 1, 100, 5, true, 'NORMAL'),
+             (md5('${B}' || 4)::uuid, '${EJ}', 1, 90, 5, true, 'NORMAL'),
+             (md5('${B}' || 3)::uuid, '${EJ}', 1, 110, 3, true, 'NORMAL'),
+             (md5('${B}' || 2)::uuid, '${EJ}', 1, 105, 5, true, 'NORMAL'),
+             (md5('${B}' || 1)::uuid, '${EJ}', 1, 120, 2, true, 'NORMAL');
+    `);
+    const { rows } = await db.query<{ id: string; g: number }>(
+      `SELECT md5('${B}' || g)::uuid::text AS id, g FROM generate_series(1, 5) g`,
+    );
+    const sesion = (g: number) => rows.find((x) => x.g === g)!.id;
+    const f = await ficha(AJENO, B);
+    expect(f.total_sesiones).toBe(5);
+    expect([...f.marcas!.prs].sort((x, y) => x.peso_kg - y.peso_kg)).toEqual([
+      { sesion_id: sesion(3), ejercicio_id: EJ, peso_kg: 110 },
+      { sesion_id: sesion(1), ejercicio_id: EJ, peso_kg: 120 },
+    ]);
+    // Mejor peso por reps: 5 reps → 105 (no 100 ni 90), 3 → 110, 2 → 120.
+    const porReps = Object.fromEntries(f.marcas!.mejores.map((m) => [m.reps, Number(m.peso_kg)]));
+    expect(porReps).toEqual({ 2: 120, 3: 110, 5: 105 });
+  });
+
+  it("solo_historial no recalcula totales ni marcas", async () => {
+    const f = await ficha(COACH, A, { solo_historial: true });
+    expect(f).not.toHaveProperty("total_sesiones");
+    expect(f).not.toHaveProperty("marcas");
   });
 });
 

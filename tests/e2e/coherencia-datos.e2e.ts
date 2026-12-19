@@ -619,6 +619,8 @@ async function prepararCoherencia(
       ? { historial }
       : {
           historial,
+          total_sesiones: sesiones.length,
+          // Sin marcas del servidor en este escenario: las islas calculan sobre las sesiones (todas cargadas).
           adherencia: { fechas: sesiones.map((s) => s.fecha), primera: sesiones.at(-1)?.fecha ?? null },
           cuestionario: null,
           cuestionario_requerido: false,

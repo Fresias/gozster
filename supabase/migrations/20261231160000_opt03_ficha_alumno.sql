@@ -124,6 +124,46 @@ BEGIN
     'cuestionario', (
       SELECT to_jsonb(c) FROM public.alumno_cuestionario_inicial c WHERE c.alumno_id = p_alumno_id
     ),
+    -- Total real de sesiones: "N en total" y "Registros (N)" no dependen de la paginación.
+    'total_sesiones', (
+      SELECT count(*) FROM public.registro_sesiones s WHERE s.alumno_id = p_alumno_id
+    ),
+    -- Marcas sobre todo el historial, sin fórmulas: el cliente calcula el 1RM (Epley/Brzycki de
+    -- src/lib/formulas-1rm.ts) sobre el mejor peso por (ejercicio, repeticiones); para reps fijas el 1RM
+    -- crece con el peso, así que el máximo sobre estas filas es el máximo sobre todas las series.
+    'marcas', jsonb_build_object(
+      'mejores', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+                 'ejercicio_id', m.ejercicio_id, 'ejercicioNombre', COALESCE(e.nombre, 'Ejercicio'),
+                 'reps', m.reps, 'peso_kg', m.peso_kg
+               ) ORDER BY m.ejercicio_id, m.reps)
+        FROM (
+          SELECT rs.ejercicio_id, rs.reps_hechas AS reps, max(rs.peso_kg) AS peso_kg
+          FROM public.registro_series rs
+          WHERE rs.alumno_id = p_alumno_id AND rs.peso_kg > 0 AND rs.reps_hechas > 0
+          GROUP BY rs.ejercicio_id, rs.reps_hechas
+        ) m
+        LEFT JOIN public.ejercicios e ON e.id = m.ejercicio_id
+      ), '[]'::jsonb),
+      -- Insignia PR: sesiones en las que un ejercicio superó su mejor peso de todas las sesiones anteriores
+      -- (la primera vez no cuenta), en orden (fecha, id). Así una sesión vieja no cargada también compite.
+      'prs', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('sesion_id', w.sesion_id, 'ejercicio_id', w.ejercicio_id, 'peso_kg', w.peso_kg))
+        FROM (
+          SELECT x.sesion_id, x.ejercicio_id, x.peso_kg,
+                 max(x.peso_kg) OVER (PARTITION BY x.ejercicio_id ORDER BY x.fecha, x.sesion_id
+                                      ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previo
+          FROM (
+            SELECT rs.sesion_id, rs.ejercicio_id, max(rs.peso_kg) AS peso_kg, ses.fecha
+            FROM public.registro_series rs
+            JOIN public.registro_sesiones ses ON ses.id = rs.sesion_id
+            WHERE rs.alumno_id = p_alumno_id AND ses.alumno_id = p_alumno_id AND rs.peso_kg > 0
+            GROUP BY rs.sesion_id, rs.ejercicio_id, ses.fecha
+          ) x
+        ) w
+        WHERE w.previo > 0 AND w.peso_kg > w.previo
+      ), '[]'::jsonb)
+    ),
     'cuestionario_requerido', (
       SELECT p.cuestionario_requerido FROM public.perfiles p WHERE p.id = p_alumno_id
     ),

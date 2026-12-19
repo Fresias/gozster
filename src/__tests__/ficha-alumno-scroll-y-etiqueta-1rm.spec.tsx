@@ -148,12 +148,12 @@ describe("OPT-03 · isla 1RM: aclara sobre cuántas sesiones cargadas calcula (o
     );
 
   it("con 1 sesión usa el singular", () => {
-    expect(isla(1).container.textContent).toContain("últimos 2 meses · sobre la última sesión cargada");
+    expect(isla(1).container.textContent).toContain("últimos 2 meses · progresión sobre la última sesión cargada");
   });
 
   it("con 10 sesiones (la primera página de la ficha) lo dice en plural", () => {
     const texto = isla(10).container.textContent ?? "";
-    expect(texto).toContain("últimos 2 meses · sobre las últimas 10 sesiones cargadas");
+    expect(texto).toContain("últimos 2 meses · progresión sobre las últimas 10 sesiones cargadas");
   });
 
   it("sin sesiones no inventa un conteo", () => {

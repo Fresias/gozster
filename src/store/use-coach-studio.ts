@@ -45,6 +45,7 @@ import {
   FichaAlumnoError,
   type CursorHistorialFicha,
   type EstadoAlumno,
+  type MarcasFichaAlumno,
   type SyncStudioVersiones,
 } from "@/services/alumnos-service";
 import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
@@ -448,6 +449,10 @@ export interface FichaAlumnoEstado {
   adherencia?: { fechas: string[]; primera: string | null };
   cuestionario?: AlumnoCuestionarioInicial | null;
   cuestionarioRequerido?: boolean | null;
+  /** Total real de sesiones del alumno (no solo las cargadas). */
+  totalSesiones?: number;
+  /** Mejores pesos y PR sobre todo el historial, calculados en el servidor. */
+  marcas?: MarcasFichaAlumno;
   /** Cursor de la página siguiente del historial; null cuando no hay más. */
   siguiente: CursorHistorialFicha | null;
   cargandoMas?: boolean;
@@ -745,6 +750,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
                   adherencia: res.adherencia,
                   cuestionario: res.cuestionario ?? null,
                   cuestionarioRequerido: res.cuestionarioRequerido ?? null,
+                  totalSesiones: res.totalSesiones,
+                  marcas: res.marcas,
                   siguiente: res.siguiente,
                 },
               },

@@ -646,6 +646,14 @@ export function StudentDetail({
 
   // OPT-03: las fechas llegan en el bloque `adherencia` de `ficha_alumno`; la ficha no lee registro_sesiones.
   const adherenciaFicha = fichaBloques?.adherencia;
+  // OPT-03: totales y marcas de todo el historial (servidor); sin ficha en vivo quedan undefined y cada
+  // isla cuenta lo cargado.
+  const totalSesionesFicha = fichaBloques?.totalSesiones;
+  const marcasFicha = fichaBloques?.marcas;
+  const mejorPesoGlobalFicha = React.useMemo(
+    () => (marcasFicha ? Math.max(0, ...marcasFicha.mejores.map((m) => m.peso_kg)) : undefined),
+    [marcasFicha],
+  );
   React.useEffect(() => {
     // GOZS-1375: el dato llega dentro de una Transition (tipo `revela`) para que el <ViewTransition
     // update> de la tarjeta funda el esqueleto en el contenido. Un setState suelto cambia sin animar.
@@ -1974,7 +1982,7 @@ export function StudentDetail({
           { value: "historial_rutinas", label: `Historial de Rutinas (${historialPlanes.length})` },
           {
             value: "registros_sesiones",
-            label: `Registros (${effectiveHistorialCargas.length})`,
+            label: `Registros (${totalSesionesFicha ?? effectiveHistorialCargas.length})`,
             testId: "tab-registros-sesiones",
           },
         ]}
@@ -2982,6 +2990,10 @@ export function StudentDetail({
           <IslaTimelineRibbon
             key="timeline"
             historialCargas={effectiveHistorialCargas}
+            totalSesiones={totalSesionesFicha}
+            primeraSesionFecha={adherenciaFicha?.primera ?? null}
+            prsServidor={marcasFicha?.prs}
+            mejorPesoGlobal={mejorPesoGlobalFicha}
             isCollapsed={isCollapsed}
             onToggleCollapse={() => toggleCollapseIsland("timeline")}
             isCanvasMode={isCanvasMode}
@@ -3041,6 +3053,7 @@ export function StudentDetail({
         return (
           <IslaRoutineWorkbench
             key="routine_workbench"
+            totalRegistros={totalSesionesFicha}
             rutinaActiva={rutinaActiva}
             dias={dias}
             ejerciciosEnRutina={ejerciciosEnRutina}
@@ -3096,6 +3109,7 @@ export function StudentDetail({
           <IslaMetricas1RM
             key="metricas_1rm"
             historialCargas={effectiveHistorialCargas}
+            mejoresServidor={marcasFicha?.mejores}
             pesoCorporalActual={(alumno as any).peso_corporal_kg ?? null}
             isCollapsed={isCollapsed}
             onToggleCollapse={() => toggleCollapseIsland("metricas_1rm")}

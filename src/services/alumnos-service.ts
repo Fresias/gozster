@@ -1136,6 +1136,14 @@ export interface PaginaFichaAlumno {
   soloHistorial?: boolean;
 }
 
+/** OPT-03: marcas sobre todo el historial (no solo lo cargado). */
+export interface MarcasFichaAlumno {
+  /** Mejor peso por (ejercicio, repeticiones): el 1RM se calcula en el cliente con `formulas-1rm`. */
+  mejores: { ejercicio_id: string; ejercicioNombre: string; reps: number; peso_kg: number }[];
+  /** Sesiones en las que un ejercicio superó su mejor peso de todas las sesiones anteriores. */
+  prs: { sesion_id: string; ejercicio_id: string; peso_kg: number }[];
+}
+
 /** OPT-03: la ficha del alumno en un pedido. Los bloques que no sean `historial` faltan con `soloHistorial`. */
 export interface FichaAlumnoRespuesta {
   historial: HistoricalLoadEntry[];
@@ -1144,6 +1152,8 @@ export interface FichaAlumnoRespuesta {
   cuestionario?: AlumnoCuestionarioInicial | null;
   cuestionarioRequerido?: boolean | null;
   rutinas?: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] };
+  totalSesiones?: number;
+  marcas?: MarcasFichaAlumno;
 }
 
 /** Error de la ficha: `sinAcceso` cuando la base respondió 42501 (entrenador ajeno). */
@@ -1191,6 +1201,8 @@ export async function fetchFichaAlumno(
     cuestionario?: AlumnoCuestionarioInicial | null;
     cuestionario_requerido?: boolean | null;
     rutinas?: { dias?: DiaRutina[] | null; ejercicios_en_rutina?: EjercicioEnRutina[] | null };
+    total_sesiones?: number | null;
+    marcas?: { mejores?: MarcasFichaAlumno["mejores"] | null; prs?: MarcasFichaAlumno["prs"] | null };
   };
   const r = data as unknown as Bruta;
   return {
@@ -1203,6 +1215,16 @@ export async function fetchFichaAlumno(
     ...("cuestionario_requerido" in r ? { cuestionarioRequerido: r.cuestionario_requerido ?? null } : {}),
     ...(r.rutinas
       ? { rutinas: { dias: r.rutinas.dias ?? [], ejerciciosEnRutina: r.rutinas.ejercicios_en_rutina ?? [] } }
+      : {}),
+    ...(typeof r.total_sesiones === "number" ? { totalSesiones: r.total_sesiones } : {}),
+    ...(r.marcas
+      ? {
+          marcas: {
+            // numeric llega como número en jsonb; se normaliza por si un proxy lo serializa como texto.
+            mejores: (r.marcas.mejores ?? []).map((m) => ({ ...m, peso_kg: Number(m.peso_kg), reps: Number(m.reps) })),
+            prs: (r.marcas.prs ?? []).map((m) => ({ ...m, peso_kg: Number(m.peso_kg) })),
+          },
+        }
       : {}),
   };
 }

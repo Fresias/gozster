@@ -949,7 +949,36 @@ http
         const diasIds = new Set(dias.map((d) => d.id));
         const fechas = sesiones.map((s) => s.fecha);
         const perfil = lista("perfiles").find((p) => p.id === alumnoId);
+        // Marcas sobre todo el historial (mismo contrato que la RPC): mejor peso por (ejercicio, reps) y PR.
+        const idsSesiones = new Set(sesiones.map((x) => x.id));
+        const seriesAlumno = lista("registro_series").filter((r) => idsSesiones.has(r.sesion_id) && Number(r.peso_kg) > 0);
+        const mejoresMap = new Map();
+        for (const r of seriesAlumno) {
+          if (!(Number(r.reps_hechas) > 0)) continue;
+          const k = `${r.ejercicio_id}|${r.reps_hechas}`;
+          if (!mejoresMap.has(k) || Number(r.peso_kg) > mejoresMap.get(k).peso_kg) {
+            mejoresMap.set(k, { ejercicio_id: r.ejercicio_id, ejercicioNombre: nombres.get(r.ejercicio_id) ?? "Ejercicio", reps: Number(r.reps_hechas), peso_kg: Number(r.peso_kg) });
+          }
+        }
+        const fechaDe = new Map(sesiones.map((x) => [x.id, clave(x)]));
+        const porSesionEj = new Map();
+        for (const r of seriesAlumno) {
+          const k = `${r.sesion_id}|${r.ejercicio_id}`;
+          porSesionEj.set(k, Math.max(porSesionEj.get(k) ?? 0, Number(r.peso_kg)));
+        }
+        const prs = [];
+        const mejorPrevio = new Map();
+        [...porSesionEj.entries()]
+          .map(([k, peso]) => ({ sesion_id: k.split("|")[0], ejercicio_id: k.split("|")[1], peso_kg: peso }))
+          .sort((a, b) => (fechaDe.get(a.sesion_id) < fechaDe.get(b.sesion_id) ? -1 : 1))
+          .forEach((x) => {
+            const previo = mejorPrevio.get(x.ejercicio_id) ?? 0;
+            if (previo > 0 && x.peso_kg > previo) prs.push(x);
+            if (x.peso_kg > previo) mejorPrevio.set(x.ejercicio_id, x.peso_kg);
+          });
         return send(200, {
+          total_sesiones: sesiones.length,
+          marcas: { mejores: [...mejoresMap.values()], prs },
           historial,
           adherencia: { fechas, primera: fechas[fechas.length - 1] ?? null },
           cuestionario: lista("alumno_cuestionario_inicial").find((c) => c.alumno_id === alumnoId) ?? null,
