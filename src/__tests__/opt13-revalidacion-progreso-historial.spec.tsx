@@ -43,8 +43,9 @@ import type { HistoricalLoadEntry } from "@/types/historial";
 const ALUMNO = "00000000-0000-4000-8000-000000001653";
 const EJ = "00000000-0000-4000-8000-0000000016e1";
 const sid = (n: number) => `00000000-0000-4000-8000-${(0x165300 + n).toString(16).padStart(12, "0")}`;
+/** Deja correr las cargas async disparadas por efectos (las RPC simuladas resuelven como promesas). */
 const flush = async () => {
-  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 50; i++) await Promise.resolve();
 };
 const llamadasA = (fn: string) => mocks.llamadas.filter((l) => l.fn === fn);
 
