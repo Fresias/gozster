@@ -347,7 +347,8 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
   it("GIVEN el canal de clases del alumno THEN reservas filtra por alumno_id y no escucha feedback_clase", async () => {
     const unsubscribe = useClasesStore.getState().subscribeToRealtime(ALUMNO_A);
     await abrirRealtimeDiferido();
-    const delAlumno = red.estado.registros.filter((r) => r.canal === `clases-reservas-${ALUMNO_A}`);
+    // OPT-18: topic único por suscripción (`clases-reservas-<alumno>-<n>`).
+    const delAlumno = red.estado.registros.filter((r) => r.canal.startsWith(`clases-reservas-${ALUMNO_A}-`));
     const porTabla = Object.fromEntries(delAlumno.map((r) => [r.cfg.table, r.cfg.filter]));
 
     expect(porTabla.reservas).toBe(`alumno_id=eq.${ALUMNO_A}`);
@@ -363,7 +364,9 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
     const offChat = useChatStore.getState().subscribeToRealtime();
     const offClases = useClasesStore.getState().subscribeToRealtime();
     await abrirRealtimeDiferido();
-    const studio = red.estado.registros.filter((r) => ["chat-mensajes-studio", "clases-reservas-global"].includes(r.canal));
+    const studio = red.estado.registros.filter(
+      (r) => r.canal === "chat-mensajes-studio" || r.canal.startsWith("clases-reservas-global-"),
+    );
     expect(studio.map((r) => r.cfg.table).sort()).toEqual(["clases", "feedback_clase", "mensajes", "mensajes", "reservas"]);
     expect(studio.every((r) => r.cfg.filter === undefined)).toBe(true);
     offChat();

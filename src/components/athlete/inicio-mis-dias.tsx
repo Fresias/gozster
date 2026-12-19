@@ -27,6 +27,7 @@ import {
 } from "@/lib/athlete-dias";
 import { derivarEstadoSesionLocal } from "@/lib/athlete/sesion-vigencia";
 import { suscribirSenalPlan } from "@/lib/athlete/senal-plan";
+import { usarCanalAlumno } from "@/lib/athlete/canales-realtime";
 import {
   ACTIVIDAD_LABEL,
   SENSACIONES_CLASE,
@@ -308,16 +309,24 @@ export function InicioMisDias() {
     if (!resolvedAlumnoId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedAlumnoId)) {
       return;
     }
-    return subscribeClasesRealtime(resolvedAlumnoId);
+    // OPT-18: el canal es de la sesión (administrador con conteo de referencias), no de cada montaje
+    // de Inicio. Al reabrirse tras la pestaña oculta se relee lo que pudo perderse.
+    return usarCanalAlumno(resolvedAlumnoId, "clases", (reapertura) => {
+      if (reapertura) void useClasesStore.getState().cargarClasesAlumno({ forzar: true });
+      return subscribeClasesRealtime(resolvedAlumnoId);
+    });
   }, [resolvedAlumnoId, subscribeClasesRealtime]);
 
-  // GOZS-1443: «tu plan cambió» por Realtime → resincroniza con sync_alumno. El canal vive mientras
-  // Inicio está montado; con una sesión en curso el store deja el cambio para cuando termine.
+  // GOZS-1443: «tu plan cambió» por Realtime → resincroniza con sync_alumno. OPT-18: el canal es de la
+  // sesión; con una sesión en curso el store deja el cambio para cuando termine.
   React.useEffect(() => {
     if (!resolvedAlumnoId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedAlumnoId)) {
       return;
     }
-    return suscribirSenalPlan(resolvedAlumnoId, () => void useAthleteStore.getState().atenderSenalPlan());
+    return usarCanalAlumno(resolvedAlumnoId, "plan", (reapertura) => {
+      if (reapertura) void useAthleteStore.getState().atenderSenalPlan();
+      return suscribirSenalPlan(resolvedAlumnoId, () => void useAthleteStore.getState().atenderSenalPlan());
+    });
   }, [resolvedAlumnoId]);
 
   React.useEffect(() => {

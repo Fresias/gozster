@@ -32,6 +32,7 @@ import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-c
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
 import { useCuestionarioPendiente } from "@/components/athlete/cuestionario-inicial-gate";
+import { usarCanalAlumno } from "@/lib/athlete/canales-realtime";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -526,17 +527,22 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Sincroniza mensajes reales y suscribe a Supabase Realtime (INSERT/UPDATE en public.mensajes)
+  // Sincroniza mensajes reales al tener (o recuperar) conexión.
+  React.useEffect(() => {
+    if (!resolvedAlumnoId || !isOnline) return;
+    void useChatStore.getState().syncWithSupabase(resolvedAlumnoId);
+  }, [resolvedAlumnoId, isOnline]);
+
+  // OPT-18: la suscripción a Realtime (public.mensajes) depende solo del alumno; perder y recuperar la
+  // conexión no cierra el canal (realtime-js reconecta solo). Al reabrirse tras la pestaña oculta,
+  // resincroniza el chat.
   React.useEffect(() => {
     if (!resolvedAlumnoId) return;
-    if (isOnline) {
-      void useChatStore.getState().syncWithSupabase(resolvedAlumnoId);
-    }
-    const unsubscribe = useChatStore.getState().subscribeToRealtime(resolvedAlumnoId);
-    return () => {
-      unsubscribe();
-    };
-  }, [resolvedAlumnoId, isOnline]);
+    return usarCanalAlumno(resolvedAlumnoId, "chat", (reapertura) => {
+      if (reapertura) void useChatStore.getState().syncWithSupabase(resolvedAlumnoId);
+      return useChatStore.getState().subscribeToRealtime(resolvedAlumnoId);
+    });
+  }, [resolvedAlumnoId]);
 
   React.useEffect(() => {
     if (!toastSesion) return;
