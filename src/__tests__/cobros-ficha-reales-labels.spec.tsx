@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
+import { crearPostgrestFalso } from "./helpers/postgrest-falso";
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/studio",
@@ -136,8 +138,7 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
         error: null,
       });
 
-      const fromMock = vi.spyOn(supabase, "from").mockImplementation((table: string) => {
-        const rowsByTable: Record<string, unknown[]> = {
+      const rowsByTable: Record<string, Record<string, unknown>[]> = {
           cobros: [
             {
               id: "55555555-5555-4555-8555-555555555551",
@@ -206,14 +207,25 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
           ],
         };
 
-        const data = rowsByTable[table] ?? [];
-        return {
-          select: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({ data, error: null }),
-            then: (resolve: (val: any) => void) => resolve({ data, error: null }),
-          }),
-        } as any;
-      });
+      // OPT-12: lecturas acotadas por PostgREST, primera página por `vista_pagos` y gráfico por el agregado.
+      const falso = crearPostgrestFalso(rowsByTable);
+      const fromMock = vi.spyOn(supabase, "from").mockImplementation(falso.from as any);
+      vi.spyOn(supabase, "rpc").mockImplementation((async (fn: string) => {
+        if (fn === "vista_pagos") return { data: { filas: rowsByTable.pagos, cursor: null }, error: null };
+        if (fn === "kpi_ingresos_mensuales") {
+          return {
+            data: {
+              desde: "2025-01-01",
+              hasta: "2026-12-31",
+              anio_ultimo_pago: 2026,
+              meses: [{ mes: "2026-11-01", categoria: "FUNCIONAL", total: 20000, cantidad: 1, cantidad_positivos: 1 }],
+              dias: [],
+            },
+            error: null,
+          };
+        }
+        throw new Error(`rpc inesperada ${fn}`);
+      }) as any);
 
       await useCobrosStore.getState().cargarCobros();
 
@@ -230,9 +242,10 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       expect(cobrosCargados[0]!.ultimoPago?.montoLista).toBe(25000);
       expect(cobrosCargados[0]!.ultimoPago?.descuento).toBe(5000);
 
-      const historial = useCobrosStore.getState().pagosHistorial ?? [];
-      expect(historial[0]?.monto).toBe(25000);
-      expect(historial[0]?.montoCobrado).toBe(20000);
+      // OPT-12: el gráfico anual suma lo cobrado (20.000, no la lista) desde el agregado, sin repetir el
+      // último pago de la cuota.
+      expect(useCobrosStore.getState().pagosHistorial).toEqual([]);
+      expect(useCobrosStore.getState().kpiIngresosAnual(2026, "TODAS").totalAnual).toBe(20000);
 
       // syncWithLiveAlumnos con lista parcial no debe borrar cobros reales
       useCobrosStore.getState().syncWithLiveAlumnos([{ id: ALU_2 }]);

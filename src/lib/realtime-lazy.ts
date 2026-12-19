@@ -47,6 +47,22 @@ const programados = new Set<() => void>();
  */
 export function cancelarRealtimeDiferido(): void {
   for (const cancelar of [...programados]) cancelar();
+  for (const alCancelar of [...oyentesCancelacion]) {
+    try {
+      alCancelar();
+    } catch {
+      // Un oyente que falla no impide cerrar el resto.
+    }
+  }
+}
+
+/** Oyentes del cierre de Realtime (p. ej. el administrador de canales del alumno, OPT-18). */
+const oyentesCancelacion = new Set<() => void>();
+
+/** Registra `alCancelar` para que corra en cada `cancelarRealtimeDiferido()` (logout o `SIGNED_OUT`). */
+export function alCancelarRealtimeDiferido(alCancelar: () => void): () => void {
+  oyentesCancelacion.add(alCancelar);
+  return () => oyentesCancelacion.delete(alCancelar);
 }
 
 interface ClienteConAuth {

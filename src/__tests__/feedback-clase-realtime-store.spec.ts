@@ -47,7 +47,8 @@ describe("GOZS-672: subscribeToRealtime escucha feedback_clase en el canal exist
     await abrirRealtimeDiferido();
 
     expect(channelSpy).toHaveBeenCalledTimes(1);
-    expect(channelSpy).toHaveBeenCalledWith("clases-reservas-global");
+    // OPT-18: topic único por suscripción.
+    expect(channelSpy).toHaveBeenCalledWith(expect.stringMatching(/^clases-reservas-global-\d+$/));
     expect(mockChannel.subscribe).toHaveBeenCalledTimes(1);
     expect(Object.keys(handlersByTable)).toEqual(["reservas", "clases", "feedback_clase"]);
 

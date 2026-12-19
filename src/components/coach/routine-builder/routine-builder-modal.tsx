@@ -45,7 +45,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
-import { guardarRutinaComoPlantilla } from "@/services/rutinas-service";
+import { copiarDiaARutina, guardarRutinaConArbol, type RutinaGuardada } from "@/services/rutinas-service";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
 import { formatRangoSegundos, leerRangoSegundos, pistaRangoSegundos } from "@/lib/rango-segundos";
 import { RangoSegundosInput } from "@/components/ui/rango-segundos-input";
@@ -56,8 +56,7 @@ import {
   normalizarSuperseries,
   numerosSuperserieDelDia,
 } from "@/lib/superseries";
-import { agregarDiaCopiado, duplicarDia } from "@/lib/copiar-dia";
-import { fetchArbolRutinas } from "@/services/alumnos-service";
+import { duplicarDia } from "@/lib/copiar-dia";
 import {
   EQUIPAMIENTO_TAGS_V12,
   esEjercicioArchivado,
@@ -142,7 +141,8 @@ interface RoutineBuilderModalProps {
   diasIniciales?: DiaRutina[];
   ejerciciosEnRutinaIniciales?: EjercicioEnRutina[];
   catalogoEjercicios: Ejercicio[];
-  onRoutineSaved?: (newPlan: PlanEntrenamiento) => void;
+  /** OPT-07: plan guardado con su árbol y los otros planes que tocó la RPC (sin relecturas). */
+  onRoutineSaved?: (guardada: RutinaGuardada) => void;
   /** Plan archivado con versión sucesora: se consulta, no se guarda. */
   soloLectura?: boolean;
   /** Modo incrustado a pantalla completa sin backdrop fijo (GOZS-345) */
@@ -669,40 +669,24 @@ export function RoutineBuilderModal({
     })
     .sort((a, b) => a.label.localeCompare(b.label, "es"));
 
-  // GOZS-1498: lee la rutina destino fresca y la guarda en sitio con el día copiado al final
+  // GOZS-1498 + OPT-07: un solo viaje. La RPC agrega el día al final de la rutina destino (con superseries
+  // propias), chequea la versión que conoce este Studio (GZ011 si cambió en otra pestaña) y devuelve el árbol.
   const handleCopyDayToRoutine = async () => {
     const dia = currentDay;
     if (!copiaDia?.destino || !dia || copiaDia.copiando) return;
     setCopiaDia({ ...copiaDia, copiando: true, error: null, hecho: null });
     try {
-      const { data: destino, error: planErr } = await supabase
-        .from("planes_entrenamiento")
-        .select("*")
-        .eq("id", copiaDia.destino)
-        .single();
-      if (planErr || !destino) throw planErr ?? new Error("Rutina destino no encontrada");
-      const arbol = await fetchArbolRutinas([destino.id]);
-      if (!arbol) throw new Error("No se pudo leer la rutina destino");
-      const diasDestino = mapPlanToBuilderDays(destino.id, arbol.dias, arbol.ejerciciosEnRutina, catalogoEjercicios);
       const [diaLimpio] = normalizarSuperseries([dia], null, true);
-      const payload = {
-        ...buildGuardarRutinaPayload({
-          planId: destino.id,
-          version: destino.updated_at,
-          comoNueva: false,
-          nombre: destino.nombre,
-          comentarios: destino.comentarios ?? "",
-          tags: destino.tags ?? [],
-          alumnoId: destino.alumno_id ?? undefined,
-          days: normalizarSuperseries(agregarDiaCopiado(diasDestino, diaLimpio!), null, true),
-        }),
-        // El guardado en sitio pisa `etiqueta`: se conserva la de la rutina destino
-        etiqueta: destino.etiqueta,
-      };
-      const { error } = await supabase.rpc("guardar_rutina", { p_payload: payload });
-      if (error) throw error;
-      void useCoachStudioStore.getState().recargarRutinasAfectadas?.([destino.id]);
-      setCopiaDia({ destino: copiaDia.destino, copiando: false, error: null, hecho: destino.nombre });
+      const [diaPayload] = buildGuardarRutinaPayload({
+        comoNueva: true,
+        nombre: "",
+        comentarios: "",
+        days: [diaLimpio!],
+      }).dias;
+      const version = planesCoach.find((p) => p.id === copiaDia.destino)?.updated_at ?? null;
+      const destino = await copiarDiaARutina(copiaDia.destino, diaPayload!, version, supabase);
+      void useCoachStudioStore.getState().aplicarRutinaGuardada?.(destino);
+      setCopiaDia({ destino: copiaDia.destino, copiando: false, error: null, hecho: destino.plan.nombre });
     } catch (err: any) {
       setCopiaDia({
         destino: copiaDia.destino,
@@ -1053,41 +1037,33 @@ export function RoutineBuilderModal({
           });
         }
       }
-      const { data: planId, error } = await supabase.rpc("guardar_rutina", { p_payload: payload });
-      if (error) throw error;
-
-      const { data: planData, error: planErr } = await supabase
-        .from("planes_entrenamiento")
-        .select("*")
-        .eq("id", planId)
-        .single();
-      if (planErr) throw planErr;
+      // GOZS-1497: la plantilla es un clon del plan recién guardado (otra fila, otros días): editar
+      // una no cambia la otra. OPT-07: viaja en el mismo pedido; si falla, la rutina del alumno ya quedó
+      // guardada, vuelve plantillaError y se avisa sin cerrar.
+      const nombrePlantilla =
+        ofreceTambienPlantilla && tambienPlantilla && "alumno_id" in payload
+          ? nombreUnico(payload.nombre, nombresExistentes ?? [])
+          : null;
+      const guardada = await guardarRutinaConArbol(
+        payload,
+        nombrePlantilla ? { nombre: nombrePlantilla, estado: "ACTIVO" } : undefined,
+        supabase,
+      );
 
       // La plantilla es otro plan: la versión leída del plan del alumno no cambia
       if (comoPlantilla) setPlantillaGuardada(payload.nombre);
-      else if (planData?.updated_at) versionRef.current = planData.updated_at;
+      else if (guardada.plan.updated_at) versionRef.current = guardada.plan.updated_at;
       setNeedsNewVersion(false);
       setSaveSuccess(true);
       liberar = false; // tras éxito el candado sigue hasta cerrar: ningún clic re-guarda
-      if (onRoutineSaved && planData) {
-        onRoutineSaved(planData as PlanEntrenamiento);
-      }
+      onRoutineSaved?.(guardada);
 
-      // GOZS-1497: la plantilla es un clon del plan recién guardado (otra fila, otros días): editar
-      // una no cambia la otra. Si falla, la rutina del alumno ya quedó guardada y se avisa sin cerrar.
       let plantillaFallo = false;
-      if (ofreceTambienPlantilla && tambienPlantilla && "alumno_id" in payload) {
-        const nombrePlantilla = nombreUnico(payload.nombre, nombresExistentes ?? []);
-        try {
-          const plantillaId = await guardarRutinaComoPlantilla(planId as string, nombrePlantilla);
+      if (nombrePlantilla) {
+        if (guardada.plantilla) {
           setCopiaPlantilla(nombrePlantilla);
-          const { data: plantillaData } = await supabase
-            .from("planes_entrenamiento")
-            .select("*")
-            .eq("id", plantillaId)
-            .single();
-          if (onRoutineSaved && plantillaData) onRoutineSaved(plantillaData as PlanEntrenamiento);
-        } catch {
+          onRoutineSaved?.({ ...guardada.plantilla, otrosPlanes: [] });
+        } else {
           plantillaFallo = true;
           setErrorMessage(
             `La rutina de ${alumnoNombre ?? "el alumno"} se guardó, pero no pudimos crear la plantilla. Podés crearla desde Rutinas › De alumnos con «Guardar como plantilla».`,

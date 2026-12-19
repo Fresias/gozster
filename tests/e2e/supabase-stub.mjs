@@ -118,6 +118,25 @@ function parseListCondition(inner) {
     .filter(Boolean);
 }
 
+// OPT-12: `max_rows = 1000` de supabase/config.toml. Una lectura `from()` nunca trae más filas.
+const POSTGREST_MAX_ROWS = 1000;
+
+/** OPT-12: categoría de un pago, como `categorizarActividad` y 20261231101200_opt12_kpi_ingresos_mensuales.sql. */
+function categoriaIngreso(actividad, servicioNombre) {
+  const act = String(actividad ?? "").trim().toUpperCase();
+  const serv = String(servicioNombre ?? "").trim().toUpperCase();
+  if (act === "BOXEO" || act === "BOX" || serv.includes("BOX")) return "BOXEO";
+  if (act === "FUNCIONAL" || serv.includes("FUNCIONAL")) return "FUNCIONAL";
+  return "RUTINAS";
+}
+
+/** OPT-12: día civil AR (UTC-3, sin horario de verano) de un timestamp. */
+function diaCivilAr(ts) {
+  const t = Date.parse(ts);
+  if (Number.isNaN(t)) return null;
+  return new Date(t - 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
 function matchesCondition(actual, cond) {
   // PostgREST admite valores entre comillas dobles en `or`/`and` (p. ej. timestamps del keyset de GOZS-1439).
   cond = cond.replace(/^((?:not\.)?\w+)\."(.*)"$/, "$1.$2");
@@ -788,6 +807,49 @@ http
         return send(200, { filas, siguiente });
       }
 
+      // GOZS-1658 (OPT-15): lista de Rutinas con conteos, mismo contrato que `public.vista_planes_rutinas()`:
+      // { planes: [...14 columnas, dias_count, ejercicios_count] } por created_at desc, id desc. Alcance como
+      // la lectura que reemplaza: el alumno ve lo suyo (conteos en 0); el entrenador, plantillas, lo suyo y
+      // lo de sus alumnos; el admin, todo. Un fallo forzado en planes_entrenamiento la hace fallar.
+      if (rpcName === "vista_planes_rutinas") {
+        if (fallosTabla.planes_entrenamiento) {
+          return send(fallosTabla.planes_entrenamiento, { code: "PGRST000", message: "Fallo forzado en planes_entrenamiento" });
+        }
+        const uid = activeUser?.id;
+        const yo = buildActivePerfilRow(activeUser);
+        const rol = yo.rol ?? null;
+        const misAlumnos = new Set(
+          getAllPerfiles(activeUser)
+            .filter((p) => p.profesor_asignado_id === uid || p.profesor_apoyo_id === uid)
+            .map((p) => p.id),
+        );
+        const visible = (p) =>
+          rol === "ADMIN" ||
+          (rol === "ALUMNO"
+            ? p.alumno_id === uid
+            : p.alumno_id == null || p.profesor_id === uid || misAlumnos.has(p.alumno_id));
+        const dias = Array.isArray(fixtures.dias_rutina) ? fixtures.dias_rutina : [];
+        const eers = Array.isArray(fixtures.ejercicios_en_rutina) ? fixtures.ejercicios_en_rutina : [];
+        const staff = rol === "ADMIN" || rol === "ENTRENADOR";
+        const clave = (p) => `${new Date(p.created_at ?? 0).toISOString()}|${p.id}`;
+        const planes = (Array.isArray(fixtures.planes_entrenamiento) ? fixtures.planes_entrenamiento : [])
+          .filter(visible)
+          .sort((a, b) => (clave(a) < clave(b) ? 1 : clave(a) > clave(b) ? -1 : 0))
+          .map((p) => {
+            const idsDias = new Set(dias.filter((d) => d.plan_id === p.id).map((d) => d.id));
+            return {
+              id: p.id, profesor_id: p.profesor_id ?? null, alumno_id: p.alumno_id ?? null, nombre: p.nombre,
+              estado: p.estado, comentarios: p.comentarios ?? null, created_at: p.created_at ?? null,
+              updated_at: p.updated_at ?? null, fecha_inicio: p.fecha_inicio ?? null, fecha_fin: p.fecha_fin ?? null,
+              tipo: p.tipo ?? null, etiqueta: p.etiqueta ?? null, plan_origen_id: p.plan_origen_id ?? null,
+              tags: p.tags ?? [],
+              dias_count: staff ? idsDias.size : 0,
+              ejercicios_count: staff ? eers.filter((e) => idsDias.has(e.dia_id)).length : 0,
+            };
+          });
+        return send(200, { planes });
+      }
+
       // GOZS-1565 (OPT-10): versión del catálogo desde la fila de versión (texto opaco), sin conteo.
       if (rpcName === "version_catalogo_ejercicios" || rpcName === "version_catalogo_global") {
         const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
@@ -1046,7 +1108,7 @@ http
                 ? fixtures.entrenadores_staff
                 : perfiles
                     .filter((p) => (p.rol === "ADMIN" || p.rol === "ENTRENADOR") && (p.estado_cuenta ?? "ACTIVO") === "ACTIVO" && !p.fecha_baja)
-                    .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador" }))
+                    .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }))
                     .sort((a, b) => String(a.nombre_completo).localeCompare(String(b.nombre_completo)) || String(a.id).localeCompare(String(b.id))))
             : [];
         const verStaff = rol !== "ALUMNO" ? md5(`${rol ?? ""}|${JSON.stringify(staffData)}`) : md5("ALUMNO|[]");
@@ -1263,6 +1325,63 @@ http
         return send(200, {
           filas,
           cursor: candidatas.length > limite && ultima ? { created_at: ultima.created_at, id: ultima.id } : null,
+        });
+      }
+
+      // OPT-12 (GOZS-1657): ingresos confirmados por (mes, categoría) y por día, como
+      // 20261231101200_opt12_kpi_ingresos_mensuales.sql. Sin permiso financiero no hay pagos (RLS).
+      if (rpcName === "kpi_ingresos_mensuales") {
+        if (fallosTabla.pagos) return send(fallosTabla.pagos, { code: "PGRST000", message: "Fallo forzado en pagos" });
+        const perfilPagos = buildActivePerfilRow(activeUser);
+        const conPermiso =
+          perfilPagos.rol === "ADMIN" || (perfilPagos.rol === "ENTRENADOR" && perfilPagos.acceso_financiero === true);
+        const contrataciones = new Map(
+          (Array.isArray(fixtures.contrataciones) ? fixtures.contrataciones : []).map((c) => [c.id, c]),
+        );
+        const planes = new Map(
+          (Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : []).map((pm) => [pm.id, pm]),
+        );
+        const ahoraIngresos = new Date().toISOString();
+        const filas = (conPermiso && Array.isArray(fixtures.pagos) ? fixtures.pagos : [])
+          .filter((p) => (p.estado ?? "CONFIRMADO") === "CONFIRMADO")
+          .map((p) => {
+            const c = contrataciones.get(p.contratacion_id);
+            const plan = c?.plan_membresia_id ? planes.get(c.plan_membresia_id) : undefined;
+            const actividad = c?.actividad ?? (c?.tipo_servicio === "ASESORIA_ONLINE" ? "RUTINAS" : null);
+            return {
+              id: p.id,
+              created_at: p.created_at ?? ahoraIngresos,
+              dia: diaCivilAr(p.confirmado_at ?? p.created_at ?? ahoraIngresos),
+              monto: Number(p.monto_cobrado ?? p.monto ?? 0),
+              categoria: categoriaIngreso(actividad, plan?.nombre ?? "Membresía"),
+            };
+          })
+          .filter((f) => f.dia && f.dia >= body.p_desde && f.dia <= body.p_hasta);
+        const meses = new Map();
+        const dias = new Map();
+        for (const f of filas) {
+          const clave = `${f.dia.slice(0, 7)}-01|${f.categoria}`;
+          const g = meses.get(clave) ?? { mes: `${f.dia.slice(0, 7)}-01`, categoria: f.categoria, total: 0, cantidad: 0, cantidad_positivos: 0 };
+          g.total += f.monto;
+          g.cantidad += 1;
+          if (f.monto > 0) g.cantidad_positivos += 1;
+          meses.set(clave, g);
+          if (body.p_detalle_dias_desde && f.dia >= body.p_detalle_dias_desde) {
+            const d = dias.get(f.dia) ?? { dia: f.dia, total: 0, cantidad: 0 };
+            d.total += f.monto;
+            d.cantidad += 1;
+            dias.set(f.dia, d);
+          }
+        }
+        const ultimo = [...filas].sort((a, b) =>
+          a.created_at !== b.created_at ? b.created_at.localeCompare(a.created_at) : String(b.id).localeCompare(String(a.id)),
+        )[0];
+        return send(200, {
+          desde: body.p_desde,
+          hasta: body.p_hasta,
+          anio_ultimo_pago: ultimo ? Number(ultimo.dia.slice(0, 4)) : null,
+          meses: [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes) || a.categoria.localeCompare(b.categoria)),
+          dias: [...dias.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
         });
       }
 
@@ -1639,6 +1758,86 @@ http
           "22222222-2222-4222-8222-2222222222c3",
         ]);
       }
+      // GOZS-1659 (OPT-04): bandeja del chat con límite, cursor y versión (mismo contrato que la RPC).
+      if (rpcName === "bandeja_chat") {
+        const convs = Array.isArray(fixtures.conversaciones) ? fixtures.conversaciones : [];
+        const msgs = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
+        const base = convs.map((c) => {
+          const propios = msgs.filter((m) => m.conversacion_id === c.id);
+          return {
+            c,
+            propios,
+            no_leidos: propios.filter((m) => !m.leido && m.remitente_id === c.alumno_id).length,
+            total: propios.filter((m) => !m.leido).length,
+          };
+        });
+        const staffBaja = getAllPerfiles(activeUser)
+          .filter((p) => (p.rol === "ADMIN" || p.rol === "ENTRENADOR") && !((p.estado_cuenta ?? "ACTIVO") === "ACTIVO" && !p.fecha_baja))
+          .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
+        const version = crypto
+          .createHash("md5")
+          .update([
+            base.length,
+            base.reduce((max, b) => (String(b.c.updated_at ?? "") > max ? String(b.c.updated_at ?? "") : max), ""),
+            base.reduce((n, b) => n + b.no_leidos, 0),
+            base.reduce((n, b) => n + b.total, 0),
+            JSON.stringify(staffBaja),
+          ].join("|"))
+          .digest("hex");
+        if (body?.p_version && body.p_version === version && !body?.p_cursor) {
+          return send(200, { version, sin_cambios: true });
+        }
+        const limite = Math.min(Math.max(Number(body?.p_limite ?? 30) || 30, 1), 100);
+        const clave = (b) => [b.no_leidos > 0 ? 1 : 0, String(b.c.updated_at ?? ""), String(b.c.id)];
+        const ordenadas = [...base].sort((a, b) => {
+          const [ca, ua, ia] = clave(a);
+          const [cb, ub, ib] = clave(b);
+          return cb - ca || ub.localeCompare(ua) || ia.localeCompare(ib);
+        });
+        const cur = body?.p_cursor;
+        const desde = cur
+          ? ordenadas.findIndex((b) => {
+              const [cnl, u, id] = clave(b);
+              const ccnl = cur.con_no_leidos ? 1 : 0;
+              return cnl < ccnl || (cnl === ccnl && (u < cur.updated_at || (u === cur.updated_at && id > cur.id)));
+            })
+          : 0;
+        const resto = desde < 0 ? [] : ordenadas.slice(desde);
+        const pagina = resto.slice(0, limite);
+        const ultimaFila = pagina[pagina.length - 1];
+        return send(200, {
+          version,
+          total: base.length,
+          no_leidos_total: base.reduce((n, b) => n + b.no_leidos, 0),
+          siguiente:
+            resto.length > limite && ultimaFila
+              ? { con_no_leidos: ultimaFila.no_leidos > 0, updated_at: ultimaFila.c.updated_at, id: ultimaFila.c.id }
+              : null,
+          conversaciones: pagina.map(({ c, propios, no_leidos }) => {
+            const u = [...propios].sort((a, b) =>
+              String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)),
+            )[0];
+            const contenido = u ? String(u.contenido ?? "") : null;
+            return {
+              id: c.id,
+              alumno_id: c.alumno_id,
+              responsable_id: c.responsable_id ?? null,
+              estado: c.estado ?? "ABIERTA",
+              created_at: c.created_at,
+              updated_at: c.updated_at,
+              ultimo_mensaje_id: u?.id ?? null,
+              ultimo_remitente_id: u?.remitente_id ?? null,
+              ultimo_contenido: contenido === null ? null : contenido.slice(0, 280),
+              ultimo_truncado: contenido !== null && contenido.length > 280,
+              ultimo_leido: u ? Boolean(u.leido) : null,
+              ultimo_requiere_lectura_inicio: u ? Boolean(u.requiere_lectura_inicio) : null,
+              ultimo_created_at: u?.created_at ?? null,
+              no_leidos,
+            };
+          }),
+          staff_baja: staffBaja,
+        });
+      }
       if (rpcName === "listar_entrenadores_staff") {
         if (Array.isArray(fixtures.entrenadores_staff)) {
           return send(200, fixtures.entrenadores_staff);
@@ -1659,6 +1858,146 @@ http
         });
         return send(200, filtrados);
       }
+      // OPT-07 (GOZS-1655): escrituras de Rutinas en un viaje, mismo contrato que
+      // 20261230211655_opt07_rutinas_escrituras_que_devuelven.sql (plan + árbol en la respuesta).
+      if (rpcName === "guardar_rutina_con_arbol" || rpcName === "activar_rutina" || rpcName === "copiar_dia_a_rutina") {
+        for (const t of ["planes_entrenamiento", "dias_rutina", "ejercicios_en_rutina"]) {
+          if (!Array.isArray(fixtures[t])) fixtures[t] = [];
+        }
+        const ahora = () => new Date().toISOString();
+        const negocio = (code, message) => send(400, { code, message, details: null, hint: null });
+        const planConArbol = (id) => {
+          const dias = fixtures.dias_rutina.filter((d) => d.plan_id === id).sort((a, b) => a.orden - b.orden);
+          const diaIds = new Set(dias.map((d) => d.id));
+          return {
+            plan: fixtures.planes_entrenamiento.find((p) => p.id === id),
+            dias,
+            ejercicios_en_rutina: fixtures.ejercicios_en_rutina.filter((e) => diaIds.has(e.dia_id)),
+          };
+        };
+        const reemplazarDias = (planId, dias) => {
+          const viejos = new Set(fixtures.dias_rutina.filter((d) => d.plan_id === planId).map((d) => d.id));
+          fixtures.dias_rutina = fixtures.dias_rutina.filter((d) => !viejos.has(d.id));
+          fixtures.ejercicios_en_rutina = fixtures.ejercicios_en_rutina.filter((e) => !viejos.has(e.dia_id));
+          (Array.isArray(dias) ? dias : []).forEach((d, i) => {
+            const diaId = crypto.randomUUID();
+            fixtures.dias_rutina.push({ id: diaId, plan_id: planId, nombre: d.nombre, orden: i + 1 });
+            (Array.isArray(d.ejercicios) ? d.ejercicios : []).forEach((e, j) => {
+              const { id: _id, dia_id: _dia, nombre: _nombre, ...resto } = e;
+              fixtures.ejercicios_en_rutina.push({ ...resto, id: crypto.randomUUID(), dia_id: diaId, orden: j + 1 });
+            });
+          });
+        };
+        const nuevoPlan = (base) => {
+          const plan = { id: crypto.randomUUID(), created_at: ahora(), updated_at: ahora(), fecha_inicio: ahora(), fecha_fin: null, ...base };
+          fixtures.planes_entrenamiento.unshift(plan);
+          return plan;
+        };
+
+        if (rpcName === "activar_rutina") {
+          const plan = fixtures.planes_entrenamiento.find((p) => p.id === body?.p_plan_id);
+          if (!plan) return negocio("GZ010", "La rutina que intentas activar ya no existe");
+          if (!plan.alumno_id) return negocio("GZ010", "Solo se puede activar una rutina asignada a un alumno");
+          const cambiados = [];
+          for (const p of fixtures.planes_entrenamiento) {
+            if (p.alumno_id === plan.alumno_id && p.estado === "ACTIVO" && p.id !== plan.id) {
+              Object.assign(p, { estado: "INACTIVO", fecha_fin: ahora(), updated_at: ahora() });
+              cambiados.push(p);
+            }
+          }
+          if (plan.estado !== "ACTIVO" || plan.fecha_fin) {
+            Object.assign(plan, { estado: "ACTIVO", fecha_fin: null, updated_at: ahora() });
+            cambiados.push(plan);
+          }
+          return send(200, { plan_id: plan.id, planes: cambiados });
+        }
+
+        if (rpcName === "copiar_dia_a_rutina") {
+          const plan = fixtures.planes_entrenamiento.find((p) => p.id === body?.p_plan_destino_id);
+          if (!plan) return negocio("GZ010", "La rutina que intentas guardar ya no existe");
+          if (body?.p_version && body.p_version !== plan.updated_at) {
+            return negocio("GZ011", "Esta rutina cambió en otra pestaña o dispositivo. Recarga para ver la última versión");
+          }
+          const actual = planConArbol(plan.id);
+          const dias = actual.dias.map((d) => ({
+            nombre: d.nombre,
+            ejercicios: actual.ejercicios_en_rutina.filter((e) => e.dia_id === d.id).sort((a, b) => a.orden - b.orden),
+          }));
+          reemplazarDias(plan.id, [...dias, body?.p_dia ?? { nombre: "Día", ejercicios: [] }]);
+          plan.updated_at = ahora();
+          return send(200, planConArbol(plan.id));
+        }
+
+        // guardar_rutina_con_arbol
+        const p = body?.p_payload ?? {};
+        if (!String(p.nombre ?? "").trim()) return negocio("GZ010", "La rutina necesita un nombre");
+        const origen = p.plan_id ? fixtures.planes_entrenamiento.find((x) => x.id === p.plan_id) : null;
+        if (p.plan_id && !origen) return negocio("GZ010", "La rutina que intentas guardar ya no existe");
+        const otros = [];
+        let plan;
+        if (origen && !p.como_nueva && !p.como_plantilla) {
+          if (p.version && p.version !== origen.updated_at) {
+            return negocio("GZ011", "Esta rutina cambió en otra pestaña o dispositivo. Recarga para ver la última versión");
+          }
+          Object.assign(origen, { nombre: p.nombre, comentarios: p.comentarios ?? null, updated_at: ahora() });
+          if (Array.isArray(p.tags)) origen.tags = p.tags;
+          if (origen.alumno_id == null && p.estado) origen.estado = p.estado;
+          reemplazarDias(origen.id, p.dias);
+          plan = origen;
+        } else {
+          const alumnoId = p.como_plantilla ? null : (p.alumno_id ?? origen?.alumno_id ?? null);
+          if (origen && alumnoId && origen.alumno_id === alumnoId && origen.estado === "ACTIVO") {
+            Object.assign(origen, { estado: "INACTIVO", fecha_fin: ahora(), updated_at: ahora() });
+            otros.push({ id: origen.id, estado: origen.estado, fecha_fin: origen.fecha_fin, updated_at: origen.updated_at });
+          }
+          plan = nuevoPlan({
+            profesor_id: activeUser.id,
+            alumno_id: alumnoId,
+            nombre: p.nombre,
+            comentarios: p.comentarios ?? null,
+            etiqueta: p.etiqueta ?? origen?.etiqueta ?? null,
+            tags: Array.isArray(p.tags) ? p.tags : [],
+            tipo: alumnoId ? "DE_ALUMNO" : "PLANTILLA",
+            plan_origen_id: origen?.id ?? null,
+            estado: alumnoId ? (origen?.estado ?? "ACTIVO") : (p.estado ?? "BORRADOR"),
+          });
+          if (p.como_plantilla && origen && !Array.isArray(p.dias)) {
+            const arbol = planConArbol(origen.id);
+            reemplazarDias(plan.id, arbol.dias.map((d) => ({
+              nombre: d.nombre,
+              ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
+            })));
+          } else {
+            reemplazarDias(plan.id, p.dias);
+          }
+        }
+        const respuesta = { ...planConArbol(plan.id), otros_planes: otros };
+        const plantilla = body?.p_plantilla;
+        if (plantilla && typeof plantilla === "object") {
+          if (!String(plantilla.nombre ?? "").trim()) {
+            respuesta.plantilla = null;
+            respuesta.plantilla_error = { code: "GZ010", message: "La rutina necesita un nombre" };
+          } else {
+            const arbol = planConArbol(plan.id);
+            const clon = nuevoPlan({
+              ...plan,
+              id: crypto.randomUUID(),
+              alumno_id: null,
+              tipo: "PLANTILLA",
+              nombre: plantilla.nombre,
+              estado: plantilla.estado ?? "ACTIVO",
+              plan_origen_id: plan.id,
+            });
+            reemplazarDias(clon.id, arbol.dias.map((d) => ({
+              nombre: d.nombre,
+              ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
+            })));
+            respuesta.plantilla = planConArbol(clon.id);
+          }
+        }
+        return send(200, respuesta);
+      }
+
       if (rpcName === "registrar_marca_funcional") {
         const ahoraIso = new Date().toISOString();
         if (!Array.isArray(fixtures.v_prs)) fixtures.v_prs = [];
@@ -1827,6 +2166,82 @@ http
         return send(200, id);
       }
 
+      // GOZS-1651 (OPT-06): cabecera y series en una escritura, con las reglas de la función real.
+      if (rpcName === "registrar_entrenamiento_lote") {
+        const lote = body?.p_lote ?? {};
+        const ses = lote.sesion ?? {};
+        const series = Array.isArray(lote.series) ? lote.series : [];
+        const parciales = Array.isArray(lote.series_parciales) ? lote.series_parciales : [];
+        if (!ses.id || series.length + parciales.length > 500) {
+          return send(400, { code: "22023", message: "Lote invalido" });
+        }
+        if (!Array.isArray(fixtures.registro_sesiones)) fixtures.registro_sesiones = [];
+        if (!Array.isArray(fixtures.registro_series)) fixtures.registro_series = [];
+        const ahora = new Date().toISOString();
+        const cierra = ses.estado === "COMPLETADA";
+        let sesion = fixtures.registro_sesiones.find((s) => s.id === ses.id);
+        if (!sesion) {
+          // Sin cierre: INSERT .. ON CONFLICT DO NOTHING con EN_CURSO.
+          sesion = {
+            created_at: ahora,
+            fecha: ahora,
+            ...ses,
+            alumno_id: ses.alumno_id ?? activeUser.id,
+            estado: cierra ? "COMPLETADA" : "EN_CURSO",
+            updated_at: ahora,
+          };
+          fixtures.registro_sesiones.push(sesion);
+        } else if (cierra) {
+          // Cierre: solo las claves presentes; una serie tardía (sin cierre) no reabre la sesión.
+          Object.assign(sesion, ses, { estado: "COMPLETADA", updated_at: ahora });
+        }
+        const cambiadas = [];
+        let sinCambios = 0;
+        const aplicar = (item, parcial) => {
+          const nuevo = parcial
+            ? { peso_kg: item.peso_kg ?? 0, reps_hechas: item.reps_hechas ?? 0 }
+            : { ...item, sesion_id: ses.id, completada: true };
+          const idx = fixtures.registro_series.findIndex(
+            (s) =>
+              s.sesion_id === ses.id &&
+              s.ejercicio_id === item.ejercicio_id &&
+              Number(s.numero_serie) === Number(item.numero_serie),
+          );
+          if (idx >= 0) {
+            const previa = fixtures.registro_series[idx];
+            // WHERE .. IS DISTINCT FROM: una fila igual no se reescribe.
+            if (Object.keys(nuevo).every((k) => String(previa[k]) === String(nuevo[k]))) {
+              sinCambios += 1;
+              return;
+            }
+            fixtures.registro_series[idx] = { ...previa, ...nuevo, updated_at: ahora };
+            cambiadas.push(fixtures.registro_series[idx]);
+            return;
+          }
+          const fila = {
+            id: crypto.randomUUID(),
+            created_at: ahora,
+            updated_at: ahora,
+            completada: false,
+            ...nuevo,
+            sesion_id: ses.id,
+            ejercicio_id: item.ejercicio_id,
+            numero_serie: item.numero_serie,
+          };
+          fixtures.registro_series.push(fila);
+          cambiadas.push(fila);
+        };
+        for (const item of series) aplicar(item, false);
+        for (const item of parciales) aplicar(item, true);
+        return send(200, {
+          sesion,
+          series: cambiadas.map(({ id, ejercicio_id, numero_serie, updated_at }) => ({ id, ejercicio_id, numero_serie, updated_at })),
+          sin_cambios: sinCambios,
+          rechazadas: [],
+          dia_descartado: false,
+        });
+      }
+
       return send(200, {});
     }
 
@@ -1894,7 +2309,10 @@ http
       }
 
       const allRows = getAllPerfiles(activeUser);
-      const result = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader);
+      const result = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader).slice(
+        0,
+        POSTGREST_MAX_ROWS,
+      );
       if (single) {
         if (result.length === 0) {
           return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });
@@ -1921,7 +2339,11 @@ http
         else if (tabla === "ejercicios_avisos_bloque") sourceRows = defaultAvisosBloque;
       }
       if (Array.isArray(sourceRows)) {
-        const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader);
+        // OPT-12: PostgREST corta en `max_rows` (supabase/config.toml) sin error; el stub también.
+        const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader).slice(
+          0,
+          POSTGREST_MAX_ROWS,
+        );
         if (single) {
           if (result.length === 0) {
             return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });

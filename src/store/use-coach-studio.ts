@@ -24,6 +24,7 @@ import {
   derivarContratacionDesdePerfil,
 } from "@/lib/contrataciones";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import type { RutinaGuardada } from "@/services/rutinas-service";
 import {
   type FiltroActividad,
   obtenerActividadesAlumno,
@@ -222,8 +223,8 @@ interface CoachStudioState {
   asegurarArbolRutinas: () => Promise<void>;
   /** GOZS-1403: recarga liviana tras guardar, asignar o archivar una rutina (solo planes + árbol afectado). */
   recargarRutinasAfectadas: (planIdsAfectados?: string[]) => Promise<PlanEntrenamiento[] | null>;
-  /** GOZS-1438: aplica la fila que devolvió `guardar_rutina` y relee solo el árbol de ese plan. */
-  aplicarRutinaGuardada: (plan: PlanEntrenamiento) => Promise<void>;
+  /** OPT-07: aplica el plan, su árbol y los otros planes que devolvió `guardar_rutina_con_arbol`, sin releer. */
+  aplicarRutinaGuardada: (guardada: RutinaGuardada) => Promise<void>;
 
   // Actions
   setChatAlumnoId: (alumnoId: string | null) => void;
@@ -773,16 +774,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return res.planes;
     },
 
-    aplicarRutinaGuardada: async (plan) => {
-      const arbol = await fetchArbolRutinas([plan.id]);
-      // Sin el árbol nuevo no se puede aplicar la fila sola: recarga liviana de siempre.
-      if (!arbol) {
-        await get().recargarRutinasAfectadas([plan.id]);
-      } else {
-        // ADR-007 T07: la fusión de la Biblioteca baja al guardar una rutina, no en el primer paint.
-        const { fusionarRutinaGuardada } = await import("@/lib/rutinas-biblioteca");
-        set((prev) => fusionarRutinaGuardada(prev, plan, arbol));
-      }
+    aplicarRutinaGuardada: async (guardada) => {
+      const { plan } = guardada;
+      // OPT-07: la RPC ya devolvió el plan, su árbol y los otros planes que tocó; no se relee nada.
+      // ADR-007 T07: la fusión de la Biblioteca baja al guardar una rutina, no en el primer paint.
+      const { fusionarRutinaGuardada } = await import("@/lib/rutinas-biblioteca");
+      set((prev) => fusionarRutinaGuardada(prev, plan, guardada, guardada.otrosPlanes));
       // ADR-007 T06: sincroniza plan activo en snapshot local tras guardar la rutina.
       const userId = get().currentUserId;
       if (userId && plan.alumno_id && plan.estado === "ACTIVO") {
