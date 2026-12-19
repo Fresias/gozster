@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { supabase } from "@/lib/supabase/client";
+import { simularLoteNoDesplegado } from "./helpers/lote-no-desplegado";
 import { setStorageUser } from "@/lib/user-storage";
 import {
   DEFAULT_ATHLETE_ID,
@@ -97,6 +98,7 @@ describe("GOZS-686 · F-9/F-10/F-11: Registro de sesión con datos reales", () =
       sessionStartedAt: null,
     });
     vi.restoreAllMocks();
+    simularLoteNoDesplegado(supabase);
   });
 
   afterEach(() => {

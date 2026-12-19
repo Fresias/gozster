@@ -20,6 +20,7 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 
 const setEvent = (id: string, n: number) => ({
   id,
@@ -88,6 +89,8 @@ describe("GOZS-283 · flushQueue envía las series a Supabase", () => {
 
   it("un evento sin alumnoId y sin sesión de auth queda en cola para reintentar", async () => {
     authUserId = null;
+    // GOZS-1651: la cola usa la identidad publicada en la carga; sin sesión no hay ninguna publicada.
+    olvidarIdentidadAlumno();
     const sinAlumno = setEvent("y1", 1);
     delete (sinAlumno.payload as Record<string, unknown>).alumnoId;
     useOfflineQueueStore.getState().enqueueEvent(sinAlumno);
