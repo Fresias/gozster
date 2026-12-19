@@ -94,7 +94,8 @@ test.describe("@smoke Auth · RBAC · cambio obligatorio de contraseña (GOZS-81
       await conSesion(page, "ALUMNO", { must_change_password: true });
 
       let putUser: Record<string, unknown> | null = null;
-      let patchPerfil: Record<string, unknown> | null = null;
+      // OPT-05: el trigger de auth.users baja la bandera del perfil; el cliente ya no hace PATCH.
+      let patchPerfil = 0;
 
       await page.route("**/auth/v1/user", async (route: Route) => {
         const req = route.request();
@@ -113,7 +114,7 @@ test.describe("@smoke Auth · RBAC · cambio obligatorio de contraseña (GOZS-81
         const req = route.request();
         if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
         if (req.method() !== "PATCH") return route.continue();
-        patchPerfil = req.postDataJSON();
+        patchPerfil += 1;
         return route.fulfill({
           status: 200,
           headers: { ...CORS, "content-type": "application/json" },
@@ -143,14 +144,14 @@ test.describe("@smoke Auth · RBAC · cambio obligatorio de contraseña (GOZS-81
       await expect(page.getByText("Las contraseñas no coinciden.")).toBeVisible();
       await expect(submit).toBeDisabled();
 
-      // Contraseña válida: actualiza auth + perfil y navega a /athlete.
+      // Contraseña válida: actualiza auth (sin PATCH a perfiles) y navega a /athlete.
       await repetir.fill(PASSWORD_NUEVA);
       await expect(submit).toBeEnabled();
       await submit.click();
 
       await expect(page).toHaveURL(/\/athlete$/, { timeout: 45_000 });
       expect(putUser).toMatchObject({ password: PASSWORD_NUEVA, data: { must_change_password: false } });
-      expect(patchPerfil).toMatchObject({ debe_cambiar_password: false });
+      expect(patchPerfil).toBe(0);
     });
   }
 

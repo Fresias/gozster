@@ -16,7 +16,6 @@ import {
   filasCobrosPorContrato,
   vencimientoVisible,
 } from "@/store/use-cobros-store";
-import { clavePeriodoPagos } from "@/store/use-cobros-store";
 import type { CobrosSupabaseDataset, CursorPagos, PeriodoPagos } from "@/services/cobros-service";
 import type { Perfil } from "@/types/database.types";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -25,11 +24,9 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   type ActividadPlanOpcion,
   type PlanMembresiaConVigencia,
-  AVISO_VIGENCIA_FUTURA,
-  formatearActividadPlan,
-  formatearDuracionPlan,
   validarVigenciaFutura,
 } from "@/lib/planes";
+import { AVISO_VIGENCIA_FUTURA, formatearActividadPlan, formatearDuracionPlan } from "@/lib/planes-formato";
 import { HistorialCobrosDrawer } from "@/components/coach/historial-cobros-drawer";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
@@ -92,7 +89,14 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { StudioButton, StudioInput, StudioKpi, StudioRowActions, StudioTabs } from "@/components/coach/glass";
-import { rangoPeriodoCobros, totalCobradoEnRango, type KpisNegocio, type PeriodoCobros } from "@/lib/kpis-negocio";
+import {
+  cobradoEnRangoDesdeIngresos,
+  rangoPeriodoCobros,
+  totalCobradoEnRango,
+  type KpisNegocio,
+  type PeriodoCobros,
+} from "@/lib/kpis-negocio";
+import type { IngresosMensuales } from "@/lib/kpi-anual";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { MONTO_OCULTO, MontoOculto } from "@/components/coach/monto-oculto";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
@@ -230,10 +234,12 @@ export interface CobrosPanelProps {
   /** GOZS-1412: permiso financiero del perfil del usuario (`sync_studio.bloques.perfil.acceso_financiero`). */
   accesoFinanciero?: boolean | null;
   /**
-   * GOZS-1446 (T-21b): `initialDataset.pagos` es la primera página del período; con cursor, el navegador
-   * pide las siguientes por `vista_pagos` y las suma al store.
+   * GOZS-1446 (T-21b): cursor de la página siguiente de `vista_pagos`. OPT-12: ya no se recorre; el gráfico
+   * y los totales salen de `ingresosMensuales`.
    */
   cursorPagos?: CursorPagos | null;
+  /** OPT-12: agregado de `kpi_ingresos_mensuales` leído por la sección, con su clave (usuario + período). */
+  ingresosMensuales?: { clave: string; datos: IngresosMensuales } | null;
   periodoPagos?: PeriodoPagos;
   /** ADR-007 T05b: primera página de `vista_pagos` cuando `cobros` se carga bajo demanda en cliente. */
   pagosIniciales?: import("@/types/database.types").Pago[];
@@ -256,9 +262,9 @@ export function CobrosPanel({
   initialError = null,
   datasetDelLayout = false,
   accesoFinanciero = null,
-  cursorPagos = null,
   periodoPagos,
   pagosIniciales,
+  ingresosMensuales: ingresosDeLaSeccion = null,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -281,9 +287,14 @@ export function CobrosPanel({
     setComprobanteActivo,
     limpiarMensajes,
     cargarCobros,
-    cargarPaginasPagos,
     pagosIncompletos,
     pagosHistorial,
+    ingresosMensuales,
+    guardarIngresosMensuales,
+    cursorCuotasPagadas,
+    cuotasImpagasAlTope,
+    cargandoMasCuotas,
+    cargarMasCuotasPagadas,
     registrarPago,
     recuperarMontoOriginal,
     obtenerComprobante,
@@ -571,31 +582,19 @@ export function CobrosPanel({
 
   const kpiAnualResultado = React.useMemo(() => {
     return kpiIngresosAnual(undefined, filtroActividad);
-    // GOZS-1446: las páginas de pagos que llegan después cambian `pagosHistorial` sin tocar las cuotas.
-  }, [kpiIngresosAnual, filtroActividad, cobros, pagosHistorial]);
+    // OPT-12: el agregado y los pagos de la sesión cambian el gráfico sin tocar las cuotas.
+  }, [kpiIngresosAnual, filtroActividad, cobros, pagosHistorial, ingresosMensuales]);
 
   // GOZS-1581: esto corría cada vez que Cobros se mostraba (el efecto volvía a correr con `<Activity>`). Ahora
   // corre al montar o cambiar sus datos con Cobros a la vista y al volver a mostrarse; oculta no sincroniza.
   const estaVisible = useEstaVisible();
   const sincronizarCobros = React.useCallback(() => {
+    // OPT-12: el agregado de ingresos llega con la sección; las páginas siguientes de `vista_pagos` ya no
+    // se recorren.
+    if (ingresosDeLaSeccion) guardarIngresosMensuales(ingresosDeLaSeccion.clave, ingresosDeLaSeccion.datos);
     if (mappedInitial) {
       const actual = useCobrosStore.getState();
-      // GOZS-1446: páginas siguientes del período, salvo que ya se hayan recorrido en esta sesión.
-      const clave = periodoPagos ? clavePeriodoPagos(periodoPagos) : null;
-      const pedirPaginasSiguientes = (yaCompleto: boolean) => {
-        if (!initialDataset || !periodoPagos || !cursorPagos || yaCompleto) return;
-        void cargarPaginasPagos({
-          periodo: periodoPagos,
-          cursor: cursorPagos,
-          dataset: {
-            cobros: initialDataset.cobros,
-            contrataciones: initialDataset.contrataciones,
-            planesMembresia: initialDataset.planesMembresia,
-            alumnoActividades: initialDataset.alumnoActividades,
-          },
-          perfiles: initialPerfiles ?? [],
-        });
-      };
+      const conAgregado = Boolean(useCobrosStore.getState().ingresosMensuales);
       if (datasetDelLayout && actual.isLiveMode && actual.cobros.length > 0) {
         const delLayout = new Map(mappedInitial.cobros.map((c) => [c.id, c]));
         const idsHistorial = new Set(mappedInitial.pagosHistorial.map((p) => p.id));
@@ -603,25 +602,24 @@ export function CobrosPanel({
           cobros: actual.cobros.map((c) =>
             c.ultimoPago || c.estado !== "PAGADO" ? c : { ...c, ultimoPago: delLayout.get(c.id)?.ultimoPago },
           ),
-          pagosHistorial: [
-            ...mappedInitial.pagosHistorial,
-            ...(actual.pagosHistorial ?? []).filter((p) => !idsHistorial.has(p.id)),
-          ],
+          pagosHistorial: conAgregado
+            ? actual.pagosHistorial
+            : [
+                ...mappedInitial.pagosHistorial,
+                ...(actual.pagosHistorial ?? []).filter((p) => !idsHistorial.has(p.id)),
+              ],
           cargando: false,
         });
-        pedirPaginasSiguientes(clave !== null && actual.pagosPeriodoCompleto === clave);
         return;
       }
       useCobrosStore.setState({
         cobros: mappedInitial.cobros,
         planes: mappedInitial.planes,
-        pagosHistorial: mappedInitial.pagosHistorial,
-        pagosPeriodoCompleto: cursorPagos ? null : clave,
+        pagosHistorial: conAgregado ? [] : mappedInitial.pagosHistorial,
         pagosIncompletos: false,
         isLiveMode: true,
         cargando: false,
       });
-      pedirPaginasSiguientes(false);
     } else {
       // GOZS-1572: este efecto vuelve a correr cada vez que Cobros se muestra (`<Activity>`). Escribir el
       // mismo valor igual avisa a los suscriptores y re-renderizaba Cobros dentro del clic.
@@ -630,12 +628,12 @@ export function CobrosPanel({
       }
       // GOZS-1559: al volver a Cobros dentro de la ventana de frescura no se releen las cuotas.
       if (Array.isArray(pagosIniciales)) {
-        void cargarCobros({ pagosIniciales, periodoPagos, cursorPagos, reusarSiFresco: true });
+        void cargarCobros({ pagosIniciales, periodoPagos, reusarSiFresco: true });
       } else {
         void cargarCobros({ reusarSiFresco: true });
       }
     }
-  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, initialDataset, initialPerfiles, periodoPagos, cursorPagos, pagosIniciales, cargarPaginasPagos]);
+  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, periodoPagos, pagosIniciales, ingresosDeLaSeccion, guardarIngresosMensuales]);
   React.useEffect(() => {
     if (estaVisible()) sincronizarCobros();
   }, [estaVisible, sincronizarCobros]);
@@ -708,17 +706,21 @@ export function CobrosPanel({
   // GOZS-1496: el selector de período vive en Cobros. "Mes" conserva el KPI de siempre; semana y
   // últimos 3 meses suman los pagos confirmados del historial con el día civil AR de cada pago.
   const [periodo, setPeriodo] = React.useState<PeriodoCobros>(initialPeriodo);
-  const cobradoPeriodo = React.useMemo(
-    () => (periodo === "mes" ? null : totalCobradoEnRango(pagosHistorial ?? [], rangoPeriodoCobros(periodo))),
-    [periodo, pagosHistorial],
-  );
+  // OPT-12: con el agregado del servidor, semana suma sus días y trimestre sus meses, más los pagos de la sesión.
+  const cobradoPeriodo = React.useMemo(() => {
+    if (periodo === "mes") return null;
+    const rango = rangoPeriodoCobros(periodo);
+    return ingresosMensuales
+      ? cobradoEnRangoDesdeIngresos(ingresosMensuales.datos, rango, periodo === "semana" ? "dia" : "mes", pagosHistorial ?? [])
+      : totalCobradoEnRango(pagosHistorial ?? [], rango);
+  }, [periodo, pagosHistorial, ingresosMensuales]);
   const cantCuotasPorVencer = cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length;
   const usarPropKpis = propKpis != null && propKpis.cobrado !== null;
   const cobradoMesValor =
     (usarPropKpis ? (propKpis.cobrado ?? 0) : kpis.ingresosMes) +
     (usarPropKpis ? optimisticCobradoDelta : 0);
   const cobradoValor = cobradoPeriodo ? cobradoPeriodo.total : cobradoMesValor;
-  // Con páginas de pagos todavía en camino, la suma de semana/trimestre sería parcial (GOZS-1446).
+  // Sin el agregado de ingresos, la suma de semana/trimestre sería parcial (GOZS-1446, OPT-12).
   const cobradoPeriodoCargando = cobradoPeriodo !== null && pagosIncompletos;
   const cantPagosPeriodo = cobradoPeriodo ? cobradoPeriodo.cantidad : cantPagosMes;
   const textoPeriodo =
@@ -1193,14 +1195,17 @@ export function CobrosPanel({
                 Sin conexión · cobros guardados
               </StatusBadge>
             )}
-            <StudioButton
-              type="button"
-              variant="outline"
-              onClick={abrirModalGestionPlanes}
-              data-testid="btn-gestionar-planes"
-            >
-              Planes y precios
-            </StudioButton>
+            {/* GOZS-1639: crear planes y cambiar precios pide el mismo permiso que ver montos. */}
+            {!ocultarMontos && (
+              <StudioButton
+                type="button"
+                variant="outline"
+                onClick={abrirModalGestionPlanes}
+                data-testid="btn-gestionar-planes"
+              >
+                Planes y precios
+              </StudioButton>
+            )}
             <StudioButton
               type="button"
               onClick={() => {
@@ -1552,6 +1557,27 @@ export function CobrosPanel({
                 : "No hay cuotas registradas bajo este filtro."
             }
           />
+          {/* OPT-12: las impagas llegan completas hasta el tope de PostgREST; si lo tocan, se avisa. */}
+          {cuotasImpagasAlTope ? (
+            <p role="status" className="s-t-sec text-muted-foreground px-4 pb-3" data-testid="cobros-aviso-tope-impagas">
+              Hay más de 1.000 cuotas sin pagar: se muestran las 1.000 de vencimiento más reciente.
+            </p>
+          ) : null}
+          {/* OPT-12: las cuotas pagadas llegan de a páginas; las anteriores se piden a demanda. */}
+          {cursorCuotasPagadas ? (
+            <div className="flex justify-center px-4 pb-4">
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={() => void cargarMasCuotasPagadas()}
+                disabled={cargandoMasCuotas}
+                aria-busy={cargandoMasCuotas || undefined}
+                data-testid="cobros-ver-mas-pagadas"
+              >
+                {cargandoMasCuotas ? "Cargando cuotas pagadas…" : "Ver cuotas pagadas anteriores"}
+              </Button>
+            </div>
+          ) : null}
         </Card>
       )}
 

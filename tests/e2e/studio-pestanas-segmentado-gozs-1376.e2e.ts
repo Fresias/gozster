@@ -160,8 +160,8 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await transicionQuieta(page);
 
-    const ida = await medir(page, () => page.getByTestId("tab-biblioteca-ejercicios").click());
-    await expect(page.getByTestId("tab-biblioteca-ejercicios")).toHaveAttribute("aria-selected", "true");
+    const ida = await medir(page, () => page.getByTestId("tab-constructor-visual").click());
+    await expect(page.getByTestId("tab-constructor-visual")).toHaveAttribute("aria-selected", "true");
     expect(ida.tipos).toEqual(["adelante"]);
     expect(ida.dx).toEqual(["40px"]);
     const sale = una(ida, "old", { nombre: "s-vt-sale-x" });
@@ -227,8 +227,8 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     await abrirStudio(page, "/studio/rutinas");
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await transicionQuieta(page);
-    const pestana = await medir(page, () => page.getByTestId("tab-biblioteca-ejercicios").click());
-    await expect(page.getByTestId("tab-biblioteca-ejercicios")).toHaveAttribute("aria-selected", "true");
+    const pestana = await medir(page, () => page.getByTestId("tab-constructor-visual").click());
+    await expect(page.getByTestId("tab-constructor-visual")).toHaveAttribute("aria-selected", "true");
     expect(pestana.tipos).toEqual(["adelante"]);
     expect(conTiempo(pestana)).toEqual([]);
   });

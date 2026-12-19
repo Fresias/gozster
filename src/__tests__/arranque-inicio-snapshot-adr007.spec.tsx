@@ -203,7 +203,7 @@ describe("GOZS-1545 · recarga de /studio con snapshot: un solo viaje en el arra
         "rpc:obtener_alumnos_estancados",
         "rest:clases",
         "rest:perfiles",
-        "rpc:listar_conversaciones_resumen",
+        "rpc:bandeja_chat",
       ]),
     );
     vista.unmount();

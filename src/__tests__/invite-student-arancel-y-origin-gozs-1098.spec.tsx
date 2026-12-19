@@ -47,7 +47,7 @@ describe("GOZS-1098 · C1: Arancel mensual obligatorio (*) en InviteStudentModal
     );
 
     expect(html).toMatch(
-      /Arancel mensual \/ Suscripción \(\$\)\s*<span[^>]*aria-hidden="true"[^>]*>\*<\/span>/,
+      /Arancel mensual · Funcional \(\$\)\s*<span[^>]*aria-hidden="true"[^>]*>\*<\/span>/,
     );
 
     const inputMatch = html.match(/<input[^>]*data-testid="alta-monto-suscripcion"[^>]*>/);

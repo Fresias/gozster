@@ -464,7 +464,7 @@ describe("7. Chat, transferencia y observabilidad (G4/G12)", () => {
     const ids = staff.rows.map((s) => s.id);
     expect(ids).toEqual(expect.arrayContaining([ADMIN, COACH, APOYO]));
     expect(ids).not.toContain(ALUMNO);
-    for (const s of staff.rows) expect(Object.keys(s).sort()).toEqual(["id", "nombre_completo"]);
+    for (const s of staff.rows) expect(Object.keys(s).sort()).toEqual(["id", "nombre_completo", "rol"]);
     expect(await fallo(como(ALUMNO, `SELECT * FROM public.listar_entrenadores_staff()`))).toMatch(/autorizado/i);
   });
 

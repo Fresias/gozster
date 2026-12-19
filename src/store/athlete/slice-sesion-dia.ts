@@ -5,6 +5,7 @@ import { calcularDuracionMinutos, datosCierreAutomatico, derivarEstadoSesionLoca
 import { esUuid, nuevoUuid } from "@/lib/athlete/uuid";
 import { claveDia } from "@/lib/clases";
 import { formatearFechaSesion } from "@/lib/historial-sesiones";
+import { PASO_PESO_PREDETERMINADO } from "@/lib/paso-peso";
 import { normalizeSerieTipo } from "@/lib/serie-tipo";
 import { calculateEffectiveVolume } from "@/lib/strength-metrics";
 import type { HistoricalLoadEntry } from "@/types/historial";
@@ -57,13 +58,18 @@ export const crearSliceSesionDia = (set: AthleteSet, get: AthleteGet) =>
     sessionPRs: [],
     miProgreso: null,
     miProgresoFecha: null,
+    miProgresoVersion: null,
+    miProgresoDesactualizado: false,
     cargandoMiProgreso: false,
     miProgresoError: null,
     historialSesiones: [],
+    historialVersion: null,
+    historialDesactualizado: false,
+    historialHayMas: false,
     cargandoHistorial: false,
     historialError: null,
     syncingSessionId: null,
-    pasoIncrementoPeso: 2.5,
+    pasoIncrementoPeso: PASO_PESO_PREDETERMINADO,
     colapsarRutina: false,
     nombrePreferido: null,
     nombrePreferidoPendiente: undefined,

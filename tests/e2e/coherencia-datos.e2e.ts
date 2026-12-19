@@ -603,6 +603,32 @@ async function prepararCoherencia(
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(filas) });
   });
 
+  // OPT-03: la ficha lee su historial con `ficha_alumno` (1 RPC); mismo estado sintético, misma forma
+  // que `HistoricalLoadEntry`. Las fechas de adherencia salen de las mismas sesiones.
+  await page.route("**/rest/v1/rpc/ficha_alumno", async (route) => {
+    const body = route.request().postDataJSON() as { p_alumno_id: string; p_sesiones?: { solo_historial?: boolean } };
+    const sesiones = estado.sesionesConSeries.filter((s) => s.alumno_id === body.p_alumno_id);
+    const filas = sesiones.map(({ registro_series, ...sesion }) => ({
+      sesion,
+      series: ((registro_series as Array<Record<string, unknown> & { ejercicios?: { nombre?: string } | null }>) ?? []).map(
+        ({ ejercicios, ...serie }) => ({ ...serie, ejercicioNombre: ejercicios?.nombre ?? "Ejercicio" }),
+      ),
+    }));
+    const historial = { filas, siguiente: null };
+    const respuesta = body.p_sesiones?.solo_historial
+      ? { historial }
+      : {
+          historial,
+          total_sesiones: sesiones.length,
+          // Sin marcas del servidor en este escenario: las islas calculan sobre las sesiones (todas cargadas).
+          adherencia: { fechas: sesiones.map((s) => s.fecha), primera: sesiones.at(-1)?.fecha ?? null },
+          cuestionario: null,
+          cuestionario_requerido: false,
+          rutinas: { dias: [], ejercicios_en_rutina: [] },
+        };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(respuesta) });
+  });
+
   // RPC registrar_pago (C4): actualiza el estado sintético y re-publica en el stub para que
   // Cobros e Inicio compartan inmediatamente el nuevo Cobrado.
   await page.route("**/rest/v1/rpc/registrar_pago", async (route) => {

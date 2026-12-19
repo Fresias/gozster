@@ -292,6 +292,16 @@ export async function publicarParaAlumna(page: Page, db: Db, soloPlanId?: string
   });
 }
 
+/** OPT-07: respuesta de `guardar_rutina_con_arbol` / `copiar_dia_a_rutina` (plan con su árbol). */
+export function planConArbol(db: Db, id: string) {
+  const dias = db.dias_rutina.filter((d) => d.plan_id === id).sort((a, b) => a.orden - b.orden);
+  const ids = new Set(dias.map((d) => d.id));
+  return {
+    plan: db.planes_entrenamiento.find((x) => x.id === id),
+    dias,
+    ejercicios_en_rutina: db.ejercicios_en_rutina.filter((e) => ids.has(e.dia_id)),
+  };
+}
 export function respuestaErrorRpc(err: unknown) {
   const code = err instanceof ErrorConflicto ? "GZ011" : err instanceof ErrorNegocio ? "GZ010" : "XX000";
   return {
@@ -302,21 +312,19 @@ export function respuestaErrorRpc(err: unknown) {
 }
 
 export async function conectarBd(page: Page, db: Db) {
-  await page.route("**/rest/v1/rpc/guardar_rutina", async (route: Route) => {
+  // OPT-07: un viaje; la respuesta trae el plan con su árbol y los otros planes tocados.
+  await page.route("**/rest/v1/rpc/guardar_rutina_con_arbol", async (route: Route) => {
     try {
       const id = guardarRutina(db, route.request().postDataJSON().p_payload);
       await publicar(page, db);
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(id) });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...planConArbol(db, id), otros_planes: [] }),
+      });
     } catch (err) {
       await route.fulfill(respuestaErrorRpc(err));
     }
-  });
-  // .single() tras guardar: PostgREST devuelve el objeto, no el array que da el stub.
-  await page.route("**/rest/v1/planes_entrenamiento*", async (route) => {
-    const id = new URL(route.request().url()).searchParams.get("id")?.replace(/^eq\./, "");
-    if (route.request().method() !== "GET" || !id) return route.continue();
-    const fila = db.planes_entrenamiento.find((x) => x.id === id);
-    return fila ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fila) }) : route.continue();
   });
   await page.route("**/rest/v1/errores_app*", async (route) => {
     db.errores_app.push(route.request().postDataJSON());
@@ -440,7 +448,7 @@ export function verificarBd(db: Db, planId: string, esperado: Dia[]) {
 export async function agregar(page: Page, dia: Dia, x: Ej) {
   const m = builder(page);
   await m.getByTestId("open-exercise-catalog-btn").click();
-  await tipear(page.getByPlaceholder("Buscar ejercicio por nombre o músculo..."), x.nombre);
+  await tipear(page.getByTestId("catalog-search-input"), x.nombre);
   await page.locator("div.s-fila", { has: page.getByText(x.nombre, { exact: true }) }).first()
     .getByRole("button", { name: "Agregar", exact: true }).click();
   dia.ejercicios.push({ ...x });

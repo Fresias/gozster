@@ -39,17 +39,25 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
 import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Stepper, type StepStatus } from "@/components/ui/stepper";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
+import { listarHorariosActivos, type HorarioFijo } from "@/services/clases-fijas-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { cerrarPorSesionVencida, esSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
-import { getHoyFechaString, type PlanMembresiaConVigencia } from "@/lib/planes";
-import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
+import { getHoyFechaString } from "@/lib/planes";
+import { sugerirPlanActividad } from "@/lib/plan-sugerido";
+import { detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
+import {
+  ACTIVIDADES_ALTA,
+  ActividadesFrecuenciaSelector,
+  type ConfigActividadSelector,
+} from "@/components/coach/actividades-frecuencia-selector";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
 
@@ -71,18 +79,21 @@ export interface HorarioClaseDisponible {
   capacidad?: number | null;
 }
 
-export const HORARIOS_PREDETERMINADOS: HorarioClaseDisponible[] = [
-  { id: "horario-func-lun-18", actividad: "FUNCIONAL", dia_semana: 1, dia_nombre: "Lunes", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-mar-17", actividad: "FUNCIONAL", dia_semana: 2, dia_nombre: "Martes", hora_inicio: "17:00", duracion_minutos: 60, capacidad: 6 },
-  { id: "horario-func-mar-18", actividad: "FUNCIONAL", dia_semana: 2, dia_nombre: "Martes", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-mie-18", actividad: "FUNCIONAL", dia_semana: 3, dia_nombre: "Miércoles", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-jue-17", actividad: "FUNCIONAL", dia_semana: 4, dia_nombre: "Jueves", hora_inicio: "17:00", duracion_minutos: 60, capacidad: 6 },
-  { id: "horario-func-jue-18", actividad: "FUNCIONAL", dia_semana: 4, dia_nombre: "Jueves", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-vie-18", actividad: "FUNCIONAL", dia_semana: 5, dia_nombre: "Viernes", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-box-lun-1930", actividad: "BOXEO", dia_semana: 1, dia_nombre: "Lunes", hora_inicio: "19:30", duracion_minutos: 60, capacidad: 10 },
-  { id: "horario-box-mie-1930", actividad: "BOXEO", dia_semana: 3, dia_nombre: "Miércoles", hora_inicio: "19:30", duracion_minutos: 60, capacidad: 10 },
-  { id: "horario-box-vie-1930", actividad: "BOXEO", dia_semana: 5, dia_nombre: "Viernes", hora_inicio: "19:30", duracion_minutos: 60, capacidad: 10 },
-];
+const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+/** GOZS-1585: las clases fijas del alta salen de las clases semanales activas de la agenda (`clases_horario`). */
+export function horariosDesdeAgenda(horarios: HorarioFijo[]): HorarioClaseDisponible[] {
+  return horarios.flatMap((h) => {
+    const dia = DIAS_SEMANA[h.dia_semana - 1];
+    if (!dia || (h.actividad !== "FUNCIONAL" && h.actividad !== "BOXEO")) return [];
+    return [{ id: h.id, actividad: h.actividad, dia_semana: h.dia_semana, dia_nombre: dia, hora_inicio: h.hora_inicio.slice(0, 5) }];
+  });
+}
+
+/** GOZS-1585: tope de clases fijas por actividad = frecuencia semanal; el pase libre no tiene tope. */
+export function topeClasesFijas(cfg: { pase_libre: boolean; veces_por_semana: number }): number {
+  return cfg.pase_libre ? Number.POSITIVE_INFINITY : cfg.veces_por_semana;
+}
 
 export interface InviteStudentModalProps {
   isOpen: boolean;
@@ -92,7 +103,7 @@ export interface InviteStudentModalProps {
    * creado (si la función lo devolvió) para que la lista marque la fila nueva (M11, GOZS-1379 fila 19).
    */
   onInvited: (alumnoId?: string) => void | Promise<void>;
-  /** Horarios disponibles para seleccionar clases fijas (opcional) */
+  /** Horarios para clases fijas; sin este prop se leen las clases semanales activas de la agenda. */
   horariosDisponibles?: HorarioClaseDisponible[];
   /** GOZS-1412: solo el ADMIN puede elegir el rol «Entrenador auxiliar» (la Edge Function lo revalida). */
   puedeAltaAuxiliar?: boolean;
@@ -181,10 +192,26 @@ export interface CampoFaltanteAlta {
   label: string;
 }
 
+// GOZS-1584: sin chip "$0": la beca es un toggle que bonifica la primera cuota (ADR-001).
 export const CHIPS_ARANCEL_RAPIDO = [
   { valor: "50000", etiqueta: "$50.000 · Estándar", testId: "alta-monto-chip-estandar" },
-  { valor: "0", etiqueta: "$0 · Beca o prueba", testId: "alta-monto-chip-beca" },
 ] as const;
+
+/** GOZS-1584: nota del cobro bonificado por beca ("Beca" o "Beca · <nota del coach>"). */
+export function notaBeca(nota: string | null | undefined): string {
+  const limpia = nota?.trim();
+  return limpia ? `Beca · ${limpia}` : "Beca";
+}
+
+/** GOZS-1584: una suscripción por actividad, cada una con su plan y su arancel. */
+export interface SuscripcionAlta {
+  actividad: ActividadTipo;
+  planId: string | null;
+  planNombre: string | null;
+  monto: number;
+  vecesPorSemana: number | null;
+  paseLibre: boolean;
+}
 
 /** Lista los campos obligatorios pendientes que bloquean el alta. */
 export function obtenerCamposFaltantesAlta(
@@ -287,6 +314,16 @@ export interface DatosPostAlta {
   planNombre: string | null;
   /** GOZS-1575: false si el usuario no tiene acceso financiero; se omite el paso de cobro inicial. */
   registrarCobro?: boolean;
+  /**
+   * GOZS-1584: una suscripción por actividad (sin combos). Si viene, reemplaza la suscripción única
+   * armada con `monto`/`planId`/`planNombre`.
+   */
+  suscripciones?: SuscripcionAlta[];
+  /**
+   * GOZS-1584: beca. La suscripción queda por el arancel del plan (`precio_pactado`) y solo la primera
+   * cuota se bonifica al 100 % (cobro $0 liquidado con nota "Beca"); las siguientes se cobran normal.
+   */
+  beca?: boolean;
 }
 
 /** Qué quedó realmente guardado tras el alta, y qué hay que avisarle al coach. */
@@ -321,74 +358,113 @@ export async function persistirDatosPostAlta(
     }).catch(() => {});
   };
 
-  // 1. Sexo, peso corporal y pedido de cuestionario en perfiles
+  // GOZS-1656 (OPT-08): 3 viajes en este orden. (a) perfil y actividades en una transacción,
+  // (b) suscripción y cobro, (c) clases fijas en lote. Las clases fijas van después de la suscripción
+  // porque `asignar_clase_fija` exige una contratación con plan de membresía (si no, GZ004).
+
+  // (a) Sexo, peso corporal, pedido de cuestionario y actividades habilitadas
   const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number; cuestionario_requerido?: boolean } = {};
   const { sexo, pesoNum } = d;
   if (sexo === "F" || sexo === "M") perfilUpdate.sexo = sexo;
   if (pesoNum && !isNaN(pesoNum) && pesoNum > 0) perfilUpdate.peso_corporal_kg = pesoNum;
   if (d.cuestionarioRequerido) perfilUpdate.cuestionario_requerido = true;
-  if (Object.keys(perfilUpdate).length > 0) {
-    try {
-      const { error } = await supabase.from("perfiles" as any).update(perfilUpdate as any).eq("id", d.alumnoId);
-      if (error) throw error;
-    } catch (e) {
-      fallo(
-        "perfil",
-        d.cuestionarioRequerido
-          ? "No pudimos guardar el sexo/peso ni el pedido del cuestionario inicial en el perfil."
-          : "No pudimos guardar el sexo/peso en el perfil.",
-        e,
-      );
-    }
-  }
-
-  // 2. Actividades habilitadas
+  const conPerfil = Object.keys(perfilUpdate).length > 0;
+  const conActividades = d.actividades.length > 0;
   let actividadesGuardadas = true;
-  if (d.actividades.length > 0) {
+  if (conPerfil || conActividades) {
     try {
-      const { error } = await supabase.from("alumno_actividades" as any).upsert(
-        d.actividades.map((a) => ({
-          alumno_id: d.alumnoId,
-          actividad: a.actividad,
-          veces_por_semana: a.veces_por_semana,
-          pase_libre: a.pase_libre,
-          sin_dias_fijos: Boolean(a.sin_dias_fijos),
-        })) as any,
-        { onConflict: "alumno_id,actividad" },
-      );
+      const { error } = await supabase.rpc("actualizar_perfil_alumno", {
+        p_alumno_id: d.alumnoId,
+        p_cambios: {
+          ...(conPerfil ? { perfil: perfilUpdate } : {}),
+          ...(conActividades
+            ? {
+                actividades: d.actividades.map((a) => ({
+                  actividad: a.actividad,
+                  veces_por_semana: a.veces_por_semana,
+                  pase_libre: a.pase_libre,
+                  sin_dias_fijos: Boolean(a.sin_dias_fijos),
+                })),
+              }
+            : {}),
+        },
+      });
       if (error) throw error;
     } catch (e) {
-      actividadesGuardadas = false;
-      fallo("actividades", "No pudimos guardar las actividades seleccionadas.", e);
-    }
-  }
-
-  // 3. Clases fijas (el store devuelve false si la RPC falla)
-  const clasesFijasGuardadas: HorarioClaseDisponible[] = [];
-  const clasesFallidas: HorarioClaseDisponible[] = [];
-  let errorClases: unknown = null;
-  for (const cf of d.clasesFijas) {
-    try {
-      const ok = await useClasesStore.getState().asignarClaseFija(cf.id, d.alumnoId);
-      if (ok) {
-        clasesFijasGuardadas.push(cf);
-      } else {
-        clasesFallidas.push(cf);
-        errorClases = useClasesStore.getState().error ?? "asignarClaseFija devolvió false";
+      // Una sola transacción: si falla, no quedó guardado ni el perfil ni las actividades.
+      if (conPerfil) {
+        fallo(
+          "perfil",
+          d.cuestionarioRequerido
+            ? "No pudimos guardar el sexo/peso ni el pedido del cuestionario inicial en el perfil."
+            : "No pudimos guardar el sexo/peso en el perfil.",
+          e,
+        );
       }
-    } catch (e) {
-      clasesFallidas.push(cf);
-      errorClases = e;
+      if (conActividades) {
+        actividadesGuardadas = false;
+        fallo("actividades", "No pudimos guardar las actividades seleccionadas.", e);
+      }
     }
   }
-  if (clasesFallidas.length > 0) {
-    const detalle = clasesFallidas.map((c) => `${c.dia_nombre} ${c.hora_inicio} hs`).join(", ");
-    fallo("clases_fijas", `No pudimos asignar las clases fijas (${detalle}).`, errorClases);
-  }
 
-  // 4. Cobro inicial y suscripción vía RPC transaccional (GOZS-642)
+  // (b) Cobro inicial y suscripción vía RPC transaccional (GOZS-642)
   let cobroRegistrado = false;
-  if (d.registrarCobro !== false && d.monto >= 0 && (d.monto > 0 || d.actividades.length > 0)) {
+  if (d.registrarCobro !== false && d.suscripciones && esUuid(d.alumnoId)) {
+    // GOZS-1584: una suscripción por actividad. `esAdicional` evita que la segunda pause la primera
+    // o borre las actividades ya guardadas en el paso 2.
+    const fallidas: string[] = [];
+    let errorSuscripcion: unknown = null;
+    for (const s of d.suscripciones) {
+      try {
+        const res = await asignarSuscripcionYCobro(
+          {
+            alumnoId: d.alumnoId,
+            planId: s.planId,
+            actividad: s.actividad,
+            monto: d.beca ? 0 : s.monto,
+            pagado: d.beca ? true : d.pagado,
+            medioPago: d.beca ? "OTRO" : d.medioPago,
+            esAdicional: true,
+            concepto: s.planNombre ?? nombreActividad(s.actividad),
+            nota: d.beca ? notaBeca(d.nota) : d.nota,
+            vecesPorSemana: s.vecesPorSemana,
+            paseLibre: s.paseLibre,
+            fechaPago: d.fechaPago ?? null,
+          },
+          supabase,
+        );
+        cobroRegistrado = true;
+        if (d.beca && s.monto > 0) {
+          // La cuota bonificada no cambia el precio de la suscripción: las siguientes salen de precio_pactado.
+          const { error } = await supabase
+            .from("contrataciones")
+            .update({ precio_pactado: s.monto })
+            .eq("id", res.contratacion_id);
+          if (error) {
+            fallo(
+              "beca_precio_pactado",
+              `${nombreActividad(s.actividad)}: la beca quedó registrada, pero no pudimos fijar el arancel de las cuotas siguientes.`,
+              error,
+            );
+          }
+        }
+      } catch (e) {
+        fallidas.push(nombreActividad(s.actividad));
+        errorSuscripcion = e;
+      }
+    }
+    if (fallidas.length > 0) {
+      fallo("cobro_inicial", `No pudimos registrar la suscripción de ${fallidas.join(", ")}.`, errorSuscripcion);
+    }
+    if (cobroRegistrado) {
+      try {
+        await fusionarCobrosDelAlta(supabase, d);
+      } catch (cacheErr) {
+        console.warn("Aviso al refrescar cobros tras el alta:", cacheErr);
+      }
+    }
+  } else if (d.registrarCobro !== false && d.monto >= 0 && (d.monto > 0 || d.actividades.length > 0)) {
     const actividadPrincipal = d.actividades[0] ?? null;
     const cobroLocal = {
       alumnoId: d.alumnoId,
@@ -427,7 +503,7 @@ export async function persistirDatosPostAlta(
         cobroRegistrado = true;
         // El cobro ya está en la base: refrescar la caché local es secundario.
         try {
-          await useCobrosStore.getState().cargarCobros();
+          await fusionarCobrosDelAlta(supabase, d);
           if (!useCobrosStore.getState().cobros.some((c) => c.id === resRpc.cobro_id)) {
             await useCobrosStore.getState().registrarCobroInicial(cobroLocal);
           }
@@ -443,7 +519,39 @@ export async function persistirDatosPostAlta(
     }
   }
 
+  // (c) Clases fijas en un viaje (éxito parcial por horario)
+  const clasesFijasGuardadas: HorarioClaseDisponible[] = [];
+  if (d.clasesFijas.length > 0) {
+    const r = await useClasesStore.getState().asignarClasesFijas(
+      d.clasesFijas.map((cf) => cf.id),
+      d.alumnoId,
+    );
+    const asignadas = new Set(r.asignadas);
+    const fallidas = d.clasesFijas.filter((cf) => !asignadas.has(cf.id));
+    clasesFijasGuardadas.push(...d.clasesFijas.filter((cf) => asignadas.has(cf.id)));
+    if (fallidas.length > 0) {
+      const detalle = fallidas.map((c) => `${c.dia_nombre} ${c.hora_inicio} hs`).join(", ");
+      fallo("clases_fijas", `No pudimos asignar las clases fijas (${detalle}).`, r.fallidas);
+    }
+  }
+
   return { advertencias, actividadesGuardadas, clasesFijasGuardadas, cobroRegistrado };
+}
+
+/**
+ * GOZS-1656 (OPT-08): tras el alta, en vez de releer todos los cobros, contrataciones y pagos del
+ * entrenador, lee solo las filas del alumno nuevo (columnas explícitas) y las fusiona en Cobros.
+ */
+async function fusionarCobrosDelAlta(supabase: ReturnType<typeof createClient>, d: DatosPostAlta): Promise<void> {
+  const { fetchFichaAlumnoComercialLazy } = await import("@/services/alumnos-service");
+  const ficha = await fetchFichaAlumnoComercialLazy(d.alumnoId, supabase);
+  if (!ficha) return;
+  useCobrosStore.getState().fusionarCobrosAlumno({
+    alumnoId: d.alumnoId,
+    cobros: ficha.cobros,
+    contrataciones: ficha.contrataciones,
+    perfiles: [{ id: d.alumnoId, nombre_completo: d.alumnoNombre, email: d.alumnoEmail, telefono: d.alumnoTelefono }],
+  });
 }
 
 /** Arma el resumen mostrando como confirmado solo lo que realmente se guardó (G12). */
@@ -610,41 +718,7 @@ export function AltaExitosaResumen({
   );
 }
 
-type ConfigActividadAlta = { habilitada: boolean; veces_por_semana: number; pase_libre: boolean; sin_dias_fijos: boolean };
-
-/** Actividades del alta: datos de presentación; los `data-testid` son los de siempre. */
-const ACTIVIDADES_ALTA = [
-  {
-    tipo: "FUNCIONAL",
-    nombre: "Funcional",
-    Icono: Dumbbell,
-    maxVeces: 6,
-    testId: "alta-actividad-FUNCIONAL",
-    cardTestId: "card-actividad-FUNCIONAL",
-    paseLibreTestId: "alta-frecuencia-paselibre-FUNCIONAL",
-    vecesTestId: "alta-frecuencia-veces-FUNCIONAL-",
-  },
-  {
-    tipo: "BOXEO",
-    nombre: "Boxeo",
-    Icono: Flame,
-    maxVeces: 5,
-    testId: "alta-actividad-BOXEO",
-    cardTestId: "card-actividad-BOXEO",
-    paseLibreTestId: "alta-frecuencia-paselibre-BOXEO",
-    vecesTestId: "alta-frecuencia-veces-BOXEO-",
-  },
-  {
-    tipo: "RUTINAS",
-    nombre: "Rutinas Online",
-    Icono: Smartphone,
-    maxVeces: 7,
-    testId: "alta-actividad-RUTINAS",
-    cardTestId: "card-actividad-RUTINAS",
-    paseLibreTestId: "alta-frecuencia-paselibre-RUTINAS",
-    vecesTestId: "alta-frecuencia-veces-RUTINAS-",
-  },
-] as const;
+type ConfigActividadAlta = ConfigActividadSelector;
 
 /** Secciones del alta (K21 en modo índice). El nombre accesible de cada paso es el título de su sección. */
 const SECCION_DATOS = "alta-seccion-datos";
@@ -655,7 +729,7 @@ export function InviteStudentModal({
   isOpen,
   onClose,
   onInvited,
-  horariosDisponibles = HORARIOS_PREDETERMINADOS,
+  horariosDisponibles: horariosProp,
   puedeAltaAuxiliar = false,
   puedeRegistrarCobro = true,
 }: InviteStudentModalProps) {
@@ -690,54 +764,57 @@ export function InviteStudentModal({
 
   // Estado de clases fijas vinculadas (GOZS-225 / GOZS-246)
   const [clasesFijasSeleccionadas, setClasesFijasSeleccionadas] = React.useState<string[]>([]);
+  // GOZS-1585: clases semanales activas de la agenda, leídas al abrir el alta (no en el boot de /studio).
+  const [horariosAgenda, setHorariosAgenda] = React.useState<HorarioClaseDisponible[]>([]);
+  React.useEffect(() => {
+    if (!isOpen || horariosProp) return;
+    let vigente = true;
+    listarHorariosActivos()
+      .then((hs) => {
+        if (vigente) setHorariosAgenda(horariosDesdeAgenda(hs));
+      })
+      // Las clases fijas son opcionales: si la lectura falla, la sección no aparece y el alta sigue.
+      .catch(() => {
+        if (vigente) setHorariosAgenda([]);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [isOpen, horariosProp]);
+  const horariosDisponibles = horariosProp ?? horariosAgenda;
 
   // Estado de cobro inicial y suscripción (GOZS-351 / GOZS-642)
   const planesCobros = useCobrosStore((s) => s.planes);
-  const [montoSuscripcion, setMontoSuscripcion] = React.useState<string>("");
-  const [montoEditadoManual, setMontoEditadoManual] = React.useState<boolean>(false);
+  // GOZS-1584: arancel por actividad. Mientras el coach no lo edita, se muestra el del plan sugerido.
+  const [montosEditados, setMontosEditados] = React.useState<Partial<Record<ActividadTipo, string>>>({});
+  const [beca, setBeca] = React.useState<boolean>(false);
   const [pagoInicialRealizado, setPagoInicialRealizado] = React.useState<boolean>(false);
   const [medioPagoInicial, setMedioPagoInicial] = React.useState<"TRANSFERENCIA" | "EFECTIVO">("TRANSFERENCIA");
   const [notaPagoInicial, setNotaPagoInicial] = React.useState<string>("");
   const [fechaPagoInicial, setFechaPagoInicial] = React.useState<string>(getHoyFechaString);
 
-  const planSugerido = React.useMemo<{ plan: PlanMembresiaConVigencia | null; precio: number | null }>(() => {
-    const planesActivos = planesCobros.filter((p) => p.activo !== false);
-    const fOn = actividades.FUNCIONAL.habilitada;
-    const bOn = actividades.BOXEO.habilitada;
-    const rOn = actividades.RUTINAS.habilitada;
-
-    if (fOn && bOn) {
-      const combo = planesActivos.find(
-        (p) => p.actividad_tipo === "FUNCIONAL_BOXEO" || p.cantidad_actividades === 2,
-      );
-      return { plan: combo ?? null, precio: combo ? combo.precio : null };
-    }
-    if (fOn) {
-      const freq = actividades.FUNCIONAL.pase_libre ? null : actividades.FUNCIONAL.veces_por_semana;
-      const exacto =
-        planesActivos.find((p) => p.actividad_tipo === "FUNCIONAL" && p.limite_semanal === freq) ??
-        planesActivos.find((p) => p.actividad_tipo === "FUNCIONAL");
-      return { plan: exacto ?? null, precio: exacto ? exacto.precio : null };
-    }
-    if (bOn) {
-      const freq = actividades.BOXEO.pase_libre ? null : actividades.BOXEO.veces_por_semana;
-      const exacto =
-        planesActivos.find((p) => p.actividad_tipo === "BOXEO" && p.limite_semanal === freq) ??
-        planesActivos.find((p) => p.actividad_tipo === "BOXEO");
-      return { plan: exacto ?? null, precio: exacto ? exacto.precio : null };
-    }
-    if (rOn) {
-      const exacto = planesActivos.find((p) => p.actividad_tipo === "RUTINAS");
-      return { plan: exacto ?? null, precio: exacto ? exacto.precio : null };
-    }
-    return { plan: null, precio: null };
-  }, [planesCobros, actividades]);
-
-  React.useEffect(() => {
-    if (!montoEditadoManual) {
-      setMontoSuscripcion(planSugerido.precio !== null ? String(planSugerido.precio) : "");
-    }
-  }, [planSugerido.precio, montoEditadoManual]);
+  // GOZS-1584: un plan sugerido por actividad elegida (exacto o inmediato superior; si no, pase libre).
+  const suscripcionesAlta = React.useMemo(
+    () =>
+      (Object.keys(actividades) as ActividadTipo[])
+        .filter((act) => actividades[act].habilitada)
+        .map((act) => {
+          const cfg = actividades[act];
+          const plan = sugerirPlanActividad(planesCobros, act, {
+            vecesPorSemana: act === "RUTINAS" ? null : cfg.veces_por_semana,
+            paseLibre: act !== "RUTINAS" && cfg.pase_libre,
+          });
+          const precioSugerido = plan && plan.precio != null ? plan.precio : null;
+          const editado = montosEditados[act];
+          return {
+            actividad: act,
+            plan,
+            precioSugerido,
+            monto: editado ?? (precioSugerido !== null ? String(precioSugerido) : ""),
+          };
+        }),
+    [planesCobros, actividades, montosEditados],
+  );
 
   const reset = React.useCallback(() => {
     setNombreCompleto("");
@@ -750,8 +827,8 @@ export function InviteStudentModal({
     setAlta(null);
     setCopiado(false);
     setLoading(false);
-    setMontoSuscripcion("");
-    setMontoEditadoManual(false);
+    setMontosEditados({});
+    setBeca(false);
     setPagoInicialRealizado(false);
     setMedioPagoInicial("TRANSFERENCIA");
     setNotaPagoInicial("");
@@ -804,6 +881,15 @@ export function InviteStudentModal({
       ...prev,
       [act]: { ...prev[act], veces_por_semana: veces, pase_libre: false },
     }));
+    // GOZS-1585: al bajar la frecuencia, se conservan solo las primeras clases fijas hasta el nuevo tope.
+    setClasesFijasSeleccionadas((prevFijas) => {
+      let deLaActividad = 0;
+      return prevFijas.filter((id) => {
+        if (horariosDisponibles.find((item) => item.id === id)?.actividad !== act) return true;
+        deLaActividad += 1;
+        return deLaActividad <= veces;
+      });
+    });
   };
 
   // GOZS-1494: sin días fijos, la actividad no lleva clases fijas (se quitan las elegidas).
@@ -819,10 +905,17 @@ export function InviteStudentModal({
     }
   };
 
+  const fijasDeActividad = (ids: string[], act: ActividadTipo) =>
+    ids.filter((id) => horariosDisponibles.find((item) => item.id === id)?.actividad === act).length;
+
   const toggleClaseFija = (horarioId: string) => {
-    setClasesFijasSeleccionadas((prev) =>
-      prev.includes(horarioId) ? prev.filter((id) => id !== horarioId) : [...prev, horarioId],
-    );
+    setClasesFijasSeleccionadas((prev) => {
+      if (prev.includes(horarioId)) return prev.filter((id) => id !== horarioId);
+      const act = horariosDisponibles.find((item) => item.id === horarioId)?.actividad;
+      // GOZS-1585: el tope es la frecuencia de la actividad (el pase libre no tiene tope).
+      if (act && fijasDeActividad(prev, act) >= topeClasesFijas(actividades[act])) return prev;
+      return [...prev, horarioId];
+    });
   };
 
   // El foco inicial es el email (como antes con `autoFocus`): el diálogo se abre después de montar.
@@ -838,7 +931,7 @@ export function InviteStudentModal({
   const nombreLimpio = nombreCompleto.trim();
   // El nombre es opcional: basta un email válido para dar de alta.
   const esValido = EMAIL_RE.test(emailLimpio);
-  const montoValido = esMontoSuscripcionValido(montoSuscripcion);
+  const montoValido = suscripcionesAlta.every((s) => esMontoSuscripcionValido(s.monto));
   const hoyFecha = getHoyFechaString();
   const fechaPagoValida = esFechaPagoAltaValida(fechaPagoInicial, hoyFecha);
   const camposFaltantes = obtenerCamposFaltantesAlta(
@@ -964,7 +1057,19 @@ export function InviteStudentModal({
       );
 
       // Persistir sexo/peso, actividades, clases fijas y cobro inicial (G12)
-      const montoNum = montoSuscripcion.trim() ? parseFloat(montoSuscripcion.trim()) : 0;
+      const suscripciones: SuscripcionAlta[] = suscripcionesAlta.map((s) => {
+        const cfg = actividadesConfiguradas.find((a) => a.actividad === s.actividad);
+        return {
+          actividad: s.actividad,
+          planId: esUuid(s.plan?.id) ? s.plan!.id : null,
+          planNombre: s.plan?.nombre ?? null,
+          monto: Number(s.monto),
+          vecesPorSemana: cfg?.veces_por_semana ?? null,
+          paseLibre: Boolean(cfg?.pase_libre),
+        };
+      });
+      const montoNum = beca ? 0 : suscripciones.reduce((total, s) => total + s.monto, 0);
+      const primera = suscripcionesAlta[0];
       const datosPostAlta: DatosPostAlta = {
         alumnoId: data.alumno_id,
         alumnoNombre: nombreLimpio || emailLimpio,
@@ -976,13 +1081,15 @@ export function InviteStudentModal({
         actividades: actividadesConfiguradas,
         clasesFijas: clasesFijasAsignadas,
         monto: montoNum,
-        pagado: pagoInicialRealizado,
+        pagado: beca || pagoInicialRealizado,
         medioPago: medioPagoInicial,
         nota: notaPagoInicial.trim() || null,
         fechaPago: fechaPagoInicial,
-        planId: esUuid(planSugerido.plan?.id) ? planSugerido.plan!.id : null,
-        planNombre: planSugerido.plan?.nombre ?? null,
+        planId: esUuid(primera?.plan?.id) ? primera!.plan!.id : null,
+        planNombre: primera?.plan?.nombre ?? null,
         registrarCobro: puedeRegistrarCobro,
+        suscripciones,
+        beca,
       };
       const resultado: ResultadoPostAlta = data.alumno_id
         ? await persistirDatosPostAlta(supabase, datosPostAlta)
@@ -1340,79 +1447,13 @@ export function InviteStudentModal({
                       </p>
                     </div>
 
-                    <div className="grid gap-2">
-                      {ACTIVIDADES_ALTA.map((def) => {
-                        const cfg = actividades[def.tipo];
-                        return (
-                          <div key={def.tipo} data-testid={def.cardTestId} className="s-opciones">
-                            <OptionCard
-                              type="checkbox"
-                              checked={cfg.habilitada}
-                              onChange={() => toggleActividad(def.tipo)}
-                              data-testid={def.testId}
-                              title={
-                                <span className="inline-flex items-center gap-2">
-                                  <def.Icono className="s-ic s-ic-16" aria-hidden="true" />
-                                  {def.nombre}
-                                </span>
-                              }
-                              description={
-                                cfg.habilitada
-                                  ? detalleFrecuenciaActividad({ actividad: def.tipo, ...cfg }, "x/semana")
-                                  : undefined
-                              }
-                            >
-                              {def.tipo === "RUTINAS" ? null : (
-                              <div className="grid gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <ChipButton
-                                  pressed={cfg.pase_libre}
-                                  icon={
-                                    cfg.pase_libre ? (
-                                      <Check className="s-ic s-ic-16" aria-hidden="true" />
-                                    ) : undefined
-                                  }
-                                  onClick={() => setFrecuenciaPaseLibre(def.tipo, !cfg.pase_libre)}
-                                  data-testid={def.paseLibreTestId}
-                                >
-                                  Pase libre
-                                </ChipButton>
-                                <span className="s-t-sec text-muted-foreground">o</span>
-                                {Array.from({ length: def.maxVeces }, (_, i) => i + 1).map((veces) => (
-                                  <ChipButton
-                                    key={veces}
-                                    pressed={!cfg.pase_libre && cfg.veces_por_semana === veces}
-                                    onClick={() => setFrecuenciaVeces(def.tipo, veces)}
-                                    data-testid={`${def.vecesTestId}${veces}`}
-                                  >
-                                    {veces}x
-                                  </ChipButton>
-                                ))}
-                              </div>
-                              {!cfg.pase_libre && (
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <ChipButton
-                                    pressed={cfg.sin_dias_fijos}
-                                    icon={cfg.sin_dias_fijos ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : undefined}
-                                    onClick={() => setSinDiasFijos(def.tipo, !cfg.sin_dias_fijos)}
-                                    data-testid={`alta-sin-dias-fijos-${def.tipo}`}
-                                  >
-                                    Sin días fijos
-                                  </ChipButton>
-                                  {cfg.sin_dias_fijos && (
-                                    <span className="s-t-sec text-muted-foreground" data-testid={`alta-cupo-mensual-${def.tipo}`}>
-                                      {cupoMensualPorFrecuencia(cfg.veces_por_semana)} clases por mes, se descuentan con cada asistencia
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                              </div>
-                              )}
-                            </OptionCard>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <ActividadesFrecuenciaSelector
+                      actividades={actividades}
+                      onToggle={toggleActividad}
+                      onPaseLibre={setFrecuenciaPaseLibre}
+                      onVeces={setFrecuenciaVeces}
+                      onSinDiasFijos={setSinDiasFijos}
+                    />
                   </section>
 
                   {/* 3. Clases Fijas Semanales */}
@@ -1433,18 +1474,33 @@ export function InviteStudentModal({
                       </div>
 
                       <OptionCardGroup type="checkbox" columns={2} aria-label="Clases fijas semanales">
-                        {horariosFiltrados.map((h) => (
+                        {horariosFiltrados.map((h) => {
+                          const elegida = clasesFijasSeleccionadas.includes(h.id);
+                          const topeAlcanzado =
+                            fijasDeActividad(clasesFijasSeleccionadas, h.actividad) >=
+                            topeClasesFijas(actividades[h.actividad]);
+                          return (
                           <OptionCard
                             key={h.id}
                             type="checkbox"
-                            checked={clasesFijasSeleccionadas.includes(h.id)}
+                            checked={elegida}
+                            disabled={!elegida && topeAlcanzado}
                             onChange={() => toggleClaseFija(h.id)}
                             data-testid={`alta-clase-fija-${h.id}`}
                             title={`${h.dia_nombre} ${h.hora_inicio} hs`}
                             description={h.actividad === "FUNCIONAL" ? "Funcional" : "Boxeo"}
                           />
-                        ))}
+                          );
+                        })}
                       </OptionCardGroup>
+                      {(["FUNCIONAL", "BOXEO"] as const)
+                        .filter((act) => horariosFiltrados.some((h) => h.actividad === act) && !actividades[act].pase_libre)
+                        .map((act) => (
+                          <p key={act} className="s-t-sec m-0 text-muted-foreground" data-testid={`alta-clases-fijas-tope-${act}`}>
+                            {act === "FUNCIONAL" ? "Funcional" : "Boxeo"} {actividades[act].veces_por_semana}x: hasta{" "}
+                            {actividades[act].veces_por_semana} clase(s) fija(s) por semana.
+                          </p>
+                        ))}
                     </section>
                   )}
 
@@ -1469,67 +1525,94 @@ export function InviteStudentModal({
                     </div>
 
                     <div className="s-form s-form--2">
-                      <div className="grid content-start gap-2">
-                        <Field
-                          label="Arancel mensual / Suscripción ($)"
-                          htmlFor="alta-monto-suscripcion"
-                          required
-                          pending={!montoValido}
-                        >
-                          <Input
-                            ref={montoInputRef}
-                            id="alta-monto-suscripcion"
-                            name="monto_suscripcion"
-                            data-testid="alta-monto-suscripcion"
-                            type="number"
-                            variant="numeric"
-                            inputMode="numeric"
-                            enterKeyHint="done"
-                            min="0"
-                            step="100"
-                            required
-                            aria-required="true"
-                            aria-invalid={!montoValido}
-                            aria-describedby={!montoValido ? "alta-monto-suscripcion-ayuda" : undefined}
-                            value={montoSuscripcion}
-                            onChange={(ev) => {
-                              setMontoEditadoManual(true);
-                              setMontoSuscripcion(ev.target.value);
-                            }}
-                            placeholder="Ingresá un monto"
-                          />
-                        </Field>
-                        <div className="flex flex-wrap gap-2" data-testid="alta-monto-chips">
-                          {CHIPS_ARANCEL_RAPIDO.map((chip) => (
-                            <ChipButton
-                              key={chip.valor}
-                              data-testid={chip.testId}
-                              pressed={montoSuscripcion.trim() === chip.valor}
-                              onClick={() => {
-                                setMontoEditadoManual(true);
-                                setMontoSuscripcion(chip.valor);
-                              }}
-                            >
-                              {chip.etiqueta}
-                            </ChipButton>
-                          ))}
-                        </div>
+                      <div className="grid content-start gap-2" data-testid="alta-aranceles">
+                        {suscripcionesAlta.length === 0 && (
+                          <p className="s-t-sec text-muted-foreground">
+                            Elegí al menos una actividad para definir su arancel.
+                          </p>
+                        )}
+                        {suscripcionesAlta.map((s, i) => {
+                          // El primer campo conserva el id/testid de siempre (E2E); los demás llevan la actividad.
+                          const sufijo = i === 0 ? "" : `-${s.actividad}`;
+                          const inputId = `alta-monto-suscripcion${sufijo}`;
+                          const valido = esMontoSuscripcionValido(s.monto);
+                          const nombre = ACTIVIDADES_ALTA.find((a) => a.tipo === s.actividad)?.nombre ?? s.actividad;
+                          return (
+                            <div key={s.actividad} className="grid content-start gap-2">
+                              <Field
+                                label={`Arancel mensual · ${nombre} ($)`}
+                                htmlFor={inputId}
+                                required
+                                pending={!valido}
+                              >
+                                <Input
+                                  ref={i === 0 ? montoInputRef : undefined}
+                                  id={inputId}
+                                  name={`monto_suscripcion_${s.actividad}`}
+                                  data-testid={inputId}
+                                  type="number"
+                                  variant="numeric"
+                                  inputMode="numeric"
+                                  enterKeyHint="done"
+                                  min="0"
+                                  step="100"
+                                  required
+                                  aria-required="true"
+                                  aria-invalid={!valido}
+                                  aria-describedby={!valido ? "alta-monto-suscripcion-ayuda" : undefined}
+                                  value={s.monto}
+                                  onChange={(ev) =>
+                                    setMontosEditados((prev) => ({ ...prev, [s.actividad]: ev.target.value }))
+                                  }
+                                  placeholder="Ingresá un monto"
+                                />
+                              </Field>
+                              <div className="flex flex-wrap gap-2" data-testid={`alta-monto-chips${sufijo}`}>
+                                {CHIPS_ARANCEL_RAPIDO.map((chip) => (
+                                  <ChipButton
+                                    key={chip.valor}
+                                    data-testid={`${chip.testId}${sufijo}`}
+                                    pressed={s.monto.trim() === chip.valor}
+                                    onClick={() =>
+                                      setMontosEditados((prev) => ({ ...prev, [s.actividad]: chip.valor }))
+                                    }
+                                  >
+                                    {chip.etiqueta}
+                                  </ChipButton>
+                                ))}
+                              </div>
+                              <p className="s-t-sec text-subtle-foreground" data-testid={`alta-plan-sugerido-${s.actividad}`}>
+                                {s.plan && s.precioSugerido !== null
+                                  ? `Plan sugerido: ${s.plan.nombre} · $${s.precioSugerido.toLocaleString("es-AR")} (editable)`
+                                  : "Sin plan cargado para esta frecuencia: ingresá el arancel."}
+                              </p>
+                            </div>
+                          );
+                        })}
                         {!montoValido && (
                           <p
                             id="alta-monto-suscripcion-ayuda"
                             data-testid="alta-monto-obligatorio-hint"
                             className="s-msj s-msj--aviso"
                           >
-                            El arancel es obligatorio para habilitar Dar de alta (ingresá 0 si es sin cargo/becado).
+                            El arancel es obligatorio para habilitar Dar de alta (ingresá 0 si es sin cargo; una beca se marca con «Beca»).
                           </p>
                         )}
-                        {planSugerido.precio !== null && (
-                          <p className="s-t-sec text-subtle-foreground">
-                            Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
+                        <Switch
+                          data-testid="alta-beca"
+                          checked={beca}
+                          onChange={(ev) => setBeca(ev.target.checked)}
+                          label="Beca"
+                        />
+                        {beca && (
+                          <p className="s-t-sec text-muted-foreground" data-testid="alta-beca-ayuda">
+                            La suscripción queda por el arancel indicado y solo la primera cuota se bonifica al 100 %
+                            (nota «Beca» en Cobros). Las siguientes se cobran normalmente.
                           </p>
                         )}
                       </div>
 
+                      {!beca && (
                       <div className="s-field">
                         <span id="alta-estado-pago-rotulo" className="s-field__rotulo">
                           Estado de cuota inicial
@@ -1557,6 +1640,7 @@ export function InviteStudentModal({
                           ]}
                         />
                       </div>
+                      )}
 
                       <Field label="Fecha de pago" htmlFor="alta-fecha-pago">
                         <Input

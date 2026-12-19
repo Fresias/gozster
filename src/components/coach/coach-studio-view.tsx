@@ -110,6 +110,7 @@ import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
 import { elegirConversacionChat } from "@/store/chat-store-registro";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
@@ -592,7 +593,9 @@ function CoachStudioViewContenido({
     async function detectRole() {
       try {
         const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
-        const { data: { user } } = await supabase.auth.getUser();
+        // OPT-11 (c): identidad ya validada en esta carga (la publica el layout de Studio).
+        const uid = await idUsuarioValidado(supabase);
+        const user = uid ? { id: uid } : null;
         if (!active || !user) return;
         if (!userId) {
           setActiveUserId(user.id);
@@ -980,6 +983,8 @@ function CoachStudioViewContenido({
       ? alumnosDeBajaFiltrados
       : alumnosActivosFiltrados;
   const conteoDirectorio = directorioEnBase ? listaDirectorio?.conteo ?? null : null;
+  // GOZS-1665: al señalar una fila se piden juntas las filas cargadas (1 pedido por tabla, no por alumno).
+  const adelantarFila = (id: string) => adelantarFichaAlumno(id, Date.now(), filteredAlumnos.map((a) => a.id));
   // GOZS-1571 (ADR-007 T10e): en el DOM solo van las filas que el entrenador recorrió, de a
   // FILAS_POR_TRAMO. Cuando el Inicio vuelve a mostrarse (<Activity>), el navegador rehace el layout
   // de todo lo montado: con 40 filas eran ~1.460 nodos y la vuelta Cobros → Inicio pasaba de 30 ms.
@@ -1044,23 +1049,37 @@ function CoachStudioViewContenido({
   // GOZS-1095 (B1): la ficha lee sesiones/series reales del alumno al abrirse.
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide recién al abrir ficha, constructor o vista previa.
   const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
-  const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
+  const cargarFichaAlumno = store.cargarFichaAlumno;
   const cargarFichaAlumnoLazy = store.cargarFichaAlumnoLazy;
-  const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno || assignRoutineTarget);
+  // OPT-03: la ficha ya no baja el árbol global de rutinas: `ficha_alumno` trae los días del alumno.
+  // OPT-15 (GOZS-1667): el constructor, la vista previa y la asignación piden la lista; cada uno pide el
+  // árbol del plan que abre (`useArbolDePlan`).
+  const necesitaPlanesRutinas = Boolean(isBuilderModalVisible || previewAlumno || assignRoutineTarget);
   // GOZS-1595: un `sync_studio` con cambios deja las rutinas pendientes (se siguen viendo las ya leídas);
   // con la ficha o el constructor abiertos, se vuelven a pedir en el acto.
   const planesPendientesStore = store.planesPendientes;
+  const fichaAbierta = Boolean(selectedAlumno);
   React.useEffect(() => {
-    if (necesitaArbolRutinas) {
-      void useCoachStudioStore.getState().asegurarArbolRutinas();
+    if (necesitaPlanesRutinas || fichaAbierta) {
+      void useCoachStudioStore.getState().asegurarPlanesRutinas();
     }
-  }, [necesitaArbolRutinas, planesPendientesStore]);
+  }, [necesitaPlanesRutinas, fichaAbierta, planesPendientesStore]);
   React.useEffect(() => {
     if (idAlumnoFichaLive) {
-      void loadHistorialCargasAlumno(idAlumnoFichaLive);
+      void cargarFichaAlumno(idAlumnoFichaLive);
       void cargarFichaAlumnoLazy(idAlumnoFichaLive);
     }
-  }, [idAlumnoFichaLive, loadHistorialCargasAlumno, cargarFichaAlumnoLazy]);
+  }, [idAlumnoFichaLive, cargarFichaAlumno, cargarFichaAlumnoLazy]);
+  // GOZS-1595: si un sync con cambios vuelve a dejar pendientes las rutinas con la ficha abierta, la ficha
+  // (días de sus rutinas y sesiones) se relee una vez. La primera apertura no cuenta: ya la pidió el efecto de arriba.
+  const planesPendientesPrevio = React.useRef(planesPendientesStore);
+  React.useEffect(() => {
+    const antes = planesPendientesPrevio.current;
+    planesPendientesPrevio.current = planesPendientesStore;
+    if (idAlumnoFichaLive && planesPendientesStore && !antes) {
+      void useCoachStudioStore.getState().cargarFichaAlumno(idAlumnoFichaLive);
+    }
+  }, [planesPendientesStore, idAlumnoFichaLive]);
   // GOZS-1095 (B2): en vivo solo se inyecta una contratación real; la derivada del
   // perfil haría que un alumno "Sin plan" figure "Al día · Pagado" en la ficha.
   // Se lee de lo que este render ya tiene (dataset del servidor o estado suscripto), no con `get()`:
@@ -1212,8 +1231,8 @@ function CoachStudioViewContenido({
           // K29: la celda principal es una fila accionable (sigue siendo un `<button>` en el DOM).
           <ListRow
             onClick={() => abrirFichaEnUrl(alumno.id)}
-            onPointerDown={() => adelantarFichaAlumno(alumno.id)}
-            onMouseEnter={() => adelantarFichaAlumno(alumno.id)}
+            onPointerDown={() => adelantarFila(alumno.id)}
+            onMouseEnter={() => adelantarFila(alumno.id)}
             aria-label={`Ver ficha de ${alumno.nombre_completo}`}
             size="compact"
             className="flex items-center gap-3 text-left w-full"
@@ -2213,8 +2232,8 @@ function CoachStudioViewContenido({
                   pageSize={15}
                   showPagination={!directorioEnBase}
                   onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
-                  onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id)}
-                  onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id)}
+                  onRowPointerDown={(alumno) => adelantarFila(alumno.id)}
+                  onRowMouseEnter={(alumno) => adelantarFila(alumno.id)}
                   rowNuevo={(alumno) => alumno.id === alumnoNuevoId}
                   containerClassName="border-0 shadow-none rounded-none"
                   tableClassName="border-collapse"
@@ -2386,9 +2405,9 @@ function CoachStudioViewContenido({
           nombresExistentes={nombresPlanes}
           diasIniciales={dias}
           ejerciciosEnRutinaIniciales={ejerciciosEnRutina}
-          onRoutineSaved={(newPlan) =>
-            // GOZS-1438: la fila que devolvió guardar_rutina entra directo; solo se relee su árbol.
-            void (newPlan?.id ? store.aplicarRutinaGuardada(newPlan) : store.recargarRutinasAfectadas([]))
+          onRoutineSaved={(guardada) =>
+            // OPT-07: el plan y su árbol vienen en la respuesta del guardado; no se relee nada.
+            void store.aplicarRutinaGuardada(guardada)
           }
         />
       )}

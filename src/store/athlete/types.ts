@@ -13,7 +13,11 @@ export interface VersionesSyncAlumno {
   plan: string | null;
   sesiones: string | null;
   racha: string | null;
+  /** OPT-01 (GOZS-1652): opcionales porque las versiones persistidas antes no los traen. */
+  consentimiento?: string | null;
+  dolor?: string | null;
 }
+import type { BloqueConsentimientoSync, BloqueDolorSync, BloqueSync } from "@/lib/athlete/sync-alumno";
 import type { AlumnoCuestionarioInicial, MotivoCambioDia, NivelVistaAlumno } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 
@@ -179,12 +183,22 @@ export interface AthleteStoreState {
   // "Mi progreso" (GOZS-162). null = todavía sin descargar; se persiste para verse offline.
   miProgreso: MiProgresoData | null;
   miProgresoFecha: string | null; // ISO de la última descarga
+  /** OPT-13: versión de `mi_progreso_alumno` de lo persistido (se manda para recibir `sinCambios`). */
+  miProgresoVersion: string | null;
+  /** OPT-13: la cola envió escrituras propias desde la última descarga de «Mi progreso». */
+  miProgresoDesactualizado: boolean;
   cargandoMiProgreso: boolean;
   /** Efímero (no se persiste): fallo online al descargar «Mi progreso» (G12). */
   miProgresoError: string | null;
   pasoIncrementoPeso: number;
   colapsarRutina: boolean;
   historialSesiones: HistoricalLoadEntry[];
+  /** OPT-13: versión de sesiones de sync_alumno con la que se cargó la primera página (null = desconocida). */
+  historialVersion: string | null;
+  /** OPT-13: la cola envió escrituras propias desde la última carga del historial. */
+  historialDesactualizado: boolean;
+  /** OPT-13: hay sesiones más viejas para "ver más". */
+  historialHayMas: boolean;
   cargandoHistorial: boolean;
   /** Efímero (no se persiste): fallo online al descargar el historial (G12). */
   historialError: string | null;
@@ -202,7 +216,8 @@ export interface AthleteStoreState {
   cargarUltimaVez: () => Promise<void>;
   // Descarga y agrega "Mi progreso" del alumno (§4.3); offline mantiene lo persistido.
   cargarMiProgreso: (opts?: { forceRefresh?: boolean }) => Promise<void>;
-  cargarHistorialSesiones: () => Promise<void>;
+  cargarHistorialSesiones: (opts?: { forzar?: boolean }) => Promise<void>;
+  cargarMasHistorial: () => Promise<void>;
   actualizarSerieHistorial: (
     sesionId: string,
     serieId: string,
@@ -254,6 +269,8 @@ export interface AthleteStoreState {
   sincronizarOnboardingPendiente: () => Promise<boolean>;
   setConsentimientoModalAbierto: (abierto: boolean) => void;
   cargarConsentimientoDatos: (userId?: string | null) => Promise<void>;
+  /** OPT-01 (GOZS-1652): aplica el bloque `consentimiento` de `sync_alumno` sin pisar uno pendiente. */
+  aplicarBloqueConsentimiento: (bloque: BloqueSync<BloqueConsentimientoSync>) => void;
   aceptarConsentimientoDatos: (opciones: {
     aceptaTratamiento: boolean;
     aceptaDatosSalud: boolean;
@@ -291,6 +308,11 @@ export interface AthleteStoreState {
   reportarMolestia: (datos: ReportarMolestiaInput) => Promise<MolestiaSesion>;
   flushMolestiasPendientes: () => Promise<void>;
   cargarMolestiasDeSesion: (sesionId?: string) => Promise<void>;
+  /**
+   * OPT-01 (GOZS-1652): aplica el bloque `dolor` de `sync_alumno` si es de la sesión actual, con la
+   * misma fusión que `cargarMolestiasDeSesion` (las locales pendientes mandan). Devuelve si lo aplicó.
+   */
+  aplicarBloqueDolor: (bloque: BloqueSync<BloqueDolorSync>) => boolean;
   adjuntarVideoASerie: (
     ejercicioEnRutinaId: string,
     numeroSerie: number,

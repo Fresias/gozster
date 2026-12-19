@@ -73,6 +73,10 @@ export function ChatFab({
     cargarMensajesConversacion,
     chatSyncError,
     syncWithSupabase,
+    siguienteBandeja,
+    versionBandeja,
+    noLeidosFueraDePagina,
+    cargarMasConversaciones,
   } = useChatStore();
 
   const { isOnline } = useOfflineQueueStore();
@@ -109,6 +113,7 @@ export function ChatFab({
 
   React.useEffect(() => {
     if (isLive && isOpen) {
+      // GOZS-1659 (OPT-04): arma el staff con el del arranque (sin red); la ruta solo si no hay ninguno.
       void loadStaffCoaches();
       // ADR-007 T05b: si el store aún no tiene alumnos (o faltan páginas del directorio),
       // los obtiene bajo demanda vía `vista_alumnos` sin arrays vacíos silenciosos.
@@ -155,6 +160,18 @@ export function ChatFab({
     }
   };
 
+  // GOZS-1659 (OPT-04): la bandeja llega por páginas; las conversaciones con no leídos van primero.
+  const [cargandoMasConversaciones, setCargandoMasConversaciones] = React.useState(false);
+  const verMasConversaciones = async () => {
+    if (cargandoMasConversaciones) return;
+    setCargandoMasConversaciones(true);
+    try {
+      await cargarMasConversaciones();
+    } finally {
+      setCargandoMasConversaciones(false);
+    }
+  };
+
   // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
   React.useEffect(() => {
     if (isOpen && viewMode === "chat" && currentAlumnoId) {
@@ -167,9 +184,9 @@ export function ChatFab({
   const unreadTotal = React.useMemo(() => {
     return Object.values(conversations).reduce(
       (sum, c) => sum + (c.unreadCount || 0),
-      0,
+      noLeidosFueraDePagina,
     );
-  }, [conversations]);
+  }, [conversations, noLeidosFueraDePagina]);
 
   const pendientesTotal = React.useMemo(() => {
     return Object.values(conversations).filter(
@@ -183,12 +200,17 @@ export function ChatFab({
   // Lista unificada de alumnos para el Inbox (siempre desde el store, sin fallback sintético)
   const allAlumnos = React.useMemo(() => studioAlumnos, [studioAlumnos]);
 
+  // GOZS-1663: mientras la bandeja no bajó entera (sin primera respuesta o con páginas pendientes),
+  // un alumno sin conversación en el store puede tenerla en una página que falta: no es "sin mensajes".
+  const bandejaIncompleta = isLive && (versionBandeja === null || siguienteBandeja !== null);
+
   const inboxItems = React.useMemo(() => {
     const map = new Map<
       string,
       {
         alumno: Perfil;
         lastMsg?: ChatMessage;
+        sinCargar: boolean;
         unread: number;
         estado: EstadoConversacion;
         lastTime: number;
@@ -202,7 +224,8 @@ export function ChatFab({
       const unread = conv?.unreadCount || 0;
       const estado = conv?.estado || "ABIERTA";
       const lastTime = lastMsg ? new Date(lastMsg.created_at).getTime() : 0;
-      map.set(a.id, { alumno: a, lastMsg, unread, estado, lastTime });
+      const sinCargar = !conv && bandejaIncompleta;
+      map.set(a.id, { alumno: a, lastMsg, sinCargar, unread, estado, lastTime });
     }
 
     for (const [id, conv] of Object.entries(conversations)) {
@@ -223,7 +246,7 @@ export function ChatFab({
           created_at: conv.created_at,
           updated_at: conv.updated_at,
         };
-        map.set(id, { alumno: fallbackAlumno, lastMsg, unread, estado, lastTime });
+        map.set(id, { alumno: fallbackAlumno, lastMsg, sinCargar: false, unread, estado, lastTime });
       }
     }
 
@@ -260,7 +283,7 @@ export function ChatFab({
     });
 
     return list;
-  }, [allAlumnos, conversations, searchQuery, activeFilter]);
+  }, [allAlumnos, conversations, bandejaIncompleta, searchQuery, activeFilter]);
 
   const handleSelectConversation = (targetAlumno: Perfil) => {
     setSelectedInboxAlumno(targetAlumno);
@@ -476,7 +499,7 @@ export function ChatFab({
                   title="No se encontraron conversaciones"
                 />
               ) : (
-                inboxItems.map(({ alumno: a, lastMsg, unread, estado }) => (
+                inboxItems.map(({ alumno: a, lastMsg, sinCargar, unread, estado }) => (
                   <ListRow
                     key={a.id}
                     size="double"
@@ -489,8 +512,9 @@ export function ChatFab({
                     }
                     title={<span className="block truncate">{a.nombre_completo}</span>}
                     detail={
-                      <span className="block truncate">
-                        {lastMsg?.contenido || "Sin mensajes previos"}
+                      <span className="block truncate" data-testid={`chat-inbox-detail-${a.id}`}>
+                        {/* GOZS-1663: renglón vacío (sin colapsar la fila) hasta que baje la conversación. */}
+                        {sinCargar ? "\u00A0" : lastMsg?.contenido || "Sin mensajes previos"}
                       </span>
                     }
                     meta={lastMsg?.hora ? <span className="tabular-nums">{lastMsg.hora}</span> : undefined}
@@ -515,6 +539,20 @@ export function ChatFab({
                     }
                   />
                 ))
+              )}
+              {isLive && siguienteBandeja && isOnline && (
+                <div className="flex justify-center p-2">
+                  <StudioButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={verMasConversaciones}
+                    disabled={cargandoMasConversaciones}
+                    data-testid="chat-inbox-ver-mas"
+                  >
+                    {cargandoMasConversaciones ? "Cargando…" : "Ver más conversaciones"}
+                  </StudioButton>
+                </div>
               )}
             </div>
           </div>

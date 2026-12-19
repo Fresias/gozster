@@ -27,8 +27,8 @@ const token = tokenMovimiento;
 const de = (lista: MedidaMovimiento[], nombre: string) => lista.find((m) => m.nombre === nombre);
 
 async function abrirBiblioteca(page: Page) {
-  await abrirStudio(page, "/studio/rutinas");
-  await page.getByRole("tab", { name: /Biblioteca de Ejercicios/i }).click();
+  // GOZS-1591: el catálogo vive en la sección Ejercicios (Rutinas ya no tiene la pestaña).
+  await abrirStudio(page, "/studio/ejercicios");
   await expect(page.getByTestId("btn-nuevo-ejercicio").first()).toBeVisible();
   // GOZS-1385: la pestaña cambia con una transición de vista (GOZS-1376) y, mientras dura, el puntero le pega a la
   // raíz y no al botón (no hay `:active`). Se mide con la pestaña ya quieta.
@@ -216,7 +216,7 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
       expect(await medirAnimaciones(page, CERRAR_MENU, "body")).toEqual([]);
       await expect(page.locator('main [role="menu"].s-menu')).toBeHidden();
 
-      await page.getByRole("tab", { name: /Biblioteca de Ejercicios/i }).click();
+      await abrirStudio(page, "/studio/ejercicios");
       await expect(page.getByTestId("btn-nuevo-ejercicio").first()).toBeVisible();
       expect(await medirAnimaciones(page, ABRIR_DIALOGO, "dialog[open].s-velo")).toEqual([]);
       expect(await medirAnimaciones(page, CERRAR_DIALOGO, "body")).toEqual([]);

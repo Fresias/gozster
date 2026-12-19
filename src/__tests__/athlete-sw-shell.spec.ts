@@ -22,11 +22,12 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/athlete",
 }));
 
-import { AthleteSwShell, MARCA_SHELL_DESCARTADO } from "@/components/athlete/athlete-sw-shell";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AthleteSwShell, AvisoVersionNueva, MARCA_SHELL_DESCARTADO, hayVersionNueva } from "@/components/athlete/athlete-sw-shell";
 
 type Oyente = (event: any) => void;
 
-function crearNavegador({ online = true, conControlador = true } = {}) {
+function crearNavegador({ online = true, conControlador = true, buildPagina = "build-a" } = {}) {
   const oyentesVentana = new Map<string, Oyente[]>();
   const oyentesSw = new Map<string, Oyente[]>();
   const sesion = new Map<string, string>();
@@ -63,10 +64,15 @@ function crearNavegador({ online = true, conControlador = true } = {}) {
       removeEventListener: quitar(oyentesSw),
     },
   };
+  // GOZS-1593: <meta name="gozs-build"> de la página en pantalla.
+  const documento = {
+    querySelector: (sel: string) => (sel === 'meta[name="gozs-build"]' ? { content: buildPagina } : null),
+  };
   const emitir = (m: Map<string, Oyente[]>, t: string, e: unknown) => (m.get(t) ?? []).forEach((f) => f(e));
   return {
     ventana,
     navegador,
+    documento,
     sesion,
     replace,
     reload,
@@ -82,31 +88,52 @@ function crearNavegador({ online = true, conControlador = true } = {}) {
 let originales: Record<string, PropertyDescriptor | undefined> = {};
 const limpiezas: Array<() => void> = [];
 
-function montar(entorno: ReturnType<typeof crearNavegador>) {
+function montar(entorno: ReturnType<typeof crearNavegador>, Componente: () => unknown = AthleteSwShell) {
   for (const [k, v] of [
     ["window", entorno.ventana],
     ["navigator", entorno.navegador],
     ["sessionStorage", entorno.ventana.sessionStorage],
+    ["document", entorno.documento],
   ] as const) {
     originales[k] = Object.getOwnPropertyDescriptor(globalThis, k);
     Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
   }
   const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-  const previo = internals.H;
   const efectos: Array<() => void | (() => void)> = [];
-  internals.H = { useEffect: (cb: () => void | (() => void)) => void efectos.push(cb) };
-  let renderizado: unknown;
-  try {
-    renderizado = AthleteSwShell();
-  } finally {
-    internals.H = previo;
-  }
-  for (const efecto of efectos) {
+  // useState mínimo: el valor persiste entre renders de este montaje (GOZS-1593).
+  const estados: unknown[] = [];
+  let indice = 0;
+  const render = () => {
+    const previo = internals.H;
+    indice = 0;
+    internals.H = {
+      useEffect: (cb: () => void | (() => void)) => void efectos.push(cb),
+      useState: (inicial: unknown) => {
+        const i = indice++;
+        if (!(i in estados)) estados[i] = inicial;
+        return [estados[i], (v: unknown) => void (estados[i] = v)];
+      },
+    };
+    try {
+      return Componente() as unknown;
+    } finally {
+      internals.H = previo;
+    }
+  };
+  const renderizado = render();
+  for (const efecto of efectos.splice(0)) {
     const limpiar = efecto();
     if (typeof limpiar === "function") limpiezas.push(limpiar);
   }
+  ultimoRender = () => {
+    const r = render();
+    efectos.length = 0; // los efectos ya corrieron en el montaje
+    return r;
+  };
   return renderizado;
 }
+
+let ultimoRender: () => unknown = () => null;
 
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -126,7 +153,7 @@ afterEach(() => {
 });
 
 describe("GOZS-1441: AthleteSwShell", () => {
-  it("no pinta nada", () => {
+  it("no pinta nada mientras no haya versión nueva", () => {
     expect(montar(crearNavegador())).toBeNull();
   });
 
@@ -244,5 +271,73 @@ describe("GOZS-1441: AthleteSwShell", () => {
     while (limpiezas.length) limpiezas.pop()!();
 
     for (const lista of e.oyentesVentana.values()) expect(lista).toHaveLength(0);
+  });
+
+  describe("GOZS-1593: aviso de versión nueva", () => {
+    const html = (r: unknown) => renderToStaticMarkup(r as React.ReactElement);
+    type Boton = React.ReactElement<{ onClick: () => void; "data-testid": string }>;
+    const boton = (r: unknown, testId: string) =>
+      (r as React.ReactElement<{ children: Boton[] }>).props.children.find((h) => h?.props?.["data-testid"] === testId)!;
+
+    it("TRAMPA: el SW guardó otro build → muestra 'Hay una versión nueva · Actualizar' sin recargar", () => {
+      const e = crearNavegador({ buildPagina: "build-a" });
+      montar(e, AvisoVersionNueva);
+
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
+      const salida = html(ultimoRender());
+
+      expect(salida).toContain("Hay una versión nueva");
+      expect(salida).toContain(">Actualizar</button>");
+      expect(e.reload).not.toHaveBeenCalled();
+    });
+
+    it("tocar Actualizar recarga la página", () => {
+      const e = crearNavegador({ buildPagina: "build-a" });
+      montar(e, AvisoVersionNueva);
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
+
+      boton(ultimoRender(), "aviso-version-nueva-actualizar").props.onClick();
+
+      expect(e.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("'Ahora no' oculta el aviso sin recargar", () => {
+      const e = crearNavegador({ buildPagina: "build-a" });
+      montar(e, AvisoVersionNueva);
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
+
+      boton(ultimoRender(), "aviso-version-nueva-ahora-no").props.onClick();
+
+      expect(ultimoRender()).toBeNull();
+      expect(e.reload).not.toHaveBeenCalled();
+    });
+
+    it("mismo build o build desconocido → no muestra el aviso", () => {
+      const e = crearNavegador({ buildPagina: "build-a" });
+      montar(e, AvisoVersionNueva);
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-a" } });
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "sin-build" } });
+      expect(ultimoRender()).toBeNull();
+
+      const sinMeta = crearNavegador({ buildPagina: "sin-build" });
+      montar(sinMeta, AvisoVersionNueva);
+      sinMeta.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
+      expect(ultimoRender()).toBeNull();
+    });
+
+    it("AthleteSwShell sigue sin pintar nada (el aviso va dentro del shell, debajo del encabezado)", () => {
+      const e = crearNavegador({ buildPagina: "build-a" });
+      montar(e);
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
+      expect(ultimoRender()).toBeNull();
+    });
+
+    it("hayVersionNueva solo con dos builds conocidos y distintos", () => {
+      expect(hayVersionNueva("b", "a")).toBe(true);
+      expect(hayVersionNueva("a", "a")).toBe(false);
+      expect(hayVersionNueva("sin-build", "a")).toBe(false);
+      expect(hayVersionNueva("b", "sin-build")).toBe(false);
+      expect(hayVersionNueva(undefined, "a")).toBe(false);
+    });
   });
 });

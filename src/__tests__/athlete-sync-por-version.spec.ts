@@ -69,13 +69,17 @@ vi.mock("@/lib/supabase/client", () => ({
   supabase: new Proxy({}, { get: (_t, k) => clienteRef.current?.[k as string] }),
 }));
 
+vi.mock("@/services/sesion-alumno-service", async (orig) => ({
+  ...(await orig<typeof import("@/services/sesion-alumno-service")>()),
+  fetchSesionesRecientesAlumno: (...args: unknown[]) => mocks.fetchSesionesRecientesAlumno(...args),
+  fetchSesionEnCursoAlumno: (...args: unknown[]) => mocks.fetchSesionEnCursoAlumno(...args),
+}));
+
 vi.mock("@/services/alumnos-service", async (orig) => {
   const real = await orig<typeof import("@/services/alumnos-service")>();
   return {
     ...real,
     fetchPlanAlumno: (...args: unknown[]) => mocks.fetchPlanAlumno(...args),
-    fetchSesionesRecientesAlumno: (...args: unknown[]) => mocks.fetchSesionesRecientesAlumno(...args),
-    fetchSesionEnCursoAlumno: (...args: unknown[]) => mocks.fetchSesionEnCursoAlumno(...args),
   };
 });
 
@@ -121,6 +125,10 @@ const respuestaCompleta = (over: Record<string, unknown> = {}) => ({
   sesiones: { version: "s1", recientes: [], enCurso: [] },
   clases: bloqueClases(),
   racha: { version: "r1", diamantes: 2 },
+  // OPT-01 (GOZS-1652): el servidor con la migración también devuelve estos bloques; sin ellos el
+  // cliente usa las lecturas de siempre (eso lo cubre opt01-arranque-un-pedido.spec.ts).
+  consentimiento: { version: "c1", vigente: null },
+  chat: { version: "ch1", conversacion: null, mensajes: [], noLeidos: 0 },
   ...over,
 });
 
@@ -197,7 +205,14 @@ describe("GOZS-1442 · apertura con sync_alumno", () => {
     mocks.respuestaSync = () => ({ data: respuestaCompleta(), error: null });
     await abrir();
     mocks.respuestaSync = () => ({
-      data: { plan: sinCambios("p1"), sesiones: sinCambios("s1"), clases: sinCambios("c1"), racha: sinCambios("r1") },
+      data: {
+        plan: sinCambios("p1"),
+        sesiones: sinCambios("s1"),
+        clases: sinCambios("c1"),
+        racha: sinCambios("r1"),
+        consentimiento: sinCambios("c1"),
+        chat: sinCambios("ch1"),
+      },
       error: null,
     });
     await reabrir();

@@ -193,6 +193,14 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
         auth: {
           getUser: vi.fn().mockResolvedValue({ data: { user: { id: params.userId } }, error: null }),
         },
+        // GOZS-1658 (OPT-15): la lista de planes es `rpc/vista_planes_rutinas` sin argumentos.
+        rpc: vi.fn(async (fn: string, args?: unknown) => {
+          calls.push({ table: `rpc:${fn}`, select: "", filters: args === undefined ? [] : [{ op: "args", args: [args] }] });
+          if (fn === "vista_planes_rutinas") {
+            return { data: { planes: params.dataByTable.planes_entrenamiento ?? [] }, error: null };
+          }
+          return { data: null, error: null };
+        }),
         from: vi.fn((table: string) => ({
           select: vi.fn((columns: string) => {
             const call: QueryCall = { table, select: columns, filters: [] };
@@ -232,7 +240,7 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
       return { client, calls };
     }
 
-    it("para un ENTRENADOR selecciona columnas explícitas (sin select('*')) y filtra perfiles y planes por coach y alumnos", async () => {
+    it("para un ENTRENADOR selecciona columnas explícitas (sin select('*')) y filtra perfiles por coach y alumnos; planes por RLS en vista_planes_rutinas", async () => {
       const coachId = "00000000-0000-4000-8000-0000000000c1";
       const alu1 = "00000000-0000-4000-8000-0000000000a1";
       const alu2 = "00000000-0000-4000-8000-0000000000a2";
@@ -255,7 +263,7 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
 
       const agenda = await fetchAlumnosParaAgenda(client);
       const planesRes = await fetchPlanesYCompartidosLazy(
-        { userId: coachId, userRol: "ENTRENADOR", alumnoIds: [alu1, alu2] },
+        { userRol: "ENTRENADOR" },
         client,
       );
 
@@ -279,13 +287,13 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
         args: [`profesor_asignado_id.eq.${coachId},profesor_apoyo_id.eq.${coachId}`],
       });
 
-      expect(byTable("planes_entrenamiento").filters).toContainEqual({
-        op: "or",
-        args: [`alumno_id.is.null,profesor_id.eq.${coachId},alumno_id.in.(${alu1},${alu2})`],
-      });
+      // GOZS-1658: el alcance de planes lo decide la RLS en `vista_planes_rutinas` (sin ids de alumnos en la URL);
+      // la equivalencia de visibilidad está en vista-planes-rutinas.db.spec.ts.
+      expect(calls.some((c) => c.table === "planes_entrenamiento")).toBe(false);
+      expect(byTable("rpc:vista_planes_rutinas").filters).toEqual([]);
     });
 
-    it("para un ALUMNO filtra perfiles y planes por su propio id sin consultar plantillas ajenas", async () => {
+    it("para un ALUMNO filtra perfiles por su propio id, planes por RLS y sin consultar plantillas ajenas", async () => {
       const aluId = "00000000-0000-4000-8000-0000000000a9";
       const { client, calls } = crearMockPostgrest({
         userId: aluId,
@@ -297,14 +305,15 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
       });
 
       const agenda = await fetchAlumnosParaAgenda(client);
-      await fetchPlanesYCompartidosLazy({ userId: aluId, userRol: "ALUMNO" }, client);
+      await fetchPlanesYCompartidosLazy({ userRol: "ALUMNO" }, client);
       expect(agenda.alumnos).toHaveLength(1);
 
       const perfilCall = calls.find((c) => c.table === "perfiles" && c.select !== "id, rol")!;
       expect(perfilCall.filters).toContainEqual({ op: "eq", args: ["id", aluId] });
 
-      const planCall = calls.find((c) => c.table === "planes_entrenamiento")!;
-      expect(planCall.filters).toContainEqual({ op: "eq", args: ["alumno_id", aluId] });
+      // GOZS-1658: el alumno recibe solo sus planes por la RLS de `vista_planes_rutinas` (probado en PGlite).
+      expect(calls.some((c) => c.table === "rpc:vista_planes_rutinas")).toBe(true);
+      expect(calls.some((c) => c.table === "planes_entrenamiento")).toBe(false);
       expect(calls.some((c) => c.table === "planes_compartidos")).toBe(false);
     });
   });

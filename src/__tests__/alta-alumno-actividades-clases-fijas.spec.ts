@@ -12,7 +12,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   mensajeWhatsApp,
-  HORARIOS_PREDETERMINADOS,
   type ActividadConfiguracion,
   type HorarioClaseDisponible,
   type AltaExitosa,
@@ -22,7 +21,9 @@ import { useClasesStore } from "@/store/use-clases-store";
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
 describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (invite-student-modal.tsx)", () => {
-  const content = read("../components/coach/invite-student-modal.tsx");
+  // GOZS-1586: las tarjetas de actividad del alta viven en el selector compartido con la ficha.
+  const content =
+    read("../components/coach/invite-student-modal.tsx") + read("../components/coach/actividades-frecuencia-selector.tsx");
 
   describe("1. Estructura y campos del formulario de alta", () => {
     it("incluye selección de actividades FUNCIONAL, BOXEO y RUTINAS", () => {
@@ -41,15 +42,20 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
     });
 
     it("permite vincular clases fijas recurrentes para actividades presenciales", () => {
-      expect(content).toContain("HORARIOS_PREDETERMINADOS");
+      // GOZS-1585: los horarios salen de la agenda (clases_horario), no de una constante.
+      expect(content).not.toContain("HORARIOS_PREDETERMINADOS");
+      expect(content).toContain("listarHorariosActivos");
       expect(content).toContain("alta-clase-fija-");
       expect(content).toContain("clasesFijasSeleccionadas");
-      expect(content).toContain("asignarClaseFija");
+      // GOZS-1656 (OPT-08): todas las clases fijas del alta en un viaje.
+      expect(content).toContain("asignarClasesFijas");
     });
 
     it("persiste actividades en alumno_actividades y vincula clases fijas tras el 201", () => {
-      expect(content).toContain('"alumno_actividades"');
-      expect(content).toContain("asignarClaseFija");
+      // GOZS-1656 (OPT-08): perfil y actividades en una transacción; el comportamiento se prueba en
+      // alta-alumno-opt08-viajes.spec.ts.
+      expect(content).toContain('"actualizar_perfil_alumno"');
+      expect(content).toContain("asignarClasesFijas");
     });
 
     it("cumple el objetivo ergonómico táctil (>= 44px en opciones, >= 48px en submit)", () => {
@@ -164,13 +170,6 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
       expect(content).toContain("alta-frecuencia-veces-FUNCIONAL-");
       expect(content).toContain('data-testid="alta-success-actividades"');
       expect(content).toContain('data-testid="alta-success-clases-fijas"');
-
-      // 2. Horarios por defecto configurados para clases presenciales
-      expect(HORARIOS_PREDETERMINADOS.length).toBeGreaterThanOrEqual(6);
-      const funcSlots = HORARIOS_PREDETERMINADOS.filter((h) => h.actividad === "FUNCIONAL");
-      const boxSlots = HORARIOS_PREDETERMINADOS.filter((h) => h.actividad === "BOXEO");
-      expect(funcSlots.length).toBeGreaterThanOrEqual(4);
-      expect(boxSlots.length).toBeGreaterThanOrEqual(2);
     });
   });
 });

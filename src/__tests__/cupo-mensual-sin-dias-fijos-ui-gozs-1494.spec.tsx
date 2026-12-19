@@ -16,11 +16,15 @@ vi.mock("@/store/use-cobros-store", async (importOriginal) => {
 const cupoMock = vi.hoisted(() => ({ filas: [] as unknown[] }));
 vi.mock("@/services/clases-fijas-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/clases-fijas-service")>();
-  return { ...actual, obtenerCupoClasesAlumno: vi.fn(async () => cupoMock.filas) };
+  // OPT-03: el cupo llega con las clases fijas en 1 RPC (`clases_fijas_alumno`).
+  return {
+    ...actual,
+    obtenerClasesFijasAlumno: vi.fn(async () => ({ fijas: [], cupo: cupoMock.filas })),
+    listarHorariosActivosCacheados: vi.fn(async () => []),
+  };
 });
 
 import {
-  HORARIOS_PREDETERMINADOS,
   InviteStudentModal,
   mensajeWhatsApp,
   persistirDatosPostAlta,
@@ -28,9 +32,10 @@ import {
   type DatosPostAlta,
 } from "@/components/coach/invite-student-modal";
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
-import { CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
+import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { obtenerCupoClasesAlumno } from "@/services/clases-fijas-service";
+import { HORARIOS_FIXTURE } from "@/__tests__/fixtures/horarios-clase";
+import { obtenerClasesFijasAlumno } from "@/services/clases-fijas-service";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import type { CupoClasesAlumno } from "@/services/clases-fijas-service";
 import type { Perfil } from "@/types/database.types";
@@ -41,10 +46,12 @@ import type { Perfil } from "@/types/database.types";
  */
 
 const ALUMNO_ID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f1494";
-const FUNCIONAL_HORARIO = HORARIOS_PREDETERMINADOS.find((h) => h.actividad === "FUNCIONAL")!;
+const FUNCIONAL_HORARIO = HORARIOS_FIXTURE.find((h) => h.actividad === "FUNCIONAL")!;
 
 function abrirAlta() {
-  return render(<InviteStudentModal isOpen onClose={vi.fn()} onInvited={vi.fn(async () => {})} />);
+  return render(
+    <InviteStudentModal isOpen onClose={vi.fn()} onInvited={vi.fn(async () => {})} horariosDisponibles={HORARIOS_FIXTURE} />,
+  );
 }
 
 describe("GOZS-1494 · Alta: sin días fijos y rutinas online", () => {
@@ -83,8 +90,9 @@ describe("GOZS-1494 · Alta: sin días fijos y rutinas online", () => {
   });
 
   it("persiste sin_dias_fijos y rutinas online sin cantidad de días en alumno_actividades", async () => {
-    const upsert = vi.fn(async () => ({ error: null }));
-    const supabase = { from: vi.fn(() => ({ upsert, update: () => ({ eq: async () => ({ error: null }) }) })) } as any;
+    // GOZS-1656 (OPT-08): las actividades del alta viajan en la RPC `actualizar_perfil_alumno`.
+    const rpc = vi.fn(async (_n: string, _a: Record<string, unknown>) => ({ data: {}, error: null }));
+    const supabase = { rpc, from: vi.fn(() => ({ update: () => ({ eq: async () => ({ error: null }) }) })) } as any;
     const datos: DatosPostAlta = {
       alumnoId: ALUMNO_ID,
       alumnoNombre: "Alumno 1494",
@@ -105,11 +113,12 @@ describe("GOZS-1494 · Alta: sin días fijos y rutinas online", () => {
       planNombre: null,
     };
     await persistirDatosPostAlta(supabase, { ...datos, monto: 0 }).catch(() => undefined);
-    expect(upsert).toHaveBeenCalled();
-    const filas = (upsert.mock.calls[0] as unknown as [Array<Record<string, unknown>>])[0];
-    expect(filas).toEqual([
-      { alumno_id: ALUMNO_ID, actividad: "FUNCIONAL", veces_por_semana: 2, pase_libre: false, sin_dias_fijos: true },
-      { alumno_id: ALUMNO_ID, actividad: "RUTINAS", veces_por_semana: null, pase_libre: false, sin_dias_fijos: false },
+    const llamada = rpc.mock.calls.find((c) => c[0] === "actualizar_perfil_alumno");
+    expect(llamada).toBeDefined();
+    expect(llamada![1].p_alumno_id).toBe(ALUMNO_ID);
+    expect((llamada![1].p_cambios as { actividades: unknown }).actividades).toEqual([
+      { actividad: "FUNCIONAL", veces_por_semana: 2, pase_libre: false, sin_dias_fijos: true },
+      { actividad: "RUTINAS", veces_por_semana: null, pase_libre: false, sin_dias_fijos: false },
     ]);
   });
 
@@ -195,10 +204,11 @@ describe("GOZS-1494 · Ficha: clases del ciclo", () => {
 
   async function panel(filas: CupoClasesAlumno[]) {
     cupoMock.filas = filas;
-    const r = render(<CupoClasesPanel alumnoId={ALUMNO_ID} />);
+    const r = render(<ClasesFijasPanel alumnoId={ALUMNO_ID} />);
     // Espera la carga que pidió el panel (la respuesta mockeada del servicio).
-    await vi.mocked(obtenerCupoClasesAlumno).mock.results.at(-1)?.value;
-    r.rerender(<CupoClasesPanel alumnoId={ALUMNO_ID} />);
+    await vi.mocked(obtenerClasesFijasAlumno).mock.results.at(-1)?.value;
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    r.rerender(<ClasesFijasPanel alumnoId={ALUMNO_ID} />);
     return r;
   }
 

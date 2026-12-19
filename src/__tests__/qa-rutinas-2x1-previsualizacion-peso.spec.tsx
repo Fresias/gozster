@@ -116,9 +116,9 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
   });
 
   describe("3. Recordatorio Mensual de Peso Corporal (kg puro)", () => {
-    it("muestra tarjeta sutil cuando el alumno tiene más de 30 días sin actualizar peso o no tiene peso", () => {
-      // Mock de alumno con fecha de actualización mayor a 30 días
-      const hace40Dias = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString();
+    it("GOZS-1642 · muestra tarjeta sutil cuando el alumno tiene 60 días o más sin actualizar peso", () => {
+      // Mock de alumno con el último cambio del perfil hace 61 días (umbral de 60, GOZS-1642).
+      const hace61Dias = new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString();
       const mockAlumno: Perfil = {
         id: "test-alumno-peso",
         nombre_completo: "Santiago Gómez",
@@ -127,8 +127,8 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
         estado_membresia: "ACTIVA",
         profesor_asignado_id: null,
         fecha_baja: null,
-        created_at: hace40Dias,
-        updated_at: hace40Dias,
+        created_at: hace61Dias,
+        updated_at: hace61Dias,
         peso_corporal_kg: 72.0,
       };
 
@@ -143,10 +143,10 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
               profesor_id: "prof-1",
               estado: "ACTIVO",
               comentarios: null,
-              fecha_inicio: hace40Dias,
+              fecha_inicio: hace61Dias,
               fecha_fin: null,
-              created_at: hace40Dias,
-              updated_at: hace40Dias,
+              created_at: hace61Dias,
+              updated_at: hace61Dias,
             },
           ],
           dias: [],
@@ -166,8 +166,9 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
       expect(html).toContain("kg");
     });
 
-    it("no muestra el recordatorio si el peso fue actualizado recientemente (menos de 30 días)", () => {
-      const hace5Dias = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+    it("GOZS-1642 · no muestra el recordatorio a los 45 días (antes del umbral de 60)", () => {
+      // 45 días: con el umbral viejo de 30 se mostraba; con el de 60 todavía no.
+      const hace45Dias = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
       const mockAlumnoAlDia: Perfil = {
         id: "test-alumno-aldia",
         nombre_completo: "Lucas Varela",
@@ -176,8 +177,8 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
         estado_membresia: "ACTIVA",
         profesor_asignado_id: null,
         fecha_baja: null,
-        created_at: hace5Dias,
-        updated_at: hace5Dias,
+        created_at: hace45Dias,
+        updated_at: hace45Dias,
         peso_corporal_kg: 80.5,
       };
 
@@ -192,10 +193,10 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
               profesor_id: "prof-1",
               estado: "ACTIVO",
               comentarios: null,
-              fecha_inicio: hace5Dias,
+              fecha_inicio: hace45Dias,
               fecha_fin: null,
-              created_at: hace5Dias,
-              updated_at: hace5Dias,
+              created_at: hace45Dias,
+              updated_at: hace45Dias,
             },
           ],
           dias: [],
@@ -210,6 +211,53 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
       expect(html).not.toContain(
         "Actualizá tu peso corporal para calibrar tus marcas de fuerza (kg)",
       );
+    });
+
+    // GOZS-1666 (nota de QA en #1165): 45 y 61 días también pasarían con un umbral de 50. Estos dos casos
+    // fijan el borde exacto de 60: un umbral de 50 muestra a los 59 y uno de 61 no muestra a los 60.
+    it.each([
+      { etiqueta: "59 días y 23 h", horas: 59 * 24 + 23, muestra: false },
+      { etiqueta: "60 días y 1 h", horas: 60 * 24 + 1, muestra: true },
+    ])("GOZS-1666 · borde del umbral: a los $etiqueta muestra=$muestra", ({ horas, muestra }) => {
+      const fecha = new Date(Date.now() - horas * 60 * 60 * 1000).toISOString();
+      const alumno: Perfil = {
+        id: "test-alumno-borde",
+        nombre_completo: "Ana Borde",
+        email: "ana@gozster.local",
+        rol: "ALUMNO",
+        estado_membresia: "ACTIVA",
+        profesor_asignado_id: null,
+        fecha_baja: null,
+        created_at: fecha,
+        updated_at: fecha,
+        peso_corporal_kg: 65,
+      };
+      useAthleteStore.setState({
+        planAlumno: {
+          alumnos: [alumno],
+          planes: [
+            {
+              id: "plan-borde",
+              nombre: "Plan Borde",
+              alumno_id: alumno.id,
+              profesor_id: "prof-1",
+              estado: "ACTIVO",
+              comentarios: null,
+              fecha_inicio: fecha,
+              fecha_fin: null,
+              created_at: fecha,
+              updated_at: fecha,
+            },
+          ],
+          dias: [],
+          ejerciciosEnRutina: [],
+          ejercicios: [],
+        },
+      });
+
+      const html = renderToStaticMarkup(createElement(InicioMisDias));
+
+      expect(html.includes('data-testid="recordatorio-peso-card"')).toBe(muestra);
     });
   });
 });

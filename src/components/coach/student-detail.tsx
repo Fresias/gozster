@@ -1,6 +1,14 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { ClasesFijasPanel, CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
+import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
+import {
+  type CanvasLayoutV2,
+  guardarCanvasLayoutEntrenador,
+  leerCanvasLayoutEntrenador,
+  parsearCanvasLayout,
+} from "@/lib/canvas-layout-entrenador";
+
+const CANVAS_LAYOUT_DEBOUNCE_MS = 800;
 import {
   TrendingUp,
   ClipboardList,
@@ -91,6 +99,9 @@ import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adhere
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
 import { useCobrosStore, vencimientoVisible } from "@/store/use-cobros-store";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
+import { AgregarActividadModal } from "@/components/coach/agregar-actividad-modal";
+import type { ActividadSelector } from "@/components/coach/actividades-frecuencia-selector";
+import { derivarMembresiaPorActividad } from "@/lib/membresia-por-actividad";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { derivarLabelsActividadAlumno } from "@/lib/alumno-actividades";
 import { esUuid } from "@/lib/athlete/uuid";
@@ -359,6 +370,8 @@ export function StudentDetail({
   );
   const chatConv = getConversation(alumno.id, alumno.nombre_completo);
 
+  // TODO(OPT-04): pasar a la lista de staff del arranque (`sync_studio.staff`) cuando traiga el rol; hoy sin
+  // rol un ADMIN figuraría como «Entrenador» en los selectores de transferencia y de apoyo (decisión del PM).
   React.useEffect(() => {
     if (isLiveStudent && staffCoaches.length === 0) {
       void loadStaffCoaches();
@@ -551,7 +564,6 @@ export function StudentDetail({
     cuestionarioProp ?? null,
   );
   const [cuestionarioError, setCuestionarioError] = React.useState<string | null>(null);
-  const [recargaCuestionario, setRecargaCuestionario] = React.useState(0);
   // GOZS-1495: el dataset de Studio (RPC y directorio) no trae la bandera; se confirma en perfiles.
   const [cuestionarioRequerido, setCuestionarioRequerido] = React.useState(alumno.cuestionario_requerido === true);
   const [isUpdatingNivel, setIsUpdatingNivel] = React.useState(false);
@@ -569,6 +581,15 @@ export function StudentDetail({
     setNivelVista(alumno.nivel_vista_alumno ?? "SIMPLE");
   }, [alumno.id, alumno.nivel_vista_alumno]);
 
+  // OPT-03: el cuestionario y la bandera del perfil llegan en `ficha_alumno` (lo pide la vista de Studio
+  // al abrir la ficha). La ficha ya no los consulta por su cuenta.
+  const fichaBloques = useCoachStudioStore((s) => s.fichaAlumno[alumno.id]);
+  const reintentarFicha = React.useCallback(() => {
+    void useCoachStudioStore.getState().cargarFichaAlumno(alumno.id);
+  }, [alumno.id]);
+  const estadoFicha = fichaBloques?.estado;
+  const cuestionarioFicha = fichaBloques?.cuestionario;
+  const requeridoFicha = fichaBloques?.cuestionarioRequerido;
   React.useEffect(() => {
     setCuestionarioRequerido(alumno.cuestionario_requerido === true);
     if (cuestionarioProp !== undefined) {
@@ -576,125 +597,103 @@ export function StudentDetail({
       setCuestionarioError(null);
       return;
     }
-    let isMounted = true;
-    // G12: con alumno real, un fallo de lectura no se disfraza de "cuestionario pendiente".
-    function marcarFalloCuestionario(error: unknown) {
-      if (!isMounted) return;
+    if (!estadoFicha) {
+      setCuestionario(null);
+      setCuestionarioError(null);
+      return;
+    }
+    // Mientras se relee se sigue mostrando lo que había.
+    if (estadoFicha === "cargando") return;
+    if (estadoFicha === "error") {
+      // G12: con alumno real, un fallo de lectura no se disfraza de "cuestionario pendiente".
       const mensaje = "No pudimos cargar el cuestionario inicial del alumno.";
       setCuestionario(null);
       setCuestionarioError(mensaje);
       void reportarErrorApp({
         contexto: "coach.student_detail.cuestionario",
         mensajeHumano: mensaje,
-        error,
+        error: new Error("ficha_alumno falló"),
         payloadResumen: { alumno_id: alumno.id },
       });
+      return;
     }
-    async function loadCuestionario() {
-      try {
-        if (!supabase) {
-          return;
-        }
-        const { data, error } = await supabase
-          .from("alumno_cuestionario_inicial")
-          .select("*")
-          .eq("alumno_id", alumno.id)
-          .maybeSingle();
-        if (error) {
-          marcarFalloCuestionario(error);
-          return;
-        }
-        if (!isMounted) return;
-        setCuestionarioError(null);
-        if (data) {
-          setCuestionario(data as AlumnoCuestionarioInicial);
-          return;
-        }
-        // Sin cuestionario: ¿lo pidió el coach en el alta? Si la lectura falla, queda lo que trajo el perfil.
-        const perfil = await supabase
-          .from("perfiles")
-          .select("cuestionario_requerido")
-          .eq("id", alumno.id)
-          .maybeSingle();
-        if (isMounted && !perfil.error && perfil.data) {
-          setCuestionarioRequerido((perfil.data as { cuestionario_requerido?: boolean }).cuestionario_requerido === true);
-        }
-      } catch (e) {
-        marcarFalloCuestionario(e);
-      }
-    }
-    loadCuestionario();
-    return () => {
-      isMounted = false;
-    };
-  }, [alumno.id, alumno.cuestionario_requerido, cuestionarioProp, recargaCuestionario]);
+    setCuestionarioError(null);
+    setCuestionario(cuestionarioFicha ?? null);
+    // Sin cuestionario: ¿lo pidió el coach en el alta? Si el perfil no lo informa, queda lo que trajo el directorio.
+    if (typeof requeridoFicha === "boolean") setCuestionarioRequerido(requeridoFicha);
+  }, [alumno.id, alumno.cuestionario_requerido, cuestionarioProp, estadoFicha, cuestionarioFicha, requeridoFicha]);
 
   // GOZS-163 (§5): calendario de adherencia. Lee registro_sesiones del alumno con el
   // cliente del coach (RLS lo permite) y arma el modelo con la función pura.
-  const [adherencia, setAdherencia] = React.useState<Adherencia | null>(null);
+  // OPT-11 (d): el efecto guarda las fechas crudas; el modelo se arma en un memo. Así la llegada de
+  // los días de rutina (cambia el objetivo) recalcula sin repetir las lecturas de registro_sesiones.
+  const [fuenteAdherencia, setFuenteAdherencia] = React.useState<{
+    sesiones: { fecha: string }[];
+    primeraSesion: string | null;
+  } | null>(null);
   const [estadoAdherencia, setEstadoAdherencia] =
     React.useState<EstadoAdherencia>("cargando");
-  const [recargaAdherencia, setRecargaAdherencia] = React.useState(0);
   const objetivoAdherencia = rutinaActiva
     ? dias.filter((d) => d.plan_id === rutinaActiva.id).length
     : null;
+  const adherencia = React.useMemo<Adherencia | null>(
+    () =>
+      fuenteAdherencia
+        ? armarAdherencia(fuenteAdherencia.sesiones, new Date(), objetivoAdherencia, fuenteAdherencia.primeraSesion)
+        : null,
+    [fuenteAdherencia, objetivoAdherencia],
+  );
 
+  // OPT-03: las fechas llegan en el bloque `adherencia` de `ficha_alumno`; la ficha no lee registro_sesiones.
+  const adherenciaFicha = fichaBloques?.adherencia;
+  // OPT-03: totales y marcas de todo el historial (servidor); sin ficha en vivo quedan undefined y cada
+  // isla cuenta lo cargado.
+  const totalSesionesFicha = fichaBloques?.totalSesiones;
+  const marcasFicha = fichaBloques?.marcas;
+  const mejorPesoGlobalFicha = React.useMemo(
+    () => (marcasFicha ? Math.max(0, ...marcasFicha.mejores.map((m) => m.peso_kg)) : undefined),
+    [marcasFicha],
+  );
   React.useEffect(() => {
-    let isMounted = true;
     // GOZS-1375: el dato llega dentro de una Transition (tipo `revela`) para que el <ViewTransition
     // update> de la tarjeta funda el esqueleto en el contenido. Un setState suelto cambia sin animar.
-    function revelarAdherencia(data: Adherencia | null, estado: EstadoAdherencia) {
+    function revelarAdherencia(
+      data: { sesiones: { fecha: string }[]; primeraSesion: string | null } | null,
+      estado: EstadoAdherencia,
+    ) {
       React.startTransition(() => {
         addTransitionType(TIPO_REVELA);
-        if (data) setAdherencia(data);
+        if (data) setFuenteAdherencia(data);
         setEstadoAdherencia(estado);
       });
     }
-    async function cargarAdherencia() {
-      setEstadoAdherencia("cargando");
-      try {
-        if (!supabase) {
-          if (isMounted) {
-            const fallbackSesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
-            const primeraSes = fallbackSesiones[fallbackSesiones.length - 1]?.fecha ?? null;
-            revelarAdherencia(armarAdherencia(fallbackSesiones, new Date(), objetivoAdherencia, primeraSes), "listo");
-          }
-          return;
-        }
-        const desde = new Date(Date.now() - 371 * 86_400_000).toISOString();
-        const [recientes, primera] = await Promise.all([
-          supabase
-            .from("registro_sesiones")
-            .select("fecha")
-            .eq("alumno_id", alumno.id)
-            .gte("fecha", desde)
-            .order("fecha", { ascending: false })
-            .limit(1000),
-          supabase
-            .from("registro_sesiones")
-            .select("fecha")
-            .eq("alumno_id", alumno.id)
-            .order("fecha", { ascending: true })
-            .limit(1),
-        ]);
-        if (recientes.error || primera.error) throw recientes.error ?? primera.error;
-        if (!isMounted) return;
-        let sesiones = (recientes.data ?? []) as { fecha: string }[];
-        if (sesiones.length === 0 && historialCargas && historialCargas.length > 0) {
-          sesiones = historialCargas.map((e) => ({ fecha: e.sesion.fecha }));
-        }
-        const primeraSesion =
-          (primera.data?.[0] as { fecha: string } | undefined)?.fecha ?? (sesiones[sesiones.length - 1]?.fecha ?? null);
-        revelarAdherencia(armarAdherencia(sesiones, new Date(), objetivoAdherencia, primeraSesion), "listo");
-      } catch {
-        if (isMounted) revelarAdherencia(null, "error");
-      }
+    if (!isLiveDatabase) {
+      // Sin base en vivo (demo o vista suelta) se arma con el historial que recibió la ficha.
+      const sesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
+      revelarAdherencia({ sesiones, primeraSesion: sesiones[sesiones.length - 1]?.fecha ?? null }, "listo");
+      return;
     }
-    cargarAdherencia();
-    return () => {
-      isMounted = false;
-    };
-  }, [alumno.id, objetivoAdherencia, recargaAdherencia]);
+    if (!estadoFicha) {
+      setFuenteAdherencia(null);
+      setEstadoAdherencia("cargando");
+      return;
+    }
+    if (estadoFicha === "error") {
+      revelarAdherencia(null, "error");
+      return;
+    }
+    if (!adherenciaFicha) {
+      if (estadoFicha === "cargando") setEstadoAdherencia("cargando");
+      return;
+    }
+    const sesiones = adherenciaFicha.fechas.map((fecha) => ({ fecha }));
+    revelarAdherencia(
+      { sesiones, primeraSesion: adherenciaFicha.primera ?? sesiones[sesiones.length - 1]?.fecha ?? null },
+      "listo",
+    );
+    // historialCargas solo alimenta el modo sin base: no hace falta re-ejecutar cuando pagina.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alumno.id, isLiveDatabase, estadoFicha, adherenciaFicha]);
 
   const handleToggleNivelVista = async (nuevoNivel: NivelVistaAlumno) => {
     if (nuevoNivel === nivelVista) return;
@@ -875,6 +874,7 @@ export function StudentDetail({
   const vincularPlanMembresiaAlumno = useCoachStudioStore((s) => s.vincularPlanMembresiaAlumno);
   const planesCobros = useCobrosStore((s) => s.planes);
   const [modalAsignarPlanAbierto, setModalAsignarPlanAbierto] = React.useState(false);
+  const [modalAgregarActividadAbierto, setModalAgregarActividadAbierto] = React.useState(false);
 
   const contratacionesRealesAlumno = React.useMemo(
     () =>
@@ -890,6 +890,19 @@ export function StudentDetail({
     if (!isLiveDatabase && !esUuid(alumno.id)) return [contratacion];
     return [];
   }, [contratacionesRealesAlumno, contratacionProp, isLiveDatabase, alumno.id, contratacion]);
+
+  // GOZS-1586: una fila por suscripción (actividad) con su vencimiento.
+  const membresiaPorActividad = React.useMemo(
+    () => derivarMembresiaPorActividad(todasContratacionesAlumno, cobros, planesCobros),
+    [todasContratacionesAlumno, cobros, planesCobros],
+  );
+  const actividadesContratadas = React.useMemo(
+    () =>
+      membresiaPorActividad
+        .map((m) => m.actividad)
+        .filter((a): a is ActividadSelector => a === "FUNCIONAL" || a === "BOXEO" || a === "RUTINAS"),
+    [membresiaPorActividad],
+  );
 
   const tienePlanComercialReal = Boolean(
     cobroItem || contratacionProp || contratacionesRealesAlumno.length > 0,
@@ -1248,6 +1261,29 @@ export function StudentDetail({
   const [isConfigModalOpen, setIsConfigModalOpen] = React.useState(false);
   const [filtroRutinaRegistros, setFiltroRutinaRegistros] = React.useState<"TODAS" | "ACTUAL" | "PASADAS">("TODAS");
 
+  // GOZS-1590: el layout persiste por entrenador en la DB (debounce); localStorage es solo caché.
+  const guardadoPendienteRef = React.useRef<CanvasLayoutV2 | null>(null);
+  const guardadoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const layoutTocadoRef = React.useRef(false);
+  const enviarGuardadoPendiente = React.useCallback(() => {
+    if (guardadoTimerRef.current) clearTimeout(guardadoTimerRef.current);
+    guardadoTimerRef.current = null;
+    const pendiente = guardadoPendienteRef.current;
+    guardadoPendienteRef.current = null;
+    if (pendiente) void guardarCanvasLayoutEntrenador(pendiente);
+  }, []);
+  const programarGuardadoRemoto = React.useCallback(
+    (payload: CanvasLayoutV2) => {
+      layoutTocadoRef.current = true;
+      guardadoPendienteRef.current = payload;
+      if (guardadoTimerRef.current) clearTimeout(guardadoTimerRef.current);
+      guardadoTimerRef.current = setTimeout(enviarGuardadoPendiente, CANVAS_LAYOUT_DEBOUNCE_MS);
+    },
+    [enviarGuardadoPendiente]
+  );
+  // Al salir de la ficha, lo pendiente se envía en el momento.
+  React.useEffect(() => enviarGuardadoPendiente, [enviarGuardadoPendiente]);
+
   const saveLayoutToStorage = React.useCallback(
     (
       columnsOrRows: LayoutColumns | CanvasRow[],
@@ -1255,33 +1291,31 @@ export function StudentDetail({
       feedRail: boolean,
       visible?: Record<string, boolean>
     ) => {
+      const cols: LayoutColumns = Array.isArray(columnsOrRows)
+        ? {
+            left: columnsOrRows.find((r) => r.id === "row-left")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.left,
+            right: columnsOrRows.find((r) => r.id === "row-right")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.right,
+          }
+        : columnsOrRows;
+      const payload: CanvasLayoutV2 = {
+        version: 2,
+        leftColumn: cols.left,
+        rightColumn: cols.right,
+        order: ["timeline", ...cols.left, ...cols.right],
+        collapsed,
+        feedRail,
+        visible: visible ?? visibleIslands,
+      };
       if (typeof window !== "undefined" && window.localStorage) {
         try {
-          const cols: LayoutColumns = Array.isArray(columnsOrRows)
-            ? {
-                left: columnsOrRows.find((r) => r.id === "row-left")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.left,
-                right: columnsOrRows.find((r) => r.id === "row-right")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.right,
-              }
-            : columnsOrRows;
-
-          localStorage.setItem(
-            storageKeyV2,
-            JSON.stringify({
-              version: 2,
-              leftColumn: cols.left,
-              rightColumn: cols.right,
-              order: ["timeline", ...cols.left, ...cols.right],
-              collapsed,
-              feedRail,
-              visible: visible ?? visibleIslands,
-            })
-          );
+          localStorage.setItem(storageKeyV2, JSON.stringify(payload));
         } catch {
           // Fallback silencioso
         }
       }
+      programarGuardadoRemoto(payload);
     },
-    [storageKeyV2, visibleIslands]
+    [storageKeyV2, visibleIslands, programarGuardadoRemoto]
   );
 
   const resetLayout = () => {
@@ -1309,6 +1343,16 @@ export function StudentDetail({
         localStorage.removeItem(storageKeyV1);
       } catch {}
     }
+    // GOZS-1590: el default también se guarda en la DB; si no, la próxima carga traería el anterior.
+    programarGuardadoRemoto({
+      version: 2,
+      leftColumn: DEFAULT_LAYOUT_COLUMNS_V2.left,
+      rightColumn: DEFAULT_LAYOUT_COLUMNS_V2.right,
+      order: DEFAULT_ISLAND_ORDER,
+      collapsed: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, false])),
+      visible: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, true])),
+      feedRail: false,
+    });
     announce("Disposición de islas restablecida al layout v2 predeterminado");
   };
 
@@ -1390,6 +1434,34 @@ export function StudentDetail({
       setLayoutColumns(DEFAULT_LAYOUT_COLUMNS_V2);
     }
   }, [storageKeyV1, storageKeyV2]);
+
+  // GOZS-1590: el layout del entrenador en la DB gana sobre la caché local. Si la DB no tiene fila
+  // y hay caché v2, se sube esa para que nadie pierda su canvas. Sin red o sin sesión, queda la caché.
+  React.useEffect(() => {
+    let cancelado = false;
+    void leerCanvasLayoutEntrenador().then((lectura) => {
+      if (cancelado || lectura.estado !== "ok" || layoutTocadoRef.current) return;
+      const remoto = lectura.layout;
+      if (remoto) {
+        setLayoutColumns({ left: remoto.leftColumn, right: remoto.rightColumn });
+        if (remoto.collapsed) setCollapsedIslands((prev) => ({ ...prev, ...remoto.collapsed }));
+        if (remoto.visible) setVisibleIslands((prev) => ({ ...prev, ...remoto.visible }));
+        if (typeof remoto.feedRail === "boolean") setIsFeedRailCollapsed(remoto.feedRail);
+        try {
+          localStorage.setItem(storageKeyV2, JSON.stringify(remoto));
+        } catch {}
+        return;
+      }
+      let local: CanvasLayoutV2 | null = null;
+      try {
+        local = parsearCanvasLayout(JSON.parse(localStorage.getItem(storageKeyV2) ?? "null"));
+      } catch {}
+      if (local) void guardarCanvasLayoutEntrenador(local);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [storageKeyV2]);
 
   const moveIslandUp = (id: string) => {
     if (id === "timeline") return;
@@ -1621,7 +1693,7 @@ export function StudentDetail({
       <AdherenciaCard
         estado={estadoAdherencia}
         data={adherencia}
-        onReintentar={() => setRecargaAdherencia((n) => n + 1)}
+        onReintentar={reintentarFicha}
       />
     </ViewTransition>
   );
@@ -1679,7 +1751,7 @@ export function StudentDetail({
                 variant="outline"
                 size="sm"
                 className="shrink-0"
-                onClick={() => setRecargaCuestionario((n) => n + 1)}
+                onClick={reintentarFicha}
                 data-testid="btn-reintentar-cuestionario"
               >
                 Reintentar
@@ -1910,7 +1982,7 @@ export function StudentDetail({
           { value: "historial_rutinas", label: `Historial de Rutinas (${historialPlanes.length})` },
           {
             value: "registros_sesiones",
-            label: `Registros (${effectiveHistorialCargas.length})`,
+            label: `Registros (${totalSesionesFicha ?? effectiveHistorialCargas.length})`,
             testId: "tab-registros-sesiones",
           },
         ]}
@@ -2918,6 +2990,10 @@ export function StudentDetail({
           <IslaTimelineRibbon
             key="timeline"
             historialCargas={effectiveHistorialCargas}
+            totalSesiones={totalSesionesFicha}
+            primeraSesionFecha={adherenciaFicha?.primera ?? null}
+            prsServidor={marcasFicha?.prs}
+            mejorPesoGlobal={mejorPesoGlobalFicha}
             isCollapsed={isCollapsed}
             onToggleCollapse={() => toggleCollapseIsland("timeline")}
             isCanvasMode={isCanvasMode}
@@ -2977,6 +3053,7 @@ export function StudentDetail({
         return (
           <IslaRoutineWorkbench
             key="routine_workbench"
+            totalRegistros={totalSesionesFicha}
             rutinaActiva={rutinaActiva}
             dias={dias}
             ejerciciosEnRutina={ejerciciosEnRutina}
@@ -3032,6 +3109,7 @@ export function StudentDetail({
           <IslaMetricas1RM
             key="metricas_1rm"
             historialCargas={effectiveHistorialCargas}
+            mejoresServidor={marcasFicha?.mejores}
             pesoCorporalActual={(alumno as any).peso_corporal_kg ?? null}
             isCollapsed={isCollapsed}
             onToggleCollapse={() => toggleCollapseIsland("metricas_1rm")}
@@ -3168,14 +3246,13 @@ export function StudentDetail({
               isLiveStudent ? (
                 <>
                   {/* Se vuelve a pedir el cupo cuando cambian las actividades (p. ej. al editar «Sin días fijos»). */}
-                  <CupoClasesPanel
-                    key={alumnoActividadesStudio
+                  <ClasesFijasPanel
+                    alumnoId={alumno.id}
+                    claveCupo={alumnoActividadesStudio
                       .filter((a) => a.alumno_id === alumno.id)
                       .map((a) => `${a.actividad}:${a.veces_por_semana}:${a.pase_libre}:${a.sin_dias_fijos}`)
                       .join("|")}
-                    alumnoId={alumno.id}
                   />
-                  <ClasesFijasPanel alumnoId={alumno.id} />
                 </>
               ) : undefined
             }
@@ -3211,6 +3288,17 @@ export function StudentDetail({
             }
             onRegistrarPago={puedeVerFinanzas ? handleAbrirDialogoPago : undefined}
             onAsignarPlan={puedeVerFinanzas ? () => setModalAsignarPlanAbierto(true) : undefined}
+            actividadesMembresia={
+              puedeVerFinanzas
+                ? membresiaPorActividad.map((m) => ({
+                    id: m.id,
+                    actividad: m.actividad,
+                    nombre: m.nombre,
+                    vencimiento: m.vencimientoIso ? formatFecha(m.vencimientoIso) : null,
+                  }))
+                : undefined
+            }
+            onAgregarActividad={puedeVerFinanzas ? () => setModalAgregarActividadAbierto(true) : undefined}
             onMoveUp={onMoveUp}
             onMoveDown={onMoveDown}
             onMoveLeft={onMoveLeft}
@@ -3760,6 +3848,30 @@ export function StudentDetail({
             notas,
           });
           setModalAsignarPlanAbierto(false);
+        }}
+      />
+      )}
+      {/* GOZS-1586: sumar una actividad en paralelo, con el selector y el plan sugerido del alta. */}
+      {puedeVerFinanzas && (
+      <AgregarActividadModal
+        abierto={modalAgregarActividadAbierto}
+        onCerrar={() => setModalAgregarActividadAbierto(false)}
+        alumnoNombre={alumno.nombre_completo}
+        planes={planesCobros}
+        actividadesActuales={actividadesContratadas}
+        onConfirmar={async (nuevas) => {
+          for (const n of nuevas) {
+            await vincularPlanMembresiaAlumno({
+              alumnoId: alumno.id,
+              planId: n.planId,
+              actividad: n.actividad,
+              monto: n.monto,
+              esAdicional: true,
+              concepto: n.planNombre ?? undefined,
+              vecesPorSemana: n.vecesPorSemana,
+              paseLibre: n.paseLibre,
+            });
+          }
         }}
       />
       )}

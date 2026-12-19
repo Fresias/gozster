@@ -8,6 +8,17 @@ import { StudioButton } from "@/components/coach/glass";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { MontoOculto } from "@/components/coach/monto-oculto";
 
+/** GOZS-1586: una fila por actividad contratada (una suscripción por actividad, sin combos). */
+export interface ActividadMembresia {
+  /** Clave estable (id de la contratación). */
+  id: string;
+  /** FUNCIONAL | BOXEO | RUTINAS, o el nombre del plan si la contratación no tiene actividad. */
+  actividad: string;
+  nombre: string;
+  /** Fecha ya formateada para mostrar; null si la contratación no tiene vencimiento. */
+  vencimiento: string | null;
+}
+
 export interface IslaAdministrativaProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
@@ -38,6 +49,10 @@ export interface IslaAdministrativaProps {
   kpisNegocio?: KpisNegocio;
   onRegistrarPago?: () => void;
   onAsignarPlan?: () => void;
+  /** GOZS-1586: actividades con su vencimiento (encabezado y resumen). */
+  actividadesMembresia?: ActividadMembresia[];
+  /** GOZS-1586: abre «Agregar actividad» (mismo selector y plan sugerido del alta). */
+  onAgregarActividad?: () => void;
   onVerHistorialPagos?: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
@@ -81,6 +96,8 @@ export function IslaAdministrativa({
   kpisNegocio,
   onRegistrarPago,
   onAsignarPlan,
+  actividadesMembresia = [],
+  onAgregarActividad,
   onVerHistorialPagos,
   onMoveUp,
   onMoveDown,
@@ -105,6 +122,16 @@ export function IslaAdministrativa({
       setActiveTab("atencion");
     }
   }, [ocultarFinanzas, activeTab]);
+
+  // OPT-03: el panel de clases fijas pide sus datos al montarse; se monta recién la primera vez que su
+  // pestaña queda a la vista (gestión desplegada y pestaña activa) y después queda montado.
+  const [gestionAbierta, setGestionAbierta] = React.useState(false);
+  const [clasesFijasVistas, setClasesFijasVistas] = React.useState(false);
+  const pestanaClasesFijas = ocultarFinanzas ? "config" : "contratacion";
+  React.useEffect(() => {
+    if (gestionAbierta && activeTab === pestanaClasesFijas) setClasesFijasVistas(true);
+  }, [gestionAbierta, activeTab, pestanaClasesFijas]);
+  const clasesFijas = clasesFijasVistas ? clasesFijasNode : null;
 
   const tienePlan = Boolean(planActivo && planActivo.trim().length > 0 && planActivo !== "Sin plan asignado");
   const displayPlanActivo = tienePlan ? planActivo! : "Sin plan asignado";
@@ -179,12 +206,20 @@ export function IslaAdministrativa({
             Solo entrenamiento
           </Badge>
         ) : (
-          <Badge
-            variant={estadoBadge.variant}
-            data-testid="badge-estado-cobro"
-          >
-            {estadoBadge.texto}
-          </Badge>
+          /* GOZS-1586: los badges de cada actividad van a la derecha de la píldora de estado. */
+          <div className="flex flex-wrap items-center justify-end gap-1.5" data-testid="membresia-encabezado-badges">
+            <Badge
+              variant={estadoBadge.variant}
+              data-testid="badge-estado-cobro"
+            >
+              {estadoBadge.texto}
+            </Badge>
+            {actividadesMembresia.map((a) => (
+              <Badge key={a.id} variant="outline" data-testid={`badge-actividad-${a.actividad}`}>
+                {a.nombre}
+              </Badge>
+            ))}
+          </div>
         )
       }
       isCollapsed={isCollapsed}
@@ -263,6 +298,36 @@ export function IslaAdministrativa({
             )}
           </div>
 
+          {actividadesMembresia.length > 0 && (
+            <ul className="m-0 grid list-none gap-1.5 p-0" data-testid="membresia-actividades">
+              {actividadesMembresia.map((a) => (
+                <li
+                  key={a.id}
+                  className="flex items-center justify-between gap-2"
+                  data-testid={`membresia-actividad-${a.actividad}`}
+                >
+                  <span className="s-t-strong truncate text-foreground">{a.nombre}</span>
+                  <span className="s-t-sec shrink-0 text-muted-foreground" data-testid={`membresia-actividad-vence-${a.actividad}`}>
+                    {a.vencimiento ? `Vence ${a.vencimiento}` : "Sin vencimiento"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {onAgregarActividad && (
+            <StudioButton
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={onAgregarActividad}
+              data-testid="btn-agregar-actividad"
+            >
+              Agregar actividad
+            </StudioButton>
+          )}
+
           <div className="grid grid-cols-2 items-center gap-2">
             {esSinPlan && onAsignarPlan ? (
               <StudioButton
@@ -305,6 +370,7 @@ export function IslaAdministrativa({
         <Collapsible
           title={ocultarFinanzas ? "Más gestión de staff y seguimiento" : "Más gestión de la membresía"}
           className="border-t border-border pt-3"
+          onOpenChange={setGestionAbierta}
         >
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mt-3">
           <TabsList className="flex-wrap border-b border-border pb-2">
@@ -339,7 +405,7 @@ export function IslaAdministrativa({
         {!ocultarFinanzas && (
           <div className={activeTab === "contratacion" ? "space-y-4" : "hidden"}>
             {contratacionNode}
-            {clasesFijasNode}
+            {clasesFijas}
           </div>
         )}
 
@@ -350,7 +416,7 @@ export function IslaAdministrativa({
 
         {/* Tab 4: Configuración y Cuestionario */}
         <div className={activeTab === "config" ? "space-y-4" : "hidden"}>
-          {ocultarFinanzas && clasesFijasNode}
+          {ocultarFinanzas && clasesFijas}
           {nivelVistaNode}
           {cuestionarioNode}
           {accesoNode}

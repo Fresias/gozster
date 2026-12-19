@@ -65,6 +65,10 @@ const red = vi.hoisted(() => {
       }
       return Promise.resolve({ data: estado.dataset, error: null });
     }
+    // GOZS-1658 (OPT-15): la lista de planes sale de `vista_planes_rutinas` con las filas de planes_entrenamiento.
+    if (fn === "vista_planes_rutinas") {
+      return Promise.resolve({ data: { planes: estado.filas.planes_entrenamiento ?? [] }, error: null });
+    }
     return Promise.resolve({ data: estado.respuestasRpc[fn] ?? [], error: null });
   };
   const auth = {
@@ -311,7 +315,7 @@ describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde p
     expect(useCoachStudioStore.getState().estadosAlumno).toEqual([{ alumno_id: ALUMNO_NUEVO, estado: "AL_DIA" }]);
   });
 
-  it("GIVEN una rutina asignada desde plantilla WHEN se recarga THEN solo planes_entrenamiento + árbol del clon (sin cobros ni perfiles)", async () => {
+  it("GIVEN una rutina asignada desde plantilla WHEN se recarga THEN solo la lista (vista_planes_rutinas) + árbol del clon (sin cobros ni perfiles)", async () => {
     red.estado.respuestasRpc.asignar_rutina_a_alumno = PLAN_CLON;
     red.estado.filas.planes_entrenamiento = [
       plan(PLAN_CLON, { plan_origen_id: PLANTILLA }),
@@ -323,7 +327,8 @@ describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde p
     const nuevo = await useCoachStudioStore.getState().asignarPlanDesdePlantilla(ALUMNO, PLANTILLA);
 
     expect(nuevo?.id).toBe(PLAN_CLON);
-    expect(red.estado.tablas).toContain("planes_entrenamiento");
+    expect(llamadas("vista_planes_rutinas")).toBe(1);
+    expect(red.estado.tablas).not.toContain("planes_entrenamiento");
     expect(red.estado.tablas).not.toContain("perfiles");
     expect(red.estado.tablas).not.toContain("cobros");
     expect(red.estado.arbolPedido).toEqual([[PLAN_CLON]]);
@@ -333,26 +338,33 @@ describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde p
   });
 });
 
-describe("GOZS-1438 · guardar una rutina desde el constructor (Studio)", () => {
-  it("GIVEN `guardar_rutina` devolvió la fila WHEN se aplica THEN entra al store sin releer planes ni el dataset", async () => {
-    const guardado = plan(PLAN_A, { nombre: "Fuerza editada", updated_at: "2026-12-12T10:00:00+00:00" });
-    red.estado.filas.dias_rutina = [dia("d-a1-nuevo", PLAN_A)];
+// OPT-07 (GOZS-1655): `guardar_rutina_con_arbol` devuelve el plan, su árbol y los otros planes que tocó.
+const guardada = (p: PlanEntrenamiento, dias: ReturnType<typeof dia>[], otrosPlanes: unknown[] = []) =>
+  ({ plan: p, dias, ejerciciosEnRutina: [], otrosPlanes }) as never;
 
-    await useCoachStudioStore.getState().aplicarRutinaGuardada(guardado);
+describe("GOZS-1438 / OPT-07 · guardar una rutina desde el constructor (Studio)", () => {
+  it("GIVEN la RPC devolvió el plan con su árbol WHEN se aplica THEN entra al store sin releer planes, árbol ni dataset", async () => {
+    const guardado = plan(PLAN_A, { nombre: "Fuerza editada", updated_at: "2026-12-12T10:00:00+00:00" });
+
+    await useCoachStudioStore.getState().aplicarRutinaGuardada(guardada(guardado, [dia("d-a1-nuevo", PLAN_A)]));
 
     expect(llamadas("sync_studio")).toBe(0);
     expect(lecturasSueltas()).toEqual([]);
-    expect(red.estado.arbolPedido).toEqual([[PLAN_A]]);
+    expect(red.estado.arbolPedido).toEqual([]);
+    expect(red.estado.tablas).toEqual([]);
     const st = useCoachStudioStore.getState();
     expect(st.planes.find((p) => p.id === PLAN_A)?.nombre).toBe("Fuerza editada");
     expect(st.dias.map((d) => d.id)).toEqual(["d-a1-nuevo"]);
   });
 
-  it("GIVEN una versión nueva de un plan ACTIVO WHEN se aplica THEN la anterior queda INACTIVO como en `guardar_rutina`", async () => {
+  it("GIVEN una versión nueva de un plan ACTIVO WHEN se aplica THEN la anterior queda INACTIVO según otros_planes", async () => {
     const v2 = plan(PLAN_V2, { plan_origen_id: PLAN_A, created_at: "2026-12-12T10:00:00+00:00" });
-    red.estado.filas.dias_rutina = [dia("d-v2", PLAN_V2)];
 
-    await useCoachStudioStore.getState().aplicarRutinaGuardada(v2);
+    await useCoachStudioStore.getState().aplicarRutinaGuardada(
+      guardada(v2, [dia("d-v2", PLAN_V2)], [
+        { id: PLAN_A, estado: "INACTIVO", fecha_fin: "2026-12-12T10:00:00+00:00", updated_at: "2026-12-12T10:00:00+00:00" },
+      ]),
+    );
 
     const st = useCoachStudioStore.getState();
     expect(st.planes[0]?.id).toBe(PLAN_V2);
@@ -364,7 +376,7 @@ describe("GOZS-1438 · guardar una rutina desde el constructor (Studio)", () => 
   it("GIVEN una plantilla nueva creada desde un plan de alumno WHEN se aplica THEN el plan de origen no cambia de estado", async () => {
     const copia = plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", plan_origen_id: PLAN_A });
 
-    await useCoachStudioStore.getState().aplicarRutinaGuardada(copia);
+    await useCoachStudioStore.getState().aplicarRutinaGuardada(guardada(copia, []));
 
     expect(useCoachStudioStore.getState().planes.find((p) => p.id === PLAN_A)?.estado).toBe("ACTIVO");
   });
@@ -429,7 +441,7 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
     useCoachStudioStore.setState({ isLiveDatabase: false });
   });
 
-  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN recarga solo planes_entrenamiento + árbol (sin cobros ni perfiles)", async () => {
+  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN recarga solo la lista (vista_planes_rutinas), sin árbol (OPT-15), cobros ni perfiles", async () => {
     red.estado.filas.planes_entrenamiento = [
       plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", nombre: "Hipertrofia base" }),
     ];
@@ -444,15 +456,20 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
     fireEvent.click(getByTestId("btn-reintentar-carga-rutinas"));
 
     await vi.waitFor(() => expect(getByText("Hipertrofia base")).toBeTruthy());
-    await vi.waitFor(() => expect(red.estado.arbolPedido).toEqual([[PLANTILLA]]));
-    expect(red.estado.tablas).toContain("planes_entrenamiento");
+    expect(llamadas("vista_planes_rutinas")).toBe(1);
+    // OPT-15 (GOZS-1667): reintentar la lista no baja el árbol; se pide por plan al abrir la rutina.
+    expect(red.estado.arbolPedido).toEqual([]);
+    expect(red.estado.tablas).not.toContain("dias_rutina");
+    expect(red.estado.tablas).not.toContain("planes_entrenamiento");
     expect(red.estado.tablas).not.toContain("cobros");
     expect(red.estado.tablas).not.toContain("perfiles");
   });
 
   it("GIVEN una rutina guardada desde el constructor WHEN termina THEN la Biblioteca muestra el cambio sin recargar el dataset completo", async () => {
-    constructor.fila = plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", nombre: "Plantilla recién guardada" });
-    red.estado.filas.dias_rutina = [dia("d-p1", PLANTILLA)];
+    constructor.fila = guardada(
+      plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", nombre: "Plantilla recién guardada" }),
+      [dia("d-p1", PLANTILLA)],
+    );
     const { getByTestId, getByText } = render(
       React.createElement(RutinasLibrary, { initialDataset: datasetBiblioteca(), defaultSubTab: "plantillas" }),
     );
@@ -462,7 +479,7 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
     fireEvent.click(getByTestId("doble-guardar-rutina"));
 
     await vi.waitFor(() => expect(getByText("Plantilla recién guardada")).toBeTruthy());
-    await vi.waitFor(() => expect(red.estado.arbolPedido).toEqual([[PLANTILLA]]));
+    expect(red.estado.arbolPedido).toEqual([]);
     expect(llamadas("sync_studio")).toBe(0);
     expect(lecturasSueltas()).toEqual([]);
   });

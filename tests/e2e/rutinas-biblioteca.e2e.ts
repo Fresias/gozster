@@ -128,15 +128,38 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
     const archivada = page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre" });
     await expect(archivada).toBeVisible();
     await expect(archivada).toContainText("Ana Pérez");
-    // Solo lectura: sin botones de acción directos (Asignar/Compartir); solo queda el menú de acciones,
-    // que en Archivadas no ofrece abrir/editar, asignar, compartir ni eliminar.
-    await expect(archivada.getByRole("button")).toHaveCount(1);
+    // Sin acciones directas de escritura en la tarjeta archivada.
+    for (const accion of ["Asignar a alumno", "Compartir"]) {
+      await expect(archivada.getByRole("button", { name: accion, exact: true })).toHaveCount(0);
+    }
+    // El menú de Archivadas no ofrece abrir/editar, asignar, compartir ni eliminar.
     await archivada.getByTestId("rutina-acciones-btn").click();
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    for (const accion of ["Abrir", "Asignar a alumno", "Compartir", "Eliminar"]) {
+    for (const accion of ["Abrir", "Editar", "Asignar a alumno", "Compartir", "Eliminar"]) {
       await expect(menu.getByRole("menuitem", { name: accion, exact: true })).toHaveCount(0);
     }
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+
+    // GOZS-1591/1640: el nombre y el click en la tarjeta abren la archivada en el constructor en solo lectura.
+    const esperarSoloLectura = async () => {
+      const visor = page.getByTestId("routine-builder-modal");
+      await expect(visor).toBeVisible();
+      await expect(visor.getByTestId("plan-name-input")).toHaveValue("Ana Octubre");
+      for (const guardar of ["save-routine-to-supabase-btn", "save-routine-as-new-btn", "save-routine-as-template-btn"]) {
+        await expect(visor.getByTestId(guardar)).toHaveCount(0);
+      }
+      await expect(visor.getByRole("button", { name: /^Guardar/ })).toHaveCount(0);
+      await visor.getByTestId("routine-builder-back-btn").click();
+      await expect(visor).toHaveCount(0);
+      await pestaña(page, "tab-archivadas").click();
+    };
+    await archivada.getByTestId(`rutina-abrir-${ANA_VIEJA.id}`).click();
+    await esperarSoloLectura();
+    // Click en el cuerpo de la tarjeta (fuera del nombre y del menú).
+    await page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre" }).getByText("Ana Pérez").click();
+    await esperarSoloLectura();
   });
 
   test("error técnico: mensaje humano en pantalla y fila en errores_app", async ({ page }) => {

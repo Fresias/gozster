@@ -17,12 +17,16 @@ vi.mock("@/lib/supabase/browser", () => ({
   SUPABASE_ANON_KEY: "x",
 }));
 
+vi.mock("@/services/sesion-alumno-service", async (orig) => ({
+  ...(await orig<typeof import("@/services/sesion-alumno-service")>()),
+  fetchSesionesRecientesAlumno: vi.fn(async () => null),
+}));
+
 vi.mock("@/services/alumnos-service", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/services/alumnos-service")>();
   return {
     ...mod,
     fetchPlanAlumno: mockFetchPlanAlumno,
-    fetchSesionesRecientesAlumno: vi.fn(async () => null),
   };
 });
 

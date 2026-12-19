@@ -11,24 +11,33 @@ import {
   validarVigenciaFutura,
 } from "@/lib/planes";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
-import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
+import { idUsuarioValidado, obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
 import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
 import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
 import { comoVolcado } from "@/lib/volcado-stores";
 import {
-  fetchCobrosDatasetFromSupabase,
   fetchPaginaPagos,
+  periodoPagosCobros,
   registrarPagoReal,
   type CobrosSupabaseDataset,
   type CursorPagos,
   type PeriodoPagos,
 } from "@/services/cobros-service";
+import type { CursorCuotas } from "@/services/cobros-lecturas";
+
+/**
+ * OPT-12: las lecturas acotadas y el agregado de ingresos se cargan al entrar a Cobros, no con el JS
+ * inicial de Studio (presupuesto de ADR-007 T03).
+ */
+const cargarLecturasCobros = () => import("@/services/cobros-lecturas");
 import {
   type ActividadKpi,
+  type IngresosMensuales,
   type PagoMensualInput,
   type KpiAnualResultado,
   calcularKpiAnualIngresos,
+  gruposIngresoComoPagos,
 } from "@/lib/kpi-anual";
 
 /** GOZS-1559: hora de la última lectura completa de Cobros, por usuario (solo en memoria). */
@@ -173,13 +182,19 @@ function isDemoCobro(c: CobroItem): boolean {
   );
 }
 
-function inferirActividadPlan(p: PlanMembresia): ActividadPlanOpcion {
+/**
+ * `planes_membresia` no guarda la actividad: se deduce del nombre. GOZS-1584: "libre" solo marca
+ * el combo si el nombre no nombra una actividad ("Funcional pase libre" es el pase libre de Funcional).
+ */
+export function inferirActividadPlan(p: Pick<PlanMembresia, "nombre" | "cantidad_actividades">): ActividadPlanOpcion {
   const nombre = p.nombre.toLowerCase();
-  if (p.cantidad_actividades === 2 || (nombre.includes("funcional") && nombre.includes("boxeo")) || nombre.includes("libre")) {
-    return "FUNCIONAL_BOXEO";
-  }
-  if (nombre.includes("boxeo")) return "BOXEO";
+  const funcional = nombre.includes("funcional");
+  const boxeo = nombre.includes("boxeo");
+  if (p.cantidad_actividades === 2 || (funcional && boxeo)) return "FUNCIONAL_BOXEO";
+  if (boxeo) return "BOXEO";
   if (nombre.includes("rutina") || nombre.includes("online") || nombre.includes("asesor")) return "RUTINAS";
+  if (funcional) return "FUNCIONAL";
+  if (nombre.includes("libre")) return "FUNCIONAL_BOXEO";
   return "FUNCIONAL";
 }
 
@@ -190,12 +205,32 @@ export function mapearPlanesMembresia(planes: PlanMembresia[]): PlanMembresiaCon
   }));
 }
 
-/** GOZS-1446: una sola recorrida de páginas a la vez (dos montajes seguidos no duplican pedidos). */
-let paginasPagosEnCurso = false;
+type PerfilCobro = Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">;
 
-/** GOZS-1446: clave del período de pagos (`desde|hasta`) para saber si ya se recorrió entero. */
-export function clavePeriodoPagos(periodo: PeriodoPagos): string {
-  return `${periodo.desde}|${periodo.hasta}`;
+/**
+ * OPT-12: suma al store de Studio las contrataciones y actividades leídas por Cobros (por id), sin
+ * pisar las que ya tenía: Cobros ya no lee la tabla entera, solo las de sus cuotas.
+ */
+function fusionarEnStudio(contrataciones: Contratacion[], alumnoActividades: CobrosSupabaseDataset["alumnoActividades"]): void {
+  const studioStore = (
+    globalThis as {
+      __coachStudioStore?: {
+        getState: () => Record<string, unknown>;
+        setState: (p: Record<string, unknown>) => void;
+      };
+    }
+  ).__coachStudioStore;
+  if (!studioStore) return;
+  const actual = studioStore.getState?.() ?? {};
+  const fusionar = <T extends { id: string }>(previas: unknown, nuevas: T[]): T[] => {
+    const porId = new Map<string, T>((Array.isArray(previas) ? (previas as T[]) : []).map((x) => [x.id, x]));
+    for (const n of nuevas) porId.set(n.id, n);
+    return [...porId.values()];
+  };
+  studioStore.setState({
+    contrataciones: fusionar(actual.contrataciones, contrataciones),
+    alumnoActividades: fusionar(actual.alumnoActividades, alumnoActividades),
+  });
 }
 
 export function mapearCobrosDataset(
@@ -250,8 +285,9 @@ export function mapearCobrosDataset(
     const monto = Number(c.monto);
     const pagoMontoLista =
       pagoConfirmado?.monto_lista != null ? Number(pagoConfirmado.monto_lista) : null;
+    // GOZS-1584: una cuota becada se paga $0 con monto_lista 0; su lista es el precio pactado (−100 %).
     const montoLista =
-      pagoMontoLista ??
+      (pagoMontoLista ? pagoMontoLista : null) ??
       (contratacion?.precio_pactado
         ? Number(contratacion.precio_pactado)
         : plan?.precio
@@ -374,17 +410,21 @@ interface CobrosState {
   aviso: string | null;
   comprobanteActivo: ComprobanteInterno | null;
   /**
-   * GOZS-1446 (T-21b): período de pagos ya recorrido entero por `vista_pagos` (`desde|hasta`). Al volver a
-   * Cobros con el período completo no se piden de nuevo las páginas siguientes: la primera llega con la
-   * página de servidor y trae lo nuevo. No se persiste.
+   * OPT-12: ingresos agregados en el servidor (`kpi_ingresos_mensuales`) con clave por usuario y período.
+   * Con agregado, `pagosHistorial` guarda solo los pagos registrados en esta sesión después de leerlo.
+   * No se persiste.
    */
-  pagosPeriodoCompleto: string | null;
+  ingresosMensuales: { clave: string; datos: IngresosMensuales } | null;
   /**
-   * true desde que el navegador empieza a pedir las páginas siguientes hasta que termina el período.
-   * Si una página falla queda en true: el KPI anual no muestra un total parcial (R-06) y Reintentar
-   * (`cargarCobros`, que trae todos los pagos) lo limpia.
+   * true mientras falta el agregado de ingresos. Si su lectura falla queda en true: el KPI anual no muestra
+   * un total parcial (R-06) y Reintentar (`cargarCobros`) lo vuelve a pedir.
    */
   pagosIncompletos: boolean;
+  /** OPT-12: cursor de la página siguiente de cuotas pagadas (null = no hay más). */
+  cursorCuotasPagadas: CursorCuotas | null;
+  /** OPT-12: las cuotas impagas llegaron al tope de 1.000 filas de PostgREST; puede haber más. */
+  cuotasImpagasAlTope: boolean;
+  cargandoMasCuotas: boolean;
 
   setFiltroEstado: (filtro: FiltroCobros) => void;
   setFiltroActividadKpiAnual: (filtro: ActividadKpi) => void;
@@ -418,16 +458,10 @@ interface CobrosState {
      */
     reusarSiFresco?: boolean;
   }) => Promise<void>;
-  /**
-   * GOZS-1446: pide con keyset las páginas siguientes de pagos del período y las suma a las ya vistas;
-   * completa el último pago de las cuotas pagadas que la primera página no traía.
-   */
-  cargarPaginasPagos: (params: {
-    periodo: PeriodoPagos;
-    cursor: CursorPagos;
-    dataset: Omit<CobrosSupabaseDataset, "pagos">;
-    perfiles?: Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>;
-  }) => Promise<void>;
+  /** OPT-12: guarda el agregado de ingresos leído por la sección (misma clave usuario + período). */
+  guardarIngresosMensuales: (clave: string, datos: IngresosMensuales) => void;
+  /** OPT-12: siguiente página de cuotas pagadas, a pedido del usuario. */
+  cargarMasCuotasPagadas: () => Promise<void>;
   registrarPago: (params: {
     contratacionId: string;
     /** Cuota exacta a pagar (un contrato puede tener varias impagas, GOZS-1423). */
@@ -520,8 +554,11 @@ export const useCobrosStore = create<CobrosState>()(
       error: null,
       aviso: null,
       comprobanteActivo: null,
-      pagosPeriodoCompleto: null,
+      ingresosMensuales: null,
       pagosIncompletos: false,
+      cursorCuotasPagadas: null,
+      cuotasImpagasAlTope: false,
+      cargandoMasCuotas: false,
 
       setFiltroEstado: (filtroEstado) => set({ filtroEstado }),
       setFiltroActividadKpiAnual: (filtroActividadKpiAnual) => set({ filtroActividadKpiAnual }),
@@ -570,7 +607,7 @@ export const useCobrosStore = create<CobrosState>()(
           planes: hasLivePlanes
             ? mapped.planes
             : state.planes.filter((p) => !p.id.startsWith("demo-")),
-          ...(hasLiveCobros ? { pagosHistorial: [], pagosPeriodoCompleto: null } : {}),
+          ...(hasLiveCobros ? { pagosHistorial: [] } : {}),
         }));
       },
 
@@ -596,32 +633,37 @@ export const useCobrosStore = create<CobrosState>()(
         }));
       },
 
+      guardarIngresosMensuales: (clave, datos) => {
+        if (get().ingresosMensuales?.datos === datos) return;
+        // Los pagos ya leídos quedan dentro del agregado: el historial guarda solo los que se registren después.
+        set({ ingresosMensuales: { clave, datos }, pagosHistorial: [], pagosIncompletos: false });
+      },
+
       cargarCobros: async (opciones) => {
-        let userId: string | null = null;
         const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-        try {
-          const identidad = await obtenerIdentidadAlumno(supabase);
-          userId = identidad.userId;
-        } catch {
-          userId = null;
-        }
-        if (!userId && typeof supabase.auth?.getUser === "function") {
-          try {
-            const authRes = await supabase.auth.getUser();
-            userId = authRes.data?.user?.id ?? null;
-          } catch {
-            userId = null;
-          }
-        }
+        // OPT-11 (c): identidad ya validada en esta carga; sin un segundo `getUser()` de respaldo.
+        const userId = await idUsuarioValidado(supabase);
 
         if (!userId) {
           set({ cargando: false });
           return;
         }
 
+        const {
+          claveIngresosMensuales,
+          fetchCobrosDatasetFromSupabase,
+          fetchIngresosMensuales,
+          fetchPagosDeContrataciones,
+          fetchPerfilesPorIds,
+          periodoIngresosCobros,
+        } = await cargarLecturasCobros();
+        const periodoIngresos = periodoIngresosCobros();
+        const claveIngresos = claveIngresosMensuales(userId, periodoIngresos);
+        const tieneIngresos = get().ingresosMensuales?.clave === claveIngresos;
+
         if (opciones?.reusarSiFresco) {
           const actual = get();
-          if (actual.cuotasFrescas && !actual.error && lecturasCobros.faltaParaVencer(userId) > 0) {
+          if (actual.cuotasFrescas && !actual.error && tieneIngresos && lecturasCobros.faltaParaVencer(userId) > 0) {
             // GOZS-1572: al volver a Cobros ya está así; escribirlo igual re-renderiza la sección en el clic.
             if (actual.cargando || !actual.isLiveMode) set({ cargando: false, isLiveMode: true });
             return;
@@ -629,105 +671,111 @@ export const useCobrosStore = create<CobrosState>()(
         }
 
         const usaPagosIniciales = Array.isArray(opciones?.pagosIniciales);
-        set({ cargando: true, error: null, isLiveMode: true });
+        const periodoPagos = opciones?.periodoPagos ?? periodoPagosCobros();
+        set({ cargando: true, error: null, isLiveMode: true, ...(tieneIngresos ? {} : { pagosIncompletos: true }) });
         try {
-          const [datasetBase, perfilesRes] = await Promise.all([
-            fetchCobrosDatasetFromSupabase(supabase, { omitirPagos: usaPagosIniciales }),
-            supabase.from("perfiles").select("id, nombre_completo, email, telefono"),
+          // OPT-12: cuotas acotadas, primera página de pagos y agregado de ingresos, en paralelo. Sin recorrer
+          // las páginas siguientes de `vista_pagos`.
+          const [datasetBase, primeraPagina, ingresos] = await Promise.all([
+            fetchCobrosDatasetFromSupabase(supabase),
+            usaPagosIniciales
+              ? Promise.resolve(opciones!.pagosIniciales!)
+              : fetchPaginaPagos(supabase, periodoPagos).then((p) => p.filas),
+            tieneIngresos
+              ? Promise.resolve(null)
+              : fetchIngresosMensuales(supabase, periodoIngresos).catch((e: unknown) =>
+                  e instanceof Error ? e : new Error("error de red"),
+                ),
           ]);
-          if (perfilesRes.error) {
-            throw new Error(`No se pudieron cargar los perfiles de alumnos: ${perfilesRes.error.message}`);
-          }
-          const dataset: CobrosSupabaseDataset = usaPagosIniciales
-            ? { ...datasetBase, pagos: opciones!.pagosIniciales! }
-            : datasetBase;
-          const perfiles = (perfilesRes.data as Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>) ?? [];
-          const mapped = mapearCobrosDataset(dataset, perfiles);
-          const clave = opciones?.periodoPagos ? clavePeriodoPagos(opciones.periodoPagos) : null;
-          const tieneMasPagos = Boolean(usaPagosIniciales && opciones?.cursorPagos && opciones?.periodoPagos);
+          // Último pago de las cuotas pagadas cuya contratación no aparece en la primera página (misma regla
+          // de siempre: el pago confirmado más nuevo de la contratación en el período).
+          const conPago = new Set(primeraPagina.filter((p) => p.estado === "CONFIRMADO").map((p) => p.contratacion_id));
+          const sinUltimoPago = datasetBase.cobros
+            .filter((c) => c.estado === "PAGADO" && !conPago.has(c.contratacion_id))
+            .map((c) => c.contratacion_id);
+          const [perfiles, pagosDeCuotas] = await Promise.all([
+            fetchPerfilesPorIds(supabase, datasetBase.cobros.map((c) => c.alumno_id)),
+            fetchPagosDeContrataciones(supabase, sinUltimoPago, periodoPagos),
+          ]);
+          const vistos = new Set(primeraPagina.map((p) => p.id));
+          const dataset: CobrosSupabaseDataset = {
+            ...datasetBase,
+            pagos: [...primeraPagina, ...pagosDeCuotas.filter((p) => !vistos.has(p.id))],
+          };
+          const mapped = mapearCobrosDataset(dataset, perfiles as PerfilCobro[]);
+          const ingresosLeidos = ingresos instanceof Error ? null : ingresos;
+          const conAgregado = tieneIngresos || ingresosLeidos !== null;
 
-          // Sincronizar contrataciones y actividades en el store de Studio (sin dependencia circular)
-          // para acciones dependientes en CobrosPanel (ej. validar eliminación de plan).
-          const studioStore = (globalThis as { __coachStudioStore?: { setState: (p: Record<string, unknown>) => void } })
-            .__coachStudioStore;
           // GOZS-1559: es una lectura, no un cambio del entrenador. Sin `comoVolcado`, entrar a Cobros
           // daba por viejos el directorio y los KPIs de Inicio y al volver se releían.
           comoVolcado(() => {
-            if (studioStore) {
-              studioStore.setState({
-                contrataciones: dataset.contrataciones,
-                alumnoActividades: dataset.alumnoActividades,
-              });
-            }
+            // Contrataciones y actividades al store de Studio (validar eliminación de plan, etc.).
+            fusionarEnStudio(dataset.contrataciones, dataset.alumnoActividades);
 
-            set({
+            set((state) => ({
               cobros: mapped.cobros,
               planes: mapped.planes,
-              pagosHistorial: mapped.pagosHistorial,
-              pagosPeriodoCompleto: tieneMasPagos ? null : clave,
-              pagosIncompletos: false,
+              // Con agregado, el historial son solo los pagos de esta sesión que el agregado no tiene.
+              pagosHistorial: tieneIngresos
+                ? state.pagosHistorial
+                : ingresosLeidos
+                ? []
+                : mapped.pagosHistorial,
+              ingresosMensuales: ingresosLeidos ? { clave: claveIngresos, datos: ingresosLeidos } : state.ingresosMensuales,
+              pagosIncompletos: !conAgregado,
+              cursorCuotasPagadas: datasetBase.cursorCuotasPagadas,
+              cuotasImpagasAlTope: datasetBase.cuotasImpagasAlTope,
               cargando: false,
               isLiveMode: true,
               cuotasFrescas: true,
-              error: null,
-            });
+              error: ingresos instanceof Error ? `No se pudieron cargar los ingresos del año: ${ingresos.message}` : null,
+            }));
           });
           lecturasCobros.guardar(userId, true);
-
-          if (tieneMasPagos) {
-            void get().cargarPaginasPagos({
-              periodo: opciones!.periodoPagos!,
-              cursor: opciones!.cursorPagos!,
-              dataset: {
-                cobros: dataset.cobros,
-                contrataciones: dataset.contrataciones,
-                planesMembresia: dataset.planesMembresia,
-                alumnoActividades: dataset.alumnoActividades,
-              },
-              perfiles,
-            });
-          }
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "No se pudieron cargar los cobros desde Supabase.";
           set({ cargando: false, error: msg, isLiveMode: true });
         }
       },
 
-      cargarPaginasPagos: async ({ periodo, cursor, dataset, perfiles = [] }) => {
-        const clave = clavePeriodoPagos(periodo);
-        if (paginasPagosEnCurso) return;
-        paginasPagosEnCurso = true;
-        set({ pagosIncompletos: true });
-        let siguiente: CursorPagos | null = cursor;
+      cargarMasCuotasPagadas: async () => {
+        const cursor = get().cursorCuotasPagadas;
+        if (!cursor || get().cargandoMasCuotas) return;
+        set({ cargandoMasCuotas: true });
         try {
           const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-          while (siguiente) {
-            const pagina = await fetchPaginaPagos(supabase, periodo, siguiente);
-            const mapped = mapearCobrosDataset({ ...dataset, pagos: pagina.filas }, perfiles);
-            const ultimoPorCobro = new Map(mapped.cobros.map((c) => [c.id, c.ultimoPago]));
+          const { fetchPaginaCuotasPagadas, fetchPagosDeContrataciones, fetchPerfilesPorIds, fetchRelacionadasDeCuotas } =
+            await cargarLecturasCobros();
+          const pagina = await fetchPaginaCuotasPagadas(supabase, cursor);
+          const [relacionadas, perfiles, pagos] = await Promise.all([
+            fetchRelacionadasDeCuotas(supabase, pagina.filas),
+            fetchPerfilesPorIds(supabase, pagina.filas.map((c) => c.alumno_id)),
+            fetchPagosDeContrataciones(supabase, pagina.filas.map((c) => c.contratacion_id)),
+          ]);
+          const mapped = mapearCobrosDataset(
+            {
+              cobros: pagina.filas,
+              contrataciones: relacionadas.contrataciones,
+              planesMembresia: get().planes,
+              pagos,
+              alumnoActividades: relacionadas.alumnoActividades,
+            },
+            perfiles as PerfilCobro[],
+          );
+          comoVolcado(() => {
+            fusionarEnStudio(relacionadas.contrataciones, relacionadas.alumnoActividades);
             set((state) => {
-              const vistos = new Set((state.pagosHistorial ?? []).map((p) => p.id));
+              const ids = new Set(state.cobros.map((c) => c.id));
               return {
-                pagosHistorial: [
-                  ...(state.pagosHistorial ?? []),
-                  ...mapped.pagosHistorial.filter((p) => !vistos.has(p.id)),
-                ],
-                // Las páginas van de la más nueva a la más vieja: el primer pago que aparece es el último.
-                cobros: state.cobros.map((c) =>
-                  c.ultimoPago || c.estado !== "PAGADO" || !ultimoPorCobro.get(c.id)
-                    ? c
-                    : { ...c, ultimoPago: ultimoPorCobro.get(c.id) },
-                ),
+                cobros: [...state.cobros, ...mapped.cobros.filter((c) => !ids.has(c.id))],
+                cursorCuotasPagadas: pagina.cursor,
+                cargandoMasCuotas: false,
               };
             });
-            siguiente = pagina.cursor;
-          }
-          set({ pagosIncompletos: false, pagosPeriodoCompleto: clave });
+          });
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "error de red";
-          set({ error: `No se pudieron cargar todos los pagos: ${msg}` });
-        } finally {
-          paginasPagosEnCurso = false;
+          set({ cargandoMasCuotas: false, error: `No se pudieron cargar más cuotas pagadas: ${msg}` });
         }
       },
 
@@ -1056,6 +1104,9 @@ export const useCobrosStore = create<CobrosState>()(
       obtenerPagosAnuales: () => {
         const pagos: PagoMensualInput[] = [];
         const idsVistos = new Set<string>();
+        // OPT-12: con el agregado del servidor, los pagos reales ya están en sus grupos (o en el historial
+        // local si se registraron después). El último pago de cada cuota no se vuelve a sumar.
+        const agregado = get().ingresosMensuales?.datos ?? null;
 
         // 1. Pagos del historial
         if (get().pagosHistorial && get().pagosHistorial!.length > 0) {
@@ -1085,6 +1136,7 @@ export const useCobrosStore = create<CobrosState>()(
           }
 
           if (cobro.ultimoPago) {
+            if (agregado) continue;
             const up = cobro.ultimoPago;
             if (!idsVistos.has(up.id)) {
               idsVistos.add(up.id);
@@ -1114,13 +1166,16 @@ export const useCobrosStore = create<CobrosState>()(
           }
         }
 
+        if (agregado) pagos.push(...gruposIngresoComoPagos(agregado.meses));
         return pagos;
       },
 
       kpiIngresosAnual: (anio?: number, actividad?: ActividadKpi) => {
         const pagos = get().obtenerPagosAnuales();
         const filtro = actividad ?? get().filtroActividadKpiAnual ?? "TODAS";
-        return calcularKpiAnualIngresos(pagos, anio, filtro);
+        // OPT-12: el año del gráfico es el del último pago creado, como cuando se tomaba el primero de la lista.
+        const anioAgregado = get().ingresosMensuales?.datos.anio_ultimo_pago ?? undefined;
+        return calcularKpiAnualIngresos(pagos, anio ?? anioAgregado, filtro);
       },
 
       metricas: () => {
@@ -1213,9 +1268,10 @@ export const useCobrosStore = create<CobrosState>()(
         const nuevoPlanId = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `plan-${Date.now()}`;
         const now = new Date().toISOString();
 
-        const nuevoPlan: PlanMembresiaConVigencia = {
+        const { insertarPlanMembresia, nombrePlanConActividad } = await import("@/services/planes-membresia-service");
+        let nuevoPlan: PlanMembresiaConVigencia = {
           id: nuevoPlanId,
-          nombre: nombre.trim(),
+          nombre: nombrePlanConActividad(nombre, actividad, cantidadActividades),
           limite_semanal: actividad === "RUTINAS" ? null : limiteSemanal,
           cantidad_actividades: cantidadActividades,
           duracion_meses: duracionMeses,
@@ -1227,6 +1283,28 @@ export const useCobrosStore = create<CobrosState>()(
           created_at: now,
           updated_at: now,
         };
+
+        // GOZS-1584: en modo real el plan se guarda en `planes_membresia` (antes solo vivía en memoria
+        // y desaparecía con F5). Si la base lo rechaza, no se muestra como creado.
+        if (get().isLiveMode) {
+          try {
+            const data = await insertarPlanMembresia({
+              id: nuevoPlan.id,
+              nombre: nuevoPlan.nombre,
+              limite_semanal: nuevoPlan.limite_semanal,
+              cantidad_actividades: nuevoPlan.cantidad_actividades,
+              duracion_meses: nuevoPlan.duracion_meses,
+              precio: nuevoPlan.precio,
+              notas: nuevoPlan.notas,
+              activo: true,
+            });
+            nuevoPlan = { ...nuevoPlan, ...data, actividad_tipo: actividad, vigente_desde: fechaVigencia };
+          } catch (e) {
+            const errorMsg = `No pudimos guardar el plan: ${(e as Error).message}`;
+            set({ error: errorMsg });
+            throw new Error(errorMsg);
+          }
+        }
 
 
         const aviso = `Plan '${nuevoPlan.nombre}' creado con éxito con vigencia desde ${fechaVigencia}. No altera cobros realizados ni cuotas vencidas.`;
@@ -1255,10 +1333,14 @@ export const useCobrosStore = create<CobrosState>()(
           throw new Error(errorMsg);
         }
 
+        const { actualizarPlanMembresia, nombrePlanConActividad } = await import("@/services/planes-membresia-service");
         const precioAnterior = planExistente.precio;
+        const actividadPlan = planExistente.actividad_tipo ?? inferirActividadPlan(planExistente);
         const planActualizado: PlanMembresiaConVigencia = {
           ...planExistente,
-          nombre: nombre ? nombre.trim() : planExistente.nombre,
+          nombre: nombre
+            ? nombrePlanConActividad(nombre, actividadPlan, planExistente.cantidad_actividades)
+            : planExistente.nombre,
           precio,
           vigente_desde: fechaVigencia,
           precio_anterior: precioAnterior,
@@ -1273,6 +1355,27 @@ export const useCobrosStore = create<CobrosState>()(
           updated_at: new Date().toISOString(),
         };
 
+        // GOZS-1584: en modo real el cambio se guarda en la base. El precio va al historial
+        // append-only (`planes_membresia_precios`, vigencia futura); el resto, a `planes_membresia`.
+        if (get().isLiveMode) {
+          try {
+            await actualizarPlanMembresia(
+              planId,
+              {
+                nombre: planActualizado.nombre,
+                duracion_meses: planActualizado.duracion_meses,
+                limite_semanal: planActualizado.limite_semanal,
+                notas: planActualizado.notas,
+                updated_at: planActualizado.updated_at,
+              },
+              precio !== precioAnterior ? { precio, vigente_desde: fechaVigencia } : null,
+            );
+          } catch (e) {
+            const errorMsg = `No pudimos guardar el plan: ${(e as Error).message}`;
+            set({ error: errorMsg });
+            throw new Error(errorMsg);
+          }
+        }
 
         const aviso = `Plan '${planActualizado.nombre}' modificado ($${precio.toLocaleString("es-AR")}) con vigencia desde ${fechaVigencia}. Los cobros anteriores y cuotas vencidas no se modifican.`;
         set((state) => ({

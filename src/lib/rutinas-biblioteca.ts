@@ -417,35 +417,34 @@ export interface RutinasYArbol {
 }
 
 /**
- * GOZS-1438: aplica la fila que devolvió `guardar_rutina` (y el árbol releído de ese plan) sin
- * volver a leer los planes. Replica el único efecto de la RPC sobre otra fila: una versión nueva
- * de un plan ACTIVO del mismo alumno deja a la anterior INACTIVO.
+ * OPT-07: aplica lo que devolvió `guardar_rutina_con_arbol` (o `copiar_dia_a_rutina`) sin releer nada:
+ * la fila del plan, su árbol y los otros planes del alumno que la RPC tocó (la versión anterior que pasó a
+ * INACTIVO). Ya no infiere el archivado: lo informa el servidor en `otrosPlanes`.
  */
 export function fusionarRutinaGuardada(
   prev: RutinasYArbol,
   guardado: PlanEntrenamiento,
   arbol: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] },
+  otrosPlanes: Pick<PlanEntrenamiento, "id" | "estado" | "fecha_fin" | "updated_at">[] = [],
 ): RutinasYArbol {
-  const origen = guardado.plan_origen_id
-    ? prev.planes.find((p) => p.id === guardado.plan_origen_id)
-    : undefined;
-  const reemplazaOrigen =
-    !!origen &&
-    origen.id !== guardado.id &&
-    guardado.alumno_id != null &&
-    origen.alumno_id === guardado.alumno_id &&
-    origen.estado === "ACTIVO" &&
-    !prev.planes.some((p) => p.id === guardado.id);
-
-  const existe = prev.planes.some((p) => p.id === guardado.id);
-  const conOrigen = reemplazaOrigen
-    ? prev.planes.map((p) =>
-        p.id === origen!.id ? { ...p, estado: "INACTIVO" as const, fecha_fin: guardado.created_at ?? p.fecha_fin } : p,
-      )
+  const tocados = new Map(otrosPlanes.map((o) => [o.id, o]));
+  const conOtros = tocados.size
+    ? prev.planes.map((p) => {
+        const o = tocados.get(p.id);
+        return o ? { ...p, estado: o.estado, fecha_fin: o.fecha_fin, updated_at: o.updated_at } : p;
+      })
     : prev.planes;
+  // OPT-15 (GOZS-1667): la fila del guardado no trae conteos; salen del árbol que vino con ella, así la
+  // tarjeta no depende de que ese árbol siga en memoria.
+  const conConteos: PlanEntrenamiento = {
+    ...guardado,
+    dias_count: arbol.dias.length,
+    ejercicios_count: arbol.ejerciciosEnRutina.length,
+  };
+  const existe = conOtros.some((p) => p.id === guardado.id);
   const planes = existe
-    ? conOrigen.map((p) => (p.id === guardado.id ? guardado : p))
-    : [guardado, ...conOrigen];
+    ? conOtros.map((p) => (p.id === guardado.id ? conConteos : p))
+    : [conConteos, ...conOtros];
 
   const diasViejos = new Set(prev.dias.filter((d) => d.plan_id === guardado.id).map((d) => d.id));
   const dias = [...prev.dias.filter((d) => !diasViejos.has(d.id)), ...arbol.dias].sort((a, b) => a.orden - b.orden);
@@ -454,4 +453,23 @@ export function fusionarRutinaGuardada(
     ...arbol.ejerciciosEnRutina,
   ].sort((a, b) => a.orden - b.orden);
   return { planes, dias, ejerciciosEnRutina };
+}
+
+/**
+ * GOZS-1658 (OPT-15): días y ejercicios de la tarjeta de un plan. Usa los conteos que trae
+ * `vista_planes_rutinas`. Un plan que entró por otra vía (la fila de `guardar_rutina`, una
+ * asignación, modo demo) no los trae: ahí se cuentan del árbol cargado en memoria.
+ */
+export function conteosDePlan(
+  plan: PlanEntrenamiento,
+  arbol: Pick<RutinasYArbol, "dias" | "ejerciciosEnRutina">,
+): { dias: number; ejercicios: number } {
+  if (typeof plan.dias_count === "number" && typeof plan.ejercicios_count === "number") {
+    return { dias: plan.dias_count, ejercicios: plan.ejercicios_count };
+  }
+  const idsDias = new Set(arbol.dias.filter((d) => d.plan_id === plan.id).map((d) => d.id));
+  return {
+    dias: idsDias.size,
+    ejercicios: arbol.ejerciciosEnRutina.filter((e) => idsDias.has(e.dia_id)).length,
+  };
 }

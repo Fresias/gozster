@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { asignarClaseFijaRpc, quitarClaseFijaRpc } from "@/services/clases-fijas-service";
+import {
+  asignarClaseFijaRpc,
+  asignarClasesFijasRpc,
+  invalidarHorariosActivos,
+  quitarClaseFijaRpc,
+} from "@/services/clases-fijas-service";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
   MENSAJES_ERROR,
@@ -27,7 +32,7 @@ import {
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { getStorageUser } from "@/lib/user-storage";
 import { safeStorage, useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
+import { chatRealtimeActivo, useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import type {
@@ -162,6 +167,45 @@ function invalidarCacheAgenda(soloClave?: string): void {
   ultimaCargaClasesHoy = null;
 }
 
+/**
+ * OPT-18: un cambio de Realtime invalida solo las entradas de la caché cuyo rango se cruza con los
+ * intervalos `[desdeMs, hastaMs]` de las clases afectadas. Sin intervalos conocidos (`null`), marca
+ * toda la caché como vencida sin borrarla: la próxima lectura de cada rango vuelve al servidor.
+ */
+function invalidarCacheAgendaPorIntervalos(intervalos: Array<[number, number]> | null): void {
+  if (intervalos === null) {
+    for (const [clave, entrada] of [...cacheAgendaLru]) cacheAgendaLru.set(clave, { ...entrada, ms: 0 });
+    ultimaCargaClasesHoy = null;
+    return;
+  }
+  const afectadas = [...cacheAgendaLru.values()]
+    .filter((entrada) => {
+      const desde = Date.parse(entrada.rango.desde);
+      const hasta = Date.parse(entrada.rango.hasta);
+      return intervalos.some(([a, b]) => a <= hasta && b >= desde);
+    })
+    .map((entrada) => entrada.clave);
+  for (const clave of afectadas) invalidarCacheAgenda(clave);
+  ultimaCargaClasesHoy = null;
+}
+
+/** Intervalo que ocupa una clase (inicio → fin), o `null` si no se puede saber. */
+function intervaloDeClase(clase: Pick<Clase, "inicio" | "duracion_minutos"> | Partial<Clase> | null | undefined): [number, number] | null {
+  const inicioMs = clase?.inicio ? Date.parse(clase.inicio) : Number.NaN;
+  if (!Number.isFinite(inicioMs)) return null;
+  const duracion = Number(clase?.duracion_minutos);
+  return [inicioMs, inicioMs + (Number.isFinite(duracion) && duracion > 0 ? duracion : 0) * 60_000];
+}
+
+/** OPT-18: ventana para aplicar en un solo `set` la ráfaga de eventos de `clases` (p. ej. `crear_clases_agenda`). */
+export const CLASES_REALTIME_AGRUPAR_MS = 400;
+
+/** OPT-18: topic único por suscripción (realtime-js reutiliza un canal en `leaving` con el mismo topic). */
+let secuenciaCanalClases = 0;
+
+/** Filtro de Postgres Changes `inicio=gte.<ISO>` sin milisegundos. */
+const isoSinMs = (fecha: Date) => fecha.toISOString().replace(/\.\d{3}Z$/, "Z");
+
 function invalidarCacheClasesFijas(): void {
   cacheClasesFijas = null;
   cargaClasesFijasEnCurso = null;
@@ -218,12 +262,9 @@ async function obtenerClasesFijasCacheadas(
     const fijasJoinRes = await supabase
       .from("clases_fijas")
       .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)");
-    let fijasData = fijasJoinRes.data as any[] | null;
-    if (fijasJoinRes.error) {
-      const fallbackFijas = await supabase.from("clases_fijas").select("*");
-      if (fallbackFijas.error) return null;
-      fijasData = Array.isArray(fallbackFijas.data) ? fallbackFijas.data : [];
-    }
+    // OPT-23 (23.2): sin respaldo `select("*")`; un error conserva lo que ya había (null).
+    if (fijasJoinRes.error) return null;
+    const fijasData = fijasJoinRes.data as any[] | null;
     const clasesFijasReales: ClaseFijaItem[] = (fijasData ?? []).map((f) => {
       const horario = Array.isArray(f.clases_horario) ? f.clases_horario[0] : f.clases_horario;
       return {
@@ -307,6 +348,18 @@ function extraerMensajeRpcError(
     return MENSAJES_ERROR[error.code]!;
   }
   return error.message || fallback;
+}
+
+/**
+ * OPT-11 (e3): tras cancelar o reactivar una clase, el aviso de chat llega por Realtime si el canal
+ * está activo y la conversación de cada alumno ya está en el store (el handler ignora conversaciones
+ * desconocidas). Solo si falta alguna de las dos cosas se baja la bandeja completa.
+ */
+function sincronizarChatSiHaceFalta(alumnoIds: string[]): void {
+  const chat = useChatStore.getState();
+  const conocidas = alumnoIds.every((id) => UUID_RE.test(chat.conversations[id]?.id ?? ""));
+  if (chatRealtimeActivo() && conocidas) return;
+  void chat.syncWithSupabase();
 }
 
 async function getAuthenticatedUserId(): Promise<string | null> {
@@ -510,6 +563,14 @@ interface ClasesState {
 
   // Métodos Clases Fijas (GOZS-225 / GOZS-246)
   asignarClaseFija: (horarioId: string, alumnoId: string) => Promise<boolean>;
+  /**
+   * GOZS-1656 (OPT-08): varias clases fijas del alumno en 1 viaje (alta). Devuelve los horarios
+   * asignados y los que fallaron con su motivo; nunca lanza.
+   */
+  asignarClasesFijas: (
+    horarioIds: string[],
+    alumnoId: string,
+  ) => Promise<{ asignadas: string[]; fallidas: Array<{ horario_id: string; message: string }> }>;
   quitarClaseFija: (claseFijaId: string) => Promise<boolean>;
   obtenerClasesFijasAlumno: (alumnoId: string) => ClaseFijaItem[];
 
@@ -588,16 +649,28 @@ export const useClasesStore = create<ClasesState>()(
 
           const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (isOnline && typeof supabase?.from === "function") {
+            // Datos frescos del mismo alumno (y el store no fue reseteado desde entonces): no se relee.
+            const fresco = (id: string) =>
+              opciones?.forzar !== true &&
+              !!ultimaCargaClases &&
+              ultimaCargaClases.userId === id &&
+              ultimaCargaClases.actualizadoAt === get().actualizadoAt &&
+              Date.now() - ultimaCargaClases.ms < CLASES_FRESCURA_MS;
+            // OPT-11 (e2): igual que el plan (slice-plan), `sync_alumno` sale con el id local (sin red) y
+            // se suma al pedido en curso; la validación en vivo corre en paralelo y decide si se usa.
+            let idLocal: string | null = getStorageUser();
+            if (!idLocal) {
+              try {
+                idLocal = (await supabase.auth.getSession()).data?.session?.user?.id ?? null;
+              } catch {
+                idLocal = null;
+              }
+            }
+            const syncTemprano =
+              idLocal && !fresco(idLocal) ? sincronizarAlumno(idLocal, { reusar: opciones?.forzar !== true }) : null;
             const userId = await getAuthenticatedUserId();
             if (userId) {
-              // Datos frescos del mismo alumno (y el store no fue reseteado desde entonces): no se relee.
-              if (
-                opciones?.forzar !== true &&
-                ultimaCargaClases &&
-                ultimaCargaClases.userId === userId &&
-                ultimaCargaClases.actualizadoAt === get().actualizadoAt &&
-                Date.now() - ultimaCargaClases.ms < CLASES_FRESCURA_MS
-              ) {
+              if (fresco(userId)) {
                 return;
               }
               const { desde, hasta } = rangoClasesAlumno(ahora);
@@ -692,7 +765,10 @@ export const useClasesStore = create<ClasesState>()(
 
               // GOZS-1442: 1 viaje compartido con el plan (`sync_alumno`); el bloque vuelve solo si cambió.
               // Sin la RPC (PGRST202) o sin el bloque (rango inválido), se leen las tablas como antes.
-              const sync = await sincronizarAlumno(userId, { reusar: opciones?.forzar !== true });
+              const sync =
+                syncTemprano && idLocal === userId
+                  ? await syncTemprano
+                  : await sincronizarAlumno(userId, { reusar: opciones?.forzar !== true });
               const bloque =
                 sync.ok &&
                 bloqueValido<BloqueClasesSync>(sync.datos.clases, ["resumen", "clases", "reservas", "contrataciones", "actividades", "planesMembresia"])
@@ -841,13 +917,98 @@ export const useClasesStore = create<ClasesState>()(
       },
 
       subscribeToRealtime: (alumnoId?: string) => {
-        const channelName = alumnoId ? `clases-reservas-${alumnoId}` : "clases-reservas-global";
+        const channelName = `${alumnoId ? `clases-reservas-${alumnoId}` : "clases-reservas-global"}-${++secuenciaCanalClases}`;
         // GOZS-1439: el alumno escucha solo sus reservas. `clases` es el calendario común (todos los
         // alumnos necesitan sus cambios) y `feedback_clase` no se escucha: solo lo escribe el propio
         // alumno y no tiene columna por la que filtrar. Studio sigue con el canal global.
         const reservasCfg = alumnoId
           ? { event: "*" as const, schema: "public", table: "reservas", filter: `alumno_id=eq.${alumnoId}` }
           : { event: "*" as const, schema: "public", table: "reservas" };
+        // OPT-18: el alumno solo recibe altas y cambios de clases desde el inicio de su rango
+        // (fijo al abrir: en una sesión que cruza el mes queda más ancho, nunca más angosto). Las
+        // bajas van sin filtro: Postgres Changes no filtra eventos DELETE.
+        const clasesCfgs = alumnoId
+          ? (() => {
+              const testAhora = get().testAhora;
+              const desde = rangoClasesAlumno(testAhora ? new Date(testAhora) : new Date()).desde;
+              const filter = `inicio=gte.${isoSinMs(desde)}`;
+              return [
+                { event: "INSERT" as const, schema: "public", table: "clases", filter },
+                { event: "UPDATE" as const, schema: "public", table: "clases", filter },
+                { event: "DELETE" as const, schema: "public", table: "clases" },
+              ];
+            })()
+          : [{ event: "*" as const, schema: "public", table: "clases" }];
+
+        // OPT-18 (Studio): invalidar la caché de agenda solo en los rangos de la clase afectada.
+        const invalidarPorClaseId = (claseId: string | null | undefined) => {
+          if (alumnoId) return;
+          const clase = claseId ? get().clases.find((c) => c.id === claseId) : undefined;
+          const intervalo = intervaloDeClase(clase);
+          invalidarCacheAgendaPorIntervalos(intervalo ? [intervalo] : null);
+        };
+        const invalidarPorReservaId = (reservaId: string | null | undefined) => {
+          if (alumnoId) return;
+          const reserva = reservaId ? get().agendaReservas.find((r) => r.id === reservaId) : undefined;
+          invalidarPorClaseId(reserva?.clase_id);
+        };
+
+        // OPT-18: la ráfaga de eventos de `clases` se aplica en un solo `set` (último evento por id).
+        const pendientesClases = new Map<string, { borrar: true } | { borrar: false; fila: Clase }>();
+        let timerClases: ReturnType<typeof setTimeout> | null = null;
+        let cerradoClases = false;
+        const aplicarClasesPendientes = () => {
+          timerClases = null;
+          if (cerradoClases || pendientesClases.size === 0) return;
+          const lote = [...pendientesClases];
+          pendientesClases.clear();
+          if (!alumnoId) {
+            const enMemoria = new Map(get().clases.map((c) => [c.id, c] as const));
+            const intervalos: Array<[number, number]> = [];
+            let desconocida = false;
+            for (const [id, cambio] of lote) {
+              const previo = intervaloDeClase(enMemoria.get(id));
+              const nuevo = cambio.borrar ? null : intervaloDeClase(cambio.fila);
+              if (previo) intervalos.push(previo);
+              if (nuevo) intervalos.push(nuevo);
+              if (!previo && !nuevo) desconocida = true;
+            }
+            invalidarCacheAgendaPorIntervalos(desconocida ? null : intervalos);
+          }
+          set((state) => {
+            const porId = new Map(state.clases.map((c) => [c.id, c] as const));
+            for (const [id, cambio] of lote) {
+              if (cambio.borrar) porId.delete(id);
+              else porId.set(id, cambio.fila);
+            }
+            // Las existentes conservan su orden; las nuevas van al final, como antes.
+            const clases: Clase[] = [];
+            for (const c of state.clases) {
+              const actual = porId.get(c.id);
+              if (actual) {
+                clases.push(actual);
+                porId.delete(c.id);
+              }
+            }
+            clases.push(...porId.values());
+            return { clases };
+          });
+        };
+        const alEventoClase = (payload: any) => {
+          if (cerradoClases) return;
+          const eventType = payload?.eventType as string | undefined;
+          const newRow = payload?.new as Clase | undefined;
+          const oldRow = payload?.old as Partial<Clase> | undefined;
+          if (eventType === "DELETE" && oldRow?.id) {
+            pendientesClases.set(oldRow.id, { borrar: true });
+          } else if (newRow?.id) {
+            pendientesClases.set(newRow.id, { borrar: false, fila: newRow });
+          } else {
+            return;
+          }
+          if (!timerClases) timerClases = setTimeout(aplicarClasesPendientes, CLASES_REALTIME_AGRUPAR_MS);
+        };
+
         // ADR-007 T07 (GOZS-1545): el canal (y el SDK) se abren en idle, fuera del primer paint;
         // un unmount o SIGNED_OUT antes del idle cancela sin abrir el WebSocket.
         if (!alumnoId) agendaALaVista += 1;
@@ -864,7 +1025,9 @@ export const useClasesStore = create<ClasesState>()(
               const eventType = payload?.eventType as string | undefined;
               const newRow = payload?.new as Reserva | undefined;
               const oldRow = payload?.old as Partial<Reserva> | undefined;
-              if (!alumnoId) invalidarCacheAgenda();
+              if (!alumnoId) {
+                invalidarPorClaseId(newRow?.clase_id ?? oldRow?.clase_id ?? get().agendaReservas.find((r) => r.id === oldRow?.id)?.clase_id);
+              }
 
               if (eventType === "DELETE" && oldRow?.id) {
                 set((state) => ({
@@ -905,37 +1068,13 @@ export const useClasesStore = create<ClasesState>()(
                 if (alumnoId) {
                   void get().cargarClasesAlumno({ forzar: true });
                 } else {
-                  void get().cargarAgenda();
+                  // OPT-18: con el rango visible (`obtener_agenda_rango`), no la lectura sin rango.
+                  void get().cargarAgenda(get().rangoAgenda ?? undefined);
                 }
               }
             },
-          )
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "clases" },
-            (payload: any) => {
-              const eventType = payload?.eventType as string | undefined;
-              const newRow = payload?.new as Clase | undefined;
-              const oldRow = payload?.old as Partial<Clase> | undefined;
-              if (!alumnoId) invalidarCacheAgenda();
-
-              if (eventType === "DELETE" && oldRow?.id) {
-                set((state) => ({
-                  clases: state.clases.filter((c) => c.id !== oldRow.id),
-                }));
-                return;
-              }
-
-              if (!newRow?.id) return;
-              set((state) => {
-                const exists = state.clases.some((c) => c.id === newRow.id);
-                const clases = exists
-                  ? state.clases.map((c) => (c.id === newRow.id ? newRow : c))
-                  : [...state.clases, newRow];
-                return { clases };
-              });
-            },
           );
+        for (const cfg of clasesCfgs) canal = canal.on("postgres_changes", cfg, alEventoClase);
         if (!alumnoId) {
           canal = canal
           .on(
@@ -945,7 +1084,7 @@ export const useClasesStore = create<ClasesState>()(
               const eventType = payload?.eventType as string | undefined;
               const newRow = payload?.new as Partial<FeedbackClase> | undefined;
               const oldRow = payload?.old as Partial<FeedbackClase> | undefined;
-              if (!alumnoId) invalidarCacheAgenda();
+              invalidarPorReservaId(newRow?.reserva_id ?? oldRow?.reserva_id);
               if (eventType === "DELETE" && oldRow?.reserva_id) {
                 set((state) => {
                   const next = { ...state.feedbacksPorReserva };
@@ -981,6 +1120,10 @@ export const useClasesStore = create<ClasesState>()(
             agendaALaVista = Math.max(0, agendaALaVista - 1);
             if (agendaALaVista === 0) cancelarRevalidacionAgenda();
           }
+          cerradoClases = true;
+          if (timerClases) clearTimeout(timerClases);
+          timerClases = null;
+          pendientesClases.clear();
           cancelarRealtime();
         };
       },
@@ -2000,7 +2143,7 @@ export const useClasesStore = create<ClasesState>()(
         });
 
         if (syncedViaRpc) {
-          void useChatStore.getState().syncWithSupabase();
+          sincronizarChatSiHaceFalta(inscriptos.map((r) => r.alumno_id));
         } else {
           const alumnoIds = Array.from(new Set(inscriptos.map((r) => r.alumno_id)));
           const remitente = useChatStore.getState().activeCoachSender || STAFF_COACH_PRINCIPAL;
@@ -2064,7 +2207,7 @@ export const useClasesStore = create<ClasesState>()(
           if (data) {
             claseReactivada = data as Clase;
           }
-          void useChatStore.getState().syncWithSupabase();
+          sincronizarChatSiHaceFalta(get().agendaReservas.filter((r) => r.clase_id === claseId).map((r) => r.alumno_id));
         }
 
         const nuevaAgenda = get().agendaReservas.map((r) =>
@@ -2182,6 +2325,8 @@ export const useClasesStore = create<ClasesState>()(
             set({ error: msg });
             throw new Error(msg);
           }
+          // OPT-03: un horario semanal nuevo tiene que aparecer al fijar clases desde la ficha.
+          invalidarHorariosActivos();
           const creadas = (Array.isArray(data) ? data : data ? [data] : []) as Clase[];
           invalidarCacheAgenda();
           set({
@@ -2507,6 +2652,46 @@ export const useClasesStore = create<ClasesState>()(
         return true;
       },
 
+      asignarClasesFijas: async (horarioIds, alumnoId) => {
+        const ids = [...new Set(horarioIds.filter(Boolean))];
+        if (ids.length === 0 || !alumnoId) return { asignadas: [], fallidas: [] };
+        if (!UUID_RE.test(alumnoId) || !ids.every((id) => UUID_RE.test(id))) {
+          // Modo demo: sin base, se reusa la acción de a una.
+          const asignadas: string[] = [];
+          const fallidas: Array<{ horario_id: string; message: string }> = [];
+          for (const id of ids) {
+            if (await get().asignarClaseFija(id, alumnoId)) asignadas.push(id);
+            else fallidas.push({ horario_id: id, message: get().error ?? "No pudimos fijar la clase." });
+          }
+          return { asignadas, fallidas };
+        }
+        try {
+          const r = await asignarClasesFijasRpc(alumnoId, ids);
+          invalidarCacheClasesFijas();
+          const nuevas = new Set(r.asignadas.map((a) => a.horario_id));
+          set((state) => ({
+            clasesFijas: [
+              ...state.clasesFijas.filter((f) => !(f.alumno_id === alumnoId && nuevas.has(f.horario_id))),
+              ...r.asignadas.map((a) => ({
+                id: a.id,
+                alumno_id: a.alumno_id,
+                horario_id: a.horario_id,
+                created_at: a.created_at,
+              })),
+            ],
+            error: r.fallidas[0]?.message ?? null,
+          }));
+          return {
+            asignadas: r.asignadas.map((a) => a.horario_id),
+            fallidas: r.fallidas.map((f) => ({ horario_id: f.horario_id, message: f.message })),
+          };
+        } catch (e) {
+          const message = e instanceof Error ? e.message : "No pudimos fijar las clases.";
+          set({ error: message });
+          return { asignadas: [], fallidas: ids.map((horario_id) => ({ horario_id, message })) };
+        }
+      },
+
       asignarClaseFija: async (horarioId, alumnoId) => {
         if (!horarioId || !alumnoId) return false;
         if (UUID_RE.test(horarioId) && UUID_RE.test(alumnoId)) {
@@ -2596,10 +2781,10 @@ export const useClasesStore = create<ClasesState>()(
         ) {
           return current;
         }
-        return { ...current, ...persisted };
+        // GOZS-1589: la agenda siempre abre en la vista semanal; se ignora la vista de snapshots viejos.
+        return { ...current, ...persisted, vista: current.vista };
       },
       partialize: (s) => ({
-        vista: s.vista,
         semanaInicio: s.semanaInicio,
         clases: s.clases,
         misReservas: s.misReservas,

@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   seriesDb: new Map<string, Fila>(),
   selectQueries: [] as Array<{ table: string; eqs: Array<[string, unknown]> }>,
   planOverride: null as unknown,
+  rpcCalls: [] as string[],
 }));
 
 function buildSelectChain(table: string) {
@@ -79,6 +80,25 @@ vi.mock("@/lib/supabase/client", () => ({
       getUser: vi.fn(async () => ({ data: { user: state.authUser }, error: null })),
       getSession: vi.fn(async () => ({ data: { session: state.authUser ? { user: state.authUser } : null }, error: null })),
     },
+    // OPT-13: el historial llega por RPC y el servidor filtra por auth.uid(). Las demás RPC responden
+    // como base sin desplegar (PGRST202) para que el envío use el respaldo de upserts.
+    rpc: vi.fn(async (fn: string) => {
+      state.rpcCalls.push(fn);
+      if (fn !== "historial_sesiones_alumno") {
+        return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+      }
+      const uid = state.authUser?.id;
+      const sesiones = Array.from(state.sesionesDb.values())
+        .filter((ses) => uid && ses.alumno_id === uid)
+        .map((ses) => ({
+          ...ses,
+          records: 0,
+          series: Array.from(state.seriesDb.values())
+            .filter((sr) => sr.sesion_id === ses.id)
+            .map((sr) => ({ ...sr, ejercicio_nombre: null })),
+        }));
+      return { data: { sesiones, siguiente: null }, error: null };
+    }),
     from: (table: string) => ({
       select: () => buildSelectChain(table),
       upsert: async (payload: Fila | Fila[], opts?: { ignoreDuplicates?: boolean }) => {
@@ -219,6 +239,7 @@ describe("GOZS-1108 (Dogfood C3 A-1 + A-2): alumno_id real, Historial limpio y s
     state.authUser = { id: AUTH_UID };
     state.sesionesDb.clear();
     state.seriesDb.clear();
+    state.rpcCalls.length = 0;
     state.selectQueries.length = 0;
     state.planOverride = crearPlanPrueba(AUTH_UID);
     setStorageUser(null);
@@ -312,9 +333,9 @@ describe("GOZS-1108 (Dogfood C3 A-1 + A-2): alumno_id real, Historial limpio y s
 
       await useAthleteStore.getState().cargarHistorialSesiones();
 
-      const sesionQuery = state.selectQueries.find((q) => q.table === "registro_sesiones");
-      expect(sesionQuery?.eqs).toContainEqual(["alumno_id", AUTH_UID]);
-      expect(sesionQuery?.eqs).not.toContainEqual(["alumno_id", DEFAULT_ATHLETE_ID]);
+      // OPT-13: 1 RPC que filtra por auth.uid() en el servidor; ninguna lectura con DEFAULT_ATHLETE_ID.
+      expect(state.rpcCalls).toEqual(["historial_sesiones_alumno"]);
+      expect(state.selectQueries.some((q) => q.eqs.some(([, v]) => v === DEFAULT_ATHLETE_ID))).toBe(false);
 
       const hist = useAthleteStore.getState().historialSesiones;
       expect(hist).toHaveLength(1);
@@ -327,6 +348,7 @@ describe("GOZS-1108 (Dogfood C3 A-1 + A-2): alumno_id real, Historial limpio y s
       state.authUser = null;
       await useAthleteStore.getState().cargarHistorialSesiones();
       expect(state.selectQueries).toHaveLength(0);
+      expect(state.rpcCalls).toHaveLength(0);
     });
   });
 

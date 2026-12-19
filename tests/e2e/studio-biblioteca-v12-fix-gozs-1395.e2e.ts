@@ -131,8 +131,9 @@ async function prepararRutinasConCatalogoCompleto(page: Page) {
   const bundle = await prepararStudio(page, "light");
   bundle.fixtures.ejercicios = catalogo.todos;
   await page.request.put(`${STUB_URL}/__e2e/fixtures`, { data: bundle.fixtures });
-  await abrirStudio(page, "/studio/rutinas");
-  await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
+  // GOZS-1591: el catálogo vive en la sección Ejercicios (Rutinas ya no tiene la pestaña).
+  await abrirStudio(page, "/studio/ejercicios");
+  await expect(page.getByTestId("studio-ejercicios")).toBeVisible({ timeout: 60_000 });
   return catalogo;
 }
 
@@ -239,83 +240,8 @@ test.describe("GOZS-1395 · Coach Studio con catálogo completo v1.2 (825 ejerci
     await request.delete(`${STUB_URL}/__e2e/fixtures`);
   });
 
-  test("Hallazgo 1: filtrar los 825 ejercicios en EjerciciosLibraryTab responde rápido, pagina por lotes y reinicia al filtrar o limpiar", async ({
-    page,
-  }) => {
-    const pageErrors: string[] = [];
-    page.on("pageerror", (e) => pageErrors.push(e.message));
-
-    await prepararRutinasConCatalogoCompleto(page);
-    await page.getByTestId("tab-biblioteca-ejercicios").click();
-    await expect(page.getByTestId("ejercicios-list")).toBeVisible({ timeout: 30_000 });
-    // Esperar a que termine la transición de cambio de pestaña antes de medir el primer filtro
-    await page.waitForFunction(() =>
-      document
-        .getAnimations()
-        .every(
-          (a) =>
-            !((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith("::view-transition") ||
-            a.playState !== "running",
-        ),
-    );
-
-    const tarjetas = page.getByTestId("ejercicios-list").locator('[data-testid^="ejercicio-card-"]');
-    // Lote inicial paginado (48) y conteo real de 826 activos (825 oficiales + 1 propio; archivado fuera)
-    await expect(tarjetas).toHaveCount(48);
-    await expect(page.getByTestId("ejercicios-conteo")).toContainText("Mostrando 48 de 826 ejercicios");
-
-    // Medir tiempo real de cada filtro (holgura CI < 1000 ms)
-    const medirMs = async (etiqueta: string, accion: () => Promise<void>) => {
-      const inicio = Date.now();
-      await accion();
-      const elapsed = Date.now() - inicio;
-      expect(elapsed, `${etiqueta} tardó ${elapsed} ms`).toBeLessThan(1000);
-      return elapsed;
-    };
-
-    const tBiceps = await medirMs("filtro Bíceps y antebrazo", async () => {
-      await page.getByTestId("filtro-musculo-biceps-y-antebrazo").click();
-      await expect(page.getByTestId("filtro-musculo-biceps-y-antebrazo")).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByTestId("ejercicios-conteo")).toContainText("826 activos");
-    });
-    expect(await tarjetas.count()).toBeLessThanOrEqual(48);
-
-    const tLimpiar1 = await medirMs("Limpiar filtros tras Bíceps", async () => {
-      await page.getByTestId("btn-limpiar-filtros-ejercicios").click();
-      await expect(page.getByTestId("ejercicios-conteo")).toContainText("Mostrando 48 de 826 ejercicios");
-    });
-    await expect(tarjetas).toHaveCount(48);
-
-    // Cargar segundo lote con "Mostrar más" y confirmar que al filtrar se reinicia al primer lote
-    await page.getByTestId("btn-mostrar-mas-ejercicios").click();
-    await expect(tarjetas).toHaveCount(96);
-
-    const tBloque = await medirMs("filtro bloque 1", async () => {
-      await page.getByTestId("filtro-bloque").selectOption("1");
-      await expect(page.getByTestId("ejercicios-conteo")).toContainText("(826 activos)");
-    });
-    expect(await tarjetas.count()).toBeLessThanOrEqual(48);
-
-    const tEquip = await medirMs("filtro equipamiento Máquina", async () => {
-      await page.getByTestId("filtro-equipamiento").selectOption("Máquina");
-      await expect(page.getByTestId("filtro-equipamiento")).toHaveValue("Máquina");
-    });
-
-    const tMolestia = await medirMs("filtro excluir Rodilla", async () => {
-      await page.getByTestId("filtro-excluir-molestia").selectOption("Rodilla");
-      await expect(page.getByTestId("filtro-excluir-molestia")).toHaveValue("Rodilla");
-    });
-
-    const tLimpiar2 = await medirMs("Limpiar filtros final", async () => {
-      await page.getByTestId("btn-limpiar-filtros-ejercicios").click();
-      await expect(page.getByTestId("ejercicios-conteo")).toContainText("Mostrando 48 de 826 ejercicios");
-    });
-
-    console.log(
-      `[GOZS-1395 perf 825 ejercicios] biceps=${tBiceps}ms limpiar1=${tLimpiar1}ms bloque=${tBloque}ms equip=${tEquip}ms molestia=${tMolestia}ms limpiar2=${tLimpiar2}ms`,
-    );
-    expect(pageErrors).toEqual([]);
-  });
+  // GOZS-1591: el Hallazgo 1 medía el filtrado en el navegador de la pestaña "Biblioteca de Ejercicios" de Rutinas,
+  // que se eliminó. La sección Ejercicios pagina y filtra en el servidor (GOZS-1501).
 
   test("Hallazgos 2, 3 y 4: VideoFrame 16:9 sin solape, chips de código v1.2 legibles y contador móvil consistente en 1440, 768 y 390 px", async ({
     page,
@@ -330,7 +256,6 @@ test.describe("GOZS-1395 · Coach Studio con catálogo completo v1.2 (825 ejerci
     const unoSolo = catalogo.soloUnVideo;
 
     // 1. Verificar chips de código (4 y 5 caracteres) en Biblioteca en los 3 viewports
-    await page.getByTestId("tab-biblioteca-ejercicios").click();
     await expect(page.getByTestId("ejercicios-list")).toBeVisible({ timeout: 30_000 });
 
     for (const codigo of ["BC01", "PO55", "AI33", "RD145"] as const) {
@@ -347,6 +272,9 @@ test.describe("GOZS-1395 · Coach Studio con catálogo completo v1.2 (825 ejerci
     await page.getByTestId("search-ejercicios-input").fill("");
 
     // 2. Ir al Constructor visual: verificar ExercisePreviewModal (1 video, 2 videos, scroll, chip código) y QuickSwapModal
+    // GOZS-1591: el constructor está en Rutinas; el catálogo, en la sección Ejercicios.
+    await abrirStudio(page, "/studio/rutinas");
+    await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("tab-constructor-visual").click();
     await page.getByRole("button", { name: "Agregar Día" }).first().click();
     await expect(page.getByTestId("open-exercise-catalog-btn")).toBeVisible({ timeout: 30_000 });

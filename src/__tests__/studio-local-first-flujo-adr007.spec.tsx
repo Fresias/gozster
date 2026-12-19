@@ -141,6 +141,7 @@ import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { DataTable } from "@/components/ui/data-table";
 import type { Ejercicio, EjercicioEnRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
 import { correrIdlePendientes, desinstalarIdleManual, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
+import { olvidarSyncStudioUnificado, VENTANA_UNIFICACION_MS } from "@/lib/sync-studio-unificado";
 
 (globalThis as unknown as { React: typeof React }).React = React;
 
@@ -240,6 +241,8 @@ afterEach(() => desinstalarIdleManual());
 
 describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mutaciones Optimistas y Prefetch", () => {
   beforeEach(async () => {
+    // GOZS-1664: el unificador guarda la última respuesta por cliente; cada test arranca limpio.
+    olvidarSyncStudioUnificado();
     mocks.tablasConsultadas.length = 0;
     mocks.rpcsInvocadas.length = 0;
     mocks.setCookieUserId(COACH_ID);
@@ -360,10 +363,19 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
         data: { sin_cambios: true, versiones: snapshotBase.versiones, bloques: {} },
         error: null,
       }));
+      // GOZS-1664: un foco dentro de la ventana de unificación reusa la respuesta del arranque.
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(mocks.rpcsInvocadas.filter((r) => r.nombre === "sync_studio")).toHaveLength(1);
+      // Pasada la ventana, el foco sí revalida.
+      const ahoraReal = Date.now();
+      const reloj = vi.spyOn(Date, "now").mockReturnValue(ahoraReal + VENTANA_UNIFICACION_MS);
       window.dispatchEvent(new Event("focus"));
       await vi.waitFor(() => {
         expect(mocks.rpcsInvocadas.filter((r) => r.nombre === "sync_studio")).toHaveLength(2);
       });
+      reloj.mockRestore();
       // Sigue con 0 requests separados a `ejercicios` porque `versiones.catalogo` coincide
       expect(mocks.tablasConsultadas.filter((t) => t === "ejercicios")).toHaveLength(0);
     } finally {
@@ -540,17 +552,16 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       toast: null,
     });
 
+    // GOZS-1656 (OPT-08): la edición de perfil es 1 RPC transaccional.
     let resolverPerfil!: (v: { data: unknown; error: unknown }) => void;
-    mocks.setFromHandler(() => ({
-      update: () => ({
-        eq: () => ({
-          select: () =>
-            new Promise((res) => {
-              resolverPerfil = res;
-            }),
-        }),
-      }),
-    }));
+    const rpcOriginal = mocks.client.rpc.getMockImplementation()!;
+    mocks.client.rpc.mockImplementation(async (nombre: string, args?: Record<string, unknown>) =>
+      nombre === "actualizar_perfil_alumno"
+        ? new Promise((res) => {
+            resolverPerfil = res;
+          })
+        : rpcOriginal(nombre, args),
+    );
 
     const promesaPerfil = useCoachStudioStore.getState().actualizarPerfilAlumno(ALUMNO_ID, {
       perfil: { nombre_completo: "Ana Editada" },
@@ -559,6 +570,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
 
     resolverPerfil({ data: null, error: { message: "network timeout" } });
     const resPerfil = await promesaPerfil;
+    mocks.client.rpc.mockImplementation(rpcOriginal);
     expect(resPerfil.ok).toBe(false);
     expect(useCoachStudioStore.getState().alumnos).toEqual([alumnoInicial]);
     expect(useCoachStudioStore.getState().toast?.type).toBe("warning");
@@ -696,26 +708,24 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       toast: null,
     });
     const perfiles: Record<string, (v: { data: unknown; error: unknown }) => void> = {};
-    mocks.setFromHandler(() => ({
-      update: () => ({
-        eq: (_col: string, id: string) => ({
-          select: () =>
-            new Promise((res) => {
-              perfiles[id] = res;
-            }),
-        }),
-      }),
-    }));
+    const rpcOriginal = mocks.client.rpc.getMockImplementation()!;
+    mocks.client.rpc.mockImplementation(async (nombre: string, args?: Record<string, unknown>) =>
+      nombre === "actualizar_perfil_alumno"
+        ? new Promise((res) => {
+            perfiles[args!.p_alumno_id as string] = res;
+          })
+        : rpcOriginal(nombre, args),
+    );
     const pA = useCoachStudioStore.getState().actualizarPerfilAlumno(ALUMNO_A, { perfil: { nombre_completo: "Ana Editada" } });
     const pB = useCoachStudioStore.getState().actualizarPerfilAlumno(ALUMNO_B, { perfil: { nombre_completo: "Beto Editado" } });
     await vi.waitFor(() => expect(perfiles[ALUMNO_A] && perfiles[ALUMNO_B]).toBeTruthy());
-    perfiles[ALUMNO_B]!({ data: [{ id: ALUMNO_B }], error: null });
+    perfiles[ALUMNO_B]!({ data: { perfil: { id: ALUMNO_B, nombre_completo: "Beto Editado" } }, error: null });
     expect((await pB).ok).toBe(true);
     perfiles[ALUMNO_A]!({ data: null, error: { message: "connection reset" } });
     expect((await pA).ok).toBe(false);
     const nombres = useCoachStudioStore.getState().alumnos.map((a) => a.nombre_completo);
     expect(nombres).toEqual(["Ana Previa", "Beto Editado"]);
-    mocks.setFromHandler(null);
+    mocks.client.rpc.mockImplementation(rpcOriginal);
   });
 
   it("GIVEN tabs de StudioRail y filas de alumnos WHEN ocurre onMouseEnter u onPointerDown THEN dispara prefetch por intención", () => {
@@ -765,9 +775,10 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
     vistaRiel.unmount();
     olvidarIntencionStudio();
 
-    // Prefetch de ficha de alumno al señalar/presionar fila de DataTable (onMouseEnter + onPointerDown)
-    const cargarFichaSpy = vi.fn(async () => {});
-    useCoachStudioStore.setState({ isLiveDatabase: true, cargarFichaAlumnoLazy: cargarFichaSpy });
+    // Prefetch de ficha de alumno al señalar/presionar fila de DataTable (onMouseEnter + onPointerDown).
+    // GOZS-1665: la carga sale por lote (`cargarFichasAlumnosLazy`), con el alumno señalado primero.
+    const cargarFichaSpy = vi.fn(async (_ids: readonly string[]) => {});
+    useCoachStudioStore.setState({ isLiveDatabase: true, cargarFichasAlumnosLazy: cargarFichaSpy });
     const vistaTabla = render(
       <DataTable
         columns={[{ id: "nombre", header: "Alumno", accessorKey: "nombre" }]}
@@ -780,11 +791,11 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
     const fila = vistaTabla.container.querySelector(`[data-testid="fila-${ALUMNO_ID}"]`) as HTMLElement;
     expect(fila).not.toBeNull();
     fireEvent.mouseEnter(fila);
-    expect(cargarFichaSpy).toHaveBeenCalledWith(ALUMNO_ID);
+    expect(cargarFichaSpy).toHaveBeenCalledWith([ALUMNO_ID]);
     olvidarIntencionStudio();
     cargarFichaSpy.mockClear();
     fireEvent.pointerDown(fila);
-    expect(cargarFichaSpy).toHaveBeenCalledWith(ALUMNO_ID);
+    expect(cargarFichaSpy).toHaveBeenCalledWith([ALUMNO_ID]);
     vistaTabla.unmount();
   });
 });

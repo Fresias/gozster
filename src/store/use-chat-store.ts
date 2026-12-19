@@ -1,13 +1,14 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { userScopedStorage } from "@/lib/user-storage";
+import { getStorageUser, userScopedStorage } from "@/lib/user-storage";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { registrarChatStore } from "@/store/chat-store-registro";
 import { obtenerSupabase, supabaseSiCargado, type ClienteSupabase } from "@/lib/supabase/perezoso";
 import { programarRealtimeResync } from "@/lib/realtime-lazy";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
-import type { EstadoConversacion } from "@/types/database.types";
+import type { EstadoConversacion, Json } from "@/types/database.types";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { registrarProveedorVersionesSync, type BloqueChatSync, type BloqueSync } from "@/lib/athlete/sync-alumno";
 
 export interface ChatSender {
   id: string;
@@ -86,6 +87,71 @@ interface FilaConversacionAlumno {
   updated_at: string;
   mensajes?: MensajeFila[] | null;
   no_leidos?: MensajeFila[] | null;
+}
+
+/** GOZS-1659 (OPT-04): conversaciones por página de la bandeja de Studio (`bandeja_chat`). */
+export const BANDEJA_POR_PAGINA = 30;
+
+export interface CursorBandeja {
+  con_no_leidos: boolean;
+  updated_at: string;
+  id: string;
+}
+
+/** Fila de staff (bloque `staff` de `sync_studio`, `staff_baja` de la bandeja o la ruta de respaldo). */
+interface FilaStaff {
+  id: string;
+  nombre_completo?: string | null;
+  rol?: string | null;
+}
+
+interface FilaBandeja {
+  id: string;
+  alumno_id: string;
+  responsable_id: string | null;
+  estado: string | null;
+  created_at: string;
+  updated_at: string;
+  ultimo_mensaje_id: string | null;
+  ultimo_remitente_id: string | null;
+  ultimo_contenido: string | null;
+  ultimo_truncado?: boolean | null;
+  ultimo_leido: boolean | null;
+  ultimo_requiere_lectura_inicio: boolean | null;
+  ultimo_created_at: string | null;
+  no_leidos: number | null;
+}
+
+/** Respuesta de `bandeja_chat`: página completa o `{ version, sin_cambios: true }`. */
+interface RespuestaBandeja {
+  version?: string;
+  sin_cambios?: boolean;
+  total?: number;
+  no_leidos_total?: number;
+  siguiente?: CursorBandeja | null;
+  conversaciones?: FilaBandeja[];
+  staff_baja?: FilaStaff[];
+}
+
+const senderDeStaff = (p: FilaStaff): ChatSender => ({
+  id: p.id,
+  nombre: p.nombre_completo || "Entrenador",
+  rol: p.rol === "ADMIN" ? "ADMIN" : "ENTRENADOR",
+  esStaff: true,
+});
+
+/**
+ * GOZS-1659 (OPT-04): staff y usuario que `sync_studio` ya dejó en memoria (bloque `staff`). Se lee
+ * por el registro global del store de hidratación para no sumar Studio al bundle del alumno.
+ */
+function staffDelArranqueStudio(): { staff: FilaStaff[]; userId: string | null } | null {
+  const store = (globalThis as Record<string, unknown>).__restoDatasetStudioStore as
+    | { getState?: () => { resto?: { entrenadoresStaff?: FilaStaff[]; currentUserId?: string | null } | null } }
+    | undefined;
+  const resto = typeof store?.getState === "function" ? store.getState().resto : null;
+  const staff = resto?.entrenadoresStaff;
+  if (!Array.isArray(staff) || staff.length === 0) return null;
+  return { staff, userId: resto?.currentUserId ?? null };
 }
 
 /** Mensaje más viejo de una página (por `created_at`, `id`), o null si viene vacía. */
@@ -186,9 +252,19 @@ interface ChatStoreState {
   alumnoConversacionId: string | null;
   activeCoachSender: ChatSender;
   staffCoaches: ChatSender[];
+  /** GOZS-1659 (OPT-04): staff dado de baja, solo para el nombre de sus mensajes viejos (no se elige). */
+  staffBaja: ChatSender[];
+  /** Versión de la bandeja de Studio que tiene el store (`bandeja_chat`). */
+  versionBandeja: string | null;
+  /** Cursor de la página siguiente de la bandeja; null si no hay más. */
+  siguienteBandeja: CursorBandeja | null;
+  /** No leídos del staff en conversaciones que todavía no bajaron (globo del chat). */
+  noLeidosFueraDePagina: number;
   isAthleteChatOpen: boolean;
   /** Error humano de la última sincronización (no se persiste). */
   chatSyncError: string | null;
+  /** OPT-01 (GOZS-1652): versión del bloque `chat` de `sync_alumno` y de qué usuario es. */
+  versionSyncChat: { usuario: string; version: string } | null;
 
   // Actions
   setAthleteChatOpen: (open: boolean) => void;
@@ -213,6 +289,14 @@ interface ChatStoreState {
     nuevoEstado: EstadoConversacion,
   ) => Promise<void>;
   syncWithSupabase: (alumnoId?: string) => Promise<void>;
+  /** GOZS-1659 (OPT-04): baja la página siguiente de la bandeja de Studio. */
+  cargarMasConversaciones: () => Promise<void>;
+  /**
+   * OPT-01 (GOZS-1652): aplica el bloque `chat` de `sync_alumno` (conversación, últimos mensajes y no
+   * leídos) en lugar de la lectura de `syncWithSupabase` en el arranque. La página completa se baja
+   * al abrir el chat (`mensajesCargados: false`).
+   */
+  aplicarBloqueChatAlumno: (alumnoId: string, bloque: BloqueSync<BloqueChatSync>) => void;
   /** Pide una página de mensajes de la conversación (la más reciente, o la anterior con `anteriores`). */
   cargarMensajesConversacion: (alumnoId: string, opciones?: { anteriores?: boolean }) => Promise<void>;
   subscribeToRealtime: (alumnoId?: string) => () => void;
@@ -223,82 +307,152 @@ interface ChatStoreState {
   resetToDefaults: () => void;
 }
 
+/**
+ * OPT-11 (e3): canales de mensajes del chat suscriptos en esta pestaña. Con uno activo, un mensaje
+ * nuevo de una conversación conocida llega por Realtime y no hace falta bajar la bandeja entera.
+ */
+const canalesChatActivos = new Set<object>();
+function marcarCanalChat(canal: object, activo: boolean): void {
+  if (activo) canalesChatActivos.add(canal);
+  else canalesChatActivos.delete(canal);
+}
+export function chatRealtimeActivo(): boolean {
+  return canalesChatActivos.size > 0;
+}
+
 export const useChatStore = create<ChatStoreState>()(
   persist(
     (set, get) => {
       /**
        * GOZS-1256: bandeja de Studio. Una RPC con el último mensaje y los no leídos de cada
        * conversación; los mensajes se piden al abrir la conversación (cargarMensajesConversacion).
+       * GOZS-1659 (OPT-04): `bandeja_chat` con límite y versión. Con la versión vigente responde
+       * `sin_cambios` y el store no se toca; `pagina` agrega la página siguiente (cursor).
        */
+      const aplicarBandeja = (data: RespuestaBandeja, pagina: boolean): void => {
+        const filas = Array.isArray(data.conversaciones) ? data.conversaciones : [];
+        const recargar: string[] = [];
+        set((state) => {
+          const staffBaja = Array.isArray(data.staff_baja)
+            ? data.staff_baja.map((p) => senderDeStaff(p))
+            : state.staffBaja;
+          const conocidos = staffBaja.length > 0 ? [...state.staffCoaches, ...staffBaja] : state.staffCoaches;
+          const nextConversations = { ...state.conversations };
+          for (const c of filas) {
+            const existing = nextConversations[c.alumno_id];
+            const cargados = existing?.mensajesCargados === true;
+            const base = cargados
+              ? existing.mensajes.filter((m) => m.estado_envio !== "pendiente")
+              : [];
+            if (c.ultimo_mensaje_id && c.ultimo_remitente_id && c.ultimo_created_at) {
+              const ultimo = mapearMensaje(
+                {
+                  id: c.ultimo_mensaje_id,
+                  conversacion_id: c.id,
+                  remitente_id: c.ultimo_remitente_id,
+                  contenido: c.ultimo_contenido ?? "",
+                  leido: c.ultimo_leido,
+                  requiere_lectura_inicio: c.ultimo_requiere_lectura_inicio,
+                  created_at: c.ultimo_created_at,
+                },
+                c.alumno_id,
+                conocidos,
+                existing,
+              );
+              const idx = base.findIndex((m) => m.id === ultimo.id);
+              // Escenario trampa OPT-04: una vista previa cortada no pisa el mensaje completo ya
+              // cargado; solo se actualiza la lectura.
+              if (idx >= 0) base[idx] = c.ultimo_truncado ? { ...base[idx]!, leido: ultimo.leido } : ultimo;
+              else {
+                base.push(ultimo);
+                // Conversación abierta y un mensaje nuevo cortado: se pide la página para mostrarlo entero.
+                if (cargados && c.ultimo_truncado) recargar.push(c.alumno_id);
+              }
+            }
+            base.sort((a, b) => a.created_at.localeCompare(b.created_at));
+            const pendingLocal = (existing?.mensajes || []).filter(
+              (m) => m.estado_envio === "pendiente" && !base.some((s) => s.id === m.id),
+            );
+            const mensajes = [...base, ...pendingLocal];
+            const responsable =
+              conocidos.find((coach) => coach.id === c.responsable_id) ||
+              AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
+            const noLeidos = c.no_leidos ?? 0;
+            const noLeidosSinCargar = Math.max(0, noLeidos - noLeidosStaff(mensajes));
+            nextConversations[c.alumno_id] = {
+              id: c.id,
+              alumno_id: c.alumno_id,
+              alumno_nombre: existing?.alumno_nombre || "Atleta",
+              created_at: c.created_at,
+              updated_at: c.updated_at,
+              responsable_id: c.responsable_id,
+              responsable_nombre: nombreDeCoach(responsable),
+              estado: (c.estado as EstadoConversacion) || "ABIERTA",
+              mensajes,
+              unreadCount: noLeidosSinCargar + noLeidosStaff(mensajes),
+              mensajesCargados: cargados,
+              hayMasMensajes: cargados ? existing.hayMasMensajes : true,
+              cursorAnteriores: cargados ? existing.cursorAnteriores : null,
+              noLeidosSinCargar,
+            };
+          }
+          // Recarga completa: la primera página trae primero todas las conversaciones con no leídos.
+          // Las del store que no volvieron no tienen no leídos o ya entran en `noLeidosFueraDePagina`;
+          // si conservaran su conteo viejo el globo quedaría inflado (y persistido).
+          if (!pagina) {
+            const enRespuesta = new Set(filas.map((c) => c.alumno_id));
+            for (const [alumnoId, conv] of Object.entries(nextConversations)) {
+              if (enRespuesta.has(alumnoId)) continue;
+              if ((conv.unreadCount ?? 0) === 0 && (conv.noLeidosSinCargar ?? 0) === 0) continue;
+              nextConversations[alumnoId] = { ...conv, unreadCount: 0, noLeidosSinCargar: 0 };
+            }
+          }
+          // No leídos de conversaciones que todavía no bajaron (fuera de las páginas pedidas).
+          const enPagina = filas.reduce((sum, c) => sum + (c.no_leidos ?? 0), 0);
+          const noLeidosFueraDePagina = pagina
+            ? Math.max(0, state.noLeidosFueraDePagina - enPagina)
+            : Math.max(0, (data.no_leidos_total ?? enPagina) - enPagina);
+          return {
+            conversations: nextConversations,
+            staffBaja,
+            siguienteBandeja: data.siguiente ?? null,
+            noLeidosFueraDePagina,
+            ...(pagina ? {} : { versionBandeja: data.version ?? null }),
+            chatSyncError: null,
+          };
+        });
+        for (const alumnoId of recargar) void get().cargarMensajesConversacion(alumnoId);
+      };
+
+      const pedirBandeja = async (
+        args: { p_limite: number; p_cursor?: CursorBandeja | null; p_version?: string | null },
+      ): Promise<RespuestaBandeja | null> => {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+        if (typeof supabase?.rpc !== "function") return null;
+        const { data, error } = await supabase.rpc("bandeja_chat", {
+          p_limite: args.p_limite,
+          ...(args.p_cursor ? { p_cursor: args.p_cursor as unknown as Json } : {}),
+          ...(args.p_version ? { p_version: args.p_version } : {}),
+        });
+        if (error || !data || typeof data !== "object" || Array.isArray(data)) {
+          set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+          return null;
+        }
+        return data as unknown as RespuestaBandeja;
+      };
+
       const sincronizarResumen = async (): Promise<void> => {
         try {
-          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-          if (typeof supabase?.rpc !== "function") return;
-          const { data, error } = await supabase.rpc("listar_conversaciones_resumen");
-          if (error || !Array.isArray(data)) {
-            set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
-            return;
-          }
-          if (data.length === 0) {
+          const { versionBandeja, conversations } = get();
+          // Sin conversaciones en memoria (caché vacía) la versión no alcanza: se baja la página.
+          const version = versionBandeja && Object.keys(conversations).length > 0 ? versionBandeja : null;
+          const data = await pedirBandeja({ p_limite: BANDEJA_POR_PAGINA, p_version: version });
+          if (!data) return;
+          if (data.sin_cambios === true) {
             if (get().chatSyncError !== null) set({ chatSyncError: null });
             return;
           }
-          set((state) => {
-            const nextConversations = { ...state.conversations };
-            for (const c of data) {
-              const existing = nextConversations[c.alumno_id];
-              const cargados = existing?.mensajesCargados === true;
-              const base = cargados
-                ? existing.mensajes.filter((m) => m.estado_envio !== "pendiente")
-                : [];
-              if (c.ultimo_mensaje_id && c.ultimo_remitente_id && c.ultimo_created_at) {
-                const ultimo = mapearMensaje(
-                  {
-                    id: c.ultimo_mensaje_id,
-                    conversacion_id: c.id,
-                    remitente_id: c.ultimo_remitente_id,
-                    contenido: c.ultimo_contenido ?? "",
-                    leido: c.ultimo_leido,
-                    requiere_lectura_inicio: c.ultimo_requiere_lectura_inicio,
-                    created_at: c.ultimo_created_at,
-                  },
-                  c.alumno_id,
-                  state.staffCoaches,
-                  existing,
-                );
-                const idx = base.findIndex((m) => m.id === ultimo.id);
-                if (idx >= 0) base[idx] = ultimo;
-                else base.push(ultimo);
-              }
-              base.sort((a, b) => a.created_at.localeCompare(b.created_at));
-              const pendingLocal = (existing?.mensajes || []).filter(
-                (m) => m.estado_envio === "pendiente" && !base.some((s) => s.id === m.id),
-              );
-              const mensajes = [...base, ...pendingLocal];
-              const responsable =
-                state.staffCoaches.find((coach) => coach.id === c.responsable_id) ||
-                AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
-              const noLeidos = c.no_leidos ?? 0;
-              const noLeidosSinCargar = Math.max(0, noLeidos - noLeidosStaff(mensajes));
-              nextConversations[c.alumno_id] = {
-                id: c.id,
-                alumno_id: c.alumno_id,
-                alumno_nombre: existing?.alumno_nombre || "Atleta",
-                created_at: c.created_at,
-                updated_at: c.updated_at,
-                responsable_id: c.responsable_id,
-                responsable_nombre: nombreDeCoach(responsable),
-                estado: (c.estado as EstadoConversacion) || "ABIERTA",
-                mensajes,
-                unreadCount: noLeidosSinCargar + noLeidosStaff(mensajes),
-                mensajesCargados: cargados,
-                hayMasMensajes: cargados ? existing.hayMasMensajes : true,
-                cursorAnteriores: cargados ? existing.cursorAnteriores : null,
-                noLeidosSinCargar,
-              };
-            }
-            return { conversations: nextConversations, chatSyncError: null };
-          });
+          aplicarBandeja(data, false);
         } catch {
           set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
         }
@@ -309,8 +463,13 @@ export const useChatStore = create<ChatStoreState>()(
       alumnoConversacionId: null,
       activeCoachSender: STAFF_COACH_PRINCIPAL,
       staffCoaches: [],
+      staffBaja: [],
+      versionBandeja: null,
+      siguienteBandeja: null,
+      noLeidosFueraDePagina: 0,
       isAthleteChatOpen: false,
       chatSyncError: null,
+      versionSyncChat: null,
 
       setAthleteChatOpen: (isAthleteChatOpen) => set({ isAthleteChatOpen }),
 
@@ -326,6 +485,16 @@ export const useChatStore = create<ChatStoreState>()(
       },
 
       loadStaffCoaches: async () => {
+        // GOZS-1659 (OPT-04): con el staff del arranque en memoria no hay pedido; la ruta queda de respaldo.
+        const delArranque = staffDelArranqueStudio();
+        if (delArranque) {
+          const coaches = delArranque.staff.filter((p) => typeof p?.id === "string").map(senderDeStaff);
+          const current = coaches.find((c) => c.id === delArranque.userId);
+          set({ staffCoaches: coaches, ...(current ? { activeCoachSender: current } : {}) });
+          return;
+        }
+        // Sin staff del arranque, la ruta de respaldo se pide una sola vez (lo ya armado se conserva).
+        if (get().staffCoaches.length > 0) return;
         const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (typeof supabase?.from !== "function" && typeof fetch !== "function") return;
         try {
@@ -363,12 +532,7 @@ export const useChatStore = create<ChatStoreState>()(
           }
 
           if (rows) {
-            const coaches: ChatSender[] = rows.map((p) => ({
-              id: p.id,
-              nombre: p.nombre_completo || "Entrenador",
-              rol: p.rol === "ADMIN" ? "ADMIN" : "ENTRENADOR",
-              esStaff: true,
-            }));
+            const coaches: ChatSender[] = rows.map(senderDeStaff);
             const current = coaches.find((c) => c.id === authId);
             set({
               staffCoaches: coaches,
@@ -486,9 +650,10 @@ export const useChatStore = create<ChatStoreState>()(
 
               let remitenteId = isUuid(remitente.id) ? remitente.id : null;
               try {
-                const { data: authData } = await supabase.auth.getUser();
-                if (authData?.user?.id && isUuid(authData.user.id)) {
-                  remitenteId = authData.user.id;
+                // GOZS-1651 (OPT-06): identidad ya validada en la carga, sin viaje a Auth; la RLS decide.
+                const uid = getStorageUser() ?? (await obtenerIdentidadAlumno(supabase)).userId;
+                if (uid && isUuid(uid)) {
+                  remitenteId = uid;
                 }
               } catch {
                 // Mantener remitente.id en entornos sin auth
@@ -832,6 +997,81 @@ export const useChatStore = create<ChatStoreState>()(
         }
       },
 
+      cargarMasConversaciones: async () => {
+        const cursor = get().siguienteBandeja;
+        if (!cursor || !useOfflineQueueStore.getState().isOnline) return;
+        try {
+          const data = await pedirBandeja({ p_limite: BANDEJA_POR_PAGINA, p_cursor: cursor });
+          if (data && data.sin_cambios !== true) aplicarBandeja(data, true);
+        } catch {
+          set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+        }
+      },
+
+      aplicarBloqueChatAlumno: (alumnoId, bloque) => {
+        if (bloque.sinCambios) {
+          if (get().chatSyncError !== null) set({ chatSyncError: null });
+          return;
+        }
+        const c = bloque.conversacion;
+        if (!c || c.alumno_id !== alumnoId || !Array.isArray(bloque.mensajes)) {
+          set({ versionSyncChat: { usuario: alumnoId, version: bloque.version }, chatSyncError: null });
+          return;
+        }
+        set((state) => {
+          const existing = state.conversations[alumnoId];
+          const recibidos = bloque.mensajes.map((m) => mapearMensaje(m, alumnoId, state.staffCoaches, existing));
+          // Los ya bajados se conservan (sin señal se siguen leyendo); los recibidos traen el estado al día.
+          const porId = new Map<string, ChatMessage>();
+          for (const m of recibidos) porId.set(m.id, m);
+          for (const m of existing?.mensajes ?? []) {
+            if (m.estado_envio !== "pendiente" && !porId.has(m.id)) porId.set(m.id, m);
+          }
+          // Mismo criterio que syncWithSupabase: un pendiente que ya llegó vuelve con otro id y no se duplica.
+          const conocidos = new Set((existing?.mensajes ?? []).map((m) => m.id));
+          const reconciliados = new Set<string>();
+          const pendingLocal = (existing?.mensajes ?? []).filter((m) => {
+            if (m.estado_envio !== "pendiente" || porId.has(m.id)) return false;
+            const eco = recibidos.find(
+              (r) => !conocidos.has(r.id) && !reconciliados.has(r.id) && r.es_staff === m.es_staff && r.contenido === m.contenido,
+            );
+            if (!eco) return true;
+            reconciliados.add(eco.id);
+            return false;
+          });
+          const mensajes = [
+            ...[...porId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+            ...pendingLocal,
+          ];
+          const responsable =
+            state.staffCoaches.find((coach) => coach.id === c.responsable_id) ||
+            AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
+          return {
+            conversations: {
+              ...state.conversations,
+              [alumnoId]: {
+                id: c.id,
+                alumno_id: c.alumno_id,
+                alumno_nombre: existing?.alumno_nombre || "Atleta",
+                created_at: c.created_at,
+                updated_at: c.updated_at,
+                responsable_id: c.responsable_id,
+                responsable_nombre: nombreDeCoach(responsable),
+                estado: (c.estado as EstadoConversacion) || "ABIERTA",
+                mensajes,
+                unreadCount: mensajes.filter((m) => !m.leido && !m.es_staff).length,
+                mensajesCargados: false,
+                hayMasMensajes: existing?.mensajesCargados ? existing.hayMasMensajes : true,
+                cursorAnteriores: existing?.mensajesCargados ? existing.cursorAnteriores : null,
+                noLeidosSinCargar: 0,
+              },
+            },
+            versionSyncChat: { usuario: alumnoId, version: bloque.version },
+            chatSyncError: null,
+          };
+        });
+      },
+
       cargarMensajesConversacion: async (alumnoId, opciones) => {
         const conv = get().conversations[alumnoId];
         const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
@@ -867,7 +1107,7 @@ export const useChatStore = create<ChatStoreState>()(
             const actual = state.conversations[alumnoId];
             if (!actual) return state;
             const pagina = (data as MensajeFila[]).map((m) =>
-              mapearMensaje(m, actual.alumno_id, state.staffCoaches, actual),
+              mapearMensaje(m, actual.alumno_id, [...state.staffCoaches, ...state.staffBaja], actual),
             );
             const porId = new Map<string, ChatMessage>();
             for (const m of [...pagina, ...actual.mensajes]) {
@@ -943,6 +1183,8 @@ export const useChatStore = create<ChatStoreState>()(
         }
         const filtro = conversacionId ? { filter: `conversacion_id=eq.${conversacionId}` } : {};
         const channelName = alumnoId ? `chat-mensajes-${alumnoId}` : "chat-mensajes-studio";
+        // OPT-11 (e3): marca propia (el estado puede llegar antes de que exista `channel`).
+        const marcaCanal = {};
         const channel = supabase
           .channel(channelName)
           .on(
@@ -1079,9 +1321,14 @@ export const useChatStore = create<ChatStoreState>()(
               });
             },
           )
-          .subscribe();
+          .subscribe((estado: string) => {
+            // OPT-11 (e3): el canal de mensajes cuenta como activo solo mientras está suscripto.
+            if (estado === "SUBSCRIBED") marcarCanalChat(marcaCanal, true);
+            else if (estado === "CLOSED" || estado === "CHANNEL_ERROR" || estado === "TIMED_OUT") marcarCanalChat(marcaCanal, false);
+          });
 
         return () => {
+          marcarCanalChat(marcaCanal, false);
           if (typeof supabase?.removeChannel === "function") {
             void supabase.removeChannel(channel);
           }
@@ -1181,6 +1428,10 @@ export const useChatStore = create<ChatStoreState>()(
           activeCoachSender: STAFF_COACH_PRINCIPAL,
           isAthleteChatOpen: false,
           chatSyncError: null,
+          versionBandeja: null,
+          siguienteBandeja: null,
+          noLeidosFueraDePagina: 0,
+          versionSyncChat: null,
         });
       },
     };
@@ -1195,6 +1446,12 @@ export const useChatStore = create<ChatStoreState>()(
 );
 
 registrarChatStore(useChatStore);
+
+// OPT-01 (GOZS-1652): el alumno pide el bloque `chat` de `sync_alumno`; la versión solo si es suya.
+registrarProveedorVersionesSync("chat", (userId) => {
+  const { versionSyncChat: v, conversations } = useChatStore.getState();
+  return { versiones: { chat: v && v.usuario === userId && conversations[userId] ? v.version : null } };
+});
 
 registerScopedStore({
   id: "chat",

@@ -161,6 +161,22 @@ async function avisarSinSesion() {
   for (const v of ventanas) v.postMessage({ type: 'gozs:sin-sesion' });
 }
 
+/**
+ * GOZS-1593: build del shell de /athlete que quedó guardado. La página lo compara con el suyo
+ * (<meta name="gozs-build">) y, si difiere, ofrece "Actualizar"; nunca recarga sola.
+ */
+async function avisarVersionGuardada(build) {
+  if (!build || build === SIN_BUILD) return;
+  const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const v of ventanas) v.postMessage({ type: 'gozs:version-guardada', build });
+}
+
+async function buildShellAthleteGuardado(pathname) {
+  if (!esShellAthlete(pathname)) return SIN_BUILD;
+  const guardado = await documentoGuardado(pathname);
+  return (guardado && guardado.headers.get(CABECERA_BUILD)) || SIN_BUILD;
+}
+
 async function revalidarShell(url) {
   let response;
   try {
@@ -181,7 +197,9 @@ async function revalidarShell(url) {
   if (!response.ok || response.type !== 'basic') return;
   sinSesion = false;
   try {
-    await guardarDocumento(url.pathname, response);
+    const build = await guardarDocumento(url.pathname, response);
+    // GOZS-1593: el shell nuevo quedó completo; la página decide si su build es otro y lo ofrece.
+    if (esShellAthlete(url.pathname)) await avisarVersionGuardada(build);
   } catch {
     // reemplazo incompleto: se conserva el documento anterior
   }
@@ -288,6 +306,17 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'gozs:listo') {
     if (sinSesion && event.source) event.source.postMessage({ type: 'gozs:sin-sesion' });
+    // La revalidación pudo terminar antes de que la página escuchara: se repite el build guardado.
+    const fuente = event.source;
+    if (fuente) {
+      event.waitUntil(
+        buildShellAthleteGuardado(new URL(fuente.url || '/', self.location.origin).pathname)
+          .then((build) => {
+            if (build !== SIN_BUILD) fuente.postMessage({ type: 'gozs:version-guardada', build });
+          })
+          .catch(() => {})
+      );
+    }
     return;
   }
   if (!event.data || event.data.type !== 'gozs:descartar-shell') return;

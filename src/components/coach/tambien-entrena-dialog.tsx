@@ -17,11 +17,16 @@ import { invalidarVistaAlumnos } from "@/store/use-vista-alumnos";
 import { invalidarKpisNegocio } from "@/store/use-kpis-negocio-cache";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
-/** Invalida cachés de directorio/KPIs y sincroniza Studio tras guardar «También entrena». */
+/**
+ * Invalida cachés de directorio/KPIs y sincroniza Studio tras guardar «También entrena».
+ * GOZS-1656 (OPT-08): delta de `sync_studio` (sin `forzar`). Las versiones de `perfil` y `directorio`
+ * incluyen `perfiles.updated_at`, así que solo baja lo que cambió, no el dataset entero.
+ */
 export function refrescarStoresTambienEntrena(): Promise<void> {
   invalidarVistaAlumnos();
   invalidarKpisNegocio();
-  return useCoachStudioStore.getState().sincronizarStudio({ forzar: true }).catch(() => {});
+  // GOZS-1664: `fresco`: un sync en vuelo o reciente no trae lo que se acaba de guardar.
+  return useCoachStudioStore.getState().sincronizarStudio({ fresco: true }).catch(() => {});
 }
 
 export interface TambienEntrenaDialogProps {
@@ -116,6 +121,8 @@ export function TambienEntrenaDialog({
       setStatusMsg(activo ? "Listo: también entrena." : "Listo: ya no figura como alumno.");
       if (esPropio) onGuardadoPropio?.(activo);
       void Promise.resolve(onGuardado()).catch(() => {});
+      // GOZS-1592: guardado con éxito, la ficha se cierra (el error sí queda a la vista).
+      onOpenChange(false);
     } finally {
       setIsSaving(false);
     }

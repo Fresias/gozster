@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { ForcePasswordChange } from "@/components/auth/force-password-change";
+import { ForcePasswordChange, rolTrasCambio } from "@/components/auth/force-password-change";
 import {
   resolvePostPasswordChangeRedirect,
   sanitizeRedirectTo,
@@ -193,13 +193,9 @@ function LoginForm() {
     return (
       <ForcePasswordChange
         recovery
-        onSuccess={async () => {
-          const supabase = createClient();
-          const { data } = await supabase.auth.getUser();
-          const { data: perfil } = data.user
-            ? await supabase.from("perfiles").select("rol").eq("id", data.user.id).maybeSingle()
-            : { data: null };
-          window.location.assign(perfil?.rol === "ALUMNO" ? "/athlete" : "/studio");
+        onSuccess={async (usuario) => {
+          const rol = await rolTrasCambio(usuario);
+          window.location.assign(rol === "ALUMNO" ? "/athlete" : "/studio");
         }}
       />
     );
@@ -268,23 +264,9 @@ function LoginForm() {
     return (
       <ForcePasswordChange
         email={cambioObligatorio.email}
-        // Con la clave definitiva ya activa, enruta según el rol en perfiles (fallback seguro: /athlete).
-        onSuccess={async () => {
-          let rol: string | null | undefined = null;
-          try {
-            const supabase = createClient();
-            const { data } = await supabase.auth.getUser();
-            if (data.user) {
-              const { data: perfil } = await supabase
-                .from("perfiles")
-                .select("rol")
-                .eq("id", data.user.id)
-                .maybeSingle();
-              rol = perfil?.rol;
-            }
-          } catch {
-            rol = null;
-          }
+        // Con la clave definitiva ya activa, enruta según el rol del JWT rotado (fallback seguro: /athlete).
+        onSuccess={async (usuario) => {
+          const rol = await rolTrasCambio(usuario);
           window.location.assign(resolvePostPasswordChangeRedirect(rol, redirectTo));
         }}
       />

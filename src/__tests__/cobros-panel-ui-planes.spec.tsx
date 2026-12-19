@@ -97,3 +97,27 @@ describe("GOZS-1174: min de vigencia en zona America/Argentina/Buenos_Aires", ()
     expect(html).toContain(`min="${esperado}"`);
   });
 });
+
+describe("GOZS-1639: «Planes y precios» solo para quien puede guardar planes y precios", () => {
+  beforeEach(() => {
+    seedCobrosStore();
+  });
+
+  const COACH = "00000000-0000-0000-0000-00000016c0ac";
+
+  it("GIVEN un ENTRENADOR sin acceso financiero THEN no se le ofrece gestionar planes ni precios", () => {
+    const html = renderToStaticMarkup(<CobrosPanel currentUserId={COACH} userRole="ENTRENADOR" accesoFinanciero={false} />);
+    expect(html).not.toContain('data-testid="btn-gestionar-planes"');
+    expect(html).not.toContain("Planes y precios");
+  });
+
+  it("GIVEN un ENTRENADOR con acceso financiero o un ADMIN THEN ve «Planes y precios»", () => {
+    for (const html of [
+      renderToStaticMarkup(<CobrosPanel currentUserId={COACH} userRole="ENTRENADOR" accesoFinanciero />),
+      renderToStaticMarkup(<CobrosPanel currentUserId={COACH} userRole="ADMIN" accesoFinanciero={false} />),
+    ]) {
+      expect(html).toContain('data-testid="btn-gestionar-planes"');
+      expect(html).toContain("Planes y precios");
+    }
+  });
+});

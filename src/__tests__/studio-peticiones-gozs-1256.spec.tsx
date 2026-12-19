@@ -109,8 +109,17 @@ describe("GOZS-1256 · Chat: bandeja por resumen y mensajes paginados al abrir",
   });
 
   beforeEach(() => {
-    useChatStore.setState({ conversations: {}, alumnoConversacionId: null, chatSyncError: null, staffCoaches: [] });
-    red.estado.respuestasRpc.listar_conversaciones_resumen = [
+    useChatStore.setState({
+      conversations: {},
+      alumnoConversacionId: null,
+      chatSyncError: null,
+      staffCoaches: [],
+      versionBandeja: null,
+      siguienteBandeja: null,
+      noLeidosFueraDePagina: 0,
+    });
+    // GOZS-1659 (OPT-04): la bandeja sale de `bandeja_chat` (página con versión).
+    const conversaciones = [
       {
         id: CONV,
         alumno_id: ALUMNO,
@@ -127,12 +136,20 @@ describe("GOZS-1256 · Chat: bandeja por resumen y mensajes paginados al abrir",
         no_leidos: 10,
       },
     ];
+    red.estado.respuestasRpc.bandeja_chat = {
+      version: "v1",
+      total: 1,
+      no_leidos_total: 10,
+      siguiente: null,
+      conversaciones,
+      staff_baja: [],
+    };
   });
 
   it("GIVEN N conversaciones WHEN Studio sincroniza THEN 1 RPC y no se descargan mensajes; los no leídos son los del servidor", async () => {
     await useChatStore.getState().syncWithSupabase();
 
-    expect(red.estado.rpc.map(([n]) => n)).toEqual(["listar_conversaciones_resumen"]);
+    expect(red.estado.rpc.map(([n]) => n)).toEqual(["bandeja_chat"]);
     expect(llamadasA("mensajes")).toHaveLength(0);
     expect(llamadasA("conversaciones")).toHaveLength(0);
 

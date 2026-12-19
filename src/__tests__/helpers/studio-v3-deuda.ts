@@ -98,6 +98,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/cobros-panel.tsx": "L05",
   "src/components/coach/historial-cobros-drawer.tsx": "L05",
   "src/components/coach/modal-asignar-plan.tsx": "L05",
+  // GOZS-1586: «Agregar actividad» de la ficha (una suscripción por actividad), junto a Asignar plan.
+  "src/components/coach/agregar-actividad-modal.tsx": "L05",
   "src/components/coach/assign-plan-modal.tsx": "L05",
   // L06 · Agenda
   "src/app/(coach)/studio/agenda/page.tsx": "L06",
@@ -125,6 +127,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/documentacion/page.tsx": "L09",
   "src/app/(coach)/studio/auditoria/page.tsx": "L09",
   "src/components/coach/ranking-funcional.tsx": "L09",
+  // GOZS-1588: Ranking en el celular, mismo lote que la web.
+  "src/components/coach/ranking-movil.tsx": "L09",
   "src/components/coach/coach-dashboard-view.tsx": "L09",
   "src/components/coach/progressive-overload-feed.tsx": "L09",
   "src/components/coach/studio-sankey-view.tsx": "L09",
@@ -134,6 +138,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/auditoria-historial.tsx": "L09",
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
+  // GOZS-1586: tarjetas de actividad del alta, compartidas con «Agregar actividad».
+  "src/components/coach/actividades-frecuencia-selector.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
   "src/components/coach/chat-sincronizacion.tsx": "L10",
   "src/components/coach/whatsapp-template-modal.tsx": "L10",

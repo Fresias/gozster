@@ -6,14 +6,13 @@ import { usePathname } from "next/navigation";
 import {
   DEFAULT_ATHLETE_ID,
   esDescansoVisible,
-  hayCargaPlanEnCurso,
+  PLAN_REVALIDATE_COOLDOWN_MS,
   repararSesionesNoUuid,
   useAthleteStore,
 } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   activarUsuarioStorage,
-  cerrarSesion,
   leerUsuarioIdDesdeCookieSupabase,
   resetStores,
   resolverUsuarioSesionLocal,
@@ -25,11 +24,15 @@ import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useChatStore } from "@/store/use-chat-store";
 import { cn } from "@/lib/utils";
-import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
+import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Settings, Trophy } from "@/components/athlete/icons";
+import { ConfiguracionAlumnoSheet } from "@/components/athlete/configuracion-alumno-sheet";
+import { ConfirmarCerrarSesionSheet } from "@/components/athlete/confirmar-cerrar-sesion";
+import { AvisoVersionNueva } from "@/components/athlete/athlete-sw-shell";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
 import { useCuestionarioPendiente } from "@/components/athlete/cuestionario-inicial-gate";
+import { usarCanalAlumno } from "@/lib/athlete/canales-realtime";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -224,13 +227,22 @@ function ControlesSesion({
   pendingSeriesCount,
   syncingSeriesCount,
   puedeIrAStudio = false,
+  mostrarConfiguracion = false,
 }: {
   isOnline: boolean;
   pendingSeriesCount: number;
   syncingSeriesCount: number;
   /** GOZS-1530: entrenador/admin con «También entrena» vuelve a Studio desde su app de alumno. */
   puedeIrAStudio?: boolean;
+  /** GOZS-1593: Configuración en el encabezado de toda vista, salvo durante un entrenamiento. */
+  mostrarConfiguracion?: boolean;
 }) {
+  const [configAbierta, setConfigAbierta] = React.useState(false);
+  const [confirmarLogoutAbierto, setConfirmarLogoutAbierto] = React.useState(false);
+  const configBtnRef = React.useRef<HTMLButtonElement>(null);
+  const logoutBtnRef = React.useRef<HTMLButtonElement>(null);
+  const [logoutDesdeConfig, setLogoutDesdeConfig] = React.useState(false);
+
   return (
     <>
       <IndicadorEstadoRed
@@ -245,15 +257,51 @@ function ControlesSesion({
         </Link>
       )}
       <AthleteThemeButton />
+      {mostrarConfiguracion && (
+        <button
+          ref={configBtnRef}
+          type="button"
+          onClick={() => setConfigAbierta(true)}
+          className="a-icon-btn"
+          aria-label="Configuración"
+          data-testid="athlete-config-btn"
+        >
+          <Settings width={18} height={18} className="a-i" />
+        </button>
+      )}
       <button
+        ref={logoutBtnRef}
         type="button"
-        onClick={() => void cerrarSesion()}
+        onClick={() => {
+          setLogoutDesdeConfig(false);
+          setConfirmarLogoutAbierto(true);
+        }}
         className="a-icon-btn"
         aria-label="Cerrar sesión"
+        data-testid="athlete-cerrar-sesion-btn"
       >
         <LogOut width={18} height={18} className="a-i" />
         <span className="sr-only">Cerrar Sesión</span>
       </button>
+      <ConfiguracionAlumnoSheet
+        isOpen={configAbierta && mostrarConfiguracion}
+        onClose={() => {
+          setConfigAbierta(false);
+          configBtnRef.current?.focus();
+        }}
+        onCerrarSesion={() => {
+          setConfigAbierta(false);
+          setLogoutDesdeConfig(true);
+          setConfirmarLogoutAbierto(true);
+        }}
+      />
+      <ConfirmarCerrarSesionSheet
+        isOpen={confirmarLogoutAbierto}
+        onClose={() => {
+          setConfirmarLogoutAbierto(false);
+          (logoutDesdeConfig ? configBtnRef : logoutBtnRef).current?.focus();
+        }}
+      />
     </>
   );
 }
@@ -319,27 +367,22 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
     avisarActivacion();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
-      // GOZS-1403: paralelizar consentimientos_datos, alumno_historial_dolor y sincronizaciones
-      // independientes una vez resuelta la identidad y activado el storage del usuario.
+      // OPT-01 (GOZS-1652): el arranque lee en 1 pedido (`sync_alumno` con los bloques consentimiento,
+      // dolor y chat). Acá solo salen las escrituras pendientes; `cargarPlanAlumno` las espera antes
+      // de leer. El plan se pide desde acá para que cualquier ruta de /athlete reciba esos bloques.
+      void useAthleteStore.getState().cargarPlanAlumno({ cooldownMs: PLAN_REVALIDATE_COOLDOWN_MS });
       const tareas: Promise<unknown>[] = [
         useAthleteStore.getState().sincronizarNombrePreferidoPendiente(),
         useAthleteStore.getState().sincronizarOnboardingPendiente(),
-        useAthleteStore
-          .getState()
-          .sincronizarConsentimientoPendiente()
-          .then(() => useAthleteStore.getState().cargarConsentimientoDatos(userId)),
+        useAthleteStore.getState().sincronizarConsentimientoPendiente(),
       ];
       if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
         tareas.push(useOfflineQueueStore.getState().flushQueue());
       }
       if (userId) {
         tareas.push(
-          useAthleteStore
-            .getState()
-            .flushMolestiasPendientes()
-            // GOZS-1421: si el plan se está cargando, la sesión actual todavía no es la efectiva (en
-            // el primer login es la sesión por defecto con un uuid nuevo): las lee esa carga al final.
-            .then(() => (hayCargaPlanEnCurso() ? undefined : useAthleteStore.getState().cargarMolestiasDeSesion())),
+          // Las molestias de la sesión efectiva las aplica `cargarPlanAlumno` al final (bloque `dolor`).
+          useAthleteStore.getState().flushMolestiasPendientes(),
           useAthleteStore.getState().sincronizarVideosPendientes(userId),
         );
       }
@@ -479,17 +522,25 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Sincroniza mensajes reales y suscribe a Supabase Realtime (INSERT/UPDATE en public.mensajes)
+  // OPT-01 (GOZS-1652): en el arranque el chat llega en el bloque `chat` de `sync_alumno`; se relee
+  // entero solo cuando vuelve la señal (no en el primer montaje): se escucha la transición de la cola.
   React.useEffect(() => {
     if (!resolvedAlumnoId) return;
-    if (isOnline) {
-      void useChatStore.getState().syncWithSupabase(resolvedAlumnoId);
-    }
-    const unsubscribe = useChatStore.getState().subscribeToRealtime(resolvedAlumnoId);
-    return () => {
-      unsubscribe();
-    };
-  }, [resolvedAlumnoId, isOnline]);
+    return useOfflineQueueStore.subscribe((estado, previo) => {
+      if (estado.isOnline && !previo.isOnline) void useChatStore.getState().syncWithSupabase(resolvedAlumnoId);
+    });
+  }, [resolvedAlumnoId]);
+
+  // OPT-18: la suscripción a Realtime (public.mensajes) depende solo del alumno; perder y recuperar la
+  // conexión no cierra el canal (realtime-js reconecta solo). Al reabrirse tras la pestaña oculta,
+  // resincroniza el chat.
+  React.useEffect(() => {
+    if (!resolvedAlumnoId) return;
+    return usarCanalAlumno(resolvedAlumnoId, "chat", (reapertura) => {
+      if (reapertura) void useChatStore.getState().syncWithSupabase(resolvedAlumnoId);
+      return useChatStore.getState().subscribeToRealtime(resolvedAlumnoId);
+    });
+  }, [resolvedAlumnoId]);
 
   React.useEffect(() => {
     if (!toastSesion) return;
@@ -555,8 +606,10 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
             pendingSeriesCount={pendingSeriesCount}
             syncingSeriesCount={syncingSeriesCount}
             puedeIrAStudio={puedeIrAStudio}
+            mostrarConfiguracion={!ocultarNav}
           />
         </header>
+        <AvisoVersionNueva />
 
         <main key={pathname} className="a-route mt-3 space-y-4" inert={cuestionarioPendiente || undefined}>
           {children}

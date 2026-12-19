@@ -65,7 +65,9 @@ describe("GOZS-1545 · Realtime y SIGNED_OUT con /studio montado", () => {
     const offChat = useChatStore.getState().subscribeToRealtime();
     const offClases = useClasesStore.getState().subscribeToRealtime();
     await correrIdlePendientes();
-    expect(red.estado.canales).toEqual(expect.arrayContaining(["chat-mensajes-studio", "clases-reservas-global"]));
+    expect(red.estado.canales).toEqual(
+      expect.arrayContaining(["chat-mensajes-studio", expect.stringMatching(/^clases-reservas-global-\d+$/)]),
+    );
     offChat();
     offClases();
   });

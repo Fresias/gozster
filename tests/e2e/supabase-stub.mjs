@@ -118,6 +118,25 @@ function parseListCondition(inner) {
     .filter(Boolean);
 }
 
+// OPT-12: `max_rows = 1000` de supabase/config.toml. Una lectura `from()` nunca trae más filas.
+const POSTGREST_MAX_ROWS = 1000;
+
+/** OPT-12: categoría de un pago, como `categorizarActividad` y 20261231101200_opt12_kpi_ingresos_mensuales.sql. */
+function categoriaIngreso(actividad, servicioNombre) {
+  const act = String(actividad ?? "").trim().toUpperCase();
+  const serv = String(servicioNombre ?? "").trim().toUpperCase();
+  if (act === "BOXEO" || act === "BOX" || serv.includes("BOX")) return "BOXEO";
+  if (act === "FUNCIONAL" || serv.includes("FUNCIONAL")) return "FUNCIONAL";
+  return "RUTINAS";
+}
+
+/** OPT-12: día civil AR (UTC-3, sin horario de verano) de un timestamp. */
+function diaCivilAr(ts) {
+  const t = Date.parse(ts);
+  if (Number.isNaN(t)) return null;
+  return new Date(t - 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
 function matchesCondition(actual, cond) {
   // PostgREST admite valores entre comillas dobles en `or`/`and` (p. ej. timestamps del keyset de GOZS-1439).
   cond = cond.replace(/^((?:not\.)?\w+)\."(.*)"$/, "$1.$2");
@@ -325,6 +344,99 @@ function deriveEstadoAlumno() {
       al_dia: estado === "AL_DIA" || estado === "POR_VENCER",
     };
   });
+}
+
+// GOZS-1653 (OPT-13): mismas reglas que public.mi_progreso_alumno (zona de Buenos Aires, 90 días, 4 ejercicios, 12 puntos).
+function miProgresoStub(sesiones, series, idsSesion, nombreDe, esAprox, ms, pVersion) {
+  const ZONA = "America/Argentina/Buenos_Aires";
+  const anioMes = (f) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit" }).format(new Date(f));
+  const ahora = new Date();
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(ahora);
+  const maxUpd = sesiones.reduce((m, x) => (String(x.updated_at ?? "") > m ? String(x.updated_at ?? "") : m), "-");
+  const version = `${hoy}|${sesiones.length}|${maxUpd}`;
+  if (pVersion && pVersion === version) return { version, sinCambios: true };
+  const actual = anioMes(ahora);
+  const [a, m] = actual.split("-").map(Number);
+  const anterior = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
+  const delMes = sesiones.filter((x) => anioMes(x.fecha) === actual);
+  const validas = series
+    .filter((x) => x.completada && Number(x.reps_hechas) >= 1 && !esAprox(x.set_type))
+    .map((x) => ({ ...x, fecha: idsSesion.get(x.sesion_id).fecha, peso: Number(x.peso_kg ?? 0), reps: Number(x.reps_hechas) }));
+  const corte = ahora.getTime() - 2160 * 3600 * 1000;
+  const recientes = validas.filter((x) => ms(x.fecha) >= corte);
+  const base = recientes.length > 0 ? recientes : validas;
+  const porEj = new Map();
+  for (const x of base) {
+    const e = porEj.get(x.ejercicio_id) ?? { ses: new Set(), max: 0 };
+    e.ses.add(x.sesion_id);
+    e.max = Math.max(e.max, x.peso);
+    porEj.set(x.ejercicio_id, e);
+  }
+  const top = [...porEj.entries()]
+    .sort((p, q) => q[1].ses.size - p[1].ses.size || q[1].max - p[1].max || (p[0] < q[0] ? -1 : 1))
+    .slice(0, 4)
+    .map(([id]) => id);
+  const ejercicios = top.map((id) => {
+    const grupos = new Map();
+    for (const x of validas.filter((v) => v.ejercicio_id === id)) grupos.set(x.sesion_id, [...(grupos.get(x.sesion_id) ?? []), x]);
+    const puntos = [...grupos.values()]
+      .map((g) => {
+        const ep = g.filter((x) => x.reps <= 12 && x.peso > 0).map((x) => x.peso * (1 + x.reps / 30));
+        return { fecha: g[0].fecha, peso_max_kg: Math.max(...g.map((x) => x.peso)), reps_max: Math.max(...g.map((x) => x.reps)), epley_max_kg: ep.length ? Math.max(...ep) : 0 };
+      })
+      .sort((p, q) => ms(p.fecha) - ms(q.fecha))
+      .slice(-12);
+    return { ejercicio_id: id, nombre: nombreDe.get(id) ?? "Ejercicio", a_peso_corporal: puntos.length > 0 && puntos.every((p) => p.peso_max_kg === 0), puntos };
+  });
+  return {
+    version,
+    sesiones_mes: delMes.length,
+    sesiones_mes_anterior: sesiones.filter((x) => anioMes(x.fecha) === anterior).length,
+    volumen_mes_kg: delMes.reduce((t, x) => t + Number(x.effective_volume_kg ?? 0), 0),
+    ejercicios,
+  };
+}
+
+// GOZS-1653 (OPT-13): mismas reglas que public.historial_sesiones_alumno (cursor fecha DESC, id DESC; records contra todo el historial).
+function historialStub(sesiones, series, nombreDe, esAprox, ms, body) {
+  const limite = Math.min(Math.max(Number(body?.p_limite) || 20, 1), 50);
+  const desc = (p, q) => ms(q.fecha) - ms(p.fecha) || (p.id < q.id ? 1 : p.id > q.id ? -1 : 0);
+  const cron = [...sesiones].sort((p, q) => desc(q, p));
+  const records = new Map();
+  const maxPrevio = new Map();
+  for (const ses of cron) {
+    const mejores = new Map();
+    for (const x of series.filter((y) => y.sesion_id === ses.id && !esAprox(y.set_type))) {
+      mejores.set(x.ejercicio_id, Math.max(mejores.get(x.ejercicio_id) ?? -Infinity, Number(x.peso_kg ?? 0)));
+    }
+    let n = 0;
+    for (const [ej, mejor] of mejores) {
+      const previo = maxPrevio.get(ej);
+      if (previo !== undefined && mejor > previo) n += 1;
+      maxPrevio.set(ej, Math.max(previo ?? -Infinity, mejor));
+    }
+    records.set(ses.id, n);
+  }
+  let orden = [...sesiones].sort(desc);
+  if (body?.p_antes_fecha) {
+    const cf = ms(body.p_antes_fecha);
+    const cid = body.p_antes_id ?? "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    orden = orden.filter((x) => ms(x.fecha) < cf || (ms(x.fecha) === cf && x.id < cid));
+  }
+  const pagina = orden.slice(0, limite);
+  const ultima = pagina[pagina.length - 1];
+  return {
+    sesiones: pagina.map((ses) => ({
+      id: ses.id, alumno_id: ses.alumno_id, dia_id: ses.dia_id ?? null, fecha: ses.fecha, estado: ses.estado ?? null,
+      duracion_minutos: ses.duracion_minutos ?? null, volumen_total_kg: ses.volumen_total_kg ?? null,
+      effective_volume_kg: ses.effective_volume_kg ?? null, motivo_cambio_dia: ses.motivo_cambio_dia ?? null,
+      dia_sugerido_id: ses.dia_sugerido_id ?? null, records: records.get(ses.id) ?? 0,
+      series: series
+        .filter((x) => x.sesion_id === ses.id)
+        .map(({ alumno_id: _a, notas: _n, ...x }) => ({ ...x, ejercicio_nombre: nombreDe.get(x.ejercicio_id) ?? null })),
+    })),
+    siguiente: orden.length > limite && ultima ? { fecha: ultima.fecha, id: ultima.id } : null,
+  };
 }
 
 function derivePrs() {
@@ -788,6 +900,49 @@ http
         return send(200, { filas, siguiente });
       }
 
+      // GOZS-1658 (OPT-15): lista de Rutinas con conteos, mismo contrato que `public.vista_planes_rutinas()`:
+      // { planes: [...14 columnas, dias_count, ejercicios_count] } por created_at desc, id desc. Alcance como
+      // la lectura que reemplaza: el alumno ve lo suyo (conteos en 0); el entrenador, plantillas, lo suyo y
+      // lo de sus alumnos; el admin, todo. Un fallo forzado en planes_entrenamiento la hace fallar.
+      if (rpcName === "vista_planes_rutinas") {
+        if (fallosTabla.planes_entrenamiento) {
+          return send(fallosTabla.planes_entrenamiento, { code: "PGRST000", message: "Fallo forzado en planes_entrenamiento" });
+        }
+        const uid = activeUser?.id;
+        const yo = buildActivePerfilRow(activeUser);
+        const rol = yo.rol ?? null;
+        const misAlumnos = new Set(
+          getAllPerfiles(activeUser)
+            .filter((p) => p.profesor_asignado_id === uid || p.profesor_apoyo_id === uid)
+            .map((p) => p.id),
+        );
+        const visible = (p) =>
+          rol === "ADMIN" ||
+          (rol === "ALUMNO"
+            ? p.alumno_id === uid
+            : p.alumno_id == null || p.profesor_id === uid || misAlumnos.has(p.alumno_id));
+        const dias = Array.isArray(fixtures.dias_rutina) ? fixtures.dias_rutina : [];
+        const eers = Array.isArray(fixtures.ejercicios_en_rutina) ? fixtures.ejercicios_en_rutina : [];
+        const staff = rol === "ADMIN" || rol === "ENTRENADOR";
+        const clave = (p) => `${new Date(p.created_at ?? 0).toISOString()}|${p.id}`;
+        const planes = (Array.isArray(fixtures.planes_entrenamiento) ? fixtures.planes_entrenamiento : [])
+          .filter(visible)
+          .sort((a, b) => (clave(a) < clave(b) ? 1 : clave(a) > clave(b) ? -1 : 0))
+          .map((p) => {
+            const idsDias = new Set(dias.filter((d) => d.plan_id === p.id).map((d) => d.id));
+            return {
+              id: p.id, profesor_id: p.profesor_id ?? null, alumno_id: p.alumno_id ?? null, nombre: p.nombre,
+              estado: p.estado, comentarios: p.comentarios ?? null, created_at: p.created_at ?? null,
+              updated_at: p.updated_at ?? null, fecha_inicio: p.fecha_inicio ?? null, fecha_fin: p.fecha_fin ?? null,
+              tipo: p.tipo ?? null, etiqueta: p.etiqueta ?? null, plan_origen_id: p.plan_origen_id ?? null,
+              tags: p.tags ?? [],
+              dias_count: staff ? idsDias.size : 0,
+              ejercicios_count: staff ? eers.filter((e) => idsDias.has(e.dia_id)).length : 0,
+            };
+          });
+        return send(200, { planes });
+      }
+
       // GOZS-1565 (OPT-10): versión del catálogo desde la fila de versión (texto opaco), sin conteo.
       if (rpcName === "version_catalogo_ejercicios" || rpcName === "version_catalogo_global") {
         const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
@@ -854,8 +1009,160 @@ http
         return send(200, filas.filter((f) => !f.alumno_id || f.alumno_id === body?.p_alumno_id));
       }
 
+      // OPT-03 (GOZS-1654): la ficha del alumno en 1 RPC, armada con los mismos fixtures de tabla que leían
+      // los pedidos sueltos. Historial paginado por (fecha, id) desc; con `solo_historial` solo ese bloque.
+      if (rpcName === "ficha_alumno") {
+        const alumnoId = body?.p_alumno_id;
+        const opciones = body?.p_sesiones ?? {};
+        const limite = Math.min(Math.max(Number(opciones.limite ?? 10) || 10, 1), 50);
+        const cursor = opciones.cursor ?? null;
+        const lista = (t) => (Array.isArray(fixtures[t]) ? fixtures[t] : []);
+        const clave = (s) => `${s.fecha}|${s.id}`;
+        const sesiones = lista("registro_sesiones")
+          .filter((s) => s.alumno_id === alumnoId)
+          .sort((a, b) => (clave(a) < clave(b) ? 1 : clave(a) > clave(b) ? -1 : 0));
+        const restantes = cursor ? sesiones.filter((s) => clave(s) < `${cursor.fecha}|${cursor.id}`) : sesiones;
+        const pagina = restantes.slice(0, limite);
+        const nombres = new Map(lista("ejercicios").map((e) => [e.id, e.nombre]));
+        const filas = pagina.map((sesion) => ({
+          sesion,
+          series: lista("registro_series")
+            .filter((r) => r.sesion_id === sesion.id)
+            .sort((a, b) => a.numero_serie - b.numero_serie)
+            .map((r) => ({ ...r, ejercicioNombre: nombres.get(r.ejercicio_id) ?? "Ejercicio" })),
+        }));
+        const ultima = pagina[pagina.length - 1];
+        const historial = {
+          filas,
+          siguiente: restantes.length > limite && ultima ? { fecha: ultima.fecha, id: ultima.id } : null,
+        };
+        if (opciones.solo_historial) return send(200, { historial });
+        const planes = new Set(lista("planes_entrenamiento").filter((p) => p.alumno_id === alumnoId).map((p) => p.id));
+        const dias = lista("dias_rutina").filter((d) => planes.has(d.plan_id));
+        const diasIds = new Set(dias.map((d) => d.id));
+        const fechas = sesiones.map((s) => s.fecha);
+        const perfil = lista("perfiles").find((p) => p.id === alumnoId);
+        // Marcas sobre todo el historial (mismo contrato que la RPC): mejor peso por (ejercicio, reps) y PR.
+        const idsSesiones = new Set(sesiones.map((x) => x.id));
+        const seriesAlumno = lista("registro_series").filter((r) => idsSesiones.has(r.sesion_id) && Number(r.peso_kg) > 0);
+        const mejoresMap = new Map();
+        for (const r of seriesAlumno) {
+          if (!(Number(r.reps_hechas) > 0)) continue;
+          const k = `${r.ejercicio_id}|${r.reps_hechas}`;
+          if (!mejoresMap.has(k) || Number(r.peso_kg) > mejoresMap.get(k).peso_kg) {
+            mejoresMap.set(k, { ejercicio_id: r.ejercicio_id, ejercicioNombre: nombres.get(r.ejercicio_id) ?? "Ejercicio", reps: Number(r.reps_hechas), peso_kg: Number(r.peso_kg) });
+          }
+        }
+        const fechaDe = new Map(sesiones.map((x) => [x.id, clave(x)]));
+        const porSesionEj = new Map();
+        for (const r of seriesAlumno) {
+          const k = `${r.sesion_id}|${r.ejercicio_id}`;
+          porSesionEj.set(k, Math.max(porSesionEj.get(k) ?? 0, Number(r.peso_kg)));
+        }
+        const prs = [];
+        const mejorPrevio = new Map();
+        [...porSesionEj.entries()]
+          .map(([k, peso]) => ({ sesion_id: k.split("|")[0], ejercicio_id: k.split("|")[1], peso_kg: peso }))
+          .sort((a, b) => (fechaDe.get(a.sesion_id) < fechaDe.get(b.sesion_id) ? -1 : 1))
+          .forEach((x) => {
+            const previo = mejorPrevio.get(x.ejercicio_id) ?? 0;
+            if (previo > 0 && x.peso_kg > previo) prs.push(x);
+            if (x.peso_kg > previo) mejorPrevio.set(x.ejercicio_id, x.peso_kg);
+          });
+        return send(200, {
+          total_sesiones: sesiones.length,
+          marcas: { mejores: [...mejoresMap.values()], prs },
+          historial,
+          adherencia: { fechas, primera: fechas[fechas.length - 1] ?? null },
+          cuestionario: lista("alumno_cuestionario_inicial").find((c) => c.alumno_id === alumnoId) ?? null,
+          cuestionario_requerido: perfil?.cuestionario_requerido ?? null,
+          rutinas: { dias, ejercicios_en_rutina: lista("ejercicios_en_rutina").filter((e) => diasIds.has(e.dia_id)) },
+        });
+      }
+
+      // OPT-03: clases fijas (con su horario) y cupo del ciclo del alumno en 1 RPC.
+      if (rpcName === "clases_fijas_alumno") {
+        const alumnoId = body?.p_alumno_id;
+        const horarios = new Map((Array.isArray(fixtures.clases_horario) ? fixtures.clases_horario : []).map((h) => [h.id, h]));
+        const fijas = (Array.isArray(fixtures.clases_fijas) ? fixtures.clases_fijas : [])
+          .filter((f) => f.alumno_id === alumnoId && horarios.has(f.horario_id))
+          .map((f) => {
+            const h = horarios.get(f.horario_id);
+            return { id: f.id, horario_id: f.horario_id, actividad: h.actividad, dia_semana: h.dia_semana, hora_inicio: h.hora_inicio };
+          });
+        const cupo = (Array.isArray(fixtures.cupo_clases_alumno) ? fixtures.cupo_clases_alumno : []).filter(
+          (f) => !f.alumno_id || f.alumno_id === alumnoId,
+        );
+        return send(200, { fijas, cupo });
+      }
+
+      // OPT-01 (GOZS-1652): `sync_alumno` devuelve solo los bloques `consentimiento`, `dolor` y `chat`
+      // (mismo contrato que la migración 20261231170000) cuando el cliente pide su clave. Sin `plan`,
+      // `sesiones`, `racha` ni `clases`, la app cae a sus lecturas de siempre para esos bloques, que
+      // son las que estos E2E siembran. Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
       if (rpcName === "sync_alumno") {
-        return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
+        const pv = body?.p_versiones && typeof body.p_versiones === "object" ? body.p_versiones : {};
+        const md5 = (v) => crypto.createHash("md5").update(String(v)).digest("hex");
+        const uid = activeUser.id;
+        const salida = {};
+        const bloque = (nombre, contenido, version) => {
+          salida[nombre] = pv[nombre] === version ? { version, sinCambios: true } : { version, ...contenido };
+        };
+        const texto = typeof pv.consentimientoTexto === "string" ? pv.consentimientoTexto.slice(0, 40) : "";
+        if ("consentimiento" in pv && texto) {
+          const fila = (Array.isArray(fixtures.consentimientos_datos) ? fixtures.consentimientos_datos : [])
+            .filter((c) => (c.user_id ?? uid) === uid && c.version === texto && !c.revocado_at)
+            .sort((a, b) => String(b.aceptado_at ?? "").localeCompare(String(a.aceptado_at ?? "")))[0];
+          const vigente = fila
+            ? {
+                version: fila.version,
+                acepta_tratamiento: fila.acepta_tratamiento,
+                acepta_datos_salud: fila.acepta_datos_salud,
+                aceptado_at: fila.aceptado_at,
+                revocado_at: fila.revocado_at ?? null,
+              }
+            : null;
+          bloque("consentimiento", { vigente }, md5(JSON.stringify([texto, vigente])));
+        }
+        const sesionId = typeof pv.dolorSesionId === "string" && /^[0-9a-f-]{36}$/i.test(pv.dolorSesionId) ? pv.dolorSesionId : null;
+        if ("dolor" in pv && sesionId) {
+          const columnas = ["id", "sesion_id", "ejercicio_en_rutina_id", "ejercicio_id", "numero_serie", "zona_articular", "eva", "sintomas_alarma", "momento_aparicion", "notas_alumno", "created_at"];
+          const filas = (Array.isArray(fixtures.alumno_historial_dolor) ? fixtures.alumno_historial_dolor : [])
+            .filter((d) => d.sesion_id === sesionId && (d.alumno_id ?? uid) === uid)
+            .map((d) => Object.fromEntries(columnas.map((c) => [c, d[c] ?? null])));
+          bloque("dolor", { sesionId, filas }, `${sesionId}:${filas.length}:${md5(JSON.stringify(filas))}`);
+        }
+        if ("chat" in pv) {
+          const conv = (Array.isArray(fixtures.conversaciones) ? fixtures.conversaciones : []).find((c) => c.alumno_id === uid);
+          let contenido = { conversacion: null, mensajes: [], noLeidos: 0 };
+          if (conv) {
+            const columnas = ["id", "conversacion_id", "remitente_id", "contenido", "leido", "requiere_lectura_inicio", "created_at"];
+            const recientes = (Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [])
+              .filter((m) => m.conversacion_id === conv.id)
+              .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")) || String(b.id).localeCompare(String(a.id)));
+            const noLeidos = recientes.filter((m) => m.leido === false && m.remitente_id !== uid);
+            const elegidos = new Map([...recientes.slice(0, 5), ...noLeidos.slice(0, 50)].map((m) => [m.id, m]));
+            contenido = {
+              conversacion: {
+                id: conv.id,
+                alumno_id: conv.alumno_id,
+                responsable_id: conv.responsable_id ?? null,
+                estado: conv.estado ?? null,
+                created_at: conv.created_at,
+                updated_at: conv.updated_at,
+              },
+              mensajes: [...elegidos.values()]
+                .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")))
+                .map((m) => Object.fromEntries(columnas.map((c) => [c, m[c] ?? null]))),
+              noLeidos: noLeidos.length,
+            };
+          }
+          bloque("chat", contenido, md5(JSON.stringify(contenido)));
+        }
+        if (Object.keys(salida).length === 0) {
+          return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
+        }
+        return send(200, salida);
       }
 
       // Helpers compartidos entre `vista_alumnos`, `contar_alumnos` y `sync_studio` (ADR-007).
@@ -1046,7 +1353,7 @@ http
                 ? fixtures.entrenadores_staff
                 : perfiles
                     .filter((p) => (p.rol === "ADMIN" || p.rol === "ENTRENADOR") && (p.estado_cuenta ?? "ACTIVO") === "ACTIVO" && !p.fecha_baja)
-                    .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador" }))
+                    .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }))
                     .sort((a, b) => String(a.nombre_completo).localeCompare(String(b.nombre_completo)) || String(a.id).localeCompare(String(b.id))))
             : [];
         const verStaff = rol !== "ALUMNO" ? md5(`${rol ?? ""}|${JSON.stringify(staffData)}`) : md5("ALUMNO|[]");
@@ -1266,6 +1573,63 @@ http
         });
       }
 
+      // OPT-12 (GOZS-1657): ingresos confirmados por (mes, categoría) y por día, como
+      // 20261231101200_opt12_kpi_ingresos_mensuales.sql. Sin permiso financiero no hay pagos (RLS).
+      if (rpcName === "kpi_ingresos_mensuales") {
+        if (fallosTabla.pagos) return send(fallosTabla.pagos, { code: "PGRST000", message: "Fallo forzado en pagos" });
+        const perfilPagos = buildActivePerfilRow(activeUser);
+        const conPermiso =
+          perfilPagos.rol === "ADMIN" || (perfilPagos.rol === "ENTRENADOR" && perfilPagos.acceso_financiero === true);
+        const contrataciones = new Map(
+          (Array.isArray(fixtures.contrataciones) ? fixtures.contrataciones : []).map((c) => [c.id, c]),
+        );
+        const planes = new Map(
+          (Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : []).map((pm) => [pm.id, pm]),
+        );
+        const ahoraIngresos = new Date().toISOString();
+        const filas = (conPermiso && Array.isArray(fixtures.pagos) ? fixtures.pagos : [])
+          .filter((p) => (p.estado ?? "CONFIRMADO") === "CONFIRMADO")
+          .map((p) => {
+            const c = contrataciones.get(p.contratacion_id);
+            const plan = c?.plan_membresia_id ? planes.get(c.plan_membresia_id) : undefined;
+            const actividad = c?.actividad ?? (c?.tipo_servicio === "ASESORIA_ONLINE" ? "RUTINAS" : null);
+            return {
+              id: p.id,
+              created_at: p.created_at ?? ahoraIngresos,
+              dia: diaCivilAr(p.confirmado_at ?? p.created_at ?? ahoraIngresos),
+              monto: Number(p.monto_cobrado ?? p.monto ?? 0),
+              categoria: categoriaIngreso(actividad, plan?.nombre ?? "Membresía"),
+            };
+          })
+          .filter((f) => f.dia && f.dia >= body.p_desde && f.dia <= body.p_hasta);
+        const meses = new Map();
+        const dias = new Map();
+        for (const f of filas) {
+          const clave = `${f.dia.slice(0, 7)}-01|${f.categoria}`;
+          const g = meses.get(clave) ?? { mes: `${f.dia.slice(0, 7)}-01`, categoria: f.categoria, total: 0, cantidad: 0, cantidad_positivos: 0 };
+          g.total += f.monto;
+          g.cantidad += 1;
+          if (f.monto > 0) g.cantidad_positivos += 1;
+          meses.set(clave, g);
+          if (body.p_detalle_dias_desde && f.dia >= body.p_detalle_dias_desde) {
+            const d = dias.get(f.dia) ?? { dia: f.dia, total: 0, cantidad: 0 };
+            d.total += f.monto;
+            d.cantidad += 1;
+            dias.set(f.dia, d);
+          }
+        }
+        const ultimo = [...filas].sort((a, b) =>
+          a.created_at !== b.created_at ? b.created_at.localeCompare(a.created_at) : String(b.id).localeCompare(String(a.id)),
+        )[0];
+        return send(200, {
+          desde: body.p_desde,
+          hasta: body.p_hasta,
+          anio_ultimo_pago: ultimo ? Number(ultimo.dia.slice(0, 4)) : null,
+          meses: [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes) || a.categoria.localeCompare(b.categoria)),
+          dias: [...dias.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
+        });
+      }
+
       // GOZS-1448 (T-21d): ranking de una clase (sus inscriptos) o general, sobre las mejores marcas,
       // con keyset (peso_kg, alumno_id) DESC, como 20261218120000_vista_ranking.sql.
       if (rpcName === "vista_ranking") {
@@ -1354,10 +1718,11 @@ http
         fixtures.reservas.push(reserva);
         return send(200, [{ reserva_id: reserva.id, aviso: null }]);
       }
-      // Misma semántica que supabase/migrations/20261207120000_series_recientes_por_ejercicio.sql (GOZS-1255).
+      // Misma semántica que la migración OPT-20 (GOZS-1643): sin p_alumno_id devuelve las series del usuario del token.
       if (rpcName === "series_recientes_por_ejercicio") {
         const ids = new Set(Array.isArray(body?.p_ejercicio_ids) ? body.p_ejercicio_ids : []);
-        const alumnoId = body?.p_alumno_id ?? null;
+        const alumnoId = body?.p_alumno_id ?? activeUser?.id ?? null;
+        if (!alumnoId) return send(200, []);
         const limite = Math.min(Math.max(Number(body?.p_limite ?? 50) || 50, 1), 200);
         const sesiones = new Map(
           (Array.isArray(fixtures.registro_sesiones) ? fixtures.registro_sesiones : []).map((s) => [s.id, s]),
@@ -1638,6 +2003,86 @@ http
           "22222222-2222-4222-8222-2222222222c3",
         ]);
       }
+      // GOZS-1659 (OPT-04): bandeja del chat con límite, cursor y versión (mismo contrato que la RPC).
+      if (rpcName === "bandeja_chat") {
+        const convs = Array.isArray(fixtures.conversaciones) ? fixtures.conversaciones : [];
+        const msgs = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
+        const base = convs.map((c) => {
+          const propios = msgs.filter((m) => m.conversacion_id === c.id);
+          return {
+            c,
+            propios,
+            no_leidos: propios.filter((m) => !m.leido && m.remitente_id === c.alumno_id).length,
+            total: propios.filter((m) => !m.leido).length,
+          };
+        });
+        const staffBaja = getAllPerfiles(activeUser)
+          .filter((p) => (p.rol === "ADMIN" || p.rol === "ENTRENADOR") && !((p.estado_cuenta ?? "ACTIVO") === "ACTIVO" && !p.fecha_baja))
+          .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
+        const version = crypto
+          .createHash("md5")
+          .update([
+            base.length,
+            base.reduce((max, b) => (String(b.c.updated_at ?? "") > max ? String(b.c.updated_at ?? "") : max), ""),
+            base.reduce((n, b) => n + b.no_leidos, 0),
+            base.reduce((n, b) => n + b.total, 0),
+            JSON.stringify(staffBaja),
+          ].join("|"))
+          .digest("hex");
+        if (body?.p_version && body.p_version === version && !body?.p_cursor) {
+          return send(200, { version, sin_cambios: true });
+        }
+        const limite = Math.min(Math.max(Number(body?.p_limite ?? 30) || 30, 1), 100);
+        const clave = (b) => [b.no_leidos > 0 ? 1 : 0, String(b.c.updated_at ?? ""), String(b.c.id)];
+        const ordenadas = [...base].sort((a, b) => {
+          const [ca, ua, ia] = clave(a);
+          const [cb, ub, ib] = clave(b);
+          return cb - ca || ub.localeCompare(ua) || ia.localeCompare(ib);
+        });
+        const cur = body?.p_cursor;
+        const desde = cur
+          ? ordenadas.findIndex((b) => {
+              const [cnl, u, id] = clave(b);
+              const ccnl = cur.con_no_leidos ? 1 : 0;
+              return cnl < ccnl || (cnl === ccnl && (u < cur.updated_at || (u === cur.updated_at && id > cur.id)));
+            })
+          : 0;
+        const resto = desde < 0 ? [] : ordenadas.slice(desde);
+        const pagina = resto.slice(0, limite);
+        const ultimaFila = pagina[pagina.length - 1];
+        return send(200, {
+          version,
+          total: base.length,
+          no_leidos_total: base.reduce((n, b) => n + b.no_leidos, 0),
+          siguiente:
+            resto.length > limite && ultimaFila
+              ? { con_no_leidos: ultimaFila.no_leidos > 0, updated_at: ultimaFila.c.updated_at, id: ultimaFila.c.id }
+              : null,
+          conversaciones: pagina.map(({ c, propios, no_leidos }) => {
+            const u = [...propios].sort((a, b) =>
+              String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)),
+            )[0];
+            const contenido = u ? String(u.contenido ?? "") : null;
+            return {
+              id: c.id,
+              alumno_id: c.alumno_id,
+              responsable_id: c.responsable_id ?? null,
+              estado: c.estado ?? "ABIERTA",
+              created_at: c.created_at,
+              updated_at: c.updated_at,
+              ultimo_mensaje_id: u?.id ?? null,
+              ultimo_remitente_id: u?.remitente_id ?? null,
+              ultimo_contenido: contenido === null ? null : contenido.slice(0, 280),
+              ultimo_truncado: contenido !== null && contenido.length > 280,
+              ultimo_leido: u ? Boolean(u.leido) : null,
+              ultimo_requiere_lectura_inicio: u ? Boolean(u.requiere_lectura_inicio) : null,
+              ultimo_created_at: u?.created_at ?? null,
+              no_leidos,
+            };
+          }),
+          staff_baja: staffBaja,
+        });
+      }
       if (rpcName === "listar_entrenadores_staff") {
         if (Array.isArray(fixtures.entrenadores_staff)) {
           return send(200, fixtures.entrenadores_staff);
@@ -1658,6 +2103,146 @@ http
         });
         return send(200, filtrados);
       }
+      // OPT-07 (GOZS-1655): escrituras de Rutinas en un viaje, mismo contrato que
+      // 20261230211655_opt07_rutinas_escrituras_que_devuelven.sql (plan + árbol en la respuesta).
+      if (rpcName === "guardar_rutina_con_arbol" || rpcName === "activar_rutina" || rpcName === "copiar_dia_a_rutina") {
+        for (const t of ["planes_entrenamiento", "dias_rutina", "ejercicios_en_rutina"]) {
+          if (!Array.isArray(fixtures[t])) fixtures[t] = [];
+        }
+        const ahora = () => new Date().toISOString();
+        const negocio = (code, message) => send(400, { code, message, details: null, hint: null });
+        const planConArbol = (id) => {
+          const dias = fixtures.dias_rutina.filter((d) => d.plan_id === id).sort((a, b) => a.orden - b.orden);
+          const diaIds = new Set(dias.map((d) => d.id));
+          return {
+            plan: fixtures.planes_entrenamiento.find((p) => p.id === id),
+            dias,
+            ejercicios_en_rutina: fixtures.ejercicios_en_rutina.filter((e) => diaIds.has(e.dia_id)),
+          };
+        };
+        const reemplazarDias = (planId, dias) => {
+          const viejos = new Set(fixtures.dias_rutina.filter((d) => d.plan_id === planId).map((d) => d.id));
+          fixtures.dias_rutina = fixtures.dias_rutina.filter((d) => !viejos.has(d.id));
+          fixtures.ejercicios_en_rutina = fixtures.ejercicios_en_rutina.filter((e) => !viejos.has(e.dia_id));
+          (Array.isArray(dias) ? dias : []).forEach((d, i) => {
+            const diaId = crypto.randomUUID();
+            fixtures.dias_rutina.push({ id: diaId, plan_id: planId, nombre: d.nombre, orden: i + 1 });
+            (Array.isArray(d.ejercicios) ? d.ejercicios : []).forEach((e, j) => {
+              const { id: _id, dia_id: _dia, nombre: _nombre, ...resto } = e;
+              fixtures.ejercicios_en_rutina.push({ ...resto, id: crypto.randomUUID(), dia_id: diaId, orden: j + 1 });
+            });
+          });
+        };
+        const nuevoPlan = (base) => {
+          const plan = { id: crypto.randomUUID(), created_at: ahora(), updated_at: ahora(), fecha_inicio: ahora(), fecha_fin: null, ...base };
+          fixtures.planes_entrenamiento.unshift(plan);
+          return plan;
+        };
+
+        if (rpcName === "activar_rutina") {
+          const plan = fixtures.planes_entrenamiento.find((p) => p.id === body?.p_plan_id);
+          if (!plan) return negocio("GZ010", "La rutina que intentas activar ya no existe");
+          if (!plan.alumno_id) return negocio("GZ010", "Solo se puede activar una rutina asignada a un alumno");
+          const cambiados = [];
+          for (const p of fixtures.planes_entrenamiento) {
+            if (p.alumno_id === plan.alumno_id && p.estado === "ACTIVO" && p.id !== plan.id) {
+              Object.assign(p, { estado: "INACTIVO", fecha_fin: ahora(), updated_at: ahora() });
+              cambiados.push(p);
+            }
+          }
+          if (plan.estado !== "ACTIVO" || plan.fecha_fin) {
+            Object.assign(plan, { estado: "ACTIVO", fecha_fin: null, updated_at: ahora() });
+            cambiados.push(plan);
+          }
+          return send(200, { plan_id: plan.id, planes: cambiados });
+        }
+
+        if (rpcName === "copiar_dia_a_rutina") {
+          const plan = fixtures.planes_entrenamiento.find((p) => p.id === body?.p_plan_destino_id);
+          if (!plan) return negocio("GZ010", "La rutina que intentas guardar ya no existe");
+          if (body?.p_version && body.p_version !== plan.updated_at) {
+            return negocio("GZ011", "Esta rutina cambió en otra pestaña o dispositivo. Recarga para ver la última versión");
+          }
+          const actual = planConArbol(plan.id);
+          const dias = actual.dias.map((d) => ({
+            nombre: d.nombre,
+            ejercicios: actual.ejercicios_en_rutina.filter((e) => e.dia_id === d.id).sort((a, b) => a.orden - b.orden),
+          }));
+          reemplazarDias(plan.id, [...dias, body?.p_dia ?? { nombre: "Día", ejercicios: [] }]);
+          plan.updated_at = ahora();
+          return send(200, planConArbol(plan.id));
+        }
+
+        // guardar_rutina_con_arbol
+        const p = body?.p_payload ?? {};
+        if (!String(p.nombre ?? "").trim()) return negocio("GZ010", "La rutina necesita un nombre");
+        const origen = p.plan_id ? fixtures.planes_entrenamiento.find((x) => x.id === p.plan_id) : null;
+        if (p.plan_id && !origen) return negocio("GZ010", "La rutina que intentas guardar ya no existe");
+        const otros = [];
+        let plan;
+        if (origen && !p.como_nueva && !p.como_plantilla) {
+          if (p.version && p.version !== origen.updated_at) {
+            return negocio("GZ011", "Esta rutina cambió en otra pestaña o dispositivo. Recarga para ver la última versión");
+          }
+          Object.assign(origen, { nombre: p.nombre, comentarios: p.comentarios ?? null, updated_at: ahora() });
+          if (Array.isArray(p.tags)) origen.tags = p.tags;
+          if (origen.alumno_id == null && p.estado) origen.estado = p.estado;
+          reemplazarDias(origen.id, p.dias);
+          plan = origen;
+        } else {
+          const alumnoId = p.como_plantilla ? null : (p.alumno_id ?? origen?.alumno_id ?? null);
+          if (origen && alumnoId && origen.alumno_id === alumnoId && origen.estado === "ACTIVO") {
+            Object.assign(origen, { estado: "INACTIVO", fecha_fin: ahora(), updated_at: ahora() });
+            otros.push({ id: origen.id, estado: origen.estado, fecha_fin: origen.fecha_fin, updated_at: origen.updated_at });
+          }
+          plan = nuevoPlan({
+            profesor_id: activeUser.id,
+            alumno_id: alumnoId,
+            nombre: p.nombre,
+            comentarios: p.comentarios ?? null,
+            etiqueta: p.etiqueta ?? origen?.etiqueta ?? null,
+            tags: Array.isArray(p.tags) ? p.tags : [],
+            tipo: alumnoId ? "DE_ALUMNO" : "PLANTILLA",
+            plan_origen_id: origen?.id ?? null,
+            estado: alumnoId ? (origen?.estado ?? "ACTIVO") : (p.estado ?? "BORRADOR"),
+          });
+          if (p.como_plantilla && origen && !Array.isArray(p.dias)) {
+            const arbol = planConArbol(origen.id);
+            reemplazarDias(plan.id, arbol.dias.map((d) => ({
+              nombre: d.nombre,
+              ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
+            })));
+          } else {
+            reemplazarDias(plan.id, p.dias);
+          }
+        }
+        const respuesta = { ...planConArbol(plan.id), otros_planes: otros };
+        const plantilla = body?.p_plantilla;
+        if (plantilla && typeof plantilla === "object") {
+          if (!String(plantilla.nombre ?? "").trim()) {
+            respuesta.plantilla = null;
+            respuesta.plantilla_error = { code: "GZ010", message: "La rutina necesita un nombre" };
+          } else {
+            const arbol = planConArbol(plan.id);
+            const clon = nuevoPlan({
+              ...plan,
+              id: crypto.randomUUID(),
+              alumno_id: null,
+              tipo: "PLANTILLA",
+              nombre: plantilla.nombre,
+              estado: plantilla.estado ?? "ACTIVO",
+              plan_origen_id: plan.id,
+            });
+            reemplazarDias(clon.id, arbol.dias.map((d) => ({
+              nombre: d.nombre,
+              ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
+            })));
+            respuesta.plantilla = planConArbol(clon.id);
+          }
+        }
+        return send(200, respuesta);
+      }
+
       if (rpcName === "registrar_marca_funcional") {
         const ahoraIso = new Date().toISOString();
         if (!Array.isArray(fixtures.v_prs)) fixtures.v_prs = [];
@@ -1671,6 +2256,76 @@ http
         };
         fixtures.v_prs.push(entry);
         return send(200, { ...entry, created_at: ahoraIso });
+      }
+      // GOZS-1588: récord del ranking de una actividad; si el alumno no la tiene, se lo inscribe (beca).
+      if (rpcName === "registrar_marca_ranking") {
+        if (!Array.isArray(fixtures.v_prs)) fixtures.v_prs = [];
+        if (!Array.isArray(fixtures.alumno_actividades)) fixtures.alumno_actividades = [];
+        const alumnoId = body?.p_alumno_id;
+        const actividad = String(body?.p_actividad ?? "").toUpperCase();
+        if (!["FUNCIONAL", "BOXEO", "RUTINAS"].includes(actividad)) {
+          return send(400, { code: "22023", message: "Actividad inválida: debe ser FUNCIONAL, BOXEO o RUTINAS" });
+        }
+        const inscripto = !fixtures.alumno_actividades.some((a) => a.alumno_id === alumnoId && a.actividad === actividad);
+        if (inscripto) {
+          fixtures.alumno_actividades.push({ alumno_id: alumnoId, actividad, veces_por_semana: 1, pase_libre: false });
+        }
+        fixtures.v_prs.push({
+          alumno_id: alumnoId,
+          ejercicio_id: body?.p_ejercicio_id,
+          peso_kg: Number(body?.p_peso_kg ?? 0),
+          reps: Number(body?.p_reps ?? 1),
+          fecha: body?.p_fecha ?? getHoyArgentinaIso(),
+          serie_id: crypto.randomUUID(),
+        });
+        return send(200, { sesion_id: crypto.randomUUID(), inscripto, contratacion_id: inscripto ? crypto.randomUUID() : null, plan_nombre: null });
+      }
+      // GOZS-1656 (OPT-08): clases fijas del alta en lote; éxito por horario.
+      if (rpcName === "asignar_clases_fijas") {
+        const ids = [...new Set(Array.isArray(body?.p_horario_ids) ? body.p_horario_ids : [])];
+        const ahora = new Date().toISOString();
+        return send(200, {
+          asignadas: ids.map((horarioId) => ({
+            id: crypto.randomUUID(),
+            alumno_id: body?.p_alumno_id ?? null,
+            horario_id: horarioId,
+            created_at: ahora,
+            ya_estaba: false,
+          })),
+          fallidas: [],
+        });
+      }
+      // GOZS-1656 (OPT-08): perfil, actividades y arancel en una transacción; devuelve solo lo pedido.
+      if (rpcName === "actualizar_perfil_alumno") {
+        const alumnoId = body?.p_alumno_id ?? null;
+        const cambios = body?.p_cambios ?? {};
+        const ahora = new Date().toISOString();
+        const res = {};
+        if (cambios.perfil) {
+          const alumno = Array.isArray(fixtures.alumnos) ? fixtures.alumnos.find((a) => a.id === alumnoId) : null;
+          if (alumno) Object.assign(alumno, cambios.perfil, { updated_at: ahora });
+          res.perfil = { id: alumnoId, ...(alumno ?? {}), ...cambios.perfil, updated_at: ahora };
+        }
+        if (Array.isArray(cambios.actividades)) {
+          res.actividades = cambios.actividades.map((a) => ({
+            id: crypto.randomUUID(),
+            alumno_id: alumnoId,
+            pase_libre: false,
+            sin_dias_fijos: false,
+            ...a,
+            created_at: ahora,
+            updated_at: ahora,
+          }));
+        }
+        if (cambios.arancel) {
+          res.contratacion = {
+            id: cambios.arancel.contratacion_id,
+            alumno_id: alumnoId,
+            precio_pactado: Number(cambios.arancel.precio),
+            updated_at: ahora,
+          };
+        }
+        return send(200, res);
       }
       if (rpcName === "actualizar_nombre_preferido") {
         const rawNombre = typeof body?.p_nombre === "string" ? body.p_nombre.trim() : "";
@@ -1756,6 +2411,101 @@ http
         return send(200, id);
       }
 
+      // GOZS-1653 (OPT-13): Mi progreso agregado y el historial paginado, calculados desde las mismas
+      // tablas en memoria con las reglas de las funciones reales (filtran por el usuario autenticado).
+      if (rpcName === "mi_progreso_alumno" || rpcName === "historial_sesiones_alumno") {
+        const forzada = ["registro_sesiones", "registro_series"].find((t) => fallosTabla[t]);
+        if (forzada) return send(fallosTabla[forzada], { code: "PGRST000", message: `Fallo forzado en ${forzada}` });
+        const uid = activeUser.id;
+        const sesiones = (Array.isArray(fixtures.registro_sesiones) ? fixtures.registro_sesiones : []).filter(
+          (x) => x.alumno_id === uid,
+        );
+        const idsSesion = new Map(sesiones.map((x) => [x.id, x]));
+        const series = (Array.isArray(fixtures.registro_series) ? fixtures.registro_series : []).filter((x) =>
+          idsSesion.has(x.sesion_id),
+        );
+        const nombreDe = new Map((Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : []).map((e) => [e.id, e.nombre]));
+        const esAprox = (t) => ["W", "WARMUP"].includes(String(t ?? "").trim().toUpperCase());
+        const ms = (f) => new Date(f).getTime();
+        return send(200, rpcName === "mi_progreso_alumno" ? miProgresoStub(sesiones, series, idsSesion, nombreDe, esAprox, ms, body?.p_version) : historialStub(sesiones, series, nombreDe, esAprox, ms, body));
+      }
+
+      // GOZS-1651 (OPT-06): cabecera y series en una escritura, con las reglas de la función real.
+      if (rpcName === "registrar_entrenamiento_lote") {
+        const lote = body?.p_lote ?? {};
+        const ses = lote.sesion ?? {};
+        const series = Array.isArray(lote.series) ? lote.series : [];
+        const parciales = Array.isArray(lote.series_parciales) ? lote.series_parciales : [];
+        if (!ses.id || series.length + parciales.length > 500) {
+          return send(400, { code: "22023", message: "Lote invalido" });
+        }
+        if (!Array.isArray(fixtures.registro_sesiones)) fixtures.registro_sesiones = [];
+        if (!Array.isArray(fixtures.registro_series)) fixtures.registro_series = [];
+        const ahora = new Date().toISOString();
+        const cierra = ses.estado === "COMPLETADA";
+        let sesion = fixtures.registro_sesiones.find((s) => s.id === ses.id);
+        if (!sesion) {
+          // Sin cierre: INSERT .. ON CONFLICT DO NOTHING con EN_CURSO.
+          sesion = {
+            created_at: ahora,
+            fecha: ahora,
+            ...ses,
+            alumno_id: ses.alumno_id ?? activeUser.id,
+            estado: cierra ? "COMPLETADA" : "EN_CURSO",
+            updated_at: ahora,
+          };
+          fixtures.registro_sesiones.push(sesion);
+        } else if (cierra) {
+          // Cierre: solo las claves presentes; una serie tardía (sin cierre) no reabre la sesión.
+          Object.assign(sesion, ses, { estado: "COMPLETADA", updated_at: ahora });
+        }
+        const cambiadas = [];
+        let sinCambios = 0;
+        const aplicar = (item, parcial) => {
+          const nuevo = parcial
+            ? { peso_kg: item.peso_kg ?? 0, reps_hechas: item.reps_hechas ?? 0 }
+            : { ...item, sesion_id: ses.id, completada: true };
+          const idx = fixtures.registro_series.findIndex(
+            (s) =>
+              s.sesion_id === ses.id &&
+              s.ejercicio_id === item.ejercicio_id &&
+              Number(s.numero_serie) === Number(item.numero_serie),
+          );
+          if (idx >= 0) {
+            const previa = fixtures.registro_series[idx];
+            // WHERE .. IS DISTINCT FROM: una fila igual no se reescribe.
+            if (Object.keys(nuevo).every((k) => String(previa[k]) === String(nuevo[k]))) {
+              sinCambios += 1;
+              return;
+            }
+            fixtures.registro_series[idx] = { ...previa, ...nuevo, updated_at: ahora };
+            cambiadas.push(fixtures.registro_series[idx]);
+            return;
+          }
+          const fila = {
+            id: crypto.randomUUID(),
+            created_at: ahora,
+            updated_at: ahora,
+            completada: false,
+            ...nuevo,
+            sesion_id: ses.id,
+            ejercicio_id: item.ejercicio_id,
+            numero_serie: item.numero_serie,
+          };
+          fixtures.registro_series.push(fila);
+          cambiadas.push(fila);
+        };
+        for (const item of series) aplicar(item, false);
+        for (const item of parciales) aplicar(item, true);
+        return send(200, {
+          sesion,
+          series: cambiadas.map(({ id, ejercicio_id, numero_serie, updated_at }) => ({ id, ejercicio_id, numero_serie, updated_at })),
+          sin_cambios: sinCambios,
+          rechazadas: [],
+          dia_descartado: false,
+        });
+      }
+
       return send(200, {});
     }
 
@@ -1823,7 +2573,10 @@ http
       }
 
       const allRows = getAllPerfiles(activeUser);
-      const result = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader);
+      const result = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader).slice(
+        0,
+        POSTGREST_MAX_ROWS,
+      );
       if (single) {
         if (result.length === 0) {
           return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });
@@ -1850,7 +2603,11 @@ http
         else if (tabla === "ejercicios_avisos_bloque") sourceRows = defaultAvisosBloque;
       }
       if (Array.isArray(sourceRows)) {
-        const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader);
+        // OPT-12: PostgREST corta en `max_rows` (supabase/config.toml) sin error; el stub también.
+        const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader).slice(
+          0,
+          POSTGREST_MAX_ROWS,
+        );
         if (single) {
           if (result.length === 0) {
             return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });
@@ -1859,6 +2616,23 @@ http
         }
         return send(200, result);
       }
+    }
+
+    // `select(..., { count: "exact", head: true })`: HEAD sin cuerpo y el total en Content-Range, como
+    // PostgREST. Lo usa el conteo de uso de un ejercicio al pedir su borrado (OPT-15, GOZS-1667).
+    if (req.method === "HEAD" && tabla) {
+      const filas = Array.isArray(fixtures[tabla]) ? fixtures[tabla] : [];
+      const total = applyPostgrestQuery(tabla, filas, parsedUrl.searchParams, activeUser, undefined).length;
+      res.writeHead(200, {
+        "content-type": "application/json",
+        "content-range": `*/${total}`,
+        "access-control-allow-origin": req.headers.origin || "*",
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "*",
+        "access-control-allow-methods": "*",
+        "access-control-expose-headers": "content-range",
+      });
+      return res.end();
     }
 
     if ((req.method === "POST" || req.method === "PATCH" || req.method === "PUT" || req.method === "DELETE") && pathname.startsWith("/rest/v1/")) {

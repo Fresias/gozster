@@ -231,8 +231,9 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       const requestPermissionMock = vi.fn();
       // ADR-007 T07 (GOZS-1545): el componente carga el módulo con `import()`; se espía la misma
       // instancia que va a recibir (el registro de módulos puede haberse reiniciado entre tests).
-      const pushNotifications = await import("@/lib/push-notifications");
-      const registerSpy = vi.spyOn(pushNotifications, "registerServiceWorker");
+      // GOZS-1593: el registro vive en `sw-registro`, fuera del módulo de push.
+      const swRegistro = await import("@/lib/sw-registro");
+      const registerSpy = vi.spyOn(swRegistro, "registerServiceWorker");
 
       const originalWindow = (globalThis as any).window;
       const originalNavigator = globalThis.navigator;
@@ -489,6 +490,48 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b2/);
       expect(await textoDe(await e.navegar("/_next/static/chunks/c.js", { modo: "no-cors" }))).toBe("C");
       expect(e.almacenes.has("gozs-static-b1")).toBe(false);
+    });
+
+    it("GOZS-1593 TRAMPA: deploy nuevo guardado completo → avisa a la página el build nuevo (sin recargarla)", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      await e.navegar("/athlete");
+      e.mensajes.length = 0;
+
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b2", ["c"])));
+      e.red.rutas.set("/_next/static/chunks/c.js", respuestaSw("C"));
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b1/);
+
+      expect(e.mensajes).toEqual([{ type: "gozs:version-guardada", build: "b2" }]);
+    });
+
+    it("GOZS-1593: si el shell nuevo no se pudo guardar completo, no avisa versión nueva", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      await e.navegar("/athlete");
+      e.mensajes.length = 0;
+
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b2", ["c"]))); // c.js responde 404
+      await e.navegar("/athlete");
+
+      expect(e.mensajes).toEqual([]);
+    });
+
+    it("GOZS-1593: gozs:listo de una página de /athlete repite el build guardado (el aviso pudo llegar antes de montar)", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b2", [])));
+      await e.navegar("/athlete");
+
+      const pagina = vi.fn();
+      await e.disparar("message", {
+        data: { type: "gozs:listo" },
+        source: { url: `${ORIGEN_SW}/athlete/historial`, postMessage: pagina },
+      });
+      expect(pagina).toHaveBeenCalledWith({ type: "gozs:version-guardada", build: "b2" });
     });
 
     it("TRAMPA: si un estático del shell nuevo no baja, el documento guardado no se reemplaza", async () => {

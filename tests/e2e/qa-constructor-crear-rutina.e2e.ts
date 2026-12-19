@@ -16,6 +16,7 @@ import {
   chequeoBug,
   evidencia,
   idDe,
+  planConArbol,
   prepararSesion,
   publicar,
   publicarParaAlumna,
@@ -195,7 +196,16 @@ async function conectarBdCrear(page: Page, db: Db) {
       await route.fulfill(respuestaErrorRpc(e));
     }
   };
-  await page.route("**/rest/v1/rpc/guardar_rutina", (r) => responder(r, () => guardarRutinaNueva(db, r.request().postDataJSON().p_payload)));
+  // OPT-07: el constructor guarda con `guardar_rutina_con_arbol` (plan + árbol en la respuesta).
+  await page.route("**/rest/v1/rpc/guardar_rutina_con_arbol", async (r) => {
+    try {
+      const id = guardarRutinaNueva(db, r.request().postDataJSON().p_payload);
+      await publicar(page, db);
+      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...planConArbol(db, id), otros_planes: [] }) });
+    } catch (e) {
+      await r.fulfill(respuestaErrorRpc(e));
+    }
+  });
   await page.route("**/rest/v1/rpc/asignar_rutina_a_alumno", (r) => {
     const { p_plan_id, p_alumno_id, p_nombre } = r.request().postDataJSON();
     return responder(r, () => asignarRutina(db, p_plan_id, p_alumno_id, p_nombre));
@@ -215,7 +225,7 @@ async function conectarBdCrear(page: Page, db: Db) {
 
 async function agregarDesdeCatalogo(page: Page, info: TestInfo, carga: Carga) {
   await builder(page).getByTestId("open-exercise-catalog-btn").click();
-  const buscador = page.getByPlaceholder("Buscar ejercicio por nombre o músculo...");
+  const buscador = page.getByTestId("catalog-search-input");
   await tipear(buscador, carga.buscar);
   await expect(buscador).toHaveValue(carga.buscar);
   const fila = page.locator("div.s-fila", { has: page.getByText(carga.nombre, { exact: true }) });
@@ -282,7 +292,7 @@ async function recorrido(page: Page, info: TestInfo) {
     if (d === 0) {
       // El placeholder promete búsqueda por músculo.
       await m.getByTestId("open-exercise-catalog-btn").click();
-      const buscador = page.getByPlaceholder("Buscar ejercicio por nombre o músculo...");
+      const buscador = page.getByTestId("catalog-search-input");
       await tipear(buscador, "pectoral");
       await expect(buscador).toHaveValue("pectoral");
       const porMusculo = await page.getByText("Press de Banca Plano", { exact: true }).isVisible();

@@ -82,7 +82,6 @@ describe("Fase 4 · pestañas compuestas (TabsList) como hijo de StudioTabs", ()
     expect(src).toMatch(/<StudioTabs\s+value=\{subTab\}[\s\S]*?data-testid="rutinas-sub-tabs"[\s\S]*?<TabsList variant="segmented" data-testid="rutinas-sub-tabs">[\s\S]*?<\/TabsList>\s*<\/StudioTabs>/);
     for (const id of [
       "tab-biblioteca-plantillas",
-      "tab-biblioteca-ejercicios",
       "tab-constructor-visual",
       "tab-de-alumnos",
       "tab-plantillas-maestras",

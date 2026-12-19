@@ -101,6 +101,7 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { inicioMinimoConsultaAgenda } from "@/lib/clases";
 import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { olvidarSyncStudioUnificado } from "@/lib/sync-studio-unificado";
 
 const COACH = "00000000-0000-4000-8000-00000000c0ac";
 const ALUMNO = "11111111-1111-4111-8111-111111111101";
@@ -129,6 +130,8 @@ const pedidos = (tabla: string) => red.estado.tablas.filter((t) => t === tabla).
 const llamadas = (fn: string) => red.estado.rpcs.filter((r) => r.fn === fn).length;
 
 beforeEach(() => {
+  // GOZS-1664: el unificador guarda la última respuesta por cliente; cada test arranca limpio.
+  olvidarSyncStudioUnificado();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.now() + 10 * AGENDA_FRESCURA_MS);
   Object.assign(red.estado, {

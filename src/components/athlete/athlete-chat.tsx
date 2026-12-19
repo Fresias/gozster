@@ -120,6 +120,15 @@ export function AthleteChat({
     }
   };
 
+  // OPT-01 (GOZS-1652): el arranque deja solo los últimos mensajes (bloque `chat` de `sync_alumno`);
+  // al abrir el chat con señal se baja la página más reciente.
+  const soloResumen = conversation?.mensajesCargados === false;
+  React.useEffect(() => {
+    if (isOpen && isOnline && soloResumen && effectiveAthleteId) {
+      void cargarMensajesConversacion(effectiveAthleteId);
+    }
+  }, [isOpen, isOnline, soloResumen, effectiveAthleteId, cargarMensajesConversacion]);
+
   const [pushStatus, setPushStatus] = React.useState<{
     isSubscribed: boolean;
     loading: boolean;

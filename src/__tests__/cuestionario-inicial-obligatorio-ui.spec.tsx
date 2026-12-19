@@ -318,10 +318,15 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     [true, "Pendiente (pedido en el alta)"],
     [false, "Pendiente (Opcional)"],
   ])(
-    "QA ronda 1: el alumno llega del dataset de Studio sin la bandera; la ficha la lee de perfiles (pedido = %s)",
+    "QA ronda 1: el alumno llega del dataset de Studio sin la bandera; la ficha la toma de ficha_alumno (pedido = %s)",
     async (pedido, badge) => {
       // Igual que obtener_dataset_studio / vista_alumnos: el Perfil no trae cuestionario_requerido.
-      sb.porTabla = { alumno_cuestionario_inicial: null, perfiles: { cuestionario_requerido: pedido } };
+      // OPT-03: la bandera del perfil llega en el bloque `cuestionario_requerido` de `ficha_alumno`.
+      useCoachStudioStore.setState({
+        fichaAlumno: {
+          [ALUMNO]: { estado: "listo", cuestionario: null, cuestionarioRequerido: pedido, siguiente: null },
+        },
+      });
       const r = ficha(alumno);
       await flush();
       expect(r.getByTestId("coach-cuestionario-badge-pendiente").textContent).toBe(badge);
@@ -370,16 +375,15 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     [true, { cuestionario_requerido: true }],
     [false, {}],
   ])("alta con 'pedir cuestionario' = %s guarda la bandera en el perfil del alumno", async (pedir, esperado) => {
+    // GOZS-1656 (OPT-08): el perfil del alta se guarda con la RPC `actualizar_perfil_alumno`.
     const updates: Array<{ fila: Record<string, unknown>; id: string }> = [];
     const cliente = {
-      from: () => ({
-        update: (fila: Record<string, unknown>) => ({
-          eq: async (_c: string, id: string) => {
-            updates.push({ fila, id });
-            return { error: null };
-          },
-        }),
-      }),
+      rpc: async (nombre: string, args: { p_alumno_id: string; p_cambios: { perfil?: Record<string, unknown> } }) => {
+        if (nombre === "actualizar_perfil_alumno" && args.p_cambios.perfil) {
+          updates.push({ fila: args.p_cambios.perfil, id: args.p_alumno_id });
+        }
+        return { data: {}, error: null };
+      },
     } as any;
     const datos: DatosPostAlta = {
       alumnoId: ALUMNO,

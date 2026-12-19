@@ -42,14 +42,45 @@ export interface MarcaPendiente {
   clase_id?: string;
   peso_corporal_kg?: number;
   sexo?: "M" | "F";
+  /** GOZS-1588: récord del ranking de una actividad (`registrar_marca_ranking`, inscribe si falta). */
+  actividad?: ActividadRanking;
 }
+
+/** GOZS-1588: actividades del ranking móvil ("Plan" = rutinas online). */
+export type ActividadRanking = "FUNCIONAL" | "BOXEO" | "RUTINAS";
 
 const hayRed = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
-// Persiste una marca con registrar_marca_funcional (GOZS-824).
-async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: string }> {
+/**
+ * OPT-23 (23.4): volver a Progreso dentro de esta ventana no repite `obtener_ranking_funcional_alumno`
+ * (el ranking de todo el gimnasio). Una marca enviada con éxito o el reintento la invalidan.
+ */
+export const RANKING_ALUMNO_FRESCURA_MS = 60_000;
+let ultimaCargaRankingAlumno: { ms: number; fecha: string } | null = null;
+
+/** OPT-23 (23.5): grupos (alumno, ejercicio) de la cola que se envían a la vez. */
+const MARCAS_GRUPOS_EN_PARALELO = 4;
+
+// Persiste una marca con registrar_marca_funcional (GOZS-824) o, con actividad, registrar_marca_ranking (GOZS-1588).
+async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: string; inscripto?: boolean }> {
   if (typeof supabase?.rpc !== "function") return { ok: false, error: "Cliente no disponible" };
   try {
+    if (m.actividad) {
+      const { data, error } = await supabase.rpc("registrar_marca_ranking", {
+        p_alumno_id: m.alumno_id,
+        p_ejercicio_id: m.ejercicio_id,
+        p_actividad: m.actividad,
+        p_peso_kg: m.peso_kg,
+        p_reps: m.reps,
+        p_fecha: m.fecha,
+        p_clase_id: m.clase_id && esUuid(m.clase_id) ? m.clase_id : undefined,
+        p_peso_corporal_kg: m.peso_corporal_kg,
+        p_sexo: m.sexo,
+      });
+      if (error) return { ok: false, error: error.message };
+      ultimaCargaRankingAlumno = null;
+      return { ok: true, inscripto: Boolean((data as { inscripto?: boolean } | null)?.inscripto) };
+    }
     const { error } = await supabase.rpc("registrar_marca_funcional", {
       p_alumno_id: m.alumno_id,
       p_ejercicio_id: m.ejercicio_id,
@@ -60,7 +91,9 @@ async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: st
       p_peso_corporal_kg: m.peso_corporal_kg,
       p_sexo: m.sexo,
     });
-    return error ? { ok: false, error: error.message } : { ok: true };
+    if (error) return { ok: false, error: error.message };
+    ultimaCargaRankingAlumno = null;
+    return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error de red" };
   }
@@ -153,7 +186,8 @@ export interface RankingState {
     ejercicioId: string | null,
     opciones?: { forzar?: boolean; inicial?: VistaRanking },
   ) => Promise<void>;
-  cargarRankingAlumno: () => Promise<void>;
+  /** OPT-23: dentro de `RANKING_ALUMNO_FRESCURA_MS` no repite la lectura salvo `forzar`. */
+  cargarRankingAlumno: (opciones?: { forzar?: boolean }) => Promise<void>;
   sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
     clase_id: string;
@@ -173,6 +207,20 @@ export interface RankingState {
     reps?: number;
     fecha?: string;
   }) => Promise<{ ok: boolean; pr?: RankingPR; error?: string }>;
+  /**
+   * GOZS-1588 (Ranking móvil): récord del ranking de una actividad. Con red espera al servidor (que inscribe
+   * al alumno si no tiene la actividad) y un rechazo no se encola; sin red queda en la cola y se ve ya.
+   */
+  registrarMarcaRanking: (datos: {
+    alumno_id: string;
+    ejercicio_id: string;
+    actividad: ActividadRanking;
+    peso_kg: number;
+    reps: number;
+    clase_id?: string | null;
+    peso_corporal_kg?: number;
+    sexo?: "M" | "F";
+  }) => Promise<{ ok: boolean; inscripto?: boolean; encolado?: boolean; error?: string }>;
   actualizarPerfilAlumno: (
     alumnoId: string,
     peso_corporal_kg: number,
@@ -432,12 +480,24 @@ export const useRankingStore = create<RankingState>()(
         }
       },
 
-      cargarRankingAlumno: async () => {
+      cargarRankingAlumno: async (opciones) => {
         if (typeof supabase?.rpc !== "function" || !hayRed()) return;
+        const previa = ultimaCargaRankingAlumno;
+        if (
+          opciones?.forzar !== true &&
+          previa &&
+          previa.fecha === get().rankingAlumnoFecha &&
+          Date.now() - previa.ms >= 0 &&
+          Date.now() - previa.ms < RANKING_ALUMNO_FRESCURA_MS
+        ) {
+          return;
+        }
         set({ cargandoRankingAlumno: true, rankingAlumnoError: null });
         try {
           const { data, error } = await supabase.rpc("obtener_ranking_funcional_alumno", {});
           if (!error && Array.isArray(data)) {
+            const fecha = new Date().toISOString();
+            ultimaCargaRankingAlumno = { ms: Date.now(), fecha };
             set({
               rankingAlumno: (data as RankingFuncionalFila[]).map((f) => ({
                 ...f,
@@ -445,7 +505,7 @@ export const useRankingStore = create<RankingState>()(
                 ratio: f.ratio === null ? null : Number(f.ratio),
                 posicion: f.posicion === null ? null : Number(f.posicion),
               })),
-              rankingAlumnoFecha: new Date().toISOString(),
+              rankingAlumnoFecha: fecha,
               rankingAlumnoError: null,
               cargandoRankingAlumno: false,
             });
@@ -466,10 +526,30 @@ export const useRankingStore = create<RankingState>()(
       sincronizarMarcasPendientes: async () => {
         const cola = get().pendientesMarcas;
         if (cola.length === 0 || !hayRed()) return;
-        const fallidas: MarcaPendiente[] = [];
+        // OPT-23 (23.5): por par (alumno, ejercicio) se envía en orden, porque la mejor marca depende de
+        // él; hasta MARCAS_GRUPOS_EN_PARALELO pares a la vez. Si una falla, las siguientes del par no se
+        // envían y quedan en la cola en su orden.
+        const grupos = new Map<string, MarcaPendiente[]>();
         for (const m of cola) {
-          if (!(await enviarMarca(m)).ok) fallidas.push(m);
+          const clave = `${m.alumno_id}|${m.ejercicio_id}`;
+          grupos.set(clave, [...(grupos.get(clave) ?? []), m]);
         }
+        const fallidasSet = new Set<MarcaPendiente>();
+        const pendientesGrupos = [...grupos.values()];
+        const trabajador = async () => {
+          for (let grupo = pendientesGrupos.shift(); grupo; grupo = pendientesGrupos.shift()) {
+            for (const [i, m] of grupo.entries()) {
+              if (!(await enviarMarca(m)).ok) {
+                grupo.slice(i).forEach((m) => fallidasSet.add(m));
+                break;
+              }
+            }
+          }
+        };
+        await Promise.all(
+          Array.from({ length: Math.min(MARCAS_GRUPOS_EN_PARALELO, pendientesGrupos.length) }, trabajador),
+        );
+        const fallidas = cola.filter((m) => fallidasSet.has(m));
         // Se conserva lo que se agregó mientras se sincronizaba.
         set((state) => ({
           pendientesMarcas: [...fallidas, ...state.pendientesMarcas.filter((p) => !cola.includes(p))],
@@ -599,6 +679,79 @@ export const useRankingStore = create<RankingState>()(
         if (resultado) set(resultado);
 
         return { ok: true, pr: nuevoPr };
+      },
+
+      registrarMarcaRanking: async (datos) => {
+        if (!(datos.peso_kg > 0 && datos.peso_kg <= 1000)) {
+          return { ok: false, error: "La carga tiene que ser mayor a 0 kg." };
+        }
+        if (!Number.isInteger(datos.reps) || datos.reps < 1 || datos.reps > 100) {
+          return { ok: false, error: "Las repeticiones van de 1 a 100." };
+        }
+        const fecha = new Date().toISOString().substring(0, 10);
+        const m: MarcaPendiente = {
+          alumno_id: datos.alumno_id,
+          ejercicio_id: datos.ejercicio_id,
+          peso_kg: datos.peso_kg,
+          reps: datos.reps,
+          fecha,
+          clase_id: datos.clase_id ?? undefined,
+          peso_corporal_kg: datos.peso_corporal_kg,
+          sexo: datos.sexo,
+          actividad: datos.actividad,
+        };
+        // La marca entra al ranking general (la mejor de cada alumno) y, si va en una clase, a esa clase.
+        const aplicarLocal = () =>
+          set((state) => {
+            const ahora = new Date().toISOString();
+            let prs = state.prs;
+            for (const claseId of [RANKING_GENERAL_ID, ...(datos.clase_id ? [datos.clase_id] : [])]) {
+              const previa = prs.find(
+                (p) => p.clase_id === claseId && p.alumno_id === datos.alumno_id && p.ejercicio_id === datos.ejercicio_id,
+              );
+              if (claseId === RANKING_GENERAL_ID && previa && previa.peso_kg > datos.peso_kg) continue;
+              prs = [
+                ...prs.filter((p) => p !== previa),
+                {
+                  id: `pr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+                  clase_id: claseId,
+                  alumno_id: datos.alumno_id,
+                  ejercicio_id: datos.ejercicio_id,
+                  peso_kg: datos.peso_kg,
+                  reps: datos.reps,
+                  fecha,
+                  registrado_por: "coach-actual",
+                  created_at: ahora,
+                  updated_at: ahora,
+                },
+              ];
+            }
+            const perfil = {
+              ...state.perfilesActualizados[datos.alumno_id],
+              ...(datos.peso_corporal_kg !== undefined ? { peso_corporal_kg: datos.peso_corporal_kg } : {}),
+              ...(datos.sexo !== undefined ? { sexo: datos.sexo } : {}),
+            };
+            return { prs, perfilesActualizados: { ...state.perfilesActualizados, [datos.alumno_id]: perfil } };
+          });
+
+        if (!hayRed()) {
+          aplicarLocal();
+          set((state) => ({
+            pendientesMarcas: [...state.pendientesMarcas, m],
+            aviso: "Sin conexión: el récord se sube al reconectar.",
+          }));
+          return { ok: true, encolado: true };
+        }
+        set({ guardandoPrId: datos.alumno_id, error: null });
+        const r = await enviarMarca(m);
+        if (!r.ok) {
+          const error = `No se pudo guardar el récord: ${r.error ?? "error"}.`;
+          set({ guardandoPrId: null, error });
+          return { ok: false, error };
+        }
+        aplicarLocal();
+        set({ guardandoPrId: null });
+        return { ok: true, inscripto: r.inscripto };
       },
 
       actualizarPerfilAlumno: async (alumnoId, peso_corporal_kg, sexo) => {

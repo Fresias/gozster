@@ -30,27 +30,34 @@ async function RankingConDatos({ searchParams }: { searchParams?: Params }) {
   const ejercicioId = esId(params?.ejercicioId);
   const enRango = `and(inicio.gte.${desde},inicio.lte.${hasta})`;
 
-  const clasesRes = await supabase
-    .from("clases")
-    .select("*")
-    .or(claseIdPedida ? `id.eq.${claseIdPedida},${enRango}` : enRango)
-    .order("inicio", { ascending: true });
+  const leerVista = (clase: string | null) =>
+    supabase.rpc("vista_ranking", {
+      p_ejercicio_id: ejercicioId ?? undefined,
+      p_clase_id: clase ?? undefined,
+      p_limite: RANKING_PAGINA,
+    });
+
+  // OPT-23 (23.3): con `claseId` válido en la URL, la vista de esa clase se pide junto con las clases.
+  const [clasesRes, vistaPedidaRes] = await Promise.all([
+    supabase
+      .from("clases")
+      .select("*")
+      .or(claseIdPedida ? `id.eq.${claseIdPedida},${enRango}` : enRango)
+      .order("inicio", { ascending: true }),
+    claseIdPedida ? leerVista(claseIdPedida) : null,
+  ]);
   const clases = !clasesRes.error && Array.isArray(clasesRes.data) ? (clasesRes.data as Clase[]) : [];
 
   // La misma clase por defecto que elige la pantalla: la pedida, la primera funcional programada o la primera.
+  const pedidaEnLista = Boolean(claseIdPedida && clases.some((c) => c.id === claseIdPedida));
   const claseId =
-    (claseIdPedida && clases.some((c) => c.id === claseIdPedida) ? claseIdPedida : null) ??
+    (pedidaEnLista ? claseIdPedida : null) ??
     clases.find((c) => c.actividad === "FUNCIONAL" && c.estado === "PROGRAMADA")?.id ??
     clases[0]?.id ??
     null;
 
-  const vistaRes = clasesRes.error
-    ? null
-    : await supabase.rpc("vista_ranking", {
-        p_ejercicio_id: ejercicioId ?? undefined,
-        p_clase_id: claseId ?? undefined,
-        p_limite: RANKING_PAGINA,
-      });
+  // Si la clase pedida no está en la lista, su vista se descarta y se pide la de la clase por defecto.
+  const vistaRes = clasesRes.error ? null : pedidaEnLista ? vistaPedidaRes : await leerVista(claseId);
   const fallo = clasesRes.error ?? vistaRes?.error ?? null;
   const vista = vistaRes && !vistaRes.error ? (vistaRes.data as unknown as VistaRanking | null) : null;
 

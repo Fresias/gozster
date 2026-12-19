@@ -146,8 +146,8 @@ describe("GOZS-385: Coach Studio - Vista de Agenda: Rango Horario Dinámico seg�
       expect(html).toContain('data-testid="prev-week-btn"');
       expect(html).toContain('data-testid="next-week-btn"');
 
-      // Botón Hoy accesible
-      expect(html).toContain('aria-label="Ir a la fecha de hoy"');
+      // Botón central accesible: en la vista semanal (por defecto) lleva a la semana actual (GOZS-1589)
+      expect(html).toContain('aria-label="Ir a la semana actual"');
 
       // Flechas con aria-label
       expect(html).toContain('aria-label="Semana anterior"');

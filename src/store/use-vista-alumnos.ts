@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { crearCacheFresca } from "@/lib/frescura";
 import { volcandoDatasetStudio } from "@/lib/studio-hidratacion";
-import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { olvidarFichasComercialesLeidas, useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import {
   fetchConteoAlumnos,
@@ -178,6 +178,7 @@ export function recibirSemillaDirectorio(semilla: SemillaDirectorio | null | und
 /** Da por viejas las listas guardadas: se siguen mostrando mientras llega la nueva lectura. */
 export function invalidarVistaAlumnos(): void {
   lecturas.vaciar();
+  olvidarFichasComercialesLeidas();
   useVistaAlumnos.setState((s) => ({ version: s.version + 1 }));
 }
 

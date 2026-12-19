@@ -77,12 +77,37 @@ export function HistoricalLoadsDrawer({
 
   React.useEffect(() => {
     if (!isOpen || !alumno || !isLiveDatabase) return;
-    if (storePlanes.length === 0 || storeDias.length === 0) {
-      void useCoachStudioStore.getState().asegurarArbolRutinas();
+    // OPT-15 (GOZS-1667): los días de las rutinas del alumno los trae la ficha (`ficha_alumno`); acá solo la lista.
+    if (storePlanes.length === 0) {
+      void useCoachStudioStore.getState().asegurarPlanesRutinas();
     }
-  }, [isOpen, alumno, isLiveDatabase, storePlanes.length, storeDias.length]);
+  }, [isOpen, alumno, isLiveDatabase, storePlanes.length]);
 
   const [selectedEjercicioId, setSelectedEjercicioId] = React.useState<string | null>(null);
+
+  // OPT-03: la ficha trae las últimas sesiones; el resto llega por scroll con el cursor de `ficha_alumno`.
+  const fichaAlumno = useCoachStudioStore((state) => (alumno ? state.fichaAlumno[alumno.id] : undefined));
+  const hayMasSesiones = Boolean(fichaAlumno?.siguiente);
+  const cargandoMas = fichaAlumno?.cargandoMas === true;
+  const errorMas = fichaAlumno?.errorMas === true;
+  const listaRef = React.useRef<HTMLDivElement | null>(null);
+  const centinelaRef = React.useRef<HTMLDivElement | null>(null);
+  const alumnoId = alumno?.id ?? null;
+  React.useEffect(() => {
+    const centinela = centinelaRef.current;
+    if (!isOpen || !alumnoId || !hayMasSesiones || errorMas || !centinela) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) {
+          void useCoachStudioStore.getState().cargarMasHistorial(alumnoId);
+        }
+      },
+      { root: listaRef.current, rootMargin: "200px 0px" },
+    );
+    observador.observe(centinela);
+    return () => observador.disconnect();
+  }, [isOpen, alumnoId, hayMasSesiones, errorMas, historial?.length]);
 
   // Normalizar historial con plan si no venía precargado
   const historialConPlanes = React.useMemo(() => {
@@ -252,7 +277,7 @@ export function HistoricalLoadsDrawer({
         )}
 
         {/* Content list */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+        <div ref={listaRef} className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           {!historial || historial.length === 0 ? (
             <EmptyState size="compact" bordered={false} title="No hay registros de cargas previas para este alumno." />
           ) : (
@@ -419,6 +444,26 @@ export function HistoricalLoadsDrawer({
                 </React.Fragment>
               );
             })
+          )}
+          {historial && historial.length > 0 && hayMasSesiones && (
+            <div ref={centinelaRef} data-testid="cargas-historicas-mas" className="py-2 text-center">
+              {errorMas ? (
+                <div role="alert" className="s-t-sec space-y-2 text-danger-soft-foreground">
+                  <p className="m-0">No pudimos traer más sesiones.</p>
+                  <StudioButton
+                    variant="outline"
+                    size="sm"
+                    onClick={() => alumnoId && void useCoachStudioStore.getState().cargarMasHistorial(alumnoId)}
+                  >
+                    Reintentar
+                  </StudioButton>
+                </div>
+              ) : (
+                <p role="status" className="s-t-sec m-0 text-muted-foreground">
+                  {cargandoMas ? "Cargando más sesiones…" : "Deslizá para ver sesiones anteriores"}
+                </p>
+              )}
+            </div>
           )}
         </div>
 

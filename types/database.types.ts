@@ -165,6 +165,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"canvas_layout_entrenador": {
+                  Row: {
+                    "entrenador_id": string,"id": string,"layout": Json,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "entrenador_id": string,"id"?: string,"layout": Json,"updated_at"?: string
+                  }
+                  Update: {
+                    "entrenador_id"?: string,"id"?: string,"layout"?: Json,"updated_at"?: string
+                  }
+                  Relationships: []
                 },"clases": {
                   Row: {
                     "actividad": string,"capacidad": number | null,"created_at": string,"duracion_minutos": number,"estado": string,"horario_id": string | null,"id": string,"inicio": string,"motivo_cancelacion": string | null,"nota": string | null,"updated_at": string
@@ -1069,6 +1081,9 @@ isOneToOne: false
               "contar_solo_actividad": boolean,"fecha_fin_aviso": string,"habilitado": boolean,"limite_semanal": number,"motivo_codigo": string,"motivo_detalle": string,"motivo_subtipo": string
             }[]
                            },
+"activar_rutina":
+{ Args: { "p_plan_id": string }; Returns: Json
+                           },
 "actualizar_estado_dolor":
 { Args: { "p_nota"?: string,"p_nuevo_estado": string,"p_reporte_id": string }; Returns: {
               "alumno_id": string,
@@ -1099,6 +1114,9 @@ isOneToOne: false
 "actualizar_nombre_preferido":
 { Args: { "p_nombre"?: string }; Returns: string
                            },
+"actualizar_perfil_alumno":
+{ Args: { "p_alumno_id": string,"p_cambios": Json }; Returns: Json
+                           },
 "anotar_alumno_coach":
 { Args: { "p_alumno_id": string,"p_clase_id": string,"p_forzar"?: boolean }; Returns: {
               "aviso": string,"requiere_confirmacion": boolean,"reserva_id": string,"sobrecupo": boolean,"tipo_aviso": string
@@ -1107,6 +1125,9 @@ isOneToOne: false
 "asignar_clase_fija":
 { Args: { "p_alumno_id"?: string,"p_horario_id": string }; Returns: string
                            },
+"asignar_clases_fijas":
+{ Args: { "p_alumno_id": string,"p_horario_ids": string[] }; Returns: Json
+                           },
 "asignar_rutina_a_alumno":
 { Args: { "p_alumno_id": string,"p_nombre"?: string,"p_plan_id": string }; Returns: string
                            },
@@ -1114,6 +1135,9 @@ isOneToOne: false
 { Args: { "p_actividad"?: string,"p_alumno_id": string,"p_concepto"?: string,"p_es_adicional"?: boolean,"p_fecha_pago"?: string,"p_medio_pago"?: string,"p_monto"?: number,"p_nota"?: string,"p_pagado"?: boolean,"p_pase_libre"?: boolean,"p_plan_id"?: string,"p_veces_por_semana"?: number }; Returns: {
               "cobro_id": string,"concepto": string,"contratacion_id": string,"estado_cobro": string,"monto": number,"pago_id": string
             }[]
+                           },
+"bandeja_chat":
+{ Args: { "p_cursor"?: Json,"p_limite"?: number,"p_version"?: string }; Returns: Json
                            },
 "buscar_ejercicios_biblioteca":
 { Args: { "p_bloque_num"?: number,"p_busqueda"?: string,"p_enfoques"?: string[],"p_equipamiento"?: string,"p_grupo"?: string,"p_limite"?: number,"p_offset"?: number,"p_patron"?: string }; Returns: Json
@@ -1181,6 +1205,9 @@ isOneToOne: false
               "sesion_id": string
             }[]
                            },
+"clases_fijas_alumno":
+{ Args: { "p_alumno_id": string }; Returns: Json
+                           },
 "clonar_plan_entrenamiento":
 { Args: { "p_nuevo_nombre": string,"p_plan_id": string }; Returns: string
                            },
@@ -1195,6 +1222,9 @@ isOneToOne: false
                            },
 "contar_mensajes_no_leidos":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"copiar_dia_a_rutina":
+{ Args: { "p_dia": Json,"p_plan_destino_id": string,"p_version"?: string }; Returns: Json
                            },
 "crear_clases_agenda":
 { Args: { "p_actividad": string,"p_capacidad"?: number,"p_dias_semana"?: (number)[],"p_duracion_minutos"?: number,"p_fecha_fin"?: string,"p_fecha_inicio"?: string,"p_hora_inicio"?: string,"p_inicio"?: string,"p_recurrente"?: boolean,"p_semanas"?: number }; Returns: {
@@ -1294,14 +1324,26 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"ficha_alumno":
+{ Args: { "p_alumno_id": string,"p_sesiones"?: Json }; Returns: Json
+                           },
 "fn_estado_contratacion_por_fecha":
 { Args: { "p_dias_aviso_previo": number,"p_fecha_fin": string }; Returns: string
                            },
 "guardar_rutina":
 { Args: { "p_payload": Json }; Returns: string
                            },
+"guardar_rutina_con_arbol":
+{ Args: { "p_payload": Json,"p_plantilla"?: Json }; Returns: Json
+                           },
+"historial_sesiones_alumno":
+{ Args: { "p_antes_fecha"?: string,"p_antes_id"?: string,"p_limite"?: number }; Returns: Json
+                           },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"kpi_ingresos_mensuales":
+{ Args: { "p_desde": string,"p_detalle_dias_desde"?: string,"p_hasta": string }; Returns: Json
                            },
 "listar_conversaciones_resumen":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -1310,7 +1352,7 @@ isOneToOne: false
                            },
 "listar_entrenadores_staff":
 { Args: Record<PropertyKey, never>; Returns: {
-              "id": string,"nombre_completo": string
+              "id": string,"nombre_completo": string,"rol": string
             }[]
                            },
 "marcar_ausente":
@@ -1330,6 +1372,12 @@ isOneToOne: false
       } },
 "marcar_mensajes_leidos":
 { Args: { "p_conversacion_id": string }; Returns: number
+                           },
+"mi_progreso_alumno":
+{ Args: { "p_version"?: string }; Returns: Json
+                           },
+"mi_progreso_alumno_al":
+{ Args: { "p_ahora": string,"p_version": string }; Returns: Json
                            },
 "normalizar_busqueda_ejercicio":
 { Args: { "p_texto": string }; Returns: string
@@ -1453,6 +1501,9 @@ isOneToOne: false
               "cierre_automatico": boolean,"destinatario_id": string,"id": string,"tipo": string
             }[]
                            },
+"registrar_entrenamiento_lote":
+{ Args: { "p_lote": Json }; Returns: Json
+                           },
 "registrar_logro_racha":
 { Args: { "numero_ciclo": number,"tipo"?: string }; Returns: {
               "alumno_id": string,
@@ -1471,6 +1522,9 @@ isOneToOne: false
       } },
 "registrar_marca_funcional":
 { Args: { "p_alumno_id": string,"p_clase_id"?: string,"p_ejercicio_id": string,"p_fecha"?: string,"p_peso_corporal_kg"?: number,"p_peso_kg": number,"p_reps": number,"p_sexo"?: string }; Returns: string
+                           },
+"registrar_marca_ranking":
+{ Args: { "p_actividad": string,"p_alumno_id": string,"p_clase_id"?: string,"p_ejercicio_id": string,"p_fecha"?: string,"p_peso_corporal_kg"?: number,"p_peso_kg": number,"p_reps": number,"p_sexo"?: string }; Returns: Json
                            },
 "registrar_molestia":
 { Args: { "p_dia_id"?: string,"p_ejercicio_en_rutina_id"?: string,"p_ejercicio_id": string,"p_eva": number,"p_id": string,"p_momento"?: string,"p_notas"?: string,"p_numero_serie"?: number,"p_sesion_id": string,"p_sintomas"?: (string)[],"p_zona": string }; Returns: string
@@ -1578,6 +1632,9 @@ isOneToOne: false
                            }
 "vista_pagos":
 { Args: { "p_cursor"?: Json,"p_desde": string,"p_hasta": string,"p_limite"?: number }; Returns: Json
+                           }
+"vista_planes_rutinas":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            }
 "vista_ranking":
 { Args: { "p_clase_id"?: string,"p_cursor"?: Json,"p_ejercicio_id"?: string,"p_limite"?: number }; Returns: Json

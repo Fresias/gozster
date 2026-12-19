@@ -34,6 +34,11 @@ function crearCliente(tablas: Record<string, Res>, syncRes?: Res) {
           }
         );
       }
+      // GOZS-1658 (OPT-15): la lista de planes sale de `vista_planes_rutinas`; responde lo de planes_entrenamiento.
+      if (fn === "vista_planes_rutinas") {
+        const planes = tablas.planes_entrenamiento ?? { data: [], error: null };
+        return { data: planes.error ? null : { planes: planes.data ?? [] }, error: planes.error };
+      }
       return { data: [], error: null };
     }),
     from: vi.fn((tabla: string) => {
@@ -101,7 +106,7 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
 
     it("GIVEN error en planes_entrenamiento THEN planesError poblado y planes=[]", async () => {
       const res = await fetchPlanesYCompartidosLazy(
-        { userId: "coach-1", userRol: "ENTRENADOR" },
+        { userRol: "ENTRENADOR" },
         crearCliente({ planes_entrenamiento: { data: null, error: errorPg } }),
       );
       expect(res.planesError).toBeTruthy();
@@ -113,7 +118,7 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
         crearCliente({ perfiles: { data: [alumno], error: null } }),
       );
       const planesRes = await fetchPlanesYCompartidosLazy(
-        { userId: "coach-1", userRol: "ENTRENADOR" },
+        { userRol: "ENTRENADOR" },
         crearCliente({ planes_entrenamiento: { data: [plan], error: null } }),
       );
       expect(sync.dataset.datasetError).toBeNull();
@@ -155,11 +160,34 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
       expect(alerta.textContent).toContain("No se pudieron cargar las rutinas");
       expect(queryByTestId("empty-state-plantillas")).toBeNull();
 
-      expect(clienteDefault.actual.from).not.toHaveBeenCalled();
+      expect(clienteDefault.actual.rpc).not.toHaveBeenCalledWith("vista_planes_rutinas", undefined);
       fireEvent.click(getByTestId("btn-reintentar-carga-rutinas"));
       await vi.waitFor(() => {
-        expect(clienteDefault.actual.from).toHaveBeenCalledWith("planes_entrenamiento");
+        expect(clienteDefault.actual.rpc).toHaveBeenCalledWith("vista_planes_rutinas", undefined);
       });
+    });
+
+    it("GOZS-1658 · GIVEN la lista con conteos y sin árbol cargado WHEN se dibuja la tarjeta THEN muestra días y ejercicios de la RPC; sin conteos, los cuenta del árbol", () => {
+      const base = { profesor_id: "coach-1", alumno_id: null, estado: "ACTIVO", tipo: "PLANTILLA", tags: [], created_at: "2026-12-01T00:00:00Z" };
+      const { container } = render(
+        <RutinasLibrary
+          initialDataset={datasetVacio({
+            planes: [
+              { ...base, id: "p-conteos", nombre: "Con conteos", dias_count: 4, ejercicios_count: 24 },
+              { ...base, id: "p-arbol", nombre: "Sin conteos" },
+            ] as never,
+            dias: [{ id: "d-1", plan_id: "p-arbol", nombre: "Día 1", orden: 1 }] as never,
+            ejerciciosEnRutina: [
+              { id: "e-1", dia_id: "d-1", orden: 1 },
+              { id: "e-2", dia_id: "d-1", orden: 2 },
+            ] as never,
+          })}
+          defaultSubTab="plantillas"
+        />,
+      );
+      const texto = container.textContent ?? "";
+      expect(texto).toContain("4 días24 ejercicios");
+      expect(texto).toContain("1 día2 ejercicios");
     });
 
     it("GIVEN planesError null y planes=[] THEN conserva el empty state habitual", () => {

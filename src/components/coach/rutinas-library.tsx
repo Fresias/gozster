@@ -42,15 +42,11 @@ import {
   tagToSlug,
   tipoDePlan,
   fusionarRutinaGuardada,
+  conteosDePlan,
 } from "@/lib/rutinas-biblioteca";
-import { guardarCatalogo } from "@/lib/catalogo-ejercicios-cache";
-import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import {
-  fetchArbolRutinas,
-  fetchCatalogoEjercicios,
   fetchPlanesYArbolAfectado,
   fetchPlanesYCompartidosLazy,
-  fetchVersionCatalogoEjercicios,
   type LiveSupabaseDataset,
 } from "@/services/alumnos-service";
 import { useDatasetVivo } from "@/components/coach/studio-datos";
@@ -63,6 +59,7 @@ import {
   eliminarPlantillaPropia,
   guardarRutinaComoPlantilla,
   revocarPlantillaCompartida,
+  type RutinaGuardada,
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
 
@@ -73,12 +70,9 @@ const RoutineBuilderModal = dynamic(() =>
   import("@/components/coach/routine-builder/routine-builder-modal").then((m) => m.RoutineBuilderModal),
   { loading: () => null },
 );
-const EjerciciosLibraryTab = dynamic(() =>
-  import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
-);
 
 type SubTabBiblioteca = "plantillas" | "compartidas" | "alumnos" | "borradores" | "archivadas";
-type PestanaPrincipal = "biblioteca" | "ejercicios" | "constructor";
+type PestanaPrincipal = "biblioteca" | "constructor";
 
 export function RutinasLibrary({
   initialDataset,
@@ -95,6 +89,7 @@ export function RutinasLibrary({
     alumnoId?: string;
     soloLectura?: boolean;
     autorNombre?: string;
+    archivada?: boolean;
   } | null>(null);
   const [asignando, setAsignando] = React.useState<PlanEntrenamiento | null>(null);
   const [compartiendo, setCompartiendo] = React.useState<PlanEntrenamiento | null>(null);
@@ -171,9 +166,6 @@ export function RutinasLibrary({
    */
   const recargarRutinas = async (planIdsAfectados: string[] = []): Promise<LiveSupabaseDataset> => {
     const res = await fetchPlanesYArbolAfectado({
-      userId: currentUserId,
-      userRol: currentUserRol,
-      alumnoIds: dataset.alumnos.map((a) => a.id),
       planIdsAfectados,
     });
     if (!res || res.planesError) {
@@ -220,37 +212,38 @@ export function RutinasLibrary({
   };
 
   /**
-   * GOZS-1438: la fila que devolvió `guardar_rutina` entra directo a la Biblioteca y solo se relee
-   * el árbol de ese plan (sin releer planes ni el dataset).
+   * OPT-07: el plan, su árbol y los otros planes que tocó `guardar_rutina_con_arbol` entran directo a la
+   * Biblioteca, sin releer nada.
    */
-  const aplicarRutinaGuardada = async (plan: PlanEntrenamiento) => {
-    const arbol = await fetchArbolRutinas([plan.id]);
-    if (!arbol) {
-      await recargarRutinas([plan.id]);
-      return;
-    }
-    setDataset((prev) => ({ ...prev, ...fusionarRutinaGuardada(prev, plan, arbol) }));
+  const aplicarRutinaGuardada = (guardada: RutinaGuardada) => {
+    setDataset((prev) => ({
+      ...prev,
+      ...fusionarRutinaGuardada(prev, guardada.plan, guardada, guardada.otrosPlanes),
+    }));
   };
 
-  const recargar = async (conCatalogo = false) => {
-    // Guardar, asignar o archivar una rutina no cambia el catálogo de ejercicios: no se vuelve a
-    // bajar (son más de 800 filas) y se conserva el que está a la vista. Se relee solo si falta o
-    // si lo pide la Biblioteca de Ejercicios (`conCatalogo`), que es quien lo edita.
-    const pedirCatalogo = conCatalogo || dataset.ejercicios.length === 0;
-    // ADR-007 T05b: recarga acotada a `planes_entrenamiento` + `planes_compartidos` (sin cobros ni perfiles).
-    const [planesRes, catalogo, versionCatalogo] = await Promise.all([
-      fetchPlanesYCompartidosLazy({
-        userId: dataset.currentUserId,
-        userRol: dataset.currentUserRol,
-        alumnoIds: dataset.alumnos.map((a) => a.id),
+  /** OPT-07: aplica las filas que devolvió `activar_rutina` (la activada y las archivadas), sin recargar. */
+  const aplicarPlanesCambiados = (cambiados: PlanEntrenamiento[]) => {
+    if (cambiados.length === 0) return;
+    const porId = new Map(cambiados.map((p) => [p.id, p]));
+    setDataset((prev) => ({
+      ...prev,
+      planes: prev.planes.map((p) => {
+        const nuevo = porId.get(p.id);
+        return nuevo ? { ...p, ...nuevo } : p;
       }),
-      pedirCatalogo ? fetchCatalogoEjercicios() : null,
-      pedirCatalogo ? fetchVersionCatalogoEjercicios() : null,
-    ]);
-    const arbol = !planesRes.planesError
-      ? await fetchArbolRutinas(planesRes.planes.map((p) => p.id))
-      : null;
-    // Si el árbol no llegó, queda el ya cargado de los planes que siguen vigentes.
+    }));
+  };
+
+  const recargar = async () => {
+    // GOZS-1591: Rutinas no pide el catálogo de ejercicios; lo pide el constructor al abrirse
+    // (`useCatalogoBajoDemanda`) y lo edita la sección Ejercicios.
+    // ADR-007 T05b: recarga acotada a `planes_entrenamiento` + `planes_compartidos` (sin cobros ni perfiles).
+    const planesRes = await fetchPlanesYCompartidosLazy({
+      userRol: dataset.currentUserRol,
+    });
+    // OPT-15 (GOZS-1667): no se relee el árbol de todos los planes. Queda el ya cargado de los planes que
+    // siguen vigentes; si alguno cambió, su `updated_at` no coincide y se vuelve a pedir al abrirlo.
     const planesActualizados = planesRes.planesError ? dataset.planes : planesRes.planes;
     const vigentes = new Set(planesActualizados.map((p) => p.id));
     const diasPrevios = dataset.dias.filter((d) => vigentes.has(d.plan_id));
@@ -261,25 +254,14 @@ export function RutinasLibrary({
       planesCompartidos: planesRes.planesError ? dataset.planesCompartidos : planesRes.planesCompartidos,
       planesError: planesRes.planesError,
       planesPendientes: false,
-      ...(arbol
-        ? { ...arbol, arbolRutinasPendiente: false }
-        : {
-            dias: diasPrevios,
-            ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
-          }),
+      dias: diasPrevios,
+      ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
     };
-    if (catalogo && !catalogo.error && versionCatalogo && catalogo.ejercicios.length > 0) {
-      const userId =
-        fresco.currentUserId ??
-        dataset.currentUserId ??
-        (await resolverUsuarioSesionLocal().catch(() => null));
-      void guardarCatalogo(userId, versionCatalogo, catalogo.ejercicios);
-    }
     setDataset((prev) => ({
       ...fresco,
-      ejercicios: catalogo && !catalogo.error ? catalogo.ejercicios : prev.ejercicios,
-      ejerciciosError: catalogo ? catalogo.error : prev.ejerciciosError,
-      catalogoPendiente: false,
+      ejercicios: prev.ejercicios,
+      ejerciciosError: prev.ejerciciosError,
+      catalogoPendiente: prev.catalogoPendiente,
     }));
     return fresco;
   };
@@ -453,12 +435,13 @@ export function RutinasLibrary({
     }
   };
 
+  /** Sin `planId` la acción ya aplicó lo que devolvió el servidor (OPT-07) y no se recarga. */
   const cambiarEstado = async (accion: () => Promise<void>, planId?: string) => {
     setError(null);
     setAviso(null);
     try {
       await accion();
-      await recargarRutinas(planId ? [planId] : []);
+      if (planId) await recargarRutinas([planId]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos cambiar el estado. Intenta de nuevo.");
     }
@@ -469,9 +452,7 @@ export function RutinasLibrary({
     opciones: { alumno?: boolean; archivada?: boolean; compartida?: boolean },
   ) => {
     const origen = plan.plan_origen_id ? dataset.planes.find((p) => p.id === plan.plan_origen_id) : undefined;
-    const diasPlan = dataset.dias.filter((d) => d.plan_id === plan.id);
-    const idsDias = new Set(diasPlan.map((d) => d.id));
-    const cantEjercicios = dataset.ejerciciosEnRutina.filter((e) => idsDias.has(e.dia_id)).length;
+    const { dias: cantDias, ejercicios: cantEjercicios } = conteosDePlan(plan, dataset);
     const msDia = 86_400_000;
     const diasDesdeInicio = plan.fecha_inicio
       ? Math.max(0, Math.floor((Date.now() - new Date(plan.fecha_inicio).getTime()) / msDia))
@@ -499,19 +480,38 @@ export function RutinasLibrary({
         alumnoId: plan.alumno_id ?? undefined,
         soloLectura: esPlantillaCompartida,
         autorNombre: autorNombre ?? undefined,
+        archivada: Boolean(opciones.archivada),
       });
       setActiveMainTab("constructor");
+    };
+    // GOZS-1591: el click en la tarjeta abre la rutina. Los botones y el menú de la tarjeta conservan
+    // su acción; los ítems del menú viven en un portal (no están dentro del `li`) y tampoco la abren.
+    const abrirDesdeTarjeta = (e: React.MouseEvent<HTMLLIElement>) => {
+      const destino = e.target as Element;
+      if (!e.currentTarget.contains(destino)) return;
+      if (destino.closest("button, a, input, select, textarea, [role='menuitem']")) return;
+      abrir();
     };
 
     return (
       <li
         key={plan.id}
         data-testid="rutina-item"
-        className="s-card s-card--reactiva s-cambia flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+        onClick={abrirDesdeTarjeta}
+        className="s-card s-card--reactiva s-cambia flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-card p-4"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="s-t-bs m-0 line-clamp-2 text-foreground">{plan.nombre}</p>
+            <Button
+              variant="link"
+              size="sm"
+              onClick={abrir}
+              data-testid={`rutina-abrir-${plan.id}`}
+              aria-label={`Abrir ${plan.nombre}`}
+              className="s-t-bs h-auto min-h-0 p-0 text-left no-underline line-clamp-2"
+            >
+              {plan.nombre}
+            </Button>
             {plan.alumno_id && (
               <p className="s-t-body m-0 truncate text-muted-foreground">{nombreAlumno(plan.alumno_id)}</p>
             )}
@@ -593,7 +593,9 @@ export function RutinasLibrary({
                     </DropdownMenuItem>
                   )}
                   {opciones.alumno && plan.estado !== "ACTIVO" && (
-                    <DropdownMenuItem onClick={() => void cambiarEstado(() => activarRutina(plan), plan.id)}>
+                    <DropdownMenuItem
+                      onClick={() => void cambiarEstado(async () => aplicarPlanesCambiados(await activarRutina(plan)))}
+                    >
                       Activar
                     </DropdownMenuItem>
                   )}
@@ -641,7 +643,7 @@ export function RutinasLibrary({
 
         <div className="s-t-sec mt-auto flex items-center gap-4 border-t border-border pt-3 tabular-nums text-muted-foreground">
           <span>
-            {diasPlan.length} {diasPlan.length === 1 ? "día" : "días"}
+            {cantDias} {cantDias === 1 ? "día" : "días"}
           </span>
           <span>
             {cantEjercicios} {cantEjercicios === 1 ? "ejercicio" : "ejercicios"}
@@ -967,6 +969,7 @@ export function RutinasLibrary({
       esPlantillaCompartidaSoloLectura(builder.plan, planesCompartidos, currentUserId));
   const builderSoloLectura =
     builderEsCompartida ||
+    Boolean(builder?.archivada) ||
     (!!builder?.plan &&
       builder.plan.estado === "INACTIVO" &&
       dataset.planes.some((p) => p.plan_origen_id === builder.plan?.id));
@@ -984,11 +987,6 @@ export function RutinasLibrary({
     <section className="flex flex-col gap-6" data-testid="rutinas-library">
       <PageHeader
         title="Rutinas"
-        description={
-          activeMainTab === "ejercicios"
-            ? "Catálogo maestro de ejercicios, músculos implicados y videos técnicos."
-            : "Plantillas reutilizables y rutinas asignadas a cada alumno."
-        }
         actions={
           activeMainTab === "biblioteca" ? (
             <StudioButton
@@ -1005,7 +1003,7 @@ export function RutinasLibrary({
         }
       />
 
-      {/* Tabs principales: Tab 1 Rutinas y Plantillas, Tab 2 Biblioteca de Ejercicios, Tab 3 Constructor Visual */}
+      {/* Tabs principales: Rutinas y Plantillas y Constructor visual. GOZS-1591: el catálogo de ejercicios vive en la sección Ejercicios. */}
       <Tabs
         value={activeMainTab}
         onValueChange={(val) => elegirPestanaPrincipal(val as PestanaPrincipal)}
@@ -1021,7 +1019,6 @@ export function RutinasLibrary({
           data-testid="rutinas-main-nav-tabs"
           options={[
             { value: "biblioteca", label: "Rutinas y Plantillas", testId: "tab-biblioteca-plantillas" },
-            { value: "ejercicios", label: "Biblioteca de Ejercicios", testId: "tab-biblioteca-ejercicios" },
             { value: "constructor", label: "Constructor visual", testId: "tab-constructor-visual" },
           ]}
         >
@@ -1032,12 +1029,6 @@ export function RutinasLibrary({
           >
             Rutinas y Plantillas
             <span className="sr-only"> (Biblioteca &amp; Plantillas)</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="ejercicios"
-            data-testid="tab-biblioteca-ejercicios"
-          >
-            Biblioteca de Ejercicios
           </TabsTrigger>
           <TabsTrigger
             value="constructor"
@@ -1190,41 +1181,6 @@ export function RutinasLibrary({
           {error && !asignando && <Alert variant="destructive">{error}</Alert>}
         </TabsContent>
 
-        <TabsContent value="ejercicios" className="space-y-4 pt-3">
-          {activeMainTab === "ejercicios" && (
-            <EjerciciosLibraryTab
-              ejercicios={dataset.ejercicios}
-              ejerciciosError={dataset.ejerciciosError}
-              cargando={dataset.catalogoPendiente === true}
-              ejerciciosEnRutina={dataset.ejerciciosEnRutina}
-              currentUserId={dataset.currentUserId}
-              onEjercicioCreated={(nuevo) => {
-                setDataset((prev) => ({
-                  ...prev,
-                  ejercicios: [...prev.ejercicios, nuevo].sort((a, b) =>
-                    a.nombre.localeCompare(b.nombre),
-                  ),
-                }));
-              }}
-              onEjercicioUpdated={(actualizado) => {
-                setDataset((prev) => ({
-                  ...prev,
-                  ejercicios: prev.ejercicios.map((e) =>
-                    e.id === actualizado.id ? actualizado : e,
-                  ),
-                }));
-              }}
-              onEjercicioDeleted={(id) => {
-                setDataset((prev) => ({
-                  ...prev,
-                  ejercicios: prev.ejercicios.filter((e) => e.id !== id),
-                }));
-              }}
-              onRecargar={() => recargar(true)}
-            />
-          )}
-        </TabsContent>
-
         <TabsContent value="constructor" className="space-y-4 pt-3">
           {builderEsCompartida && builder?.plan && (
             <Card
@@ -1289,10 +1245,10 @@ export function RutinasLibrary({
               soloLectura={builderSoloLectura}
               diasIniciales={dataset.dias}
               ejerciciosEnRutinaIniciales={dataset.ejerciciosEnRutina}
-              onRoutineSaved={(newPlan) => {
-                void (newPlan?.id ? aplicarRutinaGuardada(newPlan) : recargarRutinas([]));
+              onRoutineSaved={(guardada) => {
+                aplicarRutinaGuardada(guardada);
                 // GOZS-1408: una plantilla guardada desde el constructor se ve al volver a la biblioteca.
-                if (newPlan && tipoDePlan(newPlan) === "PLANTILLA") setSubTab("plantillas");
+                if (tipoDePlan(guardada.plan) === "PLANTILLA") setSubTab("plantillas");
               }}
             />
           )}

@@ -572,7 +572,7 @@ describe("GOZS-882: base Live Tracker (EN_CURSO -> COMPLETADA), v_prs, ultimo_en
         payloadsEnviados.push(payload);
         return 201;
       },
-      eliminarSuscripcion: async () => {},
+      eliminarSuscripciones: async () => {},
     });
     expect(res).toMatchObject({ procesados: 1, enviados: 1 });
     expect(payloadsEnviados).toEqual([

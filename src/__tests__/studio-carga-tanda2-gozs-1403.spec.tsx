@@ -125,6 +125,13 @@ function buildMockClient() {
     },
     rpc: vi.fn(async (nombre: string) => {
       mocks.rpcs.push(nombre);
+      // GOZS-1658 (OPT-15): la lista de planes es 1 llamada a `vista_planes_rutinas` (se cuenta como lectura).
+      if (nombre === "vista_planes_rutinas") {
+        mocks.queries.push({ tabla: PLANES_RPC, filtros: [] });
+        const r = await (mocks.tableDeferred.planes_entrenamiento ??
+          Promise.resolve({ data: mocks.tableData.planes_entrenamiento ?? [], error: null }));
+        return { data: { planes: r.data }, error: r.error };
+      }
       // GOZS-1407: la grilla de la Agenda es 1 llamada a `obtener_agenda_rango` (se cuenta como lectura).
       if (nombre === "obtener_agenda_rango") {
         mocks.queries.push({ tabla: AGENDA, filtros: [] });
@@ -209,6 +216,7 @@ import { registerScopedStore } from "@/lib/session-store-registry";
 import { abrirRealtimeDiferido, desinstalarIdleManual, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 const AGENDA = "rpc:obtener_agenda_rango";
+const PLANES_RPC = "rpc:vista_planes_rutinas";
 const contarTabla = (tabla: string) => mocks.queries.filter((q) => q.tabla === tabla).length;
 
 function semanaN(offsetSemanas: number) {
@@ -310,7 +318,7 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     expect(container.querySelector('[data-testid="view-week-btn"]')).not.toBeNull();
     expect(contarTabla("cobros")).toBe(0);
     expect(contarTabla("contrataciones")).toBe(0);
-    expect(contarTabla("planes_entrenamiento")).toBe(0);
+    expect(contarTabla(PLANES_RPC)).toBe(0);
     unmount();
   });
 
@@ -371,6 +379,15 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     await useClasesStore.getState().quitarClaseFija(fijaId);
     await useClasesStore.getState().cargarAgenda(semanaN(3));
     expect(contarTabla("clases_fijas")).toBe(2);
+  });
+
+  it("1.3b OPT-23 (23.2): clases_fijas pide solo sus columnas y el join; si falla no hay respaldo select('*')", async () => {
+    (mocks.tableDeferred as Record<string, unknown>).clases_fijas = Promise.resolve({ data: null, error: { message: "join roto" } });
+    await useClasesStore.getState().cargarAgenda(semanaN(0), { forzar: true });
+    const fijas = mocks.queries.filter((q) => q.tabla === "clases_fijas");
+    expect(fijas.map((q) => q.select)).toEqual([
+      "id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)",
+    ]);
   });
 
   it("1.4 Prefetch oportunista: al estabilizar semana N precalienta N+1 en LRU y navegar no re-consulta; desmontar antes cancela", async () => {
@@ -503,42 +520,44 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
     }
   });
 
-  it("2.3 cargarArbolRutinas es lazy: 0 dias_rutina en hidratación de Inicio, se carga 1 vez al entrar/apuntar a Rutinas", async () => {
+  it("2.3 árbol lazy por plan (OPT-15, GOZS-1667): 0 dias_rutina en Inicio y al entrar/apuntar a Rutinas, que pide 1 vez la lista", async () => {
     const datos = datosStudioFixture();
     hidratarStudioUnaVez(datos.dataset);
     expect(contarTabla("dias_rutina")).toBe(0);
-    expect(useCoachStudioStore.getState().arbolRutinasPendiente).toBe(true);
+    useCoachStudioStore.setState({ planes: [], planesPendientes: true });
+    mocks.tableData.planes_entrenamiento = datos.dataset.planes;
 
-    // Intención de navegar a Rutinas dispara el árbol 1 vez
+    // La intención de navegar a Rutinas adelanta la lista con conteos, no el árbol.
     pedirEnLaIntencion("/studio/rutinas", "/studio", { prefetch: mocks.routerPrefetch });
-    await vi.waitFor(() => expect(contarTabla("dias_rutina")).toBe(1));
-    await vi.waitFor(() => expect(useCoachStudioStore.getState().arbolRutinasPendiente).toBe(false));
+    await vi.waitFor(() => expect(mocks.rpcs.filter((r) => r === "vista_planes_rutinas")).toHaveLength(1));
+    await vi.waitFor(() => expect(useCoachStudioStore.getState().planesPendientes).toBe(false));
 
-    // Montar RutinasStudio después no duplica la lectura
+    // Montar RutinasStudio después no duplica la lista ni baja el árbol.
     const { unmount } = render(
       <StudioDatosProvider datos={datos}>
         <RutinasStudio />
       </StudioDatosProvider>,
     );
     await Promise.resolve();
-    expect(contarTabla("dias_rutina")).toBe(1);
+    expect(mocks.rpcs.filter((r) => r === "vista_planes_rutinas")).toHaveLength(1);
+    expect(contarTabla("dias_rutina")).toBe(0);
     unmount();
   });
 
   // ADR-007 T05b: planes y compartidos se leen en paralelo bajo demanda sin volcar perfiles ni cobros.
-  it("2.4 fetchPlanesYCompartidosLazy dispara planes_entrenamiento y planes_compartidos en paralelo sin tocar perfiles ni cobros", async () => {
+  it("2.4 fetchPlanesYCompartidosLazy dispara vista_planes_rutinas y planes_compartidos en paralelo sin tocar perfiles ni cobros", async () => {
     let resolverPlanes!: (v: { data: unknown[]; error: null }) => void;
     mocks.tableDeferred.planes_entrenamiento = new Promise((r) => {
       resolverPlanes = r;
     });
 
     const promesa = fetchPlanesYCompartidosLazy(
-      { userId: COACH_ID, userRol: "ENTRENADOR", alumnoIds: [] },
+      { userRol: "ENTRENADOR" },
       mockClientRef.current,
     );
 
     await vi.waitFor(() => {
-      expect(contarTabla("planes_entrenamiento")).toBe(1);
+      expect(contarTabla(PLANES_RPC)).toBe(1);
       expect(contarTabla("planes_compartidos")).toBe(1);
     });
 
@@ -668,7 +687,7 @@ describe("GOZS-1403 · Bloque 3: Split de rutas, next/dynamic, idle chat y desac
 });
 
 describe("GOZS-1403 · Bloque 4: Recarga liviana de rutinas y userId síncrono en catálogo", () => {
-  it("4.1 fetchPlanesYArbolAfectado y recargarRutinasAfectadas releen solo planes_entrenamiento + árbol afectado (0 getUser, 0 perfiles, 0 cobros, 0 ejercicios)", async () => {
+  it("4.1 fetchPlanesYArbolAfectado y recargarRutinasAfectadas releen solo la lista de planes (vista_planes_rutinas) + árbol afectado (0 getUser, 0 perfiles, 0 cobros, 0 ejercicios)", async () => {
     const planActualizado: PlanEntrenamiento = {
       id: PLAN_A_ID,
       profesor_id: COACH_ID,
@@ -739,9 +758,6 @@ describe("GOZS-1403 · Bloque 4: Recarga liviana de rutinas y userId síncrono e
 
     const res = await fetchPlanesYArbolAfectado(
       {
-        userId: COACH_ID,
-        userRol: "ENTRENADOR",
-        alumnoIds: [ALUMNO_ID],
         planIdsAfectados: [PLAN_A_ID],
       },
       mockClientRef.current,
@@ -762,7 +778,7 @@ describe("GOZS-1403 · Bloque 4: Recarga liviana de rutinas y userId síncrono e
     expect(st.ejerciciosEnRutina.map((e) => e.id).sort()).toEqual(["er-a-nuevo", "er-b-1"]);
     expect(mocks.getUserSpy).not.toHaveBeenCalled();
     expect(contarTabla("perfiles")).toBe(0);
-    expect(contarTabla("planes_entrenamiento")).toBe(1);
+    expect(contarTabla(PLANES_RPC)).toBe(1);
     expect(contarTabla("dias_rutina")).toBe(1);
   });
 

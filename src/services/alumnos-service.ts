@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
 import { esAlumno } from "@/lib/es-alumno";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
+import { pedirSyncStudio } from "@/lib/sync-studio-unificado";
 import type {
   ConteoDirectorio,
   CursorVistaAlumnos,
@@ -27,6 +27,7 @@ import type {
 } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { EJERCICIOS_DATASET_COLUMNS } from "@/services/ejercicios-columnas";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 export interface LiveSupabaseDataset {
   alumnos: Perfil[];
@@ -88,9 +89,6 @@ export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"]
 const PERFILES_DATASET_COLUMNS =
   "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido, tambien_entrena";
 
-const PLANES_DATASET_COLUMNS =
-  "id, profesor_id, alumno_id, nombre, estado, comentarios, created_at, updated_at, fecha_inicio, fecha_fin, tipo, etiqueta, plan_origen_id, tags";
-
 const DIAS_RUTINA_DATASET_COLUMNS = "id, plan_id, nombre, orden";
 
 const EJERCICIOS_EN_RUTINA_DATASET_COLUMNS =
@@ -123,8 +121,10 @@ const PAGE_SIZE_EJERCICIOS = 1000;
 
 /**
  * Lee el catálogo completo de ejercicios respetando el límite de 1000 filas de PostgREST.
- * En catálogos <= 999 filas hace exactamente 1 consulta; si alcanza 1000 y el cliente
- * soporta `.range()`, pagina el resto sin romper mocks livianos en tests.
+ * En catálogos <= 999 filas hace exactamente 1 consulta; si alcanza 1000, pagina el resto por clave
+ * (`nombre > último`, OPT-19): cada página entra por `ejercicios_nombre_key` sin releer las anteriores,
+ * como haría un `offset`. Depende de que `nombre` sea único; si deja de serlo, paginar por `(nombre, id)`.
+ * Si el cliente no expone `.limit()`/`.gt()` (mocks livianos en tests), se queda con la primera lectura.
  */
 async function fetchTodosLosEjercicios(
   client: SupabaseClient<Database>,
@@ -136,7 +136,8 @@ async function fetchTodosLosEjercicios(
     const q = client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS);
     return (opciones?.soloConDueno ? q.not("creado_por", "is", null) : q).order("nombre", { ascending: true });
   };
-  const firstRes = await consulta();
+  const conLimite = (q: any) => (typeof q?.limit === "function" ? q.limit(PAGE_SIZE_EJERCICIOS) : q);
+  const firstRes = await conLimite(consulta());
 
   if (firstRes?.error || !Array.isArray(firstRes?.data)) {
     return {
@@ -150,15 +151,14 @@ async function fetchTodosLosEjercicios(
     return { data: acumulado, error: null };
   }
 
-  let offset = acumulado.length;
   while (true) {
     const q = consulta() as any;
-    if (typeof q?.range !== "function") break;
-    const pageRes = await q.range(offset, offset + PAGE_SIZE_EJERCICIOS - 1);
+    if (typeof q?.gt !== "function") break;
+    const ultimoNombre = acumulado[acumulado.length - 1]!.nombre;
+    const pageRes = await conLimite(q.gt("nombre", ultimoNombre));
     if (pageRes?.error || !Array.isArray(pageRes?.data) || pageRes.data.length === 0) break;
     acumulado.push(...(pageRes.data as Ejercicio[]));
     if (pageRes.data.length < PAGE_SIZE_EJERCICIOS) break;
-    offset += pageRes.data.length;
   }
 
   return { data: acumulado, error: null };
@@ -275,8 +275,8 @@ async function resolveAuthScope(
     options?.userRol !== undefined ? normalizeRolOption(options.userRol) : null;
 
   if (options?.userId === undefined && typeof client.auth?.getUser === "function") {
-    const authRes = await client.auth.getUser();
-    currentUserId = authRes?.data?.user?.id ?? null;
+    // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
+    currentUserId = await idUsuarioValidado(client);
   }
 
   if (options?.userRol === undefined && currentUserId) {
@@ -571,46 +571,50 @@ export async function syncStudioDesdeSupabase(
     versiones?: SyncStudioVersiones | null;
     currentUserId?: string | null;
     currentUserRol?: string | null;
+    /** GOZS-1664: tras una escritura; no reutiliza una respuesta reciente ni el pedido en vuelo. */
+    fresco?: boolean;
   },
 ): Promise<SyncStudioResultado> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const usuario = { currentUserId: options?.currentUserId, currentUserRol: options?.currentUserRol };
   try {
-    const pVersiones = options?.versiones ?? null;
-    const { data, error } = await client.rpc("sync_studio", {
-      p_versiones: pVersiones as unknown as Json,
-    });
-    if (error || !data) {
-      console.warn("Aviso cargando sync_studio (sin datos de respaldo):", error?.message ?? "");
-      return mapearSyncStudioRpc(null, {
-        currentUserId: options?.currentUserId,
-        currentUserRol: options?.currentUserRol,
-      });
-    }
-    return mapearSyncStudioRpc(data as unknown as SyncStudioRpc, {
-      currentUserId: options?.currentUserId,
-      currentUserRol: options?.currentUserRol,
-    });
+    const versiones = (options?.versiones ?? null) as Record<string, unknown> | null;
+    const { data, error } = await pedirSyncStudio(client, versiones, { fresco: options?.fresco });
+    if (error) console.warn("sync_studio:", error.message);
+    return mapearSyncStudioRpc(error ? null : (data as SyncStudioRpc | null), usuario);
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn("Excepción al conectar con sync_studio (sin datos de respaldo):", msg);
-    const res = mapearSyncStudioRpc(null, {
-      currentUserId: options?.currentUserId,
-      currentUserRol: options?.currentUserRol,
-    });
+    console.warn("sync_studio:", err);
+    const res = mapearSyncStudioRpc(null, usuario);
     res.dataset.datasetError = "No se pudieron cargar los alumnos: error de conexión.";
     return res;
   }
 }
 
 /**
+ * GOZS-1658 (OPT-15): lista de planes de Rutinas con `dias_count` y `ejercicios_count`, en 1 RPC
+ * (`vista_planes_rutinas`). El alcance lo decide la RLS de `planes_entrenamiento` en el servidor:
+ * sin ids de alumnos en la URL y sin el corte de 1.000 filas de PostgREST (devuelve un solo jsonb).
+ * `{ error: true }` si la RPC falla o la respuesta no tiene la forma esperada.
+ */
+export async function fetchPlanesRutinas(
+  clientParam?: SupabaseClient<Database>,
+): Promise<{ planes: PlanEntrenamiento[]; error: false } | { planes: null; error: true }> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const { data, error } = await client.rpc("vista_planes_rutinas");
+  const planes = (data as { planes?: unknown } | null)?.planes;
+  if (error || !Array.isArray(planes)) return { planes: null, error: true };
+  return { planes: planes as PlanEntrenamiento[], error: false };
+}
+
+/**
  * Carga lazy acotada de `planes_entrenamiento` y `planes_compartidos` (sin cobros, contrataciones
  * ni perfiles). Se dispara al abrir Rutinas, ficha de alumno, constructor o vista previa.
+ * GOZS-1658: los planes salen de `fetchPlanesRutinas` (con conteos); los parámetros de alcance
+ * quedan por compatibilidad: solo `userRol` decide si se piden las plantillas compartidas.
  */
 export async function fetchPlanesYCompartidosLazy(
   params?: {
-    userId?: string | null;
     userRol?: string | null;
-    alumnoIds?: string[];
   },
   clientParam?: SupabaseClient<Database>,
 ): Promise<{
@@ -620,28 +624,8 @@ export async function fetchPlanesYCompartidosLazy(
 }> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
-    const currentUserId = params?.userId ?? null;
     const currentUserRol = normalizeRolOption(params?.userRol);
-    const alumnoIds = (params?.alumnoIds ?? []).filter(
-      (id): id is string => typeof id === "string" && id.length > 0,
-    );
-
-    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
-    let planesPromise: Promise<{ data: unknown; error: unknown }>;
-    if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
-      planesPromise = (planesQuery as any)
-        .eq("alumno_id", currentUserId)
-        .order("created_at", { ascending: false });
-    } else if (typeof (planesQuery as any).or === "function" && (currentUserId || alumnoIds.length > 0)) {
-      const scopeParts = ["alumno_id.is.null"];
-      if (currentUserId) scopeParts.push(`profesor_id.eq.${currentUserId}`);
-      if (alumnoIds.length > 0) scopeParts.push(`alumno_id.in.(${alumnoIds.join(",")})`);
-      planesPromise = (planesQuery as any)
-        .or(scopeParts.join(","))
-        .order("created_at", { ascending: false });
-    } else {
-      planesPromise = (planesQuery as any).order("created_at", { ascending: false });
-    }
+    const planesPromise = fetchPlanesRutinas(client);
 
     const planesCompartidosPromise: Promise<{ data: unknown; error: unknown }> =
       currentUserRol === "ALUMNO"
@@ -654,7 +638,7 @@ export async function fetchPlanesYCompartidosLazy(
           ).catch(() => ({ data: [], error: null }));
 
     const [planesRes, compartidosRes] = await Promise.all([planesPromise, planesCompartidosPromise]);
-    if (planesRes?.error) {
+    if (planesRes.error) {
       return {
         planes: [],
         planesCompartidos: [],
@@ -662,7 +646,7 @@ export async function fetchPlanesYCompartidosLazy(
       };
     }
     return {
-      planes: (planesRes?.data as PlanEntrenamiento[]) ?? [],
+      planes: planesRes.planes,
       planesCompartidos:
         !compartidosRes?.error && Array.isArray(compartidosRes?.data)
           ? (compartidosRes.data as PlanCompartido[])
@@ -683,6 +667,8 @@ export interface FichaAlumnoComercialLazy {
   cobros: Cobro[];
   alumnoActividades: AlumnoActividad[];
   estadosAlumno: EstadoAlumno[] | undefined;
+  /** GOZS-1665: false si alguna de las 4 lecturas falló (lo vacío no es dato: no cuenta como leído). */
+  completa?: boolean;
 }
 
 /**
@@ -694,8 +680,27 @@ export async function fetchFichaAlumnoComercialLazy(
   alumnoId: string,
   clientParam?: SupabaseClient<Database>,
 ): Promise<FichaAlumnoComercialLazy | null> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   if (!alumnoId) return null;
+  return fetchFichasComercialesLazy([alumnoId], clientParam);
+}
+
+/** GOZS-1665: tope de alumnos por lote (`.in()` viaja en la URL: 50 uuid ≈ 1,9 kB). */
+export const FICHAS_COMERCIALES_LOTE_MAX = 50;
+
+/**
+ * GOZS-1665: la misma carga para un lote de alumnos, en 1 pedido por tabla (`.in("alumno_id", ids)`)
+ * en lugar de 4 pedidos por alumno. Con un solo alumno filtra con `.eq`, igual que antes.
+ */
+export async function fetchFichasComercialesLazy(
+  alumnoIds: readonly string[],
+  clientParam?: SupabaseClient<Database>,
+): Promise<FichaAlumnoComercialLazy | null> {
+  const ids = [...new Set(alumnoIds.filter(Boolean))].slice(0, FICHAS_COMERCIALES_LOTE_MAX);
+  if (ids.length === 0) return null;
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const [unico] = ids;
+  const porAlumno = <Q extends { eq: (col: "alumno_id", v: string) => Q; in: (col: "alumno_id", v: string[]) => Q }>(q: Q): Q =>
+    ids.length === 1 && unico ? q.eq("alumno_id", unico) : q.in("alumno_id", ids);
   try {
     const safe = <T,>(fn: () => Promise<T>, fallback: T): Promise<T> =>
       Promise.resolve().then(fn).catch(() => fallback);
@@ -704,10 +709,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("contrataciones")
-              .select(CONTRATACIONES_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId)
+            porAlumno(client.from("contrataciones").select(CONTRATACIONES_DATASET_COLUMNS))
               .order("created_at", { ascending: false }),
           ),
         { data: [], error: null } as { data: unknown; error: unknown },
@@ -715,10 +717,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("cobros")
-              .select(COBROS_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId)
+            porAlumno(client.from("cobros").select(COBROS_DATASET_COLUMNS))
               .order("fecha_vencimiento", { ascending: false }),
           ),
         { data: [], error: null } as { data: unknown; error: unknown },
@@ -726,10 +725,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("alumno_actividades")
-              .select(ALUMNO_ACTIVIDADES_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId)
+            porAlumno(client.from("alumno_actividades").select(ALUMNO_ACTIVIDADES_DATASET_COLUMNS))
               .order("created_at", { ascending: true }),
           ),
         { data: [], error: null } as { data: unknown; error: unknown },
@@ -737,10 +733,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("v_estado_alumno")
-              .select(ESTADO_ALUMNO_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId),
+            porAlumno(client.from("v_estado_alumno").select(ESTADO_ALUMNO_DATASET_COLUMNS)),
           ),
         { data: null, error: { message: "sin lectura" } } as { data: unknown; error: unknown },
       ),
@@ -761,7 +754,10 @@ export async function fetchFichaAlumnoComercialLazy(
         ? (estadoRes.data as EstadoAlumno[])
         : undefined;
 
-    return { contrataciones, cobros, alumnoActividades, estadosAlumno };
+    const completa = [contratacionesRes, cobrosRes, actividadesRes, estadoRes].every(
+      (r) => !r?.error && Array.isArray(r?.data),
+    );
+    return { contrataciones, cobros, alumnoActividades, estadosAlumno, completa };
   } catch {
     return null;
   }
@@ -941,15 +937,12 @@ export async function fetchArbolRutinas(
 
 /**
  * GOZS-1403: recarga liviana tras guardar, asignar, duplicar o archivar una rutina.
- * Recibe `{ userId, userRol }` y `alumnoIds` del store para evitar `auth.getUser()`, `perfiles`,
- * tablas financieras y el catálogo de ejercicios: relee únicamente `planes_entrenamiento` y, en
- * paralelo, el árbol (`dias_rutina` + `ejercicios_en_rutina`) de los planes afectados.
+ * Evita `auth.getUser()`, `perfiles`, tablas financieras y el catálogo de ejercicios: relee la
+ * lista de planes (`vista_planes_rutinas`, GOZS-1658) y, en paralelo, el árbol (`dias_rutina` +
+ * `ejercicios_en_rutina`) de los planes afectados. El alcance no viaja en la URL: lo decide la RLS.
  */
 export async function fetchPlanesYArbolAfectado(
   params: {
-    userId?: string | null;
-    userRol?: string | null;
-    alumnoIds?: string[];
     planIdsAfectados?: string[];
   },
   clientParam?: SupabaseClient<Database>,
@@ -961,13 +954,6 @@ export async function fetchPlanesYArbolAfectado(
 } | null> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
-    const { currentUserId, currentUserRol } = await resolveAuthScope(client, {
-      userId: params.userId,
-      userRol: params.userRol,
-    });
-    const alumnoIds = (params.alumnoIds ?? []).filter(
-      (id): id is string => typeof id === "string" && id.length > 0,
-    );
     const planIdsAfectados = [
       ...new Set(
         (params.planIdsAfectados ?? []).filter(
@@ -976,29 +962,12 @@ export async function fetchPlanesYArbolAfectado(
       ),
     ];
 
-    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
-    let planesPromise: Promise<{ data: unknown; error: unknown }>;
-    if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
-      planesPromise = (planesQuery as any)
-        .eq("alumno_id", currentUserId)
-        .order("created_at", { ascending: false });
-    } else if (typeof (planesQuery as any).or === "function") {
-      const scopeParts = ["alumno_id.is.null"];
-      if (currentUserId) scopeParts.push(`profesor_id.eq.${currentUserId}`);
-      if (alumnoIds.length > 0) scopeParts.push(`alumno_id.in.(${alumnoIds.join(",")})`);
-      planesPromise = (planesQuery as any)
-        .or(scopeParts.join(","))
-        .order("created_at", { ascending: false });
-    } else {
-      planesPromise = (planesQuery as any).order("created_at", { ascending: false });
-    }
-
     const [planesRes, arbolAfectado] = await Promise.all([
-      planesPromise,
+      fetchPlanesRutinas(client),
       planIdsAfectados.length > 0 ? fetchArbolRutinas(planIdsAfectados, client) : Promise.resolve(undefined),
     ]);
 
-    if (planesRes?.error) {
+    if (planesRes.error) {
       return {
         planes: [],
         arbolAfectado,
@@ -1008,7 +977,7 @@ export async function fetchPlanesYArbolAfectado(
     }
 
     return {
-      planes: ((planesRes?.data as PlanEntrenamiento[]) ?? []),
+      planes: planesRes.planes,
       arbolAfectado,
       planIdsAfectados,
       planesError: null,
@@ -1146,123 +1115,5 @@ export async function fetchHistorialCargasAlumno(
   }
 }
 
-export interface SesionFechaResumen {
-  id: string;
-  dia_id: string | null;
-  fecha: string;
-}
-
-/**
- * Consulta no bloqueante de las últimas sesiones del alumno en `registro_sesiones`
- * para hidratar la racha semanal multi-dispositivo desde Supabase.
- * Devuelve `null` si falla la lectura o no hay conexión (preservando caché local).
- */
-export async function fetchSesionesRecientesAlumno(
-  alumnoId: string,
-  clientParam?: SupabaseClient<Database>,
-): Promise<SesionFechaResumen[] | null> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  try {
-    if (!alumnoId) return null;
-    const { data, error } = await client
-      .from("registro_sesiones")
-      .select("id, dia_id, fecha")
-      .eq("alumno_id", alumnoId)
-      .eq("estado", "COMPLETADA")
-      .order("fecha", { ascending: false })
-      .limit(100);
-    if (error || !Array.isArray(data)) return null;
-    return data
-      .filter(
-        (r): r is { id: string; dia_id: string | null; fecha: string } =>
-          Boolean(r && typeof r.id === "string" && typeof r.fecha === "string"),
-      )
-      .map((r) => ({ id: r.id, dia_id: r.dia_id ?? null, fecha: r.fecha }));
-  } catch {
-    return null;
-  }
-}
-
-export interface SesionEnCursoRemota {
-  id: string;
-  dia_id: string | null;
-  dia_sugerido_id: string | null;
-  motivo_cambio_dia: MotivoCambioDia | null;
-  fecha: string;
-  series: RegistroSerie[];
-}
-
-/**
- * De las filas `EN_CURSO` del alumno (con `registro_series`), la más reciente con al menos 1 serie
- * completada y < 3 h de inactividad. La usan la lectura directa y el bloque `sesiones` de
- * `sync_alumno` (GOZS-1442), así la regla de vigencia vive en un solo lugar.
- */
-export function elegirSesionEnCursoVigente(
-  filas: readonly unknown[],
-  ahoraMs: number = Date.now(),
-): SesionEnCursoRemota | null {
-  type FilaRemota = {
-    id?: unknown;
-    dia_id?: unknown;
-    dia_sugerido_id?: unknown;
-    motivo_cambio_dia?: unknown;
-    fecha?: unknown;
-    registro_series?: RegistroSerie[] | null;
-  };
-
-  for (const row of filas as FilaRemota[]) {
-    if (typeof row?.id !== "string" || typeof row.fecha !== "string") continue;
-    const seriesCompletadas = (row.registro_series ?? [])
-      .filter((s) => s && s.completada !== false)
-      .sort((a, b) => a.numero_serie - b.numero_serie);
-    if (seriesCompletadas.length === 0) continue;
-
-    let ultimaActividadMs = Date.parse(row.fecha);
-    for (const s of seriesCompletadas) {
-      const ts = Date.parse(s.updated_at || s.created_at || "");
-      if (Number.isFinite(ts) && (!Number.isFinite(ultimaActividadMs) || ts > ultimaActividadMs)) {
-        ultimaActividadMs = ts;
-      }
-    }
-    if (Number.isFinite(ultimaActividadMs) && ahoraMs - ultimaActividadMs >= MAX_INACTIVIDAD_SESION_MS) {
-      continue;
-    }
-
-    return {
-      id: row.id,
-      dia_id: typeof row.dia_id === "string" ? row.dia_id : null,
-      dia_sugerido_id: typeof row.dia_sugerido_id === "string" ? row.dia_sugerido_id : null,
-      motivo_cambio_dia: (row.motivo_cambio_dia as MotivoCambioDia | null) ?? null,
-      fecha: row.fecha,
-      series: seriesCompletadas,
-    };
-  }
-  return null;
-}
-
-/**
- * Busca la sesión `EN_CURSO` vigente más reciente del alumno en Supabase (con al menos
- * 1 serie completada y < 3 h de inactividad) para retomarla desde un contexto limpio.
- * Devuelve `null` si no hay ninguna vigente o si falla la lectura.
- */
-export async function fetchSesionEnCursoAlumno(
-  alumnoId: string,
-  clientParam?: SupabaseClient<Database>,
-  ahoraMs: number = Date.now(),
-): Promise<SesionEnCursoRemota | null> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  try {
-    if (!alumnoId) return null;
-    const { data, error } = await client
-      .from("registro_sesiones")
-      .select("id, dia_id, dia_sugerido_id, motivo_cambio_dia, fecha, registro_series(*)")
-      .eq("alumno_id", alumnoId)
-      .eq("estado", "EN_CURSO")
-      .order("fecha", { ascending: false })
-      .limit(5);
-    if (error || !Array.isArray(data)) return null;
-    return elegirSesionEnCursoVigente(data, ahoraMs);
-  } catch {
-    return null;
-  }
-}
+// GOZS-1664: la lectura de sesiones del alumno vive en `sesion-alumno-service` (fuera del JS de /studio).
+export type { SesionEnCursoRemota, SesionFechaResumen } from "@/services/sesion-alumno-service";

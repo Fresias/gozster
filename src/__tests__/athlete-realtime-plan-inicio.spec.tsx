@@ -136,6 +136,7 @@ import { setStorageUser } from "@/lib/user-storage";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { resetSyncAlumno } from "@/lib/athlete/sync-alumno";
 import { SENAL_PLAN_RETARDO_MS } from "@/lib/athlete/senal-plan";
+import { CANAL_ALUMNO_GRACIA_MS, cerrarCanalesAlumno } from "@/lib/athlete/canales-realtime";
 
 function plan(series: number) {
   return {
@@ -209,6 +210,7 @@ beforeEach(() => {
   mocks.respuestaSync = () => respuesta("p1", 3);
   clienteRef.current = crearCliente();
   cleanups = [];
+  cerrarCanalesAlumno();
   olvidarIdentidadAlumno();
   resetSyncAlumno();
   setStorageUser(A);
@@ -219,13 +221,14 @@ beforeEach(() => {
 
 afterEach(() => {
   desmontar();
+  cerrarCanalesAlumno();
   vi.useRealTimers();
   setStorageUser(null);
   olvidarIdentidadAlumno();
 });
 
 describe("GOZS-1443 · InicioMisDias y el canal de la señal del plan", () => {
-  it("abre el canal del alumno al montar y lo cierra al salir de Inicio", async () => {
+  it("abre el canal del alumno al montar y lo cierra al salir de Inicio, pasada la gracia (OPT-18)", async () => {
     montar();
     expect(canalesPlan()).toHaveLength(1);
     expect(canalesPlan()[0]!.suscripciones).toEqual([
@@ -235,7 +238,25 @@ describe("GOZS-1443 · InicioMisDias y el canal de la señal del plan", () => {
     expect(canalesPlan()[0]!.estado).toBe("joined");
 
     desmontar();
+    // OPT-18: el canal es de la sesión; sigue abierto durante la gracia por si el alumno vuelve.
+    expect(canalesPlan()[0]!.estado).toBe("joined");
+    await vi.advanceTimersByTimeAsync(CANAL_ALUMNO_GRACIA_MS);
     expect(canalesPlan()[0]!.estado).toBe("leaving");
+  });
+
+  it("OPT-18: montar y desmontar Inicio 3 veces crea 1 canal por tabla y no cierra ninguno", async () => {
+    montar();
+    desmontar();
+    montar();
+    desmontar();
+    montar();
+    await vi.runAllTimersAsync(); // el canal de clases se abre en idle (ADR-007 T07)
+    await vi.dynamicImportSettled();
+    await vi.runAllTimersAsync();
+    expect(canalesPlan()).toHaveLength(1);
+    expect(mocks.canales.filter((c) => c.nombre.startsWith(`clases-reservas-${A}-`))).toHaveLength(1);
+    expect(clienteRef.current.channel).toHaveBeenCalledTimes(2);
+    expect(clienteRef.current.removeChannel).not.toHaveBeenCalled();
   });
 
   it("GIVEN Inicio abierto WHEN llega la señal THEN el plan cambia sin recargar, con 1 sync_alumno", async () => {
@@ -257,7 +278,9 @@ describe("GOZS-1443 · InicioMisDias y el canal de la señal del plan", () => {
   it("al volver a Inicio antes del ack del leave, el canal nuevo recibe la señal", async () => {
     montar();
     await vi.runAllTimersAsync();
-    desmontar(); // abre un día y vuelve enseguida: el leave del canal anterior sigue sin ack
+    desmontar();
+    // OPT-18: pasada la gracia el canal se cierra; el leave queda sin ack y el alumno vuelve enseguida.
+    await vi.advanceTimersByTimeAsync(CANAL_ALUMNO_GRACIA_MS);
     montar();
     await vi.runAllTimersAsync();
 
