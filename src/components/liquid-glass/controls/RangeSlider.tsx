@@ -5,10 +5,12 @@
 // reads) comes from UI SDK's slider; the drag is the glass's own. Needs @ui-sdk/core and
 // @ui-sdk/react.
 
+import { scrubTo } from '@ui-sdk/core/number'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Slider, SliderThumb, SliderTrack } from '@ui-sdk/react/slider'
 import { useRef, type PointerEvent } from 'react'
 
+import { GlassCounter } from '../glass-counter'
 import { drawTrack, scaleOptics } from './glass/draw'
 import { PRESS, pressedLens, sliderOptics, stepSpring, saturate, type Spring } from './glass/physics'
 import { useGlassCanvas } from './glass/useGlassCanvas'
@@ -156,7 +158,7 @@ export function RangeSlider({
 
   const setFraction = (f: number) => {
     const raw = min + saturate(f) * (max - min)
-    setCurrent(Math.min(max, Math.max(min, Math.round(raw / step) * step)))
+    setCurrent(scrubTo(raw, { min, max, step }).value)
   }
   const localX = (e: PointerEvent<HTMLDivElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left
 
@@ -196,7 +198,7 @@ export function RangeSlider({
       {(label || showValue) && (
         <div className="flex items-center justify-between px-1 text-[13px] font-medium">
           <FieldLabel className="text-neutral-900 dark:text-white">{label}</FieldLabel>
-          {showValue && <span className="text-neutral-500 tabular-nums">{Math.round(current)}</span>}
+          {showValue && <GlassCounter value={current} format={{ maximumFractionDigits: 20 }} follow className="text-neutral-500" />}
         </div>
       )}
       <Slider
