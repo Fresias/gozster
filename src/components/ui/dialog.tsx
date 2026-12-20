@@ -2,6 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "./icons";
 import { usePresencia } from "./use-presencia";
+import { EnDialogoContext } from "./en-dialogo";
 
 interface DialogContextValue {
   open: boolean;
@@ -96,12 +97,6 @@ export type DialogLayout = "free" | "sections";
 export type DialogSize = "sm" | "md" | "lg" | "xl" | "work";
 
 const DialogLayoutContext = React.createContext<DialogLayout>("free");
-
-/** `true` dentro de la ventana de un `DialogContent` (no en su disparador). GOZS-1689. */
-const EnDialogoContext = React.createContext(false);
-export function useEnDialogo(): boolean {
-  return React.useContext(EnDialogoContext);
-}
 
 const v3DialogSize: Record<DialogSize, string> = {
   sm: "s-dialogo--chico",

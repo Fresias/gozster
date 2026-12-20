@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { useEnDialogo } from "@/components/ui/dialog";
+import { useEnDialogo } from "@/components/ui/en-dialogo";
 import { useModuloVidrio } from "./contexto";
 import type { StudioButtonProps } from "./tipos";
 
