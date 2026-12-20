@@ -363,7 +363,7 @@ export default function HomePage() {
   return (
     <div className="landing-root flex min-h-screen flex-col overflow-x-clip bg-background text-foreground antialiased">
       {/* Progreso de lectura del relato */}
-      <div className="landing-progress pointer-events-none fixed inset-x-0 top-0 z-[60] h-0.5 bg-foreground" aria-hidden="true" />
+      <div className="landing-progress pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top,0px)] z-[60] h-0.5 bg-foreground" aria-hidden="true" />
 
       <LandingHeader publico="alumnos" user={user} accion={accionCorta(`${BTN_PRIMARY} !hidden !min-h-[40px] !px-4 !py-2 md:!inline-flex`)} />
 

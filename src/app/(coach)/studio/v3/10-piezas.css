@@ -267,6 +267,8 @@
 
 /* ───────── K54 Índice de anclas ───────── */
 .theme-studio[data-v3] .s-indice { position: sticky; top: 56px; z-index: 5; display: flex; gap: 8px; padding: 8px 0; background: var(--s-bg); overflow-x: auto; scrollbar-width: none; }
+/* GOZS-1689: bajo 768 el encabezado mide 56 px + zona segura */
+@media (max-width: 767px) { .theme-studio[data-v3] .s-indice { top: calc(56px + var(--s-safe-top)); } }
 
 /* ───────── K55 Calendario de constancia (dentro de K22) ───────── */
 .theme-studio[data-v3] .s-celdas { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 16px); grid-auto-columns: 16px; gap: 3px; overflow-x: auto; padding-bottom: 4px; }

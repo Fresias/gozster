@@ -97,6 +97,12 @@ export type DialogSize = "sm" | "md" | "lg" | "xl" | "work";
 
 const DialogLayoutContext = React.createContext<DialogLayout>("free");
 
+/** `true` dentro de la ventana de un `DialogContent` (no en su disparador). GOZS-1689. */
+const EnDialogoContext = React.createContext(false);
+export function useEnDialogo(): boolean {
+  return React.useContext(EnDialogoContext);
+}
+
 const v3DialogSize: Record<DialogSize, string> = {
   sm: "s-dialogo--chico",
   md: "",
@@ -329,7 +335,9 @@ export const DialogContent = React.forwardRef<
         )}
         {...props}
       >
-        <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
+        <EnDialogoContext.Provider value>
+          <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
+        </EnDialogoContext.Provider>
         {hideClose ? null : (
           <button
             type="button"
