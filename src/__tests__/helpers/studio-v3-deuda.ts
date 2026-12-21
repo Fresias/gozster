@@ -60,6 +60,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/studio-shell-mas.tsx": "L01",
   // GOZS-1530: ficha «También entrena», se abre desde el menú de cuenta del armazón.
   "src/components/coach/tambien-entrena-dialog.tsx": "L01",
+  // GOZS-1699: ícono de novedades del encabezado del armazón.
+  "src/components/coach/novedades-studio.tsx": "L01",
   "src/app/(coach)/studio/layout.tsx": "L01",
   "src/app/(coach)/studio/cargando.tsx": "L01",
   // ADR-007 T06 (GOZS-1544): proveedor Local-First de Studio y secciones de cliente; sin estilos propios.

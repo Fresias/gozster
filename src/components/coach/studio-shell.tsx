@@ -28,6 +28,7 @@ import {
   precargarSeccionesCliente,
 } from "@/lib/navegacion-studio";
 import { useRutaStudio } from "@/components/coach/secciones/use-ruta-studio";
+import { NovedadesStudio } from "@/components/coach/novedades-studio";
 import {
   StudioIconButton,
   StudioRail,
@@ -1335,6 +1336,9 @@ export function StudioShell({
               )}
             </StudioIconButton>
 
+            {/* Novedades de Studio (GOZS-1699) */}
+            <NovedadesStudio />
+
             <StudioThemeToggle />
           </div>
         </header>
@@ -1352,6 +1356,8 @@ export function StudioShell({
           </div>
 
           <div className="s-cab__fin">
+            <NovedadesStudio testIdPrefijo="mobile-novedades" />
+
             {/* Buscador rápido móvil (ventana nativa: fuera de fase, L01-P09) */}
             <IconButton
               variant="outline"
