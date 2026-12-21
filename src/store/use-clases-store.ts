@@ -540,6 +540,8 @@ interface ClasesState {
       inicio?: string;
       duracion_minutos?: number;
       capacidad?: number | null;
+      /** GOZS-1704: comentario del entrenador para los alumnos; vacío lo borra. */
+      nota?: string | null;
     },
   ) => Promise<boolean>;
   editarClase: (
@@ -1195,7 +1197,6 @@ export const useClasesStore = create<ClasesState>()(
               .select("*, reservas(id, clase_id, alumno_id, estado, created_at, updated_at)")
               .gte("inicio", minInicio)
               .lt("inicio", rangoHoy.hasta)
-              .neq("estado", "CANCELADA")
               .order("inicio", { ascending: true });
 
             if (!res.error && Array.isArray(res.data)) {
@@ -2089,10 +2090,7 @@ export const useClasesStore = create<ClasesState>()(
           (r) => r.clase_id === claseId && ocupaCupo(r),
         );
 
-        if (inscriptos.length === 0) {
-          return get().eliminarClase(claseId);
-        }
-
+        // GOZS-1703: sin inscriptos también se cancela (queda tachada en la agenda); antes se borraba.
         const isClaseUuid = UUID_RE.test(claseId);
         const userId = await getAuthenticatedUserId();
         let syncedViaRpc = false;
@@ -2362,9 +2360,17 @@ export const useClasesStore = create<ClasesState>()(
           return false;
         }
 
+        const notaLimpia =
+          datos.nota === undefined ? undefined : datos.nota?.trim() ? datos.nota.trim() : null;
+        if (notaLimpia && notaLimpia.length > MAX_LARGO_NOTA_CLASE) {
+          set({ error: `La nota no puede superar los ${MAX_LARGO_NOTA_CLASE} caracteres.` });
+          return false;
+        }
+
         const updatedAt = new Date().toISOString();
         let claseActualizada: Clase = {
           ...claseExistente,
+          ...(notaLimpia !== undefined ? { nota: notaLimpia } : {}),
           ...(datos.actividad !== undefined ? { actividad: datos.actividad } : {}),
           ...(datos.inicio !== undefined ? { inicio: datos.inicio } : {}),
           ...(datos.duracion_minutos !== undefined
@@ -2384,6 +2390,7 @@ export const useClasesStore = create<ClasesState>()(
           if (datos.inicio !== undefined) payload.inicio = datos.inicio;
           if (datos.duracion_minutos !== undefined) payload.duracion_minutos = datos.duracion_minutos;
           if (datos.capacidad !== undefined) payload.capacidad = datos.capacidad;
+          if (notaLimpia !== undefined) payload.nota = notaLimpia;
 
           const { data, error } = await supabase
             .from("clases")

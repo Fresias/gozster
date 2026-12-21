@@ -25,7 +25,7 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
     setTimerTiempoPausado, timerTiempoCompletado, setTimerTiempoCompletado, tiempoObjetivo, serie,
     repRange, sugerencia, handleRegistrarSerie, handleRegistrarParUnilateral, handleAdjustReps,
     handleDirectUpdateReps, setPesoDraft, uniSplit, uniIzqKg, uniIzqReps, repsVacio, setRepsVacio,
-    justLogged, ejecutarRegistroConFeedback, ej, esTiempo, esDrop, esUni, ultima, refUltima,
+    justLogged, ejecutarRegistroConFeedback, ej, esTiempo, sinKilos, esDrop, esUni, ultima, refUltima,
     displayTiempo, meta, rpeObjetivo, camposSerieVacios, setRpeSheetSS, rpeValidationError, rpeValidationExId,
   } = vm;
   if (!serie) return null; // el padre solo lo monta con abierta && serie
@@ -136,7 +136,7 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
       )}
 
       {/* GOZS-873: "repetir" es redundante con "Última vez" + precarga; solo se muestra la progresión. */}
-      {sugerencia && sugerencia.tipo === "subir" && serie.numero_serie === 1 && (
+      {!sinKilos && sugerencia && sugerencia.tipo === "subir" && serie.numero_serie === 1 && (
         <button
           type="button"
           className="a-sug"
@@ -224,7 +224,7 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
         </div>
       )}
 
-      {!esTiempo && (
+      {!esTiempo && !sinKilos && (
         <ControlesCargaSerie vm={vm} />
       )}
 
