@@ -30,7 +30,9 @@ export const PRESUPUESTOS_RUTAS_DEFAULT = {
   studio: {
     shellHtml: "studio.html",
     analyzeData: "studio/analyze.data",
-    limiteKb: 850,
+    // GOZS-1699: 850 → 851 KB (decisión del PM). La cabecera de Studio no tenía margen en `develop`
+    // (850,0 KB) y el ícono de novedades suma +0,4 KB con todo diferido (el `import()` y el hueco).
+    limiteKb: 851,
     // GOZS-1545: módulos que no pueden aparecer en los chunks iniciales del shell (con --require-analyze).
     modulosProhibidos: [
       "@supabase/realtime-js",
