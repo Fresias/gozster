@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown } from "@/components/ui/icons";
+import { Collapsible } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { useModuloVidrio } from "./contexto";
 import type { StudioAccordionProps } from "./tipos";
@@ -18,60 +18,30 @@ export function StudioAccordion(props: StudioAccordionProps) {
 }
 
 function AcordeonPlano({ items, defaultValue, className, "aria-label": ariaLabel }: StudioAccordionProps) {
-  const base = React.useId();
   const [abiertos, setAbiertos] = React.useState<ReadonlySet<string>>(() => new Set(defaultValue ?? []));
-  const alternar = (value: string) =>
+  const cambiar = (value: string, abierto: boolean) =>
     setAbiertos((prev) => {
       const sig = new Set(prev);
-      if (sig.has(value)) sig.delete(value);
-      else sig.add(value);
+      if (abierto) sig.add(value);
+      else sig.delete(value);
       return sig;
     });
 
   return (
     <div role="list" aria-label={ariaLabel} className={cn("space-y-2", className)}>
-      {items.map((item, i) => {
+      {items.map((item) => {
         const abierto = abiertos.has(item.value);
-        const regionId = `${base}-r${i}`;
-        const botonId = `${base}-b${i}`;
         return (
-          <div
-            key={item.value}
-            role="listitem"
-            data-testid={item["data-testid"]}
-            data-abierto={abierto || undefined}
-            className="overflow-hidden rounded-[var(--s-r-sm)] border border-[var(--s-line)]"
-          >
-            <button
-              type="button"
-              id={botonId}
-              aria-expanded={abierto}
-              aria-controls={regionId}
-              onClick={() => alternar(item.value)}
-              className={cn(
-                "flex w-full min-h-11 items-center gap-3 bg-[var(--s-surface-2)] px-3 py-2 text-left text-[var(--s-fg)]",
-                "select-none [touch-action:manipulation] [-webkit-tap-highlight-color:transparent]",
-                "[@media(pointer:coarse)]:min-h-12",
-                "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--s-capa-hover)]",
-                "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--s-primary)]",
-              )}
-            >
-              <span className="min-w-0 flex-1">{item.trigger}</span>
-              <ChevronDown
-                aria-hidden
-                className={cn("s-ic s-ic-16 shrink-0 text-[var(--s-fg-3)]", abierto && "rotate-180")}
-              />
-            </button>
-            {/* La región existe siempre (aria-controls apunta a ella); el contenido se monta solo al abrir. */}
-            <div
-              id={regionId}
-              role="region"
-              aria-labelledby={botonId}
-              hidden={!abierto}
-              className="border-t border-[var(--s-line)] bg-[var(--s-surface)]"
+          <div key={item.value} role="listitem" data-testid={item["data-testid"]} data-abierto={abierto || undefined}>
+            {/* K25 de ui/: el botón con aria-expanded/aria-controls. El contenido se monta solo al abrir. */}
+            <Collapsible
+              title={item.trigger}
+              open={abierto}
+              onOpenChange={(sig) => cambiar(item.value, sig)}
+              className="s-acordeon-studio"
             >
               {abierto ? item.content : null}
-            </div>
+            </Collapsible>
           </div>
         );
       })}

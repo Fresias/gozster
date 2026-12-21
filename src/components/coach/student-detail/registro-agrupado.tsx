@@ -4,6 +4,7 @@ import * as React from "react";
 import { StudioAccordion, StudioButton, StudioTabs } from "@/components/coach/glass";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import {
   agruparPorEjercicio,
   agruparSeriesDeSesion,
@@ -45,10 +46,10 @@ const TACTIL = "[touch-action:manipulation] [-webkit-tap-highlight-color:transpa
 
 function ChipSerie({ serie }: { serie: SerieRegistro }) {
   return (
-    <span className="s-chip inline-flex items-center gap-1 rounded-[var(--s-r-xs)] border border-[var(--s-line)] bg-[var(--s-surface-2)] px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--s-fg)]">
+    <Chip variant="outline" className="font-mono text-xs font-semibold tabular-nums">
       {textoSerie(serie)}
       {serie.rpe_real ? <span className="num text-[var(--s-fg-2)]">@{serie.rpe_real}</span> : null}
-    </span>
+    </Chip>
   );
 }
 
@@ -95,7 +96,7 @@ function EncabezadoEjercicio({ ej }: { ej: EjercicioAgrupado }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-bold text-[var(--s-fg)]">{ej.nombre}</span>
+        <span className="block truncate text-base font-bold text-[var(--s-fg)]">{ej.nombre}</span>
         <span className="block text-xs text-[var(--s-fg-3)]">
           {n} {n === 1 ? "sesión" : "sesiones"}
           {ej.mejorPeso !== null ? ` · mejor ${kg(ej.mejorPeso)}` : ""}
@@ -141,14 +142,16 @@ function SesionesDeEjercicio({ ej }: { ej: EjercicioAgrupado }) {
       ))}
       {!todas && restoMovil > 0 ? (
         <div className={cn("px-3 py-1", restoEscritorio <= 0 && "sm:hidden")}>
-          <button
+          <StudioButton
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setTodas(true)}
-            className={cn("min-h-11 text-sm font-semibold text-[var(--s-fg)] underline-offset-2 [@media(hover:hover)_and_(pointer:fine)]:hover:underline [@media(pointer:coarse)]:min-h-12", TACTIL)}
+            className={cn("min-h-11 [@media(pointer:coarse)]:min-h-12", TACTIL)}
           >
             <span className="sm:hidden">Ver {restoMovil} más</span>
             {restoEscritorio > 0 ? <span className="max-sm:hidden">Ver {restoEscritorio} más</span> : null}
-          </button>
+          </StudioButton>
         </div>
       ) : null}
     </div>
@@ -244,7 +247,7 @@ export function RegistroAgrupado({ entries, totalSinFiltro, onVerTodas }: Regist
     return (
       <div
         data-testid="registro-vacio"
-        className="rounded-[var(--s-r-lg)] border border-dashed border-[var(--s-line-strong)] px-4 py-10 text-center"
+        className="rounded-lg border border-dashed border-[var(--s-line-strong)] px-4 py-10 text-center"
       >
         <p className="text-sm font-bold text-[var(--s-fg)]">Todavía no hay registros</p>
         <p className="mt-1 text-xs text-[var(--s-fg-3)]">
@@ -269,7 +272,7 @@ export function RegistroAgrupado({ entries, totalSinFiltro, onVerTodas }: Regist
       {entries.length === 0 ? (
         <div
           data-testid="registro-filtro-vacio"
-          className="rounded-[var(--s-r-lg)] border border-dashed border-[var(--s-line-strong)] px-4 py-10 text-center"
+          className="rounded-lg border border-dashed border-[var(--s-line-strong)] px-4 py-10 text-center"
         >
           <p className="text-sm text-[var(--s-fg-3)]">No hay sesiones registradas para este filtro de rutina.</p>
           {onVerTodas ? (

@@ -35,7 +35,7 @@ export function AcordeonVidrio({ items, defaultValue, className, "aria-label": a
               <GlassAccordionContent className="p-2!">
                 <div className="flex flex-col gap-2">
                   <div className="px-2 pt-1 text-[var(--s-fg)]">{item.trigger}</div>
-                  <div className="rounded-[var(--s-r-lg)] bg-[var(--s-surface)] text-[var(--s-fg)]">{item.content}</div>
+                  <div className="rounded-lg bg-[var(--s-surface)] text-[var(--s-fg)]">{item.content}</div>
                 </div>
               </GlassAccordionContent>
             </GlassAccordionItem>

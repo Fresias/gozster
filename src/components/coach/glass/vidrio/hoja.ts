@@ -664,9 +664,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.scale-\[\.4\]):where(.s-vidrio, .s-vidrio *) {
   scale: .4;
 }
-:is(.rotate-180):where(.s-vidrio, .s-vidrio *) {
-  rotate: 180deg;
-}
 :is(.\[transform\:translateX\(-75\%\)\]):where(.s-vidrio, .s-vidrio *) {
   transform: translateX(-75%);
 }
@@ -861,12 +858,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.rounded-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   border-radius: inherit;
 }
-:is(.rounded-\[var\(--s-r-lg\)\]):where(.s-vidrio, .s-vidrio *) {
-  border-radius: var(--s-r-lg);
-}
-:is(.rounded-\[var\(--s-r-sm\)\]):where(.s-vidrio, .s-vidrio *) {
-  border-radius: var(--s-r-sm);
-}
 :is(.rounded-full):where(.s-vidrio, .s-vidrio *) {
   border-radius: calc(infinity * 1px);
 }
@@ -891,16 +882,9 @@ export const HOJA_VIDRIO = String.raw`
   border-style: var(--tw-border-style);
   border-width: 0px;
 }
-:is(.border-t):where(.s-vidrio, .s-vidrio *) {
-  border-top-style: var(--tw-border-style);
-  border-top-width: 1px;
-}
 :is(.border-b):where(.s-vidrio, .s-vidrio *) {
   border-bottom-style: var(--tw-border-style);
   border-bottom-width: 1px;
-}
-:is(.border-\[var\(--s-line\)\]):where(.s-vidrio, .s-vidrio *) {
-  border-color: var(--s-line);
 }
 :is(.border-black\/8):where(.s-vidrio, .s-vidrio *) {
   border-color: color-mix(in srgb, #000 8%, transparent);
@@ -1341,9 +1325,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.text-\[var\(--s-fg-2\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-fg-2);
-}
-:is(.text-\[var\(--s-fg-3\)\]):where(.s-vidrio, .s-vidrio *) {
-  color: var(--s-fg-3);
 }
 :is(.text-\[var\(--s-on-primary\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-on-primary);
@@ -1990,9 +1971,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.focus-visible\:outline-\[\#3291FF\]:focus-visible):where(.s-vidrio, .s-vidrio *) {
   outline-color: #3291FF;
 }
-:is(.focus-visible\:outline-\[var\(--s-primary\)\]:focus-visible):where(.s-vidrio, .s-vidrio *) {
-  outline-color: var(--s-primary);
-}
 :is(.focus-visible\:ring-inset:focus-visible):where(.s-vidrio, .s-vidrio *) {
   --tw-ring-inset: inset;
 }
@@ -2529,13 +2507,6 @@ export const HOJA_VIDRIO = String.raw`
   }
   :is(.\[\@container\(max-height\:340px\)\]\:py-1\.5):where(.s-vidrio, .s-vidrio *) {
     padding-block: calc(var(--spacing) * 1.5);
-  }
-}
-@media (hover:hover) and (pointer:fine) {
-  @media (hover: hover) {
-    :is(.\[\@media\(hover\:hover\)_and_\(pointer\:fine\)\]\:hover\:bg-\[var\(--s-capa-hover\)\]:hover):where(.s-vidrio, .s-vidrio *) {
-      background-color: var(--s-capa-hover);
-    }
   }
 }
 @media (hover:none) {

@@ -4,6 +4,7 @@
 // el de Tailwind. Nadie importa este módulo.
 export const CLASES_DE_PANTALLAS = [
   "[@media(pointer:coarse)]:[&_[role=tab]]:min-h-11",
+  "[@media(pointer:coarse)]:min-h-12",
   "bg-background",
   "bg-muted",
   "border-b",
