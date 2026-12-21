@@ -34,7 +34,8 @@ export function mapaEstadoCobros(
  * GOZS-1693: `cuotaServidor` es la `cuota` que `vista_alumnos` proyecta para el alumno. Mientras no haya
  * fila de `v_estado_alumno` leída para ESE alumno, manda ella: una lectura parcial de la vista (el lote
  * de fichas que trae el hover) o los cobros PAGADO que deja Cobros no la reemplazan por "Sin plan".
- * Un cobro VENCIDO o PENDIENTE de la sesión sigue ganando, igual que en la proyección.
+ * Un cobro VENCIDO o PENDIENTE de la sesión sigue ganando, igual que en la proyección; uno PAGADO
+ * gana sobre una cuota de servidor VENCIDA o PENDIENTE (el pago es más nuevo que la proyección).
  */
 export function resolverEstadoCuotaDirectorio(
   alumno: Pick<Perfil, "id" | "fecha_vencimiento_cuota" | "estado_membresia">,
@@ -48,7 +49,12 @@ export function resolverEstadoCuotaDirectorio(
   if (cobroEstado === "PENDIENTE") return "PENDIENTE";
 
   const fila = estadoAlumnoPorId?.get(alumno.id);
-  if (!fila && cuotaServidor) return cuotaServidor;
+  if (!fila && cuotaServidor) {
+    // Un cobro PAGADO de la sesión (cobrar y volver a Inicio) salda la deuda que la proyección todavía
+    // no vio: gana sobre VENCIDA/PENDIENTE del servidor. Pausa, sin plan y al día no los cambia un pago.
+    if (cobroEstado === "PAGADO" && (cuotaServidor === "VENCIDA" || cuotaServidor === "PENDIENTE")) return "AL_DIA";
+    return cuotaServidor;
+  }
 
   if (estadoAlumnoPorId) {
     if (fila?.al_dia === true) return "AL_DIA";

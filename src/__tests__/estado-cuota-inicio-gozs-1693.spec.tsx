@@ -122,6 +122,19 @@ describe("GOZS-1693 · estado de cuota estable en Inicio", () => {
       expect(badgesPorNombre(html)).toEqual(ESPERADO);
     });
 
+    it("GIVEN cuota de servidor VENCIDA y un cobro PAGADO registrado en la sesión WHEN se vuelve a Inicio THEN muestra 'Al día'", () => {
+      // Cobrar y volver a Inicio antes de que se relea vista_alumnos: con y sin lote parcial de la vista.
+      for (const estadosAlumno of [undefined, [fila(SIN_PLAN, "SIN_CONTRATACION")]]) {
+        const html = renderToStaticMarkup(
+          <CoachStudioView
+            initialDataset={dataset({ estadosAlumno, cobros: [cobro(VENCIDA, "PAGADO", "2026-12-16")] })}
+            coachName="Coach"
+          />,
+        );
+        expect(badgesPorNombre(html)).toEqual({ ...ESPERADO, "Carla Vencida": "Al día" });
+      }
+    });
+
     it("GIVEN el lote completo de v_estado_alumno WHEN se re-renderiza THEN coincide con la cuota del servidor", () => {
       const html = renderToStaticMarkup(
         <CoachStudioView
@@ -164,6 +177,17 @@ describe("GOZS-1693 · estado de cuota estable en Inicio", () => {
       expect(resolverEstadoCuotaDirectorio(perfil(AL_DIA), cobros, parcial, ahora, "AL_DIA")).toBe("AL_DIA");
       expect(resolverEstadoCuotaDirectorio(perfil(SIN_PLAN), null, parcial, ahora, "SIN_PLAN")).toBe("SIN_PLAN");
       expect(resolverEstadoCuotaDirectorio(perfil(EN_PAUSA), null, parcial, ahora, "EN_PAUSA")).toBe("EN_PAUSA");
+    });
+
+    it("un cobro PAGADO de la sesión gana sobre una cuota de servidor VENCIDA o PENDIENTE sin fila (cobrar y volver)", () => {
+      const pagado = new Map([[VENCIDA, "PAGADO" as const]]);
+      const parcial = new Map<string | null, EstadoAlumno>([[AL_DIA, fila(AL_DIA, "AL_DIA")]]);
+      expect(resolverEstadoCuotaDirectorio(perfil(VENCIDA), pagado, null, ahora, "VENCIDA")).toBe("AL_DIA");
+      expect(resolverEstadoCuotaDirectorio(perfil(VENCIDA), pagado, parcial, ahora, "VENCIDA")).toBe("AL_DIA");
+      expect(resolverEstadoCuotaDirectorio(perfil(VENCIDA), pagado, null, ahora, "PENDIENTE")).toBe("AL_DIA");
+      // Un pago no saca de la pausa ni crea un plan: esas cuotas del servidor se mantienen.
+      expect(resolverEstadoCuotaDirectorio(perfil(VENCIDA), pagado, null, ahora, "EN_PAUSA")).toBe("EN_PAUSA");
+      expect(resolverEstadoCuotaDirectorio(perfil(VENCIDA), pagado, parcial, ahora, "SIN_PLAN")).toBe("SIN_PLAN");
     });
 
     it("con fila leída, la vista gana sobre la cuota del servidor (dato más nuevo)", () => {
