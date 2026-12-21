@@ -256,6 +256,11 @@ export function CoachStudioView(props: PropsCoachStudioView = {}) {
 
 const CoachStudioViewMemo = React.memo(CoachStudioViewContenido);
 
+/** GOZS-1693: `cuota` que proyecta el servidor para la fila del directorio (null si no viene). */
+function cuotaDeServidor(alumno: Perfil): "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null {
+  return (alumno as Perfil & { cuota?: "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null }).cuota ?? null;
+}
+
 function CoachStudioViewContenido({
   coachName,
   initialDataset,
@@ -515,18 +520,12 @@ function CoachStudioViewContenido({
     [estadosAlumnoLive],
   );
 
-  // GOZS-1445 / ADR-007 T05b: si el alumno viene de `vista_alumnos` / `sync_studio` con `cuota`
-  // proyectada en servidor y aún no se cargaron cobros/v_estado_alumno en cliente, se usa ese valor.
+  // GOZS-1445 / ADR-007 T05b + GOZS-1693: con `cuota` proyectada en servidor (`vista_alumnos` /
+  // `sync_studio`) Inicio muestra solo esa: el lote lazy de v_estado_alumno (hover) y los cobros de
+  // Cobros no la pisan. Un pago la refresca releyendo el directorio. Sin `cuota` (demo / legado), el resolver.
   const resolverEstadoCuota = React.useCallback(
-    (alumno: Perfil) => {
-      const cuotaVista = (alumno as Perfil & { cuota?: "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null }).cuota;
-      const tieneComercialLocal =
-        Boolean(cobroEstadoPorAlumnoId?.has(alumno.id)) || Boolean(estadoAlumnoPorId?.has(alumno.id));
-      if (!tieneComercialLocal && cuotaVista) {
-        return cuotaVista;
-      }
-      return resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId);
-    },
+    (alumno: Perfil) =>
+      cuotaDeServidor(alumno) ?? resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId),
     [cobroEstadoPorAlumnoId, estadoAlumnoPorId],
   );
 
@@ -1297,7 +1296,8 @@ function CoachStudioViewContenido({
         const isAlDia = estadoCuota === "AL_DIA";
         const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;
         const filaEstado = estadoAlumnoPorId?.get(alumno.id);
-        const usaFuenteComercial = Boolean(estadoAlumnoPorId || cobroEstado);
+        // GOZS-1693: con `cuota` de servidor la etiqueta sale de ella ("Sin plan", "En pausa"), no del "Vencida" por defecto.
+        const usaFuenteComercial = Boolean(estadoAlumnoPorId || cobroEstado || cuotaDeServidor(alumno));
 
         let isPendiente = estadoCuota === "PENDIENTE" || estadoCuota === "EN_PAUSA";
         let cuotaTooltip = isAlDia
