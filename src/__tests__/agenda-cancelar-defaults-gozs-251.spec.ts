@@ -16,7 +16,7 @@ describe("GOZS-251: FE Studio/agenda: cancelar clase (avisa solo si hay inscript
   });
 
   describe("Criterios de Aceptación (Gherkin)", () => {
-    it("GIVEN una clase con y otra sin inscriptos WHEN el coach cancela cada una THEN la primera notifica a todos los inscriptos, la segunda se borra sin mensajes; las clases nuevas nacen sin cupo y de 60 minutos", async () => {
+    it("GIVEN una clase con y otra sin inscriptos WHEN el coach cancela cada una THEN la primera notifica a todos los inscriptos, la segunda queda cancelada (GOZS-1703: tachada, no se borra) sin mensajes; las clases nuevas nacen sin cupo y de 60 minutos", async () => {
       const store = useClasesStore.getState();
       const chatStore = useChatStore.getState();
 
@@ -113,9 +113,9 @@ describe("GOZS-251: FE Studio/agenda: cancelar clase (avisa solo si hay inscript
       const okSin = await useClasesStore.getState().cancelarClase(claseSin.id, "");
       expect(okSin).toBe(true);
 
-      // THEN la segunda se borra sin mensajes
+      // THEN la segunda queda en la agenda como cancelada (GOZS-1703), sin mensajes
       const claseSinActualizada = useClasesStore.getState().clases.find((c) => c.id === claseSin.id);
-      expect(claseSinActualizada).toBeUndefined(); // Se borró completamente
+      expect(claseSinActualizada?.estado).toBe("CANCELADA");
 
       const totalMsgsDespuesSin = Object.values(useChatStore.getState().conversations).reduce(
         (acc, c) => acc + c.mensajes.length,
@@ -137,7 +137,7 @@ describe("GOZS-251: FE Studio/agenda: cancelar clase (avisa solo si hay inscript
 
     it("el diálogo de cancelación adapta el mensaje y no exige motivo si la clase no tiene inscriptos", () => {
       expect(agendaSource).toContain("inscriptosClase.length === 0");
-      expect(agendaSource).toContain("Esta clase no tiene alumnos inscriptos. Se eliminará de la agenda sin enviar mensajes.");
+      expect(agendaSource).toContain("Esta clase no tiene alumnos inscriptos. Queda en la agenda tachada como cancelada, sin enviar mensajes.");
       expect(agendaSource).toContain("Al cancelar, se anularán las reservas de todos los alumnos anotados y se les notificará por chat.");
       expect(agendaSource).toContain("data-testid=\"cancel-class-reason\"");
       expect(agendaSource).toContain("data-testid=\"confirm-cancel-class-btn\"");
