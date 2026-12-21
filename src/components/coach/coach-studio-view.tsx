@@ -104,12 +104,7 @@ import { compararBajaMasReciente, estaDeBaja, formatearFechaBaja } from "@/lib/b
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { FiltroDirectorio, SemillaDirectorio } from "@/services/vista-alumnos-service";
 import { claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/use-vista-alumnos";
-import {
-  mapaEstadoCobros,
-  resolverEstadoCuotaDirectorio,
-  type EstadoCobroAlumno,
-  type EstadoCuotaDirectorio,
-} from "@/lib/estado-cuota-directorio";
+import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
@@ -260,6 +255,11 @@ export function CoachStudioView(props: PropsCoachStudioView = {}) {
 }
 
 const CoachStudioViewMemo = React.memo(CoachStudioViewContenido);
+
+/** GOZS-1693: `cuota` que proyecta el servidor para la fila del directorio (null si no viene). */
+function cuotaDeServidor(alumno: Perfil): "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null {
+  return (alumno as Perfil & { cuota?: "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null }).cuota ?? null;
+}
 
 function CoachStudioViewContenido({
   coachName,
@@ -520,13 +520,12 @@ function CoachStudioViewContenido({
     [estadosAlumnoLive],
   );
 
-  // GOZS-1445 / ADR-007 T05b: si el alumno viene de `vista_alumnos` / `sync_studio` con `cuota`
-  // proyectada en servidor, ese valor manda hasta que llegue SU fila de v_estado_alumno (GOZS-1693).
+  // GOZS-1445 / ADR-007 T05b + GOZS-1693: con `cuota` proyectada en servidor (`vista_alumnos` /
+  // `sync_studio`) Inicio muestra solo esa: el lote lazy de v_estado_alumno (hover) y los cobros de
+  // Cobros no la pisan. Un pago la refresca releyendo el directorio. Sin `cuota` (demo / legado), el resolver.
   const resolverEstadoCuota = React.useCallback(
-    (alumno: Perfil) => {
-      const cuotaVista = (alumno as Perfil & { cuota?: EstadoCuotaDirectorio | null }).cuota ?? null;
-      return resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId, Date.now(), cuotaVista);
-    },
+    (alumno: Perfil) =>
+      cuotaDeServidor(alumno) ?? resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId),
     [cobroEstadoPorAlumnoId, estadoAlumnoPorId],
   );
 
@@ -1297,10 +1296,8 @@ function CoachStudioViewContenido({
         const isAlDia = estadoCuota === "AL_DIA";
         const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;
         const filaEstado = estadoAlumnoPorId?.get(alumno.id);
-        // GOZS-1693: la `cuota` proyectada por el servidor también es fuente comercial: sin esto, un
-        // "Sin plan" / "En pausa" del servidor caía en el badge por defecto ("Vencida") hasta el hover.
-        const cuotaServidor = (alumno as Perfil & { cuota?: EstadoCuotaDirectorio | null }).cuota ?? null;
-        const usaFuenteComercial = Boolean(estadoAlumnoPorId || cobroEstado || cuotaServidor);
+        // GOZS-1693: con `cuota` de servidor la etiqueta sale de ella ("Sin plan", "En pausa"), no del "Vencida" por defecto.
+        const usaFuenteComercial = Boolean(estadoAlumnoPorId || cobroEstado || cuotaDeServidor(alumno));
 
         let isPendiente = estadoCuota === "PENDIENTE" || estadoCuota === "EN_PAUSA";
         let cuotaTooltip = isAlDia
@@ -1386,7 +1383,7 @@ function CoachStudioViewContenido({
         });
 
         const diasParaVencer = !usaFuenteComercial && alumno.fecha_vencimiento_cuota
-          ? -(diasCalendarioAr(alumno.fecha_vencimiento_cuota) ?? 0)
+          ? Math.ceil((new Date(alumno.fecha_vencimiento_cuota).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
           : null;
         const venceProntoTexto =
           isPendiente && diasParaVencer !== null && diasParaVencer >= 0

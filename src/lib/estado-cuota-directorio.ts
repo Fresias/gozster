@@ -1,4 +1,3 @@
-import { diasCalendarioAr } from "@/lib/fechas-ar";
 import type { Perfil } from "@/types/database.types";
 
 /**
@@ -30,33 +29,18 @@ export function mapaEstadoCobros(
   return mapa;
 }
 
-/**
- * GOZS-1693: `cuotaServidor` es la `cuota` que `vista_alumnos` proyecta para el alumno. Mientras no haya
- * fila de `v_estado_alumno` leída para ESE alumno, manda ella: una lectura parcial de la vista (el lote
- * de fichas que trae el hover) o los cobros PAGADO que deja Cobros no la reemplazan por "Sin plan".
- * Un cobro VENCIDO o PENDIENTE de la sesión sigue ganando, igual que en la proyección; uno PAGADO
- * gana sobre una cuota de servidor VENCIDA o PENDIENTE (el pago es más nuevo que la proyección).
- */
 export function resolverEstadoCuotaDirectorio(
   alumno: Pick<Perfil, "id" | "fecha_vencimiento_cuota" | "estado_membresia">,
   cobroEstadoPorAlumnoId: Map<string, EstadoCobroAlumno> | null,
   estadoAlumnoPorId: Map<string | null, { al_dia?: boolean | null; estado?: string | null }> | null,
   ahora: number = Date.now(),
-  cuotaServidor: EstadoCuotaDirectorio | null = null,
 ): EstadoCuotaDirectorio {
   const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;
   if (cobroEstado === "VENCIDO") return "VENCIDA";
   if (cobroEstado === "PENDIENTE") return "PENDIENTE";
 
-  const fila = estadoAlumnoPorId?.get(alumno.id);
-  if (!fila && cuotaServidor) {
-    // Un cobro PAGADO de la sesión (cobrar y volver a Inicio) salda la deuda que la proyección todavía
-    // no vio: gana sobre VENCIDA/PENDIENTE del servidor. Pausa, sin plan y al día no los cambia un pago.
-    if (cobroEstado === "PAGADO" && (cuotaServidor === "VENCIDA" || cuotaServidor === "PENDIENTE")) return "AL_DIA";
-    return cuotaServidor;
-  }
-
   if (estadoAlumnoPorId) {
+    const fila = estadoAlumnoPorId.get(alumno.id);
     if (fila?.al_dia === true) return "AL_DIA";
     if (fila?.estado === "PENDIENTE") return "PENDIENTE";
     if (fila?.estado === "VENCIDA") return "VENCIDA";
@@ -67,9 +51,8 @@ export function resolverEstadoCuotaDirectorio(
   if (cobroEstado === "PAGADO") return "AL_DIA";
 
   if (alumno.fecha_vencimiento_cuota) {
-    // GOZS-1693: días de calendario en hora AR (como `v_estado_alumno`), no milisegundos contra UTC.
-    const atraso = diasCalendarioAr(alumno.fecha_vencimiento_cuota, new Date(ahora));
-    const diffDays = atraso === null ? 0 : -atraso;
+    const vencimiento = new Date(alumno.fecha_vencimiento_cuota);
+    const diffDays = Math.ceil((vencimiento.getTime() - ahora) / (1000 * 60 * 60 * 24));
     if (diffDays > 3) return "AL_DIA";
     if (diffDays >= 0) return "PENDIENTE";
     return "VENCIDA";
