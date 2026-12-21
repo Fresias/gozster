@@ -33,6 +33,7 @@ import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
 import { useCuestionarioPendiente } from "@/components/athlete/cuestionario-inicial-gate";
 import { usarCanalAlumno } from "@/lib/athlete/canales-realtime";
+import { protegerRaizDelHistorial } from "@/lib/athlete/historial-pestanas";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -490,6 +491,9 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     cuestionarioAbierto,
     cuestionarioPendiente,
   });
+
+  // GOZS-1701: Atrás desde la primera pantalla no sale de la app.
+  React.useEffect(() => protegerRaizDelHistorial(), []);
 
   const pendingSeriesCount = React.useMemo(
     () => pendingEvents.filter((ev) => SERIES_SET_ACTIONS.has(ev.action)).length,
