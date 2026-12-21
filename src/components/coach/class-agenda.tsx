@@ -302,7 +302,7 @@ export function ClaseBlock({
         aria-pressed={activa && !cancelada}
         aria-label={`${NOMBRE_ACTIVIDAD[clase.actividad]}, ${horaLocal(clase.inicio)}, ${ocupados} de ${capacidad ?? "sin límite"} cupos${cancelada ? ", Cancelada" : ""}`}
         data-estado={estado}
-        title={`${NOMBRE_ACTIVIDAD[clase.actividad]} · ${horaLocal(clase.inicio)} · ${capacidad !== null ? `${ocupados}/${capacidad}` : `${ocupados} anotados`}${cancelada ? " · Cancelada" : ""}`}
+        title={`${NOMBRE_ACTIVIDAD[clase.actividad]} · ${horaLocal(clase.inicio)} · ${capacidad !== null ? `${ocupados}/${capacidad}` : `${ocupados} anotados`}${cancelada ? " · Cancelada" : ""}${!cancelada && clase.nota?.trim() ? ` · ${clase.nota.trim()}` : ""}`}
         className={`s-agenda-bloque ${vista === "semana" ? "s-agenda-bloque--semana" : ""} ${
           clase.actividad === "FUNCIONAL" ? "s-agenda-bloque--funcional" : "s-agenda-bloque--boxeo"
         } h-full rounded-lg border px-2 py-1 text-left ${colorClasses}`}
@@ -357,6 +357,13 @@ export function ClaseBlock({
             </span>
           )}
         </div>
+
+        {/* GOZS-1704: comentario del entrenador, visible en la agenda */}
+        {!cancelada && clase.nota?.trim() && (
+          <p className="s-agenda-bloque__det m-0 truncate text-xs italic" data-testid="class-block-note">
+            {clase.nota.trim()}
+          </p>
+        )}
 
         {/* Línea 3 (Solo en Vista Día) */}
         {vista === "dia" && capacidad !== null && !cancelada && (
@@ -592,6 +599,12 @@ export function ClassAgenda({
     const c = initialClaseId ? lista.find((item) => item.id === initialClaseId) : (initialEditDialogOpen ? lista[0] : null);
     return c ? (c.capacidad ?? 6) : 6;
   });
+  // GOZS-1704: el comentario de la clase también se edita desde «Editar clase».
+  const [editNota, setEditNota] = React.useState<string>(() => {
+    const lista = clases;
+    const c = initialClaseId ? lista.find((item) => item.id === initialClaseId) : (initialEditDialogOpen ? lista[0] : null);
+    return c?.nota ?? "";
+  });
 
   const abrirDialogoEditar = React.useCallback((clase: Clase) => {
     setClaseAEditar(clase);
@@ -601,6 +614,7 @@ export function ClassAgenda({
     setEditDuracion(clase.duracion_minutos || 60);
     setEditSinLimite(clase.capacidad === null);
     setEditCapacidad(clase.capacidad ?? 6);
+    setEditNota(clase.nota ?? "");
     setEditarErrorLocal(null);
     setEditDialogAbierto(true);
   }, []);
@@ -619,6 +633,7 @@ export function ClassAgenda({
       inicio: nuevoInicio,
       duracion_minutos: editDuracion || 60,
       capacidad: capacidadFinal,
+      nota: editNota,
     });
     setGuardandoEdicion(false);
 
@@ -2532,7 +2547,7 @@ export function ClassAgenda({
                 Editar clase
               </DialogTitle>
               <DialogDescription id="editar-clase-descripcion">
-                Modificá la actividad, fecha, horario, duración y cupo de la clase.
+                Modificá la actividad, fecha, horario, duración, cupo y comentario de la clase.
               </DialogDescription>
             </DialogHeader>
 
@@ -2676,6 +2691,22 @@ export function ClassAgenda({
                     </StudioInput>
                   ) : null
                 }
+              </Field>
+
+              <Field
+                label="Comentario para los alumnos (opcional)"
+                htmlFor="edit-nota"
+                counter={`${editNota.length}/${MAX_LARGO_NOTA_CLASE}`}
+              >
+                <Textarea
+                  id="edit-nota"
+                  rows={2}
+                  maxLength={MAX_LARGO_NOTA_CLASE}
+                  value={editNota}
+                  onChange={(e) => setEditNota(e.target.value)}
+                  placeholder="Ej: Hoy trabajamos circuito de piernas"
+                  data-testid="edit-class-note"
+                />
               </Field>
             </DialogBody>
 

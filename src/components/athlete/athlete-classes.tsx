@@ -391,7 +391,8 @@ export function AthleteClasses() {
               <span className="a-t-sec a-muted" data-testid="class-spots">
                 {clase.duracion_minutos} min · {textoCupo(clase.capacidad, libres)}
               </span>
-              {(estado === "RESERVADA" || estado === "RESERVADA_INICIADA") &&
+              {/* GOZS-1704: el comentario del entrenador se ve en toda clase no cancelada, reservada o no. */}
+              {estado !== "CANCELADA" &&
                 Boolean(clase.nota?.trim()) && (
                   <p className="a-t-sec" data-testid="clase-reservada-nota">
                     {clase.nota!.trim()}
