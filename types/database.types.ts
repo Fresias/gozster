@@ -898,6 +898,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"sparring_box": {
+                  Row: {
+                    "alumno_id": string,"created_at": string,"fecha": string,"id": string,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alumno_id": string,"created_at"?: string,"fecha": string,"id"?: string,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "alumno_id"?: string,"created_at"?: string,"fecha"?: string,"id"?: string,"reserva_id"?: string,"rounds"?: number,"sensacion"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sparring_box_alumno_id_fkey"
+      columns: ["alumno_id"]
+isOneToOne: false
+      referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sparring_box_reserva_id_fkey"
+      columns: ["reserva_id"]
+isOneToOne: true
+      referencedRelation: "reservas"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sustituciones_ejercicios": {
                   Row: {
                     "created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_original_id": string,"ejercicio_sustituto_id": string,"id": string,"motivo": string | null,"plan_id": string,"reporte_dolor_id": string | null,"responsable_id": string | null

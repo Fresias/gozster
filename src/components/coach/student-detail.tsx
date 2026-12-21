@@ -1,5 +1,6 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
+import { SparringAlumnoPanel } from "@/components/coach/sparring-alumno-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import {
   type CanvasLayoutV2,
@@ -3252,6 +3253,10 @@ export function StudentDetail({
                       .filter((a) => a.alumno_id === alumno.id)
                       .map((a) => `${a.actividad}:${a.veces_por_semana}:${a.pase_libre}:${a.sin_dias_fijos}`)
                       .join("|")}
+                  />
+                  <SparringAlumnoPanel
+                    alumnoId={alumno.id}
+                    tieneBoxeo={alumnoActividadesStudio.some((a) => a.alumno_id === alumno.id && a.actividad === "BOXEO")}
                   />
                 </>
               ) : undefined
