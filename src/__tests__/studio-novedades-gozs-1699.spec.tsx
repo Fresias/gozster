@@ -138,7 +138,7 @@ describe("GOZS-1699 · ícono de novedades", () => {
 });
 
 describe("GOZS-1699 · dónde aparece", () => {
-  it("GIVEN el header de Studio THEN muestra el ícono de novedades (escritorio y celular)", () => {
+  it("GIVEN el header de Studio THEN guarda el lugar del ícono en el HTML inicial (fuera del JS inicial)", () => {
     const html = renderToStaticMarkup(
       <StudioShell>
         <div>contenido</div>
@@ -146,8 +146,29 @@ describe("GOZS-1699 · dónde aparece", () => {
     );
     const encabezados = html.match(/<header[\s\S]*?<\/header>/g) ?? [];
     expect(encabezados.length).toBe(2);
-    expect(encabezados[0]).toContain('data-testid="topbar-novedades-btn"');
-    expect(encabezados[1]).toContain('data-testid="mobile-novedades-btn"');
+    for (const cab of encabezados) expect(cab).toContain('class="s-cab__hueco"');
+  });
+
+  it("GIVEN Studio cargado THEN el header muestra el ícono de novedades (escritorio y celular)", async () => {
+    // Entorno node: lo mínimo de `window` que usan los efectos del armazón al montar.
+    const sinAccion = () => {};
+    vi.stubGlobal("window", {
+      matchMedia: () => ({ matches: false, addEventListener: sinAccion, removeEventListener: sinAccion }),
+      addEventListener: sinAccion,
+      removeEventListener: sinAccion,
+      requestAnimationFrame: () => 0,
+      cancelAnimationFrame: sinAccion,
+      scrollY: 0,
+      location: { pathname: "/studio", search: "" },
+    });
+    const r = render(
+      <StudioShell>
+        <div>contenido</div>
+      </StudioShell>,
+    );
+    await vi.dynamicImportSettled();
+    expect(r.getByTestId("topbar-novedades-btn").getAttribute("aria-label")).toMatch(/^Novedades/);
+    expect(r.getByTestId("mobile-novedades-btn").getAttribute("aria-label")).toMatch(/^Novedades/);
   });
 
   it("GIVEN Athlete THEN no tiene ese ícono", () => {

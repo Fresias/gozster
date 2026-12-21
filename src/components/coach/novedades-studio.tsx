@@ -3,7 +3,7 @@
 import * as React from "react";
 import { StudioIconButton } from "@/components/coach/glass";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Sparkles } from "@/components/ui/icons";
+import { Lightbulb } from "@/components/ui/icons";
 import {
   NOVEDADES_STUDIO,
   contarNovedadesSinLeer,
@@ -53,7 +53,7 @@ export function NovedadesStudio({
         title="Novedades"
         className="relative"
       >
-        <Sparkles className="s-ic s-ic-20" aria-hidden="true" />
+        <Lightbulb className="s-ic s-ic-20" aria-hidden="true" />
         {sinLeer > 0 && (
           <span
             data-testid={`${testIdPrefijo}-dot`}
