@@ -540,6 +540,8 @@ interface ClasesState {
       inicio?: string;
       duracion_minutos?: number;
       capacidad?: number | null;
+      /** GOZS-1704: comentario del entrenador para los alumnos; vacío lo borra. */
+      nota?: string | null;
     },
   ) => Promise<boolean>;
   editarClase: (
@@ -2358,9 +2360,17 @@ export const useClasesStore = create<ClasesState>()(
           return false;
         }
 
+        const notaLimpia =
+          datos.nota === undefined ? undefined : datos.nota?.trim() ? datos.nota.trim() : null;
+        if (notaLimpia && notaLimpia.length > MAX_LARGO_NOTA_CLASE) {
+          set({ error: `La nota no puede superar los ${MAX_LARGO_NOTA_CLASE} caracteres.` });
+          return false;
+        }
+
         const updatedAt = new Date().toISOString();
         let claseActualizada: Clase = {
           ...claseExistente,
+          ...(notaLimpia !== undefined ? { nota: notaLimpia } : {}),
           ...(datos.actividad !== undefined ? { actividad: datos.actividad } : {}),
           ...(datos.inicio !== undefined ? { inicio: datos.inicio } : {}),
           ...(datos.duracion_minutos !== undefined
@@ -2380,6 +2390,7 @@ export const useClasesStore = create<ClasesState>()(
           if (datos.inicio !== undefined) payload.inicio = datos.inicio;
           if (datos.duracion_minutos !== undefined) payload.duracion_minutos = datos.duracion_minutos;
           if (datos.capacidad !== undefined) payload.capacidad = datos.capacidad;
+          if (notaLimpia !== undefined) payload.nota = notaLimpia;
 
           const { data, error } = await supabase
             .from("clases")
