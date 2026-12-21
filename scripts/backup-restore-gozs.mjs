@@ -104,6 +104,8 @@ export const TABLAS = [
   { nombre: "clases_profesores", fks: { clase_id: "clases", profesor_id: "perfiles" } },
   { nombre: "reservas", fks: { alumno_id: "perfiles", clase_id: "clases" } },
   { nombre: "feedback_clase", fks: { reserva_id: "reservas" } },
+  // GOZS-1705: sparring de alumnos de Boxeo, una fila por reserva.
+  { nombre: "sparring_box", fks: { reserva_id: "reservas", alumno_id: "perfiles" } },
   { nombre: "logros_racha", fks: { alumno_id: "perfiles" } },
   { nombre: "consentimientos_datos", fks: {} },
   {

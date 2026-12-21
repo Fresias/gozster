@@ -2601,6 +2601,8 @@ http
         else if (tabla === "v_prs") sourceRows = derivePrs();
         else if (tabla === "ejercicios_sustitutos_molestia") sourceRows = defaultSustitutosMolestia;
         else if (tabla === "ejercicios_avisos_bloque") sourceRows = defaultAvisosBloque;
+        // GOZS-1705: sin fixture, PostgREST devuelve [] (no `{}`): el panel de sparring muestra vacío.
+        else if (tabla === "sparring_box") sourceRows = [];
       }
       if (Array.isArray(sourceRows)) {
         // OPT-12: PostgREST corta en `max_rows` (supabase/config.toml) sin error; el stub también.
