@@ -114,6 +114,8 @@
 .theme-studio[data-v3] .s-cab[data-scroll="true"] { background: var(--s-surface); border-bottom-color: var(--s-line-soft); box-shadow: var(--s-elev-2); }
 .theme-studio[data-v3] .s-cab__fin { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .theme-studio[data-v3] .s-cab__busca { width: 280px; }
+/* GOZS-1699: lugar del ícono de novedades mientras su módulo baja (diferido): el encabezado no salta */
+.theme-studio[data-v3] .s-cab__hueco { width: var(--s-h-md); height: var(--s-h-md); flex: none; }
 @media (max-width: 767px) {
   .theme-studio[data-v3] .s-cab { padding: 0 16px; }
   .theme-studio[data-v3] .s-cab__busca { display: none; }

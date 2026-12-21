@@ -111,6 +111,11 @@ let hojaMasCargada: HojaMasComponente | null = null;
 // Carga a mano (como la hoja «Más»): un chunk que no baja sin señal no rompe el armazón.
 const cargarChatSincronizacion = () => import("@/components/coach/chat-sincronizacion");
 type ModuloChatSincronizacion = Awaited<ReturnType<typeof cargarChatSincronizacion>>;
+// GOZS-1699: el ícono de novedades (con su pop-up y el changelog) baja después de hidratar, fuera del
+// presupuesto de JS inicial (ADR-007 T03). Hasta entonces el encabezado guarda su lugar con un hueco.
+const cargarNovedades = () => import("@/components/coach/novedades-studio");
+type NovedadesComponente = Awaited<ReturnType<typeof cargarNovedades>>["NovedadesStudio"];
+const huecoNovedades = <span className="s-cab__hueco" aria-hidden="true" />;
 /** Olvida la conversación elegida al abrir el chat general. */
 const olvidarConversacionChat = () => elegirConversacionChat(null);
 
@@ -244,12 +249,17 @@ export function StudioShell({
 
   const [unreadMessagesCount, setUnreadMessagesCount] = React.useState(0);
   const [chatSincronizacion, setChatSincronizacion] = React.useState<ModuloChatSincronizacion | null>(null);
+  const [Novedades, setNovedades] = React.useState<NovedadesComponente | null>(null);
   React.useEffect(() => {
     let vigente = true;
     void cargarChatSincronizacion().then(
       (m) => {
         if (vigente) setChatSincronizacion(m);
       },
+      () => {},
+    );
+    void cargarNovedades().then(
+      (m) => vigente && setNovedades(() => m.NovedadesStudio),
       () => {},
     );
     return () => {
@@ -1335,6 +1345,9 @@ export function StudioShell({
               )}
             </StudioIconButton>
 
+            {/* Novedades de Studio (GOZS-1699) */}
+            {Novedades ? <Novedades /> : huecoNovedades}
+
             <StudioThemeToggle />
           </div>
         </header>
@@ -1352,6 +1365,8 @@ export function StudioShell({
           </div>
 
           <div className="s-cab__fin">
+            {Novedades ? <Novedades testIdPrefijo="mobile-novedades" /> : huecoNovedades}
+
             {/* Buscador rápido móvil (ventana nativa: fuera de fase, L01-P09) */}
             <IconButton
               variant="outline"
