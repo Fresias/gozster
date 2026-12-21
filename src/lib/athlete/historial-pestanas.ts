@@ -12,6 +12,12 @@
 
 type EstadoHistorial = Record<string, unknown> | null;
 
+/** `pushState`/`replaceState` del navegador, sin el reemplazo que instala Next. */
+function historialNativo(): Pick<History, "pushState" | "replaceState"> | undefined {
+  if (typeof window === "undefined" || !window.history) return undefined;
+  return typeof History === "undefined" ? window.history : History.prototype;
+}
+
 function estadoDeNext(): Record<string, unknown> {
   const estado = window.history.state as EstadoHistorial;
   if (!estado) return {};
@@ -25,8 +31,9 @@ function estadoDeNext(): Record<string, unknown> {
  * (`gozNivel`) ni de raíz: la pestaña nueva empieza en el nivel 0.
  */
 export function crearEntradaDePestana(href: string): void {
-  if (window.location.pathname === href) return;
-  History.prototype.pushState.call(window.history, estadoDeNext(), "", href);
+  const nativo = historialNativo();
+  if (!nativo || window.location.pathname === href) return;
+  nativo.pushState.call(window.history, estadoDeNext(), "", href);
 }
 
 const MARCA_RAIZ = "gozRaiz";
@@ -45,16 +52,18 @@ function enLaRaiz(): boolean {
  * interacción; un segundo Atrás sin tocar nada sí sale (no es una trampa).
  */
 export function protegerRaizDelHistorial(): () => void {
+  const nativo = historialNativo();
+  if (!nativo) return () => {};
   if (!raizMarcada) {
     raizMarcada = true;
-    History.prototype.replaceState.call(
+    nativo.replaceState.call(
       window.history,
       { ...(window.history.state ?? {}), [MARCA_RAIZ]: true },
       "",
     );
   }
   const alInteractuar = () => {
-    if (enLaRaiz()) History.prototype.pushState.call(window.history, estadoDeNext(), "");
+    if (enLaRaiz()) nativo.pushState.call(window.history, estadoDeNext(), "");
   };
   window.addEventListener("pointerup", alInteractuar, true);
   window.addEventListener("keydown", alInteractuar, true);
