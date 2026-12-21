@@ -258,6 +258,8 @@ body:has(.theme-athlete[data-v7]) {
 
 /* Base de fuente y superficie */
 .theme-athlete[data-v7] {
+  /* Zona segura superior (GOZS-1689); 0 sin inset */
+  --a-safe-top: env(safe-area-inset-top, 0px);
   background: var(--a-bg);
   color: var(--a-fg);
   font-family: var(--a-f-sans), "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -2,6 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "./icons";
 import { usePresencia } from "./use-presencia";
+import { EnDialogoContext } from "./en-dialogo";
 
 interface DialogContextValue {
   open: boolean;
@@ -329,7 +330,9 @@ export const DialogContent = React.forwardRef<
         )}
         {...props}
       >
-        <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
+        <EnDialogoContext.Provider value>
+          <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
+        </EnDialogoContext.Provider>
         {hideClose ? null : (
           <button
             type="button"

@@ -105,7 +105,10 @@
     padding-bottom: env(safe-area-inset-bottom);
     animation: s-hoja-entra var(--s-mo-espacial);
   }
-  .theme-studio[data-v3] .s-dialogo--completa { height: 100dvh; max-height: none; border-radius: 0; }
+  .theme-studio[data-v3] .s-dialogo--completa { height: 100dvh; max-height: none; border-radius: 0; padding-top: var(--s-safe-top); }
+  /* GOZS-1689: el cierre es absoluto (no lo baja el relleno) y el modo libre trae su propio relleno */
+  .theme-studio[data-v3] .s-dialogo.s-dialogo--completa .s-dialogo__cerrar { top: calc(12px + var(--s-safe-top)); }
+  .theme-studio[data-v3] .s-dialogo.s-dialogo--completa.s-dialogo--libre { padding-top: calc(20px + var(--s-safe-top)); }
   .theme-studio[data-v3] .s-velo[data-saliendo] .s-dialogo,
   .theme-studio[data-v3] .s-velo[data-saliendo] .s-panel { animation: s-hoja-sale var(--s-mo-sale) forwards; }
   .theme-studio[data-v3] .s-dialogo__cab { padding: 16px 12px 12px 16px; }
@@ -120,7 +123,7 @@
   }
   .theme-studio[data-v3] .s-dialogo--completa::before { display: none; }
   /* El panel con secciones ocupa la pantalla entera (cabecera, lista y redacción fijas) */
-  .theme-studio[data-v3] .s-panel--secciones { height: 100dvh; max-height: none; border-radius: 0; }
+  .theme-studio[data-v3] .s-panel--secciones { height: 100dvh; max-height: none; border-radius: 0; padding-top: var(--s-safe-top); }
   .theme-studio[data-v3] .s-panel--secciones::before { display: none; }
 }
 

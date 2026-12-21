@@ -117,6 +117,8 @@
 @media (max-width: 767px) {
   .theme-studio[data-v3] .s-cab { padding: 0 16px; }
   .theme-studio[data-v3] .s-cab__busca { display: none; }
+  /* GOZS-1689: el encabezado móvil crece con la zona segura; su fondo cubre la barra de estado */
+  .theme-studio[data-v3] .s-cab--movil { height: calc(56px + var(--s-safe-top)); padding-top: var(--s-safe-top); }
 }
 
 /* ───────── Contenido ───────── */

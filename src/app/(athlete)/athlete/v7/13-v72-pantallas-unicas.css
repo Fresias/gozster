@@ -438,7 +438,7 @@
   }
 
   .theme-athlete[data-v7] .a-dk-cierre .a-dk-in {
-    padding-top: 28px;
+    padding-top: calc(28px + var(--a-safe-top, 0px));
     padding-bottom: 20px;
   }
 

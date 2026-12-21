@@ -138,7 +138,7 @@ export function AthletePreviewModal({
     >
       {/* Banner superior claro de modo entrenador */}
       <header
-        className="sticky top-0 z-30 w-full border-b border-primary/30 bg-primary/10 px-4 py-3 backdrop-blur-md shadow-xs"
+        className="sticky top-0 z-30 w-full border-b border-primary/30 bg-primary/10 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] backdrop-blur-md shadow-xs"
         data-testid="banner-modo-entrenador"
       >
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 text-xs sm:text-sm font-semibold text-primary">

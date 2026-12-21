@@ -7,6 +7,10 @@
 .theme-studio[data-v3] {
   color-scheme: light;
 
+  /* ── Zona segura superior (GOZS-1689): PWA instalada en iOS con barra de estado translúcida.
+     Sin inset (escritorio, navegador, Android estándar) vale 0 y nada cambia. */
+  --s-safe-top: env(safe-area-inset-top, 0px);
+
   /* ── Superficies ── */
   --s-bg: #FAFAFA;            /* = athlete --a-bg */
   --s-surface: #FFFFFF;       /* = --a-surface */
