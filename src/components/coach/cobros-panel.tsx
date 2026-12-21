@@ -1059,6 +1059,9 @@ export function CobrosPanel({
         headerClassName: "text-right",
         cell: ({ row }) => {
           const esPagado = row.estado === "PAGADO";
+          // GOZS-1696: con la cuota vencida la acción directa es «Renovar» (mismo modal, alumno cargado).
+          const esVencido = !esPagado && esCobroVencido(row, hoyIso);
+          const etiquetaPago = esVencido ? "Renovar" : "Registrar pago";
           return (
             <div
               className="flex items-center justify-end gap-2"
@@ -1081,7 +1084,7 @@ export function CobrosPanel({
                       }
                     : {
                         id: "pago",
-                        etiqueta: "Registrar pago",
+                        etiqueta: etiquetaPago,
                         icono: <CreditCard aria-hidden="true" />,
                         deshabilitada: accionEnCurso === row.contratacionId,
                         onSelect: () => abrirModalPago(row),
@@ -1115,13 +1118,15 @@ export function CobrosPanel({
                 </Button>
               ) : (
                 <Button
-                  variant="outline"
+                  variant={esVencido ? "default" : "outline"}
                   size="sm"
                   disabled={accionEnCurso === row.contratacionId}
                   onClick={(e) => abrirModalPago(row, e.currentTarget)}
                   data-testid="registrar-pago-btn"
+                  data-accion={esVencido ? "renovar" : "registrar"}
+                  aria-label={esVencido ? `Renovar cuota de ${row.alumnoNombre}` : undefined}
                 >
-                  Registrar pago
+                  {etiquetaPago}
                 </Button>
               )}
 
