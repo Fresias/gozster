@@ -38,7 +38,6 @@ function AcordeonPlano({ items, defaultValue, className, "aria-label": ariaLabel
               title={item.trigger}
               open={abierto}
               onOpenChange={(sig) => cambiar(item.value, sig)}
-              className="s-acordeon-studio"
             >
               {abierto ? item.content : null}
             </Collapsible>
