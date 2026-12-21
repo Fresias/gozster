@@ -360,7 +360,7 @@ export function ClaseBlock({
 
         {/* GOZS-1704: comentario del entrenador, visible en la agenda */}
         {!cancelada && clase.nota?.trim() && (
-          <p className="s-agenda-bloque__det m-0 truncate text-xs italic" data-testid="class-block-note">
+          <p className="s-agenda-bloque__det m-0 truncate text-xs" data-testid="class-block-note">
             {clase.nota.trim()}
           </p>
         )}
