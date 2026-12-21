@@ -532,6 +532,7 @@ export type Reserva = Tables<"reservas">;
 export type FeedbackClase = Tables<"feedback_clase">;
 export type FeedbackClaseInsert = TablesInsert<"feedback_clase">;
 export type FeedbackClaseUpdate = TablesUpdate<"feedback_clase">;
+export type SparringBox = Tables<"sparring_box">;
 export type ClaseFija = Tables<"clases_fijas">;
 /** PR por clase que arma el ranking a partir de `v_prs` (ver src/lib/ranking-prs.ts). */
 export interface RankingPR {

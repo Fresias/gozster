@@ -107,6 +107,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/agenda/page.tsx": "L06",
   "src/components/coach/class-agenda.tsx": "L06",
   "src/components/coach/clases-fijas-panel.tsx": "L06",
+  "src/components/coach/sparring-alumno-panel.tsx": "L06",
   "src/components/coach/activity-labels.tsx": "L06",
   // L07 · Rutinas y ejercicios
   "src/app/(coach)/studio/rutinas/page.tsx": "L07",
