@@ -28,6 +28,7 @@ export const CLASES_DE_PANTALLAS = [
   "min-h-14",
   "ml-auto",
   "mt-2",
+  "mt-3",
   "pb-2.5",
   "relative",
   "self-center",

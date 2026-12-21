@@ -297,6 +297,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.mt-2\.5):where(.s-vidrio, .s-vidrio *) {
   margin-top: calc(var(--spacing) * 2.5);
 }
+:is(.mt-3):where(.s-vidrio, .s-vidrio *) {
+  margin-top: calc(var(--spacing) * 3);
+}
 :is(.-mb-1):where(.s-vidrio, .s-vidrio *) {
   margin-bottom: calc(var(--spacing) * -1);
 }
@@ -661,6 +664,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.scale-\[\.4\]):where(.s-vidrio, .s-vidrio *) {
   scale: .4;
 }
+:is(.rotate-180):where(.s-vidrio, .s-vidrio *) {
+  rotate: 180deg;
+}
 :is(.\[transform\:translateX\(-75\%\)\]):where(.s-vidrio, .s-vidrio *) {
   transform: translateX(-75%);
 }
@@ -685,6 +691,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.touch-pan-y):where(.s-vidrio, .s-vidrio *) {
   --tw-pan-y: pan-y;
   touch-action: var(--tw-pan-x, ) var(--tw-pan-y, ) var(--tw-pinch-zoom, );
+}
+:is(.\[touch-action\:manipulation\]):where(.s-vidrio, .s-vidrio *) {
+  touch-action: manipulation;
 }
 :is(.touch-manipulation):where(.s-vidrio, .s-vidrio *) {
   touch-action: manipulation;
@@ -770,6 +779,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.gap-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   gap: inherit;
 }
+:is(:where(.space-y-2 > :not(:last-child))):where(.s-vidrio, .s-vidrio *) {
+  --tw-space-y-reverse: 0;
+  margin-block-start: calc(calc(var(--spacing) * 2) * var(--tw-space-y-reverse));
+  margin-block-end: calc(calc(var(--spacing) * 2) * calc(1 - var(--tw-space-y-reverse)));
+}
 :is(.gap-x-2):where(.s-vidrio, .s-vidrio *) {
   column-gap: calc(var(--spacing) * 2);
 }
@@ -847,6 +861,12 @@ export const HOJA_VIDRIO = String.raw`
 :is(.rounded-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   border-radius: inherit;
 }
+:is(.rounded-\[var\(--s-r-lg\)\]):where(.s-vidrio, .s-vidrio *) {
+  border-radius: var(--s-r-lg);
+}
+:is(.rounded-\[var\(--s-r-sm\)\]):where(.s-vidrio, .s-vidrio *) {
+  border-radius: var(--s-r-sm);
+}
 :is(.rounded-full):where(.s-vidrio, .s-vidrio *) {
   border-radius: calc(infinity * 1px);
 }
@@ -871,9 +891,16 @@ export const HOJA_VIDRIO = String.raw`
   border-style: var(--tw-border-style);
   border-width: 0px;
 }
+:is(.border-t):where(.s-vidrio, .s-vidrio *) {
+  border-top-style: var(--tw-border-style);
+  border-top-width: 1px;
+}
 :is(.border-b):where(.s-vidrio, .s-vidrio *) {
   border-bottom-style: var(--tw-border-style);
   border-bottom-width: 1px;
+}
+:is(.border-\[var\(--s-line\)\]):where(.s-vidrio, .s-vidrio *) {
+  border-color: var(--s-line);
 }
 :is(.border-black\/8):where(.s-vidrio, .s-vidrio *) {
   border-color: color-mix(in srgb, #000 8%, transparent);
@@ -1031,6 +1058,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.p-1\.5):where(.s-vidrio, .s-vidrio *) {
   padding: calc(var(--spacing) * 1.5);
 }
+:is(.p-2\!):where(.s-vidrio, .s-vidrio *) {
+  padding: calc(var(--spacing) * 2) !important;
+}
 :is(.p-4):where(.s-vidrio, .s-vidrio *) {
   padding: calc(var(--spacing) * 4);
 }
@@ -1129,6 +1159,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.pe-8):where(.s-vidrio, .s-vidrio *) {
   padding-inline-end: calc(var(--spacing) * 8);
+}
+:is(.pt-1):where(.s-vidrio, .s-vidrio *) {
+  padding-top: var(--spacing);
 }
 :is(.pt-2):where(.s-vidrio, .s-vidrio *) {
   padding-top: calc(var(--spacing) * 2);
@@ -1308,6 +1341,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.text-\[var\(--s-fg-2\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-fg-2);
+}
+:is(.text-\[var\(--s-fg-3\)\]):where(.s-vidrio, .s-vidrio *) {
+  color: var(--s-fg-3);
 }
 :is(.text-\[var\(--s-on-primary\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-on-primary);
@@ -1954,6 +1990,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.focus-visible\:outline-\[\#3291FF\]:focus-visible):where(.s-vidrio, .s-vidrio *) {
   outline-color: #3291FF;
 }
+:is(.focus-visible\:outline-\[var\(--s-primary\)\]:focus-visible):where(.s-vidrio, .s-vidrio *) {
+  outline-color: var(--s-primary);
+}
 :is(.focus-visible\:ring-inset:focus-visible):where(.s-vidrio, .s-vidrio *) {
   --tw-ring-inset: inset;
 }
@@ -2492,12 +2531,22 @@ export const HOJA_VIDRIO = String.raw`
     padding-block: calc(var(--spacing) * 1.5);
   }
 }
+@media (hover:hover) and (pointer:fine) {
+  @media (hover: hover) {
+    :is(.\[\@media\(hover\:hover\)_and_\(pointer\:fine\)\]\:hover\:bg-\[var\(--s-capa-hover\)\]:hover):where(.s-vidrio, .s-vidrio *) {
+      background-color: var(--s-capa-hover);
+    }
+  }
+}
 @media (hover:none) {
   :is(.\[\@media\(hover\:none\)\]\:opacity-100):where(.s-vidrio, .s-vidrio *) {
     opacity: 100%;
   }
 }
 @media (pointer:coarse) {
+  :is(.\[\@media\(pointer\:coarse\)\]\:min-h-12):where(.s-vidrio, .s-vidrio *) {
+    min-height: calc(var(--spacing) * 12);
+  }
   :is(.\[\@media\(pointer\:coarse\)\]\:\[\&_\[role\=tab\]\]\:min-h-11 [role=tab]):where(.s-vidrio, .s-vidrio *) {
     min-height: calc(var(--spacing) * 11);
   }
@@ -2614,6 +2663,11 @@ export const HOJA_VIDRIO = String.raw`
 @property --tw-pinch-zoom {
   syntax: "*";
   inherits: false;
+}
+@property --tw-space-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
 }
 @property --tw-border-style {
   syntax: "*";
@@ -2841,6 +2895,7 @@ export const HOJA_VIDRIO = String.raw`
       --tw-pan-x: initial;
       --tw-pan-y: initial;
       --tw-pinch-zoom: initial;
+      --tw-space-y-reverse: 0;
       --tw-border-style: solid;
       --tw-leading: initial;
       --tw-font-weight: initial;
