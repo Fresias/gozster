@@ -5,6 +5,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { Calendar, Dumbbell, History, TrendingUp } from "@/components/athlete/icons";
 import { Loader2 } from "@/components/ui/icons";
+import { crearEntradaDePestana } from "@/lib/athlete/historial-pestanas";
 
 export const SECCIONES_ATHLETE = [
   { href: "/athlete", label: "Entrenar", Icon: Dumbbell },
@@ -74,6 +75,11 @@ export function AthleteBottomNav() {
             key={href}
             href={href}
             aria-current={activo ? "page" : undefined}
+            onClick={(e) => {
+              // GOZS-1701: la entrada de la pestaña nace en el toque (WebKit saltea las tardías al retroceder).
+              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              crearEntradaDePestana(href);
+            }}
           >
             <AthleteNavLinkContent Icon={Icon} label={label} />
           </Link>

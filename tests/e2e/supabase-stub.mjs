@@ -1459,12 +1459,12 @@ http
             }
             bloqueInicio("kpis_mes", { desde: `${hoyIso.slice(0, 7)}-01`, hasta: hoyIso, fila });
           }
-          // Clases del día de Buenos Aires (como `private.studio_bloque_clases_hoy`), sin canceladas.
+          // Clases del día de Buenos Aires (como `private.studio_bloque_clases_hoy`), canceladas incluidas (GOZS-1703).
           const hoyClases = getHoyArgentinaIso();
           const diaBA = (iso) =>
             new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(iso));
           const clasesHoy = (Array.isArray(fixtures.clases) ? fixtures.clases : [])
-            .filter((c) => c.estado !== "CANCELADA" && c.inicio && diaBA(c.inicio) === hoyClases)
+            .filter((c) => c.inicio && diaBA(c.inicio) === hoyClases)
             .sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)) || String(a.id).localeCompare(String(b.id)));
           const idsHoy = new Set(clasesHoy.map((c) => c.id));
           const reservasHoy = (Array.isArray(fixtures.reservas) ? fixtures.reservas : [])
@@ -2601,6 +2601,8 @@ http
         else if (tabla === "v_prs") sourceRows = derivePrs();
         else if (tabla === "ejercicios_sustitutos_molestia") sourceRows = defaultSustitutosMolestia;
         else if (tabla === "ejercicios_avisos_bloque") sourceRows = defaultAvisosBloque;
+        // GOZS-1705: sin fixture, PostgREST devuelve [] (no `{}`): el panel de sparring muestra vacío.
+        else if (tabla === "sparring_box") sourceRows = [];
       }
       if (Array.isArray(sourceRows)) {
         // OPT-12: PostgREST corta en `max_rows` (supabase/config.toml) sin error; el stub también.

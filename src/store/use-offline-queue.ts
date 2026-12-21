@@ -86,12 +86,12 @@ export const OFFLINE_QUEUE_RECHAZO_CONTEXTO = "offline_queue_rechazo";
 const MAX_ERROR_RECHAZO_LEN = 500;
 
 type ErrorSupabaseMin = { code?: string; message?: string };
-type SendOutcome =
+export type SendOutcome =
   | { status: "ok" }
   | { status: "retry" }
   | { status: "rejected"; error?: ErrorSupabaseMin | null; motivo?: string; tabla?: string };
 
-const toOutcome = (error: ErrorSupabaseMin | null, tabla: string): SendOutcome => {
+export const toOutcome = (error: ErrorSupabaseMin | null, tabla: string): SendOutcome => {
   const status = toResult(error);
   return status === "rejected"
     ? { status: "rejected", error, motivo: "supabase_rejected", tabla }
@@ -621,6 +621,7 @@ async function sendFeedbackClaseEvent(ev: OfflineSyncEvent): Promise<SendOutcome
   return toOutcome(res.error, "feedback_clase");
 }
 
+
 async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   const p = ev.payload as {
     alumnoId?: string;
@@ -721,6 +722,8 @@ async function sendUpdateNivelVistaEvent(ev: OfflineSyncEvent): Promise<SendOutc
 const SENDERS: Record<string, (ev: OfflineSyncEvent) => Promise<SendOutcome>> = {
   ENVIAR_MENSAJE_CHAT: sendChatEvent,
   FEEDBACK_CLASE: sendFeedbackClaseEvent,
+  // GOZS-1705: diferido para no sumar al JS inicial de Studio (ADR-007, presupuesto de 850 KB).
+  SPARRING_BOX: (ev) => import("@/lib/sparring-cola").then((m) => m.enviarSparringPendiente(ev)),
   REGISTRAR_LOGRO_RACHA: sendLogroRachaEvent,
   UPSERT_CUESTIONARIO_INICIAL: sendCuestionarioInicialEvent,
   TRANSFERIR_CONVERSACION_GOZS: sendTransferirConversacionEvent,
@@ -730,6 +733,7 @@ const SENDERS: Record<string, (ev: OfflineSyncEvent) => Promise<SendOutcome>> = 
 
 const RECHAZO_MSG: Record<string, string | null> = {
   FEEDBACK_CLASE: "No pudimos guardar tu devolución de la clase.",
+  SPARRING_BOX: "No pudimos guardar tu sparring.",
   REGISTRAR_LOGRO_RACHA: null,
   UPSERT_CUESTIONARIO_INICIAL: "No pudimos guardar tu cuestionario inicial.",
   TRANSFERIR_CONVERSACION_GOZS: "No pudimos transferir la conversación.",

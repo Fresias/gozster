@@ -7,7 +7,7 @@ import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 export function SeriesRegistradas({ vm }: { vm: EjercicioActivoVM }) {
   const {
     isSimpleView, seriesRecord, uniLogs, setVideoUploadModalData, setEditingSet,
-    reintentarVideoDeSerie, ej, esTiempo, esUni, hechas,
+    reintentarVideoDeSerie, ej, esTiempo, sinKilos, esUni, hechas,
   } = vm;
   return (
     <>
@@ -21,6 +21,8 @@ export function SeriesRegistradas({ vm }: { vm: EjercicioActivoVM }) {
                 <b>Serie {s.numero_serie}</b> ·{" "}
                 {esTiempo
                   ? `${s.reps_hechas} s`
+                  : sinKilos
+                    ? `${s.reps_hechas} reps${esUni ? " por lado" : ""}`
                   : esUni
                     ? uniPar
                       ? `D ${fmtAr.format(uniPar.D.kg)}×${uniPar.D.reps} · I ${fmtAr.format(uniPar.I.kg)}×${uniPar.I.reps}`

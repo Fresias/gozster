@@ -8,7 +8,7 @@ import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 export function VistaTecnica({ vm }: { vm: EjercicioActivoVM }) {
   const {
     serie, barra, setBarra, barraKg, setBarraKg, barraDraft,
-    setBarraDraft, esDrop, usaBarra, t,
+    setBarraDraft, esDrop, usaBarra, t, sinKilos,
   } = vm;
   if (!serie) return null; // vive dentro de <TarjetaSerie>, que exige serie
   return (
@@ -32,12 +32,14 @@ export function VistaTecnica({ vm }: { vm: EjercicioActivoVM }) {
           {esDrop ? "Drop set" : isWarmup(serie.set_type) ? "Aproximación" : "Normal"}
         </span>
       </div>
+      {!sinKilos && (
       <div className="a-kv">
         <span className="a-t-label a-muted">1RM estimado</span>
         <span className="a-t-sec">
           <b>{Math.round(serie.estimated1RM)} kg</b> <Tooltip1RM size="sm" />
         </span>
       </div>
+      )}
       {usaBarra && (
       <details className="a-fold a-fold-sub" data-testid="calculadora-barra">
       <summary className="a-fold-sum a-t-label">Calculadora de barra y discos</summary>
