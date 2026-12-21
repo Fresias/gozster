@@ -33,6 +33,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
         const itemUni = Boolean(item.es_unilateral);
         const itemSplit = Boolean(ssSplitByEx[item.id]);
         const itemTiempo = item.tipo_medicion === "TIEMPO";
+        const itemSinKg = itemTiempo || Boolean(item.sin_kilos); // GOZS-1700: Core/Movilidad sin peso
         const itemUltima = ultimaVez[item.ejercicio_id ?? item.id];
         const itemRef = itemUltima && itemSet ? serieDeReferencia(itemUltima, itemSet.numero_serie) : null;
         const itemRpeObj = itemSet && !itemTiempo ? obtenerRpeExplicitoParaSerie(item, itemSet.numero_serie) : null;
@@ -261,7 +262,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
 
               {itemSet && !itemSet.completada && (
                 <div className="a-ss-ex-ctrl">
-                  {itemUni && !itemTiempo && (
+                  {itemUni && !itemSinKg && (
                     <div className="a-seg a-seg-compact" role="group" aria-label={`Carga por lado en ${item.nombre}`}>
                       <button
                         type="button"
@@ -290,7 +291,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
                     </div>
                   )}
 
-                  {itemUni && itemSplit && !itemTiempo ? (
+                  {itemUni && itemSplit && !itemSinKg ? (
                     <div className="a-uni-split">
                       <div className="a-uni-side-card" data-testid={`ss-uni-side-D-${item.id}`}>
                         <span className="a-uni-side-pill">DER</span>
@@ -414,7 +415,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
                     </div>
                   ) : (
                     <div className="a-uni-grid">
-                      {!itemTiempo && (
+                      {!itemSinKg && (
                         <div className="a-mini-step">
                           <button
                             type="button"

@@ -375,6 +375,7 @@ export function sincronizarUsaBarra(
     return {
       ...ej,
       usa_barra: fresco.usa_barra,
+      sin_kilos: fresco.sin_kilos,
       nombre: fresco.nombre || ej.nombre,
       codigo: fresco.codigo !== undefined ? fresco.codigo : ej.codigo,
       url_video: fresco.url_video !== undefined ? fresco.url_video : ej.url_video,

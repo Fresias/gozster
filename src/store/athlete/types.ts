@@ -81,6 +81,8 @@ export interface LiveWorkoutExercise {
   tiempo_objetivo_segundos?: number | null;
   es_unilateral?: boolean;
   usa_barra?: boolean; // GOZS-873: public.ejercicios.usa_barra (barra libre cargable con discos)
+  /** GOZS-1700: Core o Movilidad sin peso (`ejercicioSinKilos`): la serie se registra sin kilos. */
+  sin_kilos?: boolean;
 }
 
 export interface LiveWorkoutSession {

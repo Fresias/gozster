@@ -5,6 +5,7 @@ import { claveDia } from "@/lib/clases";
 import { serieDeReferencia } from "@/lib/historial-ejercicio";
 import { parseDefaultReps, parseTargetRpe, sortExercisesWithWarmupFirst } from "@/lib/routine-helpers";
 import { isWarmup, normalizeSerieTipo } from "@/lib/serie-tipo";
+import { ejercicioSinKilos } from "@/lib/ejercicio-sin-kilos";
 import { calcular1RMHistorico, calcular1RMSerie, estimarPesoParaReps } from "@/lib/strength-metrics";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { supabase } from "@/lib/supabase/client";
@@ -509,6 +510,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           : null;
         const esUnilateral = Boolean((er as any).es_unilateral);
         const planSetType = normalizeSerieTipo((er as any).tipo_serie);
+        const sinKilos = ejercicioSinKilos(ejMaestro);
 
         const sets: LiveWorkoutSet[] = Array.from({ length: seriesCount }, (_, sIdx) => {
           const numeroSerie = sIdx + 1;
@@ -517,7 +519,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
             : parseDefaultReps(er.repeticiones, numeroSerie);
           const refSet = ultimaVezEjercicio ? serieDeReferencia(ultimaVezEjercicio, numeroSerie) : null;
           let defaultPeso = 0;
-          if (isWarmup(planSetType)) {
+          if (isWarmup(planSetType) || sinKilos) {
             defaultPeso = 0;
           } else if (tipoMedicion === "TIEMPO") {
             defaultPeso = refSet?.peso_kg ?? 0;
@@ -564,6 +566,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           tiempo_objetivo_segundos: tiempoObjetivo,
           es_unilateral: esUnilateral,
           usa_barra: Boolean(ejMaestro?.usa_barra),
+          sin_kilos: sinKilos,
         };
       });
 
