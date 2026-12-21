@@ -376,8 +376,13 @@ export function AthleteClasses() {
           const renovacion = inicioPeriodoRenovacion(clase, membresia);
           const ocupado = accionEnCurso === clase.id || (reserva !== null && accionEnCurso === reserva.id);
           return (
-            <section key={clase.id} className="a-card a-ccl" data-testid="class-booking-card">
-              <div className="a-m">
+            <section
+              key={clase.id}
+              className="a-card a-ccl"
+              data-testid="class-booking-card"
+              data-cancelada={estado === "CANCELADA" ? "true" : undefined}
+            >
+              <div className={`a-m${estado === "CANCELADA" ? " line-through a-muted" : ""}`}>
                 <span className="a-t-mm">{horaLocal(clase.inicio)}</span>
                 <span className="a-chip a-t-label" data-testid="class-status" data-estado={estado}>
                   {NOMBRE_ACTIVIDAD[clase.actividad]}

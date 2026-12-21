@@ -1195,7 +1195,6 @@ export const useClasesStore = create<ClasesState>()(
               .select("*, reservas(id, clase_id, alumno_id, estado, created_at, updated_at)")
               .gte("inicio", minInicio)
               .lt("inicio", rangoHoy.hasta)
-              .neq("estado", "CANCELADA")
               .order("inicio", { ascending: true });
 
             if (!res.error && Array.isArray(res.data)) {
@@ -2089,10 +2088,7 @@ export const useClasesStore = create<ClasesState>()(
           (r) => r.clase_id === claseId && ocupaCupo(r),
         );
 
-        if (inscriptos.length === 0) {
-          return get().eliminarClase(claseId);
-        }
-
+        // GOZS-1703: sin inscriptos también se cancela (queda tachada en la agenda); antes se borraba.
         const isClaseUuid = UUID_RE.test(claseId);
         const userId = await getAuthenticatedUserId();
         let syncedViaRpc = false;

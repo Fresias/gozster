@@ -1439,7 +1439,7 @@ export function ClassAgenda({
                   {clasesDia.slice(0, 2).map((c) => (
                     <span
                       key={c.id}
-                      className="s-mes__ev"
+                      className={`s-mes__ev${c.estado === "CANCELADA" ? " line-through" : ""}`}
                       data-actividad={c.actividad === "FUNCIONAL" ? "funcional" : "boxeo"}
                       data-estado={c.estado === "CANCELADA" ? "cancelada" : undefined}
                     >
@@ -2430,11 +2430,11 @@ export function ClassAgenda({
         >
           <DialogHeader>
             <DialogTitle id="cancelar-clase-titulo">
-              {inscriptosClase.length === 0 ? "Eliminar clase" : "Cancelar clase"}
+              Cancelar clase
             </DialogTitle>
             <DialogDescription>
               {inscriptosClase.length === 0
-                ? "Esta clase no tiene alumnos inscriptos. Se eliminará de la agenda sin enviar mensajes."
+                ? "Esta clase no tiene alumnos inscriptos. Queda en la agenda tachada como cancelada, sin enviar mensajes."
                 : "Al cancelar, se anularán las reservas de todos los alumnos anotados y se les notificará por chat."}
             </DialogDescription>
           </DialogHeader>
@@ -2509,7 +2509,7 @@ export function ClassAgenda({
               onClick={() => void confirmarCancelacion()}
               data-testid="confirm-cancel-class-btn"
             >
-              {inscriptosClase.length === 0 ? "Confirmar eliminación" : "Confirmar cancelación"}
+              Confirmar cancelación
             </StudioButton>
           </DialogFooter>
         </DialogContent>
