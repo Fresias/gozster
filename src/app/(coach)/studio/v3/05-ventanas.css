@@ -47,6 +47,13 @@
 .theme-studio[data-v3] .s-velo[data-saliendo] .s-dialogo {
   animation: s-dialogo-sale var(--s-d-ventana-sale) var(--s-ease-sale) forwards;
 }
+/* <form> entre el diálogo y sus partes (GOZS-1692): hereda la columna para que el cuerpo
+   se desplace y el pie quede fijo; sin esto el pie se recorta en notebooks de 768 px. */
+.theme-studio[data-v3] .s-dialogo__form {
+  display: flex; flex-direction: column;
+  flex: 1 1 auto; min-height: 0;
+}
+.theme-studio[data-v3] .s-dialogo__form > .s-dialogo__cuerpo { min-height: 0; }
 .theme-studio[data-v3] .s-dialogo__cab {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
   padding: 20px 20px 16px 24px;
