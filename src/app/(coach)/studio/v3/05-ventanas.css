@@ -47,6 +47,13 @@
 .theme-studio[data-v3] .s-velo[data-saliendo] .s-dialogo {
   animation: s-dialogo-sale var(--s-d-ventana-sale) var(--s-ease-sale) forwards;
 }
+/* <form> entre el diálogo y sus partes (GOZS-1692): hereda la columna para que el cuerpo
+   se desplace y el pie quede fijo; sin esto el pie se recorta en notebooks de 768 px. */
+.theme-studio[data-v3] .s-dialogo__form {
+  display: flex; flex-direction: column;
+  flex: 1 1 auto; min-height: 0;
+}
+.theme-studio[data-v3] .s-dialogo__form > .s-dialogo__cuerpo { min-height: 0; }
 .theme-studio[data-v3] .s-dialogo__cab {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
   padding: 20px 20px 16px 24px;
@@ -105,7 +112,10 @@
     padding-bottom: env(safe-area-inset-bottom);
     animation: s-hoja-entra var(--s-mo-espacial);
   }
-  .theme-studio[data-v3] .s-dialogo--completa { height: 100dvh; max-height: none; border-radius: 0; }
+  .theme-studio[data-v3] .s-dialogo--completa { height: 100dvh; max-height: none; border-radius: 0; padding-top: var(--s-safe-top); }
+  /* GOZS-1689: el cierre es absoluto (no lo baja el relleno) y el modo libre trae su propio relleno */
+  .theme-studio[data-v3] .s-dialogo.s-dialogo--completa .s-dialogo__cerrar { top: calc(12px + var(--s-safe-top)); }
+  .theme-studio[data-v3] .s-dialogo.s-dialogo--completa.s-dialogo--libre { padding-top: calc(20px + var(--s-safe-top)); }
   .theme-studio[data-v3] .s-velo[data-saliendo] .s-dialogo,
   .theme-studio[data-v3] .s-velo[data-saliendo] .s-panel { animation: s-hoja-sale var(--s-mo-sale) forwards; }
   .theme-studio[data-v3] .s-dialogo__cab { padding: 16px 12px 12px 16px; }
@@ -120,7 +130,7 @@
   }
   .theme-studio[data-v3] .s-dialogo--completa::before { display: none; }
   /* El panel con secciones ocupa la pantalla entera (cabecera, lista y redacción fijas) */
-  .theme-studio[data-v3] .s-panel--secciones { height: 100dvh; max-height: none; border-radius: 0; }
+  .theme-studio[data-v3] .s-panel--secciones { height: 100dvh; max-height: none; border-radius: 0; padding-top: var(--s-safe-top); }
   .theme-studio[data-v3] .s-panel--secciones::before { display: none; }
 }
 

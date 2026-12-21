@@ -269,7 +269,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       expect(estado.aviso).toContain("reactivada");
     });
 
-    it("cancelarClase con 0 inscriptos invoca eliminar_clase_vacia y con >=1 inscripto invoca cancelar_clase_con_aviso", async () => {
+    it("cancelarClase invoca cancelar_clase_con_aviso con o sin inscriptos (GOZS-1703: la clase vacía queda cancelada, no se elimina)", async () => {
       const coachId = "11111111-1111-4111-8111-111111111111";
       const vaciaId = "22222222-2222-4222-8222-222222222221";
       const conGenteId = "22222222-2222-4222-8222-222222222222";
@@ -322,8 +322,13 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
 
       const okVacia = await useClasesStore.getState().cancelarClase(vaciaId, "");
       expect(okVacia).toBe(true);
-      expect(rpcSpy).toHaveBeenCalledWith("eliminar_clase_vacia", { p_clase_id: vaciaId });
-      expect(useClasesStore.getState().clases.some((c) => c.id === vaciaId)).toBe(false);
+      expect(rpcSpy).toHaveBeenCalledWith("cancelar_clase_con_aviso", {
+        p_clase_id: vaciaId,
+        p_motivo: null,
+        p_pushear_inicio: true,
+      });
+      expect(rpcSpy).not.toHaveBeenCalledWith("eliminar_clase_vacia", expect.anything());
+      expect(useClasesStore.getState().clases.find((c) => c.id === vaciaId)?.estado).toBe("CANCELADA");
 
       const okCon = await useClasesStore.getState().cancelarClase(conGenteId, "Feriado");
       expect(okCon).toBe(true);

@@ -376,8 +376,13 @@ export function AthleteClasses() {
           const renovacion = inicioPeriodoRenovacion(clase, membresia);
           const ocupado = accionEnCurso === clase.id || (reserva !== null && accionEnCurso === reserva.id);
           return (
-            <section key={clase.id} className="a-card a-ccl" data-testid="class-booking-card">
-              <div className="a-m">
+            <section
+              key={clase.id}
+              className="a-card a-ccl"
+              data-testid="class-booking-card"
+              data-cancelada={estado === "CANCELADA" ? "true" : undefined}
+            >
+              <div className={`a-m${estado === "CANCELADA" ? " line-through a-muted" : ""}`}>
                 <span className="a-t-mm">{horaLocal(clase.inicio)}</span>
                 <span className="a-chip a-t-label" data-testid="class-status" data-estado={estado}>
                   {NOMBRE_ACTIVIDAD[clase.actividad]}
@@ -386,7 +391,8 @@ export function AthleteClasses() {
               <span className="a-t-sec a-muted" data-testid="class-spots">
                 {clase.duracion_minutos} min · {textoCupo(clase.capacidad, libres)}
               </span>
-              {(estado === "RESERVADA" || estado === "RESERVADA_INICIADA") &&
+              {/* GOZS-1704: el comentario del entrenador se ve en toda clase no cancelada, reservada o no. */}
+              {estado !== "CANCELADA" &&
                 Boolean(clase.nota?.trim()) && (
                   <p className="a-t-sec" data-testid="clase-reservada-nota">
                     {clase.nota!.trim()}

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadPage() {
   return (
-    <main className="min-h-dvh bg-background text-foreground">
+    <main className="min-h-dvh bg-background pt-[env(safe-area-inset-top,0px)] text-foreground">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-5 py-10 sm:px-8 sm:py-14">
         <header className="flex flex-col gap-2 border-b border-border pb-5">
           <div className="flex flex-wrap items-center justify-between gap-3">

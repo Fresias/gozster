@@ -239,6 +239,8 @@ export function useEjercicioActivo() {
   if (!ej) return null;
 
   const esTiempo = ej.tipo_medicion === "TIEMPO";
+  // GOZS-1700: Core/Movilidad sin peso se registra solo con reps (o tiempo): sin kilos ni D/I de carga.
+  const sinKilos = !esTiempo && Boolean(ej.sin_kilos);
   const esDrop = isDropset(ej.tipo_serie) || (serie ? isDropset(serie.set_type) : false);
   const esUni = Boolean(ej.es_unilateral);
   const usaBarra = Boolean(ej.usa_barra); // GOZS-873: Aproximación y calculadora solo con barra libre
@@ -320,7 +322,7 @@ export function useEjercicioActivo() {
   const pesoWarn = Boolean(atypicalPrompt);
   // GOZS-1096 B3: Peso o Reps borrados bloquean el registro (nunca se registra el valor previo en silencio).
   const camposSerieVacios =
-    campoVacio(pesoDraft) || repsVacio || (esUni && uniSplit && !esTiempo && campoVacio(uniIzqDraft));
+    campoVacio(pesoDraft) || repsVacio || (esUni && uniSplit && !esTiempo && !sinKilos && campoVacio(uniIzqDraft));
   const ssCamposInvalidos =
     esCicloSS &&
     ssEjercicios.some((item) =>
@@ -365,10 +367,10 @@ export function useEjercicioActivo() {
     reintentarVideoDeSerie, ssTooltipOpen, setSsTooltipOpen, rpeAyuda, setRpeAyuda, rpeSheetSS,
     setRpeSheetSS, aproxSaltada, setAproxSaltada, aproxHechasPorEj, setAproxHechasPorEj, barra,
     setBarra, barraKg, setBarraKg, pesoDraft, setPesoDraft, barraDraft, setBarraDraft, segundos,
-    setSegundos, uniSplit, setUniSplit, uniIzqKg, setUniIzqKg, uniIzqReps, setUniIzqReps,
+    setSegundos, uniSplit: uniSplit && !sinKilos, setUniSplit, uniIzqKg, setUniIzqKg, uniIzqReps, setUniIzqReps,
     uniIzqDraft, setUniIzqDraft, ssSplitByEx, setSsSplitByEx, ssIzqByEx, setSsIzqByEx, ssPesoDraft,
     setSsPesoDraft, ssRepsDraft, setSsRepsDraft, repsVacio, setRepsVacio, conCandado, justLogged,
-    setJustLogged, justLoggedTimerRef, ejecutarRegistroConFeedback, ej, volver, esTiempo, esDrop,
+    setJustLogged, justLoggedTimerRef, ejecutarRegistroConFeedback, ej, volver, esTiempo, sinKilos, esDrop,
     esUni, usaBarra, ssGrupo, ssEjercicios, esCicloSS, progresoSS, totalVueltasSS, vueltasHechasSS,
     vueltaActivaSS, completas, hechas, tieneNotas, siguiente, ultima, refUltima, abierta,
     pesoTrabajo, hayW, mostrarAprox, filasAprox, aproxHechas, displayTiempo, meta, rpeObjetivo,

@@ -337,7 +337,7 @@ export function CorregirSerieSheet({
       {/* Diálogo HTML5 nativo para confirmación de plausibilidad en 3 zonas (GOZS-200 / GH #794) */}
       <dialog
         ref={atypicalDialogRef}
-        className="fixed inset-0 m-auto z-50 rounded-2xl bg-card p-6 text-card-foreground shadow-2xl backdrop:bg-black/60 max-w-sm w-[90%] border border-border space-y-4"
+        className="fixed inset-0 m-auto z-50 rounded-2xl bg-card p-6 text-card-foreground shadow-2xl backdrop:bg-black/60 max-w-sm w-[90%] max-h-[calc(100dvh_-_2rem_-_2_*_env(safe-area-inset-top,0px))] border border-border space-y-4"
         data-testid={`${ambito}-atypical-dialog`}
         data-zona={atypicalPrompt?.zona}
         onClose={() => setAtypicalPrompt(null)}

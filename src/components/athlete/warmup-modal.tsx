@@ -77,10 +77,10 @@ export function WarmupModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] backdrop-blur-sm animate-in fade-in"
       data-testid="warmup-calculator-modal"
     >
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+      <div className="w-full max-w-md max-h-full overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between border-b border-border/60 pb-3">
           <div className="flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warning-soft text-warning text-lg">

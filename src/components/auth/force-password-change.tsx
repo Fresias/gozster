@@ -144,9 +144,9 @@ export function ForcePasswordChange({ email, onSuccess, recovery = false }: Forc
       role="dialog"
       aria-modal="true"
       aria-labelledby="force-password-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] backdrop-blur-sm"
     >
-      <div className="flex w-full max-w-md flex-col rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
+      <div className="flex max-h-full w-full max-w-md flex-col overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
         <div className="border-b border-border p-5">
           <h2
             id="force-password-title"
