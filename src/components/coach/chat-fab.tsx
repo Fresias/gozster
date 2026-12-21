@@ -37,6 +37,7 @@ import {
   X,
 } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
+import { ChatMensajesPredeterminados } from "@/components/coach/chat-mensajes-predeterminados";
 
 export interface ChatFabProps {
   alumno: Perfil | null;
@@ -301,20 +302,25 @@ export function ChatFab({
     useChatStore.getState().setAlumnoConversacionId(null);
   };
 
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!message.trim() || !currentAlumnoId) return;
+  const enviarTexto = (texto: string) => {
+    const contenido = texto.trim();
+    if (!contenido || !currentAlumnoId) return false;
 
     sendMessage({
       alumnoId: currentAlumnoId,
       remitente: activeCoachSender,
-      contenido: message.trim(),
+      contenido,
       requiereLecturaInicio: pushOnHome,
     });
 
-    onSendMessage?.(message.trim());
-    setMessage("");
+    onSendMessage?.(contenido);
     setPushOnHome(false);
+    return true;
+  };
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (enviarTexto(message)) setMessage("");
   };
 
   const handleTransferir = async () => {
@@ -843,6 +849,8 @@ export function ChatFab({
 
             {/* Formulario de envío ergonómico con toggle de Push en inicio */}
             <form onSubmit={handleSend} className="s-chat-redacta flex-col items-stretch">
+              {/* GOZS-1706: mensajes predeterminados del entrenador, un toque los envía. */}
+              <ChatMensajesPredeterminados isLive={isLive} onEnviar={enviarTexto} />
               <div data-testid="coach-chat-push-toggle" className="s-t-sec">
                 <Checkbox
                   id="coach-chat-push-checkbox"
