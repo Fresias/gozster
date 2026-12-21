@@ -44,7 +44,7 @@ const HOY = "2026-11-15";
 function botonesDeFila(html: string) {
   return [...html.matchAll(/<button[^>]*data-testid="registrar-pago-btn"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => ({
     tag: m[0],
-    texto: m[1].replace(/<[^>]+>/g, "").trim(),
+    texto: (m[1] ?? "").replace(/<[^>]+>/g, "").trim(),
   }));
 }
 
@@ -148,7 +148,7 @@ describe("GOZS-1696 · Cobros: «Renovar» directo en cuotas vencidas", () => {
     const estado = derivarEstadoPagoAlumno({ cobroItem: pagado });
     expect(estado).toMatchObject({ estado: "PAGADO", etiquetaDetalle: "Al día" });
     const ficha = renderToStaticMarkup(
-      <IslaAdministrativa isCollapsed={false} planActivo={pagado.servicioNombre} estadoCobro={estado.estado} />,
+      <IslaAdministrativa isCollapsed={false} onToggleCollapse={() => {}} planActivo={pagado.servicioNombre} estadoCobro={estado.estado} />,
     );
     expect(ficha.match(/data-testid="badge-estado-cobro"[^>]*>([^<]+)</)?.[1]).toBe("Al día");
     expect(ficha).not.toContain("Cuota vencida");
