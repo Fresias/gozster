@@ -10,13 +10,14 @@ import { ETIQUETA_SENSACION_SPARRING, listarSparringsAlumno, type SparringRegist
 
 /**
  * GOZS-1705: sparrings del alumno en la ficha, solo lectura (los carga el alumno desde Athlete).
- * Se pide al abrir la ficha, no en el arranque de Studio. Un alumno sin Boxeo y sin registros no lo ve.
+ * Se pide al abrir la ficha, no en el arranque de Studio. Un alumno sin Boxeo no lo ve ni se consulta.
  */
 export function SparringAlumnoPanel({ alumnoId, tieneBoxeo }: { alumnoId: string; tieneBoxeo: boolean }) {
   const [filas, setFilas] = React.useState<SparringRegistro[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
+    if (!tieneBoxeo) return;
     let vigente = true;
     setFilas(null);
     setError(null);
@@ -30,9 +31,9 @@ export function SparringAlumnoPanel({ alumnoId, tieneBoxeo }: { alumnoId: string
     return () => {
       vigente = false;
     };
-  }, [alumnoId]);
+  }, [alumnoId, tieneBoxeo]);
 
-  if (!tieneBoxeo && filas !== null && filas.length === 0) return null;
+  if (!tieneBoxeo) return null;
 
   return (
     <Card data-testid="sparring-alumno-panel">

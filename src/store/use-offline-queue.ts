@@ -86,12 +86,12 @@ export const OFFLINE_QUEUE_RECHAZO_CONTEXTO = "offline_queue_rechazo";
 const MAX_ERROR_RECHAZO_LEN = 500;
 
 type ErrorSupabaseMin = { code?: string; message?: string };
-type SendOutcome =
+export type SendOutcome =
   | { status: "ok" }
   | { status: "retry" }
   | { status: "rejected"; error?: ErrorSupabaseMin | null; motivo?: string; tabla?: string };
 
-const toOutcome = (error: ErrorSupabaseMin | null, tabla: string): SendOutcome => {
+export const toOutcome = (error: ErrorSupabaseMin | null, tabla: string): SendOutcome => {
   const status = toResult(error);
   return status === "rejected"
     ? { status: "rejected", error, motivo: "supabase_rejected", tabla }
@@ -621,37 +621,6 @@ async function sendFeedbackClaseEvent(ev: OfflineSyncEvent): Promise<SendOutcome
   return toOutcome(res.error, "feedback_clase");
 }
 
-/** GOZS-1705: sparring de Boxeo guardado sin señal. Upsert por reserva: reenviarlo no duplica. */
-async function sendSparringBoxEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
-  const p = ev.payload as {
-    reservaId?: unknown;
-    alumnoId?: unknown;
-    fecha?: unknown;
-    rounds?: unknown;
-    sensacion?: unknown;
-  };
-  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-  if (!supabase) return { status: "retry" };
-  const sensacionValida = p.sensacion === 1 || p.sensacion === 2 || p.sensacion === 3 || p.sensacion === 4 || p.sensacion === 5;
-  if (
-    typeof p.reservaId !== "string" || !UUID_REGEX.test(p.reservaId) ||
-    typeof p.alumnoId !== "string" || !UUID_REGEX.test(p.alumnoId) ||
-    typeof p.fecha !== "string" || !Number.isInteger(p.rounds) || !sensacionValida
-  ) {
-    return { status: "rejected", motivo: "invalid_payload", tabla: "sparring_box" };
-  }
-  const res = await supabase.from("sparring_box").upsert(
-    {
-      reserva_id: p.reservaId,
-      alumno_id: p.alumnoId,
-      fecha: p.fecha,
-      rounds: p.rounds as number,
-      sensacion: p.sensacion as number,
-    },
-    { onConflict: "reserva_id" },
-  );
-  return toOutcome(res.error, "sparring_box");
-}
 
 async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   const p = ev.payload as {
@@ -753,7 +722,8 @@ async function sendUpdateNivelVistaEvent(ev: OfflineSyncEvent): Promise<SendOutc
 const SENDERS: Record<string, (ev: OfflineSyncEvent) => Promise<SendOutcome>> = {
   ENVIAR_MENSAJE_CHAT: sendChatEvent,
   FEEDBACK_CLASE: sendFeedbackClaseEvent,
-  SPARRING_BOX: sendSparringBoxEvent,
+  // GOZS-1705: diferido para no sumar al JS inicial de Studio (ADR-007, presupuesto de 850 KB).
+  SPARRING_BOX: (ev) => import("@/lib/sparring-cola").then((m) => m.enviarSparringPendiente(ev)),
   REGISTRAR_LOGRO_RACHA: sendLogroRachaEvent,
   UPSERT_CUESTIONARIO_INICIAL: sendCuestionarioInicialEvent,
   TRANSFERIR_CONVERSACION_GOZS: sendTransferirConversacionEvent,

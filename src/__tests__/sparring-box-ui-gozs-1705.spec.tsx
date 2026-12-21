@@ -189,9 +189,10 @@ describe("GOZS-1705 Studio: sparrings en la ficha del alumno (solo lectura)", ()
     expect(r.getByTestId("sparring-alumno-panel").textContent).toContain("Todavía no registró sparrings");
   });
 
-  it("GIVEN alumno sin Boxeo ni registros THEN no muestra el panel", async () => {
+  it("GIVEN alumno sin Boxeo THEN no muestra el panel ni consulta sparrings", async () => {
     const r = render(<SparringAlumnoPanel alumnoId={ALUMNO} tieneBoxeo={false} />);
     await flush();
     expect(r.queryByTestId("sparring-alumno-panel")).toBeNull();
+    expect(mocks.listar).not.toHaveBeenCalled();
   });
 });
