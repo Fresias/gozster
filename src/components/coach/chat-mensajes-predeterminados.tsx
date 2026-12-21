@@ -121,7 +121,7 @@ export function ChatMensajesPredeterminados({ isLive, onEnviar }: ChatMensajesPr
 
   if (editando) {
     return (
-      <div className="flex flex-col gap-2" data-testid="chat-predeterminados-editor">
+      <div className="flex min-w-0 flex-col gap-2 self-stretch" data-testid="chat-predeterminados-editor">
         <div className="flex items-center justify-between gap-2">
           <span className="s-t-sec text-muted-foreground">Tus mensajes predeterminados</span>
           <StudioButton
@@ -215,7 +215,9 @@ export function ChatMensajesPredeterminados({ isLive, onEnviar }: ChatMensajesPr
   }
 
   return (
-    <div className="flex flex-col gap-1" data-testid="chat-predeterminados">
+    // `.s-chat-redacta` fija `align-items: flex-end`: `self-stretch` hace que la fila ocupe el ancho
+    // del redactor y los chips scrolleen dentro del cajón en vez de salirse por la izquierda.
+    <div className="flex min-w-0 flex-col gap-1 self-stretch" data-testid="chat-predeterminados">
       <div className="flex items-center gap-2">
         <div
           className="flex min-w-0 flex-1 gap-2 overflow-x-auto"
