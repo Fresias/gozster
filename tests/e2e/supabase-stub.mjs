@@ -120,6 +120,8 @@ function parseListCondition(inner) {
 
 // OPT-12: `max_rows = 1000` de supabase/config.toml. Una lectura `from()` nunca trae más filas.
 const POSTGREST_MAX_ROWS = 1000;
+// registro_sesiones_motivo_cambio_dia_check (migración 20261231220000, GOZS-1710).
+const MOTIVOS_CAMBIO_DIA = new Set(["CANSANCIO_DEPORTE", "MOLESTIA", "POCO_TIEMPO", "EQUIPO_OCUPADO", "ORDEN_ENTRENADOR"]);
 
 /** OPT-12: categoría de un pago, como `categorizarActividad` y 20261231101200_opt12_kpi_ingresos_mensuales.sql. */
 function categoriaIngreso(actividad, servicioNombre) {
@@ -2438,6 +2440,13 @@ http
         const parciales = Array.isArray(lote.series_parciales) ? lote.series_parciales : [];
         if (!ses.id || series.length + parciales.length > 500) {
           return send(400, { code: "22023", message: "Lote invalido" });
+        }
+        // Mismo CHECK que registro_sesiones_motivo_cambio_dia_check (GOZS-1710).
+        if (ses.motivo_cambio_dia != null && !MOTIVOS_CAMBIO_DIA.has(ses.motivo_cambio_dia)) {
+          return send(400, {
+            code: "23514",
+            message: 'new row for relation "registro_sesiones" violates check constraint "registro_sesiones_motivo_cambio_dia_check"',
+          });
         }
         if (!Array.isArray(fixtures.registro_sesiones)) fixtures.registro_sesiones = [];
         if (!Array.isArray(fixtures.registro_series)) fixtures.registro_series = [];

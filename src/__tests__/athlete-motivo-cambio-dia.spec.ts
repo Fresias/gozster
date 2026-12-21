@@ -39,13 +39,14 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
   });
 
   describe("1. Chips de motivo en el Sheet 'Hacer otro día'", () => {
-    it("define los 4 chips con los valores y textos exactos requeridos", () => {
-      expect(CHIPS_MOTIVOS_CAMBIO).toHaveLength(4);
+    it("define los 5 chips con los valores y textos exactos requeridos", () => {
+      expect(CHIPS_MOTIVOS_CAMBIO).toHaveLength(5);
       expect(CHIPS_MOTIVOS_CAMBIO).toEqual([
         { id: "CANSANCIO_DEPORTE", label: "Cansancio / otro deporte" },
         { id: "MOLESTIA", label: "Molestia" },
         { id: "POCO_TIEMPO", label: "Poco tiempo" },
         { id: "EQUIPO_OCUPADO", label: "Máquina ocupada" },
+        { id: "ORDEN_ENTRENADOR", label: "Orden del entrenador" },
       ]);
     });
 
@@ -273,6 +274,7 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
       expect(MOTIVOS_CAMBIO_DIA_MAP.CANSANCIO_DEPORTE).toBe("Cansancio / otro deporte");
       expect(MOTIVOS_CAMBIO_DIA_MAP.MOLESTIA).toBe("Molestia");
       expect(MOTIVOS_CAMBIO_DIA_MAP.POCO_TIEMPO).toBe("Poco tiempo");
+      expect(MOTIVOS_CAMBIO_DIA_MAP.ORDEN_ENTRENADOR).toBe("Orden del entrenador");
       expect(MOTIVOS_CAMBIO_DIA_MAP.EQUIPO_OCUPADO).toBe("Máquina ocupada");
     });
 
