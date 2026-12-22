@@ -37,7 +37,12 @@ export type ActividadAlumno = ActividadClase | "RUTINAS";
 export type EstadoClase = "PROGRAMADA" | "CANCELADA";
 export type EstadoReserva = "ANOTADO" | "CANCELADO" | "AUSENTE" | "ANULADO" | "EN_ESPERA";
 export type SensacionClase = 1 | 2 | 3 | 4;
-export type MotivoCambioDia = "CANSANCIO_DEPORTE" | "MOLESTIA" | "POCO_TIEMPO" | "EQUIPO_OCUPADO";
+export type MotivoCambioDia =
+  | "CANSANCIO_DEPORTE"
+  | "MOLESTIA"
+  | "POCO_TIEMPO"
+  | "EQUIPO_OCUPADO"
+  | "ORDEN_ENTRENADOR";
 export type TipoLogroRacha = "diamante";
 export type EstadoCobro = "PENDIENTE" | "PAGADO" | "VENCIDO";
 export type EstadoConversacion = "ABIERTA" | "PENDIENTE" | "ATENDIDA";

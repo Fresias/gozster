@@ -26,6 +26,7 @@ export const MOTIVOS_CAMBIO_DIA_MAP: Record<MotivoCambioDia, string> = {
   MOLESTIA: "Molestia",
   POCO_TIEMPO: "Poco tiempo",
   EQUIPO_OCUPADO: "Máquina ocupada",
+  ORDEN_ENTRENADOR: "Orden del entrenador",
 };
 
 export function formatCambioDia(
