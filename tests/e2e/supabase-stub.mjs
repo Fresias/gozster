@@ -1540,6 +1540,15 @@ http
         const feedbacks = (Array.isArray(fixtures.feedback_clase) ? fixtures.feedback_clase : [])
           .filter((f) => idsReservas.has(f.reserva_id))
           .map((f) => ({ reserva_id: f.reserva_id, sensacion: f.sensacion }));
+        // GOZS-1670: sin detalle (vista Mes) viaja el conteo por clase, como `ocupaCupo`.
+        if (body?.p_detalle === false) {
+          const ocupados = new Map();
+          for (const r of reservas) {
+            if (r.estado === "ANOTADO" || r.estado === "AUSENTE") ocupados.set(r.clase_id, (ocupados.get(r.clase_id) ?? 0) + 1);
+          }
+          const ocupacion = [...ocupados].map(([clase_id, n]) => ({ clase_id, ocupados: n }));
+          return send(200, { clases, reservas: [], profesores, feedbacks: [], ocupacion });
+        }
         return send(200, { clases, reservas, profesores, feedbacks });
       }
 
