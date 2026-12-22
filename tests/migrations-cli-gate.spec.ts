@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -207,6 +207,55 @@ describe("GOZS-688 (E-3/E-4): Supabase CLI config, check de migraciones y docume
           obtenerSalida: () => "   ",
         })
       ).toThrow(/vacía/);
+    });
+
+    it("GIVEN el CLI de Supabase ausente WHEN corre el check THEN falla con código 1, explica cómo seguir y no filtra credenciales (GOZS-1634)", () => {
+      const pathSinCli = mkdtempSync(path.join(tmpdir(), "gozs-mig-sin-cli-"));
+      tempDirs.push(pathSinCli);
+
+      const res = spawnSync(
+        process.execPath,
+        [
+          checkScriptPath,
+          "--remote=postgresql://usuario:clave-url@db.ejemplo.test:5432/postgres",
+          "--password",
+          "clave-argumento",
+        ],
+        {
+          cwd: repoRoot,
+          encoding: "utf8",
+          env: { NODE_ENV: "test", PATH: pathSinCli, SystemRoot: process.env.SystemRoot },
+        }
+      );
+      const salida = `${res.stdout}${res.stderr}`;
+
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("DEPLOY BLOQUEADO");
+      expect(res.stderr).toContain("no se encontró el CLI de Supabase");
+      expect(res.stderr).toContain("Instalalo");
+      expect(res.stderr).toContain("PATH");
+      expect(res.stderr).toContain("--input-file");
+      expect(salida).not.toContain("OK:");
+      expect(salida).not.toMatch(/clave-url|clave-argumento|postgresql:|db\.ejemplo\.test/);
+    });
+
+    it("GIVEN el CLI presente WHEN termina con otro error THEN conserva el mensaje y la salida del CLI (GOZS-1634)", () => {
+      const pathConCli = mkdtempSync(path.join(tmpdir(), "gozs-mig-cli-falla-"));
+      tempDirs.push(pathConCli);
+      // Copia de Node como `supabase`: ejecutable real en cualquier SO que falla al no hallar el módulo `migration`.
+      const cliFalso = path.join(pathConCli, process.platform === "win32" ? "supabase.exe" : "supabase");
+      copyFileSync(process.execPath, cliFalso);
+
+      const res = spawnSync(process.execPath, [checkScriptPath, "--remote=ref-prueba"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        env: { NODE_ENV: "test", PATH: pathConCli, SystemRoot: process.env.SystemRoot },
+      });
+
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("Command failed: supabase migration list");
+      expect(res.stderr).toContain("Cannot find module");
+      expect(res.stderr).not.toContain("no se encontró el CLI de Supabase");
     });
   });
 
