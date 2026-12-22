@@ -83,14 +83,30 @@ export function calcularMediana(valores: number[]): number {
   return ordenados.length % 2 !== 0 ? ordenados[mid]! : (ordenados[mid - 1]! + ordenados[mid]!) / 2;
 }
 
-export function esGrupoMuscularPequeno(musculos?: string[] | string | null, nombre?: string): boolean {
-  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const texto = norm(`${Array.isArray(musculos) ? musculos.join(" ") : musculos ?? ""} ${nombre ?? ""}`);
-  return ["bicep", "hombro", "deltoid", "antebrazo"].some((m) => texto.includes(m));
+const GRUPOS_PEQUENOS = [
+  { clave: "bicep", etiqueta: "bíceps" },
+  { clave: "hombro", etiqueta: "hombro" },
+  { clave: "deltoid", etiqueta: "hombro" },
+  { clave: "antebrazo", etiqueta: "antebrazo" },
+];
+
+// GOZS-1616: decide el PRIMER músculo principal (los demás asisten: tríceps y deltoides en un press de banca).
+// El nombre del ejercicio es solo el respaldo cuando no hay músculos cargados.
+function grupoMuscularPequeno(musculos?: string[] | string | null, nombre?: string): string | null {
+  const lista = Array.isArray(musculos) ? musculos : (musculos ?? "").split(",");
+  const texto = (lista.find((m) => m.trim()) ?? nombre ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return GRUPOS_PEQUENOS.find((g) => texto.includes(g.clave))?.etiqueta ?? null;
 }
 
-function formatearPesoConfirmacion(peso: number): string {
-  return Number.isInteger(peso) ? String(peso) : String(Number(peso.toFixed(2)));
+export function esGrupoMuscularPequeno(musculos?: string[] | string | null, nombre?: string): boolean {
+  return grupoMuscularPequeno(musculos, nombre) !== null;
+}
+
+function formatearPesoMensaje(peso: number): string {
+  return String(Number(peso.toFixed(2))).replace(".", ",");
 }
 
 // Función pura principal: evalúa topes duros, 3 zonas por 1RM histórico y atipicidad.
@@ -109,7 +125,7 @@ export function evaluarPlausibilidadSerie(params: EvaluacionPlausibilidadParams)
   if (rmHistorico !== null) {
     // Tope duro alineado al CHECK de DB (<= 1000 kg) para que typos ×10 como 750 kg × 10 caigan en Zona 3 con "¡EPA!" y no bloqueen en 500 kg.
     if (p > 1000) {
-      return { estado: "bloqueado", error: `El peso (${p} kg) supera el tope máximo de 1000 kg.` };
+      return { estado: "bloqueado", error: `El peso (${formatearPesoMensaje(p)} kg) supera el tope máximo de 1000 kg.` };
     }
     const repsBase = Math.max(1, r);
     const rmSerie = calcular1RMSerie(p, r);
@@ -123,7 +139,7 @@ export function evaluarPlausibilidadSerie(params: EvaluacionPlausibilidadParams)
     const ratioPeso = pesoEstimadoParaReps > 0 ? p / pesoEstimadoParaReps : 0;
     const deltaPeso = p - pesoEstimadoParaReps;
     const ult = params.ultimoPeso ?? historial[historial.length - 1] ?? pesoEstimadoParaReps;
-    const mensaje = `${formatearPesoConfirmacion(p)}kg x ${r}, ¿Lo confirmás como marca real?`;
+    const mensaje = `${formatearPesoMensaje(p)}kg x ${r}, ¿Lo confirmás como marca real?`;
 
     // Zona 3 — Typo evidente (ratio 1RM >= 2.0, typo ×10 o typo ×0.1) -> confirma con atipica = true
     const esZona3 =
@@ -163,11 +179,12 @@ export function evaluarPlausibilidadSerie(params: EvaluacionPlausibilidadParams)
     return { estado: "valido", peso: p, reps: r, rpe: rp };
   }
 
-  if (p > 500) return { estado: "bloqueado", error: `El peso (${p} kg) supera el tope máximo de 500 kg.` };
+  if (p > 500) return { estado: "bloqueado", error: `El peso (${formatearPesoMensaje(p)} kg) supera el tope máximo de 500 kg.` };
 
   if (historial.length === 0) {
-    if (esGrupoMuscularPequeno(params.musculos, params.nombreEjercicio) && p > 60) {
-      return { estado: "bloqueado", error: `El peso (${p} kg) supera el tope de 60 kg para bíceps/hombro/antebrazo.` };
+    const grupo = grupoMuscularPequeno(params.musculos, params.nombreEjercicio);
+    if (grupo && p > 60) {
+      return { estado: "bloqueado", error: `El peso (${formatearPesoMensaje(p)} kg) supera el tope de 60 kg para ${grupo}.` };
     }
     return { estado: "valido", peso: p, reps: r, rpe: rp };
   }
@@ -185,7 +202,7 @@ export function evaluarPlausibilidadSerie(params: EvaluacionPlausibilidadParams)
         rpe: rp,
         ultimoPeso: ult,
         encabezado: "¡EPA! ¿Se te escapó un número?",
-        mensaje: `¿Seguro? Tu último fue ${ult} kg`,
+        mensaje: `¿Seguro? Tu último fue ${formatearPesoMensaje(ult)} kg`,
         zona: "typo",
         esAtipicaAlConfirmar: true,
       };

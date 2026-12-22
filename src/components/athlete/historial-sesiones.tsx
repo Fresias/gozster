@@ -145,6 +145,7 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
   const planAlumnoId = useAthleteStore((s) => s.planAlumno?.alumnos[0]?.id);
   const planDias = useAthleteStore((s) => s.planAlumno?.dias);
   const planEjercicios = useAthleteStore((s) => s.planAlumno?.ejerciciosEnRutina);
+  const catalogoPlan = useAthleteStore((s) => s.planAlumno?.ejercicios);
   const vista = useAthleteStore((s) => s.nivelVistaAlumno);
   const storeIsOnline = useOfflineQueueStore((s) => s.isOnline);
   const isOnline = offline !== undefined ? !offline : storeIsOnline;
@@ -254,7 +255,14 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
       }
     }
 
-    const evalRes = evaluarPlausibilidadSerie({ peso, reps, historialPesos });
+    // El historial no trae músculos: salen del plan vigente; si el ejercicio ya no está ahí, decide el nombre.
+    const evalRes = evaluarPlausibilidadSerie({
+      peso,
+      reps,
+      historialPesos,
+      musculos: catalogoPlan?.find((e) => e.id === ejId)?.musculos_principales,
+      nombreEjercicio: editingSerie.ejercicioNombre,
+    });
     if (evalRes.estado === "valido") return { estado: "valido" };
     return evalRes;
   };
