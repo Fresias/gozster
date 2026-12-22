@@ -265,3 +265,21 @@ export interface StudioRailProps {
   /** La barra lateral de siempre: es lo que se dibuja con el vidrio apagado. */
   children: React.ReactNode;
 }
+
+/** Un ítem de `StudioAccordion`: el encabezado y lo que abre. */
+export interface StudioAccordionItem {
+  value: string;
+  /** Encabezado (la pastilla con el vidrio prendido). */
+  trigger: React.ReactNode;
+  /** Contenido: va sobre superficie sólida, nunca cifras sobre vidrio. */
+  content: React.ReactNode;
+  "data-testid"?: string;
+}
+
+export interface StudioAccordionProps {
+  items: readonly StudioAccordionItem[];
+  /** Ítems abiertos al montar. */
+  defaultValue?: readonly string[];
+  className?: string;
+  "aria-label"?: string;
+}

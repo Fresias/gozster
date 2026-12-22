@@ -25,6 +25,8 @@ export { StudioTabs } from "./studio-tabs";
 export { StudioThemeToggle } from "./studio-theme-toggle";
 export { StudioToaster } from "./studio-toaster";
 export type {
+  StudioAccordionItem,
+  StudioAccordionProps,
   StudioAvisoProps,
   StudioButtonProps,
   StudioIconButtonProps,

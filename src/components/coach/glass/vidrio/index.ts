@@ -12,6 +12,7 @@ degradarVidrioSinGpu();
 setGlassTempo("quick");
 
 export { BotonIconoVidrio, RielVidrio, TemaVidrio } from "./armazon";
+export { AcordeonVidrio } from "./acordeon";
 export { AvisosVidrio } from "./avisos";
 export {
   AccionesFilaVidrio,

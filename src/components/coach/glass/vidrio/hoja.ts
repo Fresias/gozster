@@ -297,6 +297,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.mt-2\.5):where(.s-vidrio, .s-vidrio *) {
   margin-top: calc(var(--spacing) * 2.5);
 }
+:is(.mt-3):where(.s-vidrio, .s-vidrio *) {
+  margin-top: calc(var(--spacing) * 3);
+}
 :is(.-mb-1):where(.s-vidrio, .s-vidrio *) {
   margin-bottom: calc(var(--spacing) * -1);
 }
@@ -686,6 +689,9 @@ export const HOJA_VIDRIO = String.raw`
   --tw-pan-y: pan-y;
   touch-action: var(--tw-pan-x, ) var(--tw-pan-y, ) var(--tw-pinch-zoom, );
 }
+:is(.\[touch-action\:manipulation\]):where(.s-vidrio, .s-vidrio *) {
+  touch-action: manipulation;
+}
 :is(.touch-manipulation):where(.s-vidrio, .s-vidrio *) {
   touch-action: manipulation;
 }
@@ -769,6 +775,11 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.gap-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   gap: inherit;
+}
+:is(:where(.space-y-2 > :not(:last-child))):where(.s-vidrio, .s-vidrio *) {
+  --tw-space-y-reverse: 0;
+  margin-block-start: calc(calc(var(--spacing) * 2) * var(--tw-space-y-reverse));
+  margin-block-end: calc(calc(var(--spacing) * 2) * calc(1 - var(--tw-space-y-reverse)));
 }
 :is(.gap-x-2):where(.s-vidrio, .s-vidrio *) {
   column-gap: calc(var(--spacing) * 2);
@@ -1031,6 +1042,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.p-1\.5):where(.s-vidrio, .s-vidrio *) {
   padding: calc(var(--spacing) * 1.5);
 }
+:is(.p-2\!):where(.s-vidrio, .s-vidrio *) {
+  padding: calc(var(--spacing) * 2) !important;
+}
 :is(.p-4):where(.s-vidrio, .s-vidrio *) {
   padding: calc(var(--spacing) * 4);
 }
@@ -1129,6 +1143,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.pe-8):where(.s-vidrio, .s-vidrio *) {
   padding-inline-end: calc(var(--spacing) * 8);
+}
+:is(.pt-1):where(.s-vidrio, .s-vidrio *) {
+  padding-top: var(--spacing);
 }
 :is(.pt-2):where(.s-vidrio, .s-vidrio *) {
   padding-top: calc(var(--spacing) * 2);
@@ -2498,6 +2515,9 @@ export const HOJA_VIDRIO = String.raw`
   }
 }
 @media (pointer:coarse) {
+  :is(.\[\@media\(pointer\:coarse\)\]\:min-h-12):where(.s-vidrio, .s-vidrio *) {
+    min-height: calc(var(--spacing) * 12);
+  }
   :is(.\[\@media\(pointer\:coarse\)\]\:\[\&_\[role\=tab\]\]\:min-h-11 [role=tab]):where(.s-vidrio, .s-vidrio *) {
     min-height: calc(var(--spacing) * 11);
   }
@@ -2614,6 +2634,11 @@ export const HOJA_VIDRIO = String.raw`
 @property --tw-pinch-zoom {
   syntax: "*";
   inherits: false;
+}
+@property --tw-space-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
 }
 @property --tw-border-style {
   syntax: "*";
@@ -2841,6 +2866,7 @@ export const HOJA_VIDRIO = String.raw`
       --tw-pan-x: initial;
       --tw-pan-y: initial;
       --tw-pinch-zoom: initial;
+      --tw-space-y-reverse: 0;
       --tw-border-style: solid;
       --tw-leading: initial;
       --tw-font-weight: initial;

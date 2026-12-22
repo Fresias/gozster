@@ -1,6 +1,7 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { SparringAlumnoPanel } from "@/components/coach/sparring-alumno-panel";
+import { RegistroAgrupado } from "@/components/coach/student-detail/registro-agrupado";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import {
   type CanvasLayoutV2,
@@ -1261,6 +1262,20 @@ export function StudentDetail({
   });
   const [isConfigModalOpen, setIsConfigModalOpen] = React.useState(false);
   const [filtroRutinaRegistros, setFiltroRutinaRegistros] = React.useState<"TODAS" | "ACTUAL" | "PASADAS">("TODAS");
+  // GOZS-1698: memo para que el agrupado del Registro no se recalcule en cada render de la ficha.
+  const registrosFiltrados = React.useMemo(
+    () =>
+      effectiveHistorialCargas.filter((entry) => {
+        if (filtroRutinaRegistros === "ACTUAL" && rutinaActiva) {
+          return entry.plan?.id === rutinaActiva.id || entry.sesion.dia_id?.startsWith("d");
+        }
+        if (filtroRutinaRegistros === "PASADAS" && rutinaActiva) {
+          return entry.plan?.id !== rutinaActiva.id && !entry.sesion.dia_id?.startsWith("d");
+        }
+        return true;
+      }),
+    [effectiveHistorialCargas, filtroRutinaRegistros, rutinaActiva],
+  );
 
   // GOZS-1590: el layout persiste por entrenador en la DB (debounce); localStorage es solo caché.
   const guardadoPendienteRef = React.useRef<CanvasLayoutV2 | null>(null);
@@ -2381,88 +2396,12 @@ export function StudentDetail({
             />
           </div>
 
-          {(() => {
-            const displayed = effectiveHistorialCargas.filter((entry) => {
-              if (filtroRutinaRegistros === "ACTUAL" && rutinaActiva) {
-                return entry.plan?.id === rutinaActiva.id || entry.sesion.dia_id?.startsWith("d");
-              }
-              if (filtroRutinaRegistros === "PASADAS" && rutinaActiva) {
-                return entry.plan?.id !== rutinaActiva.id && !entry.sesion.dia_id?.startsWith("d");
-              }
-              return true;
-            });
-
-            if (displayed.length === 0) {
-              return (
-                <Card>
-                  <CardContent className="py-12 text-center text-muted-foreground text-sm">
-                    No hay sesiones registradas para este filtro de rutina.
-                  </CardContent>
-                </Card>
-              );
-            }
-
-            return (
-              <div className="space-y-3">
-                {displayed.map((entry, idx) => {
-                  const fechaStr = new Date(entry.sesion.fecha).toLocaleDateString("es-AR", {
-                    weekday: "short",
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  });
-                  return (
-                    <Card key={entry.sesion.id || `ses-${idx}`} className="border-border">
-                      <CardHeader className="py-3 px-4 border-b border-border bg-muted">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-foreground capitalize">{fechaStr}</span>
-                            {entry.plan?.nombre && (
-                              <Badge variant="outline" className="text-xs font-normal">
-                                {entry.plan.nombre}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground font-mono">
-                            {Boolean(entry.sesion.duracion_minutos && entry.sesion.duracion_minutos > 0) && (
-                              <span>{entry.sesion.duracion_minutos} min</span>
-                            )}
-                            <span className="font-semibold text-foreground">
-                              {entry.series.length} series registradas
-                            </span>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="p-3 sm:p-4 space-y-2">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                          {entry.series.map((s, sIdx) => (
-                            <div
-                              key={s.id || `ser-${sIdx}`}
-                              className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-xs"
-                            >
-                              <span className="font-medium text-foreground truncate max-w-[160px]" title={s.ejercicioNombre}>
-                                {s.ejercicioNombre}
-                              </span>
-                              <div className="flex items-center gap-1.5 font-mono text-muted-foreground shrink-0">
-                                <span className="font-semibold text-foreground">
-                                  {s.peso_kg} kg × {s.reps_hechas}
-                                </span>
-                                {s.rpe_real ? (
-                                  <Badge variant="secondary" className="text-xs py-0 px-1">
-                                    @{s.rpe_real}
-                                  </Badge>
-                                ) : null}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            );
-          })()}
+          {/* GOZS-1698: agrupado por ejercicio y por sesión (diseño B de GOZS-1697). */}
+          <RegistroAgrupado
+            entries={registrosFiltrados}
+            totalSinFiltro={effectiveHistorialCargas.length}
+            onVerTodas={() => setFiltroRutinaRegistros("TODAS")}
+          />
         </div>
       )}
     </div>
