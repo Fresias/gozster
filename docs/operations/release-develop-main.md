@@ -50,6 +50,11 @@ Copiar este checklist en el issue del pase y tildarlo con evidencia (link, SHA o
   node scripts/reset-dogfood-dev.mjs --project-ref twxlqjjyyuftcpmipitp
   node scripts/reset-dogfood-dev.mjs --project-ref twxlqjjyyuftcpmipitp --execute   # requiere SUPABASE_ACCESS_TOKEN, DOGFOOD_COACH_EMAIL y SUPABASE_SERVICE_ROLE_KEY de dev
   ```
+  El reset también borra las cuentas de pentesting (Coach B y atletas A/B, GOZS-1712). Para recrearlas (idempotente; rota contraseñas, vincula cada atleta a su coach y siembra rutina + sesión):
+  ```bash
+  node scripts/seed-pentest-dev.mjs --project-ref twxlqjjyyuftcpmipitp             # dry-run
+  node scripts/seed-pentest-dev.mjs --project-ref twxlqjjyyuftcpmipitp --execute   # requiere SUPABASE_ACCESS_TOKEN y PENTEST_PW_COACH_A/_COACH_B/_ATHLETE_A/_ATHLETE_B
+  ```
 - [ ] **Migraciones nuevas revisadas:** `git diff --stat origin/main origin/develop -- supabase/migrations` muestra solo archivos **nuevos** y todos son expand/contract (§4).
 - [ ] **Backup cifrado del momento** en R2 (§3, paso 1).
 - [ ] **OK de Gabriel** escrito en el issue.
