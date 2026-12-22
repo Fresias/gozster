@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { StudioAccordion, StudioButton, StudioTabs } from "@/components/coach/glass";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
+// GOZS-1698: import directo, no por el índice: el índice va en el JS inicial de /studio (ADR-007 T03).
+import { StudioAccordion } from "@/components/coach/glass/studio-accordion";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
