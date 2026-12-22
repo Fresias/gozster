@@ -581,6 +581,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"mensajes_predeterminados": {
+                  Row: {
+                    "created_at": string,"entrenador_id": string,"id": string,"orden": number,"texto": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"texto": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"texto"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mensajes_predeterminados_entrenador_id_fkey"
+      columns: ["entrenador_id"]
+isOneToOne: false
+      referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"pagos": {
                   Row: {
                     "alumno_id": string,"cobro_id": string | null,"confirmado_at": string | null,"confirmado_por": string | null,"contratacion_id": string,"created_at": string,"estado": string,"id": string,"idempotency_key": string,"medio_pago": string,"monto": number,"monto_cobrado": number | null,"monto_lista": number | null,"nota": string | null,"updated_at": string
