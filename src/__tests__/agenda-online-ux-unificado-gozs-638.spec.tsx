@@ -547,7 +547,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
         if (table === "reservas") {
           return {
             select: () => ({
-              eq: async () => ({ data: [], error: null }),
+              eq: () => ({ gte: async () => ({ data: [], error: null }) }),
             }),
           } as any;
         }

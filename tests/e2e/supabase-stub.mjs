@@ -582,6 +582,7 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     }));
   } else if (tabla === "reservas" && /clases(!inner)?\(/.test(select)) {
     // GOZS-1408: Ranking acota las reservas por la fecha de su clase (`clases!inner(inicio)` + `clases.inicio=gte/lte`).
+    // GOZS-1671: la Athlete App usa el mismo filtro (solo `gte`), igual que el bloque `clases` de `sync_alumno`.
     const clases = Array.isArray(fixtures.clases) ? fixtures.clases : [];
     const inner = select.includes("clases!inner(");
     rows = rows
@@ -1101,7 +1102,8 @@ http
       // OPT-01 (GOZS-1652): `sync_alumno` devuelve solo los bloques `consentimiento`, `dolor` y `chat`
       // (mismo contrato que la migración 20261231170000) cuando el cliente pide su clave. Sin `plan`,
       // `sesiones`, `racha` ni `clases`, la app cae a sus lecturas de siempre para esos bloques, que
-      // son las que estos E2E siembran. Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
+      // son las que estos E2E siembran (las reservas, acotadas a `rango.desde` como en 20261231232000).
+      // Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
       if (rpcName === "sync_alumno") {
         const pv = body?.p_versiones && typeof body.p_versiones === "object" ? body.p_versiones : {};
         const md5 = (v) => crypto.createHash("md5").update(String(v)).digest("hex");
