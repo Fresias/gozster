@@ -1,6 +1,8 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
-import { crearDbMigrada } from "./helpers/pglite-migrada";
+import { crearDbMigrada, listarMigraciones, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
 
 // GOZS-1445 (T-21a, ADR-006): `vista_alumnos(p_cursor, p_limite, p_filtro)` pagina el directorio de
 // Alumnos con keyset por (nombre_completo, id). La búsqueda va al servidor y RLS sigue decidiendo.
@@ -200,5 +202,131 @@ describe("GOZS-1445 · vista_alumnos con keyset", () => {
     const despues = await leer();
     expect(despues.seq - antes.seq).toBe(0);
     expect(despues.idx - antes.idx).toBeGreaterThan(0);
+  });
+});
+
+// GOZS-1709: la cuota del resumen depende del día de Argentina, así que el job que lo recalcula tiene
+// que correr al empezar ese día. PGlite toma `now()` de `Date`: el reloj falso mueve también la base.
+describe("GOZS-1709 · la cuota del directorio cambia de día a la medianoche de Argentina", () => {
+  const JOB = "gozster_reconciliar_directorio_alumnos";
+  const COACH_1709 = "17090000-0000-4000-8000-0000000000c0";
+  const DEBE = "17090000-0000-4000-8000-0000000000a1"; // cobro que vence el 9
+  const TERMINA = "17090000-0000-4000-8000-0000000000a2"; // contratación que termina el 9, sin cobros
+  const RENUEVA = "17090000-0000-4000-8000-0000000000a3"; // termina el 12: el job diario le genera la cuota
+
+  // Agenda de pg_cron que dejan las migraciones: se ejecutan en orden sus bloques DO que nombran el job.
+  async function agendar() {
+    for (const archivo of listarMigraciones()) {
+      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, archivo), "utf-8");
+      for (const [bloque] of sql.matchAll(/^DO \$\$[\s\S]*?^END;?\s*\$\$;/gm)) {
+        if (bloque.includes(`'${JOB}'`)) await db.exec(bloque);
+      }
+    }
+  }
+
+  async function agenda() {
+    return (await db.query<{ schedule: string; command: string }>(`SELECT schedule, command FROM cron.job WHERE jobname = $1`, [JOB])).rows;
+  }
+
+  // Corre el job a su hora (UTC) del 10/3 solo si esa hora ya pasó en `hasta`, y deja el reloj en `hasta`.
+  async function avanzarHasta(hasta: string) {
+    const [{ schedule, command }] = (await agenda()) as [{ schedule: string; command: string }];
+    const [minuto, hora] = schedule.split(" ").map(Number) as [number, number];
+    const corrida = new Date(Date.UTC(2027, 2, 10, hora, minuto));
+    if (corrida <= new Date(hasta)) {
+      vi.setSystemTime(corrida);
+      await db.exec(command);
+    }
+    vi.setSystemTime(new Date(hasta));
+  }
+
+  async function cuotas() {
+    const filas = (await vista(COACH_1709)).filas as unknown as Array<{ id: string; cuota: string }>;
+    return Object.fromEntries(filas.map((f) => [f.id, f.cuota]));
+  }
+
+  // `v_estado_alumno` con el vocabulario del directorio (POR_VENCER se muestra AL_DIA).
+  async function estados() {
+    const r = await como<{ id: string; cuota: string }>(
+      COACH_1709,
+      `SELECT alumno_id AS id, CASE estado WHEN 'POR_VENCER' THEN 'AL_DIA' WHEN 'SIN_CONTRATACION' THEN 'SIN_PLAN' ELSE estado END AS cuota
+       FROM public.v_estado_alumno WHERE profesor_asignado_id = '${COACH_1709}'`,
+    );
+    return Object.fromEntries(r.rows.map((f) => [f.id, f.cuota]));
+  }
+
+  beforeAll(async () => {
+    db = await crearDbMigrada();
+    // PGlite no trae pg_cron: esquema de prueba con la misma semántica (`schedule` con nombre reprograma).
+    await db.exec(`
+      SET allow_system_table_mods = on;
+      INSERT INTO pg_extension (oid, extname, extowner, extnamespace, extrelocatable, extversion)
+        VALUES (99999, 'pg_cron', 10, 11, false, '1.6');
+      RESET allow_system_table_mods;
+      CREATE SCHEMA cron;
+      CREATE TABLE cron.job (jobid bigserial PRIMARY KEY, jobname text UNIQUE, schedule text, command text);
+      CREATE FUNCTION cron.schedule(n text, s text, c text) RETURNS bigint LANGUAGE sql AS $f$
+        INSERT INTO cron.job (jobname, schedule, command) VALUES (n, s, c)
+        ON CONFLICT (jobname) DO UPDATE SET schedule = EXCLUDED.schedule, command = EXCLUDED.command RETURNING jobid $f$;
+      CREATE FUNCTION cron.unschedule(n text) RETURNS boolean LANGUAGE sql AS $f$
+        DELETE FROM cron.job WHERE jobname = n RETURNING true $f$;
+    `);
+    await agendar();
+
+    // 9/3/2027 20:00 de Argentina: nadie debe nada todavía.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-09T23:00:00Z") });
+    await db.exec(`
+      INSERT INTO auth.users (id, email) VALUES
+        ('${COACH_1709}', 'c1709@t'), ('${DEBE}', 'a1@1709'), ('${TERMINA}', 'a2@1709'), ('${RENUEVA}', 'a3@1709');
+      INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, acceso_financiero) VALUES
+        ('${COACH_1709}', 'c1709@t', 'Coach 1709', 'ENTRENADOR', NULL, true),
+        ('${DEBE}', 'a1@1709', 'Debe', 'ALUMNO', '${COACH_1709}', false),
+        ('${TERMINA}', 'a2@1709', 'Termina', 'ALUMNO', '${COACH_1709}', false),
+        ('${RENUEVA}', 'a3@1709', 'Renueva', 'ALUMNO', '${COACH_1709}', false)
+      ON CONFLICT (id) DO UPDATE SET nombre_completo = EXCLUDED.nombre_completo, rol = EXCLUDED.rol,
+        profesor_asignado_id = EXCLUDED.profesor_asignado_id, acceso_financiero = EXCLUDED.acceso_financiero;
+      INSERT INTO public.contrataciones (id, alumno_id, estado, dia_vencimiento, fecha_inicio, fecha_fin, precio_pactado, dias_aviso_previo) VALUES
+        ('17090000-0000-4000-8000-0000000000b1', '${DEBE}', 'VIGENTE', 9, '2027-03-01', '2027-03-31', 100, 3),
+        ('17090000-0000-4000-8000-0000000000b2', '${TERMINA}', 'VIGENTE', 9, '2027-02-09', '2027-03-09', NULL, 3),
+        ('17090000-0000-4000-8000-0000000000b3', '${RENUEVA}', 'VIGENTE', 12, '2027-02-12', '2027-03-12', 100, 3);
+      INSERT INTO public.cobros (contratacion_id, alumno_id, periodo, monto, fecha_vencimiento, estado)
+        VALUES ('17090000-0000-4000-8000-0000000000b1', '${DEBE}', '2027-03-01', 100, '2027-03-09', 'PENDIENTE');
+    `);
+    vi.useRealTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("GIVEN las migraciones aplicadas una o dos veces THEN queda un solo job, a las 03:00 UTC (00:00 AR) y con el mismo comando", async () => {
+    const esperado = [{ schedule: "0 3 * * *", command: "SELECT private.reconciliar_directorio_alumnos();" }];
+    expect(await agenda()).toEqual(esperado);
+    await agendar();
+    expect(await agenda()).toEqual(esperado);
+  });
+
+  it("GIVEN un cobro que venció ayer en Argentina WHEN se consulta a las 00:30 AR THEN la cuota coincide con v_estado_alumno", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-10T02:59:00Z") }); // 23:59 AR del 9
+    const antes = { [DEBE]: "PENDIENTE", [TERMINA]: "AL_DIA", [RENUEVA]: "AL_DIA" };
+    expect(await cuotas()).toEqual(antes);
+    expect(await estados()).toEqual(antes);
+
+    await avanzarHasta("2027-03-10T03:30:00Z"); // 00:30 AR del 10
+    const despues = { [DEBE]: "VENCIDA", [TERMINA]: "VENCIDA", [RENUEVA]: "AL_DIA" };
+    expect(await estados()).toEqual(despues);
+    expect(await cuotas()).toEqual(despues);
+  });
+
+  it("GIVEN el resumen ya recalculado WHEN después corre el job diario de contrataciones THEN los triggers dejan la cuota al día", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-10T03:00:00Z") });
+    await db.exec(`SELECT private.reconciliar_directorio_alumnos()`);
+    expect((await cuotas())[RENUEVA]).toBe("AL_DIA");
+
+    vi.setSystemTime(new Date("2027-03-10T06:05:00Z"));
+    await db.exec(`SELECT public.job_diario_contrataciones()`);
+    const despues = { [DEBE]: "VENCIDA", [TERMINA]: "VENCIDA", [RENUEVA]: "PENDIENTE" };
+    expect(await estados()).toEqual(despues);
+    expect(await cuotas()).toEqual(despues);
   });
 });
