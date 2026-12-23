@@ -54,14 +54,20 @@ export const SECCIONES_STUDIO: readonly SeccionStudio[] = [
   { id: "ejercicios", ruta: "/studio/ejercicios", rotulo: "Ejercicios", grupo: "Alumnos", icono: BookOpen, testId: "sidebar-ejercicios-link" },
   { id: "agenda", ruta: "/studio/agenda", rotulo: "Agenda", grupo: "Operación", icono: Calendar, enBarraInferior: true },
   { id: "ranking", ruta: "/studio/ranking-funcional", rotulo: "Ranking", grupo: "Operación", icono: Trophy, testId: "sidebar-ranking-link" },
-  { id: "cobros", ruta: "/studio/cobros", rotulo: "Cobros", grupo: "Negocio", icono: CreditCard, testId: "sidebar-cobros-link" },
+  {
+    id: "cobros",
+    ruta: "/studio/cobros",
+    rotulo: "Cobros",
+    grupo: "Negocio",
+    icono: CreditCard,
+    testId: "sidebar-cobros-link",
+    // La vista Ingresos de Cobros tiene su propia dirección.
+    otrasRutas: ["/studio/ingresos"],
+  },
   { id: "metricas", ruta: "/studio/dashboard", rotulo: "Métricas", grupo: "Negocio", icono: BarChart3, testId: "sidebar-metricas-link" },
   { id: "documentacion", ruta: "/studio/documentacion", rotulo: "Documentación", grupo: "Negocio", icono: FileText, testId: "sidebar-documentacion-link" },
   { id: "auditoria", ruta: "/studio/auditoria", rotulo: "Historial de cambios", grupo: "Negocio", icono: History, testId: "sidebar-auditoria-link" },
 ];
-
-/** Pantallas de `/studio` que todavía no son un destino de la navegación. */
-const TITULOS_SUELTOS: Readonly<Record<string, string>> = { "/studio/ingresos": "Ingresos" };
 
 export const SUFIJO_PESTANA_STUDIO = "Coach Studio GOZSter";
 
@@ -70,7 +76,7 @@ export const seccionDeRuta = (ruta: string | null | undefined): SeccionStudio | 
   ruta ? SECCIONES_STUDIO.find((s) => s.ruta === ruta || s.otrasRutas?.includes(ruta)) : undefined;
 
 export const tituloSeccionStudio = (ruta: string | null | undefined): string =>
-  seccionDeRuta(ruta)?.rotulo ?? (ruta ? TITULOS_SUELTOS[ruta] : undefined) ?? "Studio";
+  seccionDeRuta(ruta)?.rotulo ?? "Studio";
 
 /** Título completo de la pestaña: «Cobros | Coach Studio GOZSter». */
 export const tituloPestanaStudio = (ruta: string | null | undefined): string =>

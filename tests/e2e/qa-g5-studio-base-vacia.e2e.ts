@@ -60,6 +60,9 @@ const RUTAS_STUDIO = [
   "/studio/auditoria",
 ];
 
+/** `/studio/metricas` redirige: el resto se queda en su propia dirección. */
+const DESTINO: Readonly<Record<string, string>> = { "/studio/metricas": "/studio/dashboard" };
+
 async function prepararBaseVaciaSoloStaff(page: Page) {
   // Base vacía: solo el perfil del staff (ADMIN dual con profesor_asignado_id a sí mismo).
   const res = await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
@@ -93,7 +96,7 @@ test.describe("@smoke GOZS-709 · G5: base vacía sin datos demo", () => {
       await prepararBaseVaciaSoloStaff(page);
       const resp = await page.goto(ruta);
       expect(resp?.status(), `HTTP ${ruta}`).toBeLessThan(400);
-      await expect(page).toHaveURL(new RegExp(`${ruta.replace(/\//g, "\\/")}(\\?|$)`));
+      await expect(page).toHaveURL(new RegExp(`${(DESTINO[ruta] ?? ruta).replace(/\//g, "\\/")}(\\?|$)`));
       await expect(page.locator("main, [data-testid]").first()).toBeVisible({ timeout: 45_000 });
       const txt = await textoDePantalla(page);
       const filtrados = PROHIBIDOS.filter((lit) => txt.includes(lit));

@@ -142,6 +142,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/coach-dashboard-view.tsx": "L09",
   "src/components/coach/progressive-overload-feed.tsx": "L09",
   "src/components/coach/studio-sankey-view.tsx": "L09",
+  // Etapa 2: Ingresos es una vista de Cobros.
+  "src/components/coach/ingresos-panel.tsx": "L09",
+  "src/components/coach/cobros-vistas.tsx": "L09",
   "src/components/coach/studio-sankey-modal.tsx": "L09",
   "src/components/coach/documentacion/documentacion-view.tsx": "L09",
   "src/components/coach/auditoria-cambios-panel.tsx": "L09",

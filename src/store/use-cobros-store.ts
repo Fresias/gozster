@@ -374,6 +374,9 @@ export interface CobrosMetricas {
   cobrosConDescuento: number;
 }
 
+/** Lo que la vista Ingresos le pide a la vista Cuotas al pasar a ella: cobrar una cuota o abrir los planes. */
+export type PedidoCuotas = { tipo: "cobrar"; cobroId: string } | { tipo: "planes" } | { tipo: "vencidas" };
+
 export interface ComprobanteInterno {
   reciboNumero: string;
   fechaEmision: string;
@@ -409,6 +412,8 @@ interface CobrosState {
   error: string | null;
   aviso: string | null;
   comprobanteActivo: ComprobanteInterno | null;
+  /** No se guarda en el navegador: vale solo para el cambio de vista en curso. */
+  pedidoCuotas: PedidoCuotas | null;
   /**
    * OPT-12: ingresos agregados en el servidor (`kpi_ingresos_mensuales`) con clave por usuario y período.
    * Con agregado, `pagosHistorial` guarda solo los pagos registrados en esta sesión después de leerlo.
@@ -556,6 +561,7 @@ export const useCobrosStore = create<CobrosState>()(
       error: null,
       aviso: null,
       comprobanteActivo: null,
+      pedidoCuotas: null,
       ingresosMensuales: null,
       pagosIncompletos: false,
       cursorCuotasPagadas: null,

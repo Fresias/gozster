@@ -71,6 +71,7 @@ import {
 } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { diasRelativosAr, esCobroPorVencer, FORMATO_MONTO, formatearMesAnioAr } from "@/lib/cobros-formato";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { Progress } from "@/components/ui/progress";
@@ -121,6 +122,7 @@ function useRetornarFoco() {
 }
 
 export { esCobroVencido };
+export { diasRelativosAr, esCobroPorVencer, FORMATO_MONTO, formatearMesAnioAr };
 
 function tieneDescuentoCobro(c: CobroItem): boolean {
   return Boolean(
@@ -129,13 +131,6 @@ function tieneDescuentoCobro(c: CobroItem): boolean {
       (c.descuento && c.descuento > 0) ||
       (c.ultimoPago?.descuento && c.ultimoPago.descuento > 0),
   );
-}
-
-export function esCobroPorVencer(
-  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
-  hoyIso: string,
-): boolean {
-  return c.estado === "PENDIENTE" && !esCobroVencido(c, hoyIso);
 }
 
 export function sumarUnDiaIso(fechaIso: string): string {
@@ -162,13 +157,6 @@ const FORMATO_FECHA_HORA = new Intl.DateTimeFormat("es-AR", {
   hour12: false,
   timeZone: ZONA_GIMNASIO,
 });
-export const FORMATO_MONTO = new Intl.NumberFormat("es-AR");
-const FORMATO_MES_ANIO = new Intl.DateTimeFormat("es-AR", {
-  month: "long",
-  year: "numeric",
-  timeZone: ZONA_GIMNASIO,
-});
-
 export function formatearFechaCortaPagoAr(iso: string): string {
   const valor = iso.trim();
   if (!valor) return iso;
@@ -182,11 +170,6 @@ export function formatearFechaCortaPagoAr(iso: string): string {
   return `${dia} ${mes}`.trim();
 }
 
-export function formatearMesAnioAr(fecha: Date = new Date()): string {
-  const t = FORMATO_MES_ANIO.format(fecha);
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
 export function formatearFechaHoraPagoAr(iso: string): string {
   const valor = iso.trim();
   if (!valor) return iso;
@@ -196,16 +179,6 @@ export function formatearFechaHoraPagoAr(iso: string): string {
   const f = new Date(valor);
   if (Number.isNaN(f.getTime())) return iso;
   return FORMATO_FECHA_HORA.format(f);
-}
-
-export function diasRelativosAr(fechaStr: string, hoyIso: string): string {
-  if (!fechaStr) return "";
-  const f = new Date(`${fechaStr.slice(0, 10)}T12:00:00Z`);
-  const hoy = new Date(`${hoyIso.slice(0, 10)}T12:00:00Z`);
-  const dias = Math.round((f.getTime() - hoy.getTime()) / 86_400_000);
-  if (dias === 0) return "hoy";
-  if (dias > 0) return dias === 1 ? "mañana" : `en ${dias} días`;
-  return dias === -1 ? "ayer" : `hace ${Math.abs(dias)} días`;
 }
 
 export interface CobrosPanelProps {
@@ -247,6 +220,8 @@ export interface CobrosPanelProps {
   pagosIniciales?: import("@/types/database.types").Pago[];
   /** GOZS-1609: las tarjetas ya estaban a la vista (`CobrosPrevia`); sin repetir su animación de entrada. */
   kpisYaPintados?: boolean;
+  /** Selector «Cuotas / Ingresos». Lo pone la sección: usa el router, y el panel no lo lee (GOZS-1572). */
+  vistas?: React.ReactNode;
 }
 
 export function CobrosPanel({
@@ -270,6 +245,7 @@ export function CobrosPanel({
   pagosIniciales,
   ingresosMensuales: ingresosDeLaSeccion = null,
   kpisYaPintados = false,
+  vistas,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -302,6 +278,7 @@ export function CobrosPanel({
     cargarMasCuotasPagadas,
     registrarPago,
     recuperarMontoOriginal,
+    pedidoCuotas,
     obtenerComprobante,
     crearPlan,
     modificarPlan,
@@ -835,6 +812,20 @@ export function CobrosPanel({
     setSheetPagoAbierto(true);
   };
 
+  // La vista Ingresos manda acá con un pedido («Renovar», «Planes y precios», «Registrar pago»).
+  React.useEffect(() => {
+    if (!pedidoCuotas || !estaVisible() || cargando) return;
+    useCobrosStore.setState({ pedidoCuotas: null });
+    if (pedidoCuotas.tipo === "planes") abrirModalGestionPlanes();
+    else if (pedidoCuotas.tipo === "vencidas") setFiltroEstado("VENCIDOS");
+    else {
+      const cuota = cobros.find((c) => c.id === pedidoCuotas.cobroId);
+      if (cuota) abrirModalPago(cuota);
+    }
+    // Se atiende una vez, cuando hay un pedido y las cuotas ya están.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedidoCuotas, cargando]);
+
   const retornarFocoAFila = React.useCallback((contratacionId: string) => {
     if (typeof window === "undefined") return;
     setTimeout(() => {
@@ -1268,7 +1259,8 @@ export function CobrosPanel({
       )}
 
       {/* GOZS-1496: el selector semana/mes/trimestre se mudó del Inicio a Cobros. */}
-      <div className="flex items-center" data-testid="periodo-selector-container">
+      <div className="flex flex-wrap items-center justify-between gap-3" data-testid="periodo-selector-container">
+        {vistas}
         <StudioTabs<PeriodoCobros>
           data-testid="selector-periodo"
           value={periodo}
