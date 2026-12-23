@@ -19,17 +19,20 @@ try {
 // GOZS-1719: imágenes solo de Storage, miniaturas de YouTube y las fotos de la landing (Unsplash).
 const imgOrigins = `${supabaseHttpOrigins} https://img.youtube.com https://i.ytimg.com https://images.unsplash.com`;
 
+// GOZS-1720: hCaptcha (login y recuperación) carga script, estilos, iframe y llamadas a su API.
+const hcaptchaOrigins = "https://hcaptcha.com https://*.hcaptcha.com";
+
 // Next.js App Router inyecta scripts/estilos inline, por eso 'unsafe-inline'.
 // 'unsafe-eval' solo en desarrollo (React Refresh).
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${hcaptchaOrigins}`,
+  `style-src 'self' 'unsafe-inline' ${hcaptchaOrigins}`,
   `img-src 'self' data: blob: ${imgOrigins}`,
   "media-src 'self' blob: https://*.supabase.co",
   "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigins}${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
-  "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
+  `connect-src 'self' ${supabaseOrigins} ${hcaptchaOrigins}${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
+  `frame-src https://www.youtube-nocookie.com https://www.youtube.com ${hcaptchaOrigins}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
