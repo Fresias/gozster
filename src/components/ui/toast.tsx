@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { IconButton } from "./icon-button";
-import { AlertCircle, CheckCircle, Info, X } from "./icons";
+import { AlertCircle, CheckCircle, Info, X } from "./icons-iniciales";
 import { duracionSalida } from "./use-presencia";
 
 export type ToastVariant = "neutral" | "success" | "error";

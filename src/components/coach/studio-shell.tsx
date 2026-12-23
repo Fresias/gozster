@@ -86,7 +86,7 @@ import {
   FileText,
   History,
   BookOpen,
-} from "@/components/ui/icons";
+} from "@/components/ui/icons-iniciales";
 import { cn } from "@/lib/utils";
 import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
 import type { Perfil } from "@/types/database.types";

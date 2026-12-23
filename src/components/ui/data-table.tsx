@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "./table";
 import { Button } from "./button";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "./icons";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "./icons-iniciales";
 import { EmptyState } from "./empty-state";
 
 export interface ColumnDef<TData, TValue = unknown> {

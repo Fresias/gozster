@@ -169,6 +169,14 @@ function parseArgs(argv) {
   return opts;
 }
 
+/** Mensaje fijo: nunca interpola argumentos, que pueden llevar la contraseña o la URL de conexión. */
+const MENSAJE_CLI_AUSENTE = [
+  "no se encontró el CLI de Supabase (`supabase`) en el PATH, así que no se pudo consultar la paridad de migraciones.",
+  "Opciones:",
+  "  - Instalalo (https://supabase.com/docs/guides/local-development/cli/getting-started) o agregá al PATH la carpeta que lo contiene, y reintentá.",
+  "  - Si ya tenés la salida de `supabase migration list --output-format json`, guardala en un archivo y pasala con `--input-file <archivo>`.",
+].join("\n");
+
 function obtenerSalidaSupabaseCli(opts) {
   const args = ["migration", "list", "--output-format", "json"];
   if (opts.remote) {
@@ -180,10 +188,16 @@ function obtenerSalidaSupabaseCli(opts) {
     args.push("--password", opts.password);
   }
 
-  return execFileSync("supabase", args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  try {
+    return execFileSync("supabase", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (err) {
+    // Sin `cause`: el error original guarda los argumentos en `spawnargs`.
+    if (err?.code === "ENOENT") throw new Error(MENSAJE_CLI_AUSENTE);
+    throw err;
+  }
 }
 
 export function ejecutarCheckMigraciones(argv = process.argv.slice(2), deps = {}) {

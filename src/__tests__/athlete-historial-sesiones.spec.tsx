@@ -242,6 +242,40 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
     });
   });
 
+  describe("GOZS-1616: tope sin historial al corregir una serie", () => {
+    // Deja una única serie (sin historial comparable) y devuelve el error de la hoja al corregirla a 62,5 kg.
+    const errorAlCorregir = (nombre: string, musculosEnPlan: string[] | null) => {
+      const base = SINT_HISTORIAL_CARGAS["00000000-0000-4000-8000-000000000001"]![0]!;
+      const serie = { ...base.series[0]!, ejercicioNombre: nombre };
+      const plan = useAthleteStore.getState().planAlumno!;
+      useAthleteStore.setState({
+        historialSesiones: [{ ...base, series: [serie] }],
+        planAlumno: {
+          ...plan,
+          ejercicios: musculosEnPlan
+            ? [{ ...plan.ejercicios[0]!, id: serie.ejercicio_id, nombre, musculos_principales: musculosEnPlan }]
+            : [],
+        },
+      });
+      const ui = render(<HistorialSesiones />);
+      expandirPrimeraSesion(ui);
+      fireEvent.click(ui.getByTestId(`btn-editar-serie-${serie.id}`));
+      fireEvent.change(ui.getByTestId(`input-peso-${serie.id}`), { target: { value: "62,5" } });
+      fireEvent.click(ui.getByTestId(`btn-guardar-serie-${serie.id}`));
+      return ui.queryByTestId("historial-edit-error")?.textContent ?? null;
+    };
+    const ERROR_BICEPS = "El peso (62,5 kg) supera el tope de 60 kg para bíceps.";
+
+    it("usa los músculos del plan vigente", () => {
+      expect(errorAlCorregir("Predicador", ["Bíceps braquial", "braquial"])).toContain(ERROR_BICEPS);
+      expect(errorAlCorregir("Press de banca", ["Pectoral mayor", "tríceps", "deltoides anterior"])).toBeNull();
+    });
+
+    it("si el ejercicio ya no está en el plan, decide el nombre", () => {
+      expect(errorAlCorregir("Curl de Bíceps en Banco Scott", null)).toContain(ERROR_BICEPS);
+    });
+  });
+
   describe("GOZS-884 · Ola B: merge seguro con sesiones que todavía suben", () => {
     const ALUMNO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const SES_SUBIENDO = "11111111-1111-4111-8111-111111111111";

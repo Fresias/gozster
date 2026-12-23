@@ -68,7 +68,7 @@ import {
   Pencil,
   WhatsApp,
   Check,
-} from "@/components/ui/icons";
+} from "@/components/ui/icons-iniciales";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
