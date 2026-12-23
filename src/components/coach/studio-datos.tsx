@@ -264,9 +264,11 @@ export function ConDatosStudio({
         // GOZS-1554: con snapshot, el directorio reemplaza a este marcador antes del primer cuadro;
         // el esqueleto queda para cuando ya se sabe que no hay copia local (primera visita).
         if (valor.lecturaLocalResuelta === false) return <CargaLocalPendiente />;
-        return <ViewTransition exit="s-vt-revela" default="none">{respaldo}</ViewTransition>;
+        return <ViewTransition key="esqueleto" exit="s-vt-revela" default="none">{respaldo}</ViewTransition>;
       }
-      return <ViewTransition enter="s-vt-revela" default="none">{children}</ViewTransition>;
+      // GOZS-1596: con otra `key`, sale el esqueleto y entra la sección. Sin ella React actualizaba el mismo
+      // <ViewTransition> y no animaba nada.
+      return <ViewTransition key="contenido" enter="s-vt-revela" default="none">{children}</ViewTransition>;
     }
     if (!conLimite) return <>{children}</>;
     return (

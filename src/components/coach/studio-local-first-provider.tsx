@@ -230,7 +230,11 @@ export function StudioLocalFirstProvider({
           if (gen !== obtenerGeneracionSnapshotStudio()) {
             return;
           }
-          aplicarSnapshot(siguiente);
+          // GOZS-1596: sin copia local se está viendo el esqueleto. React solo anima su paso al contenido
+          // (`s-vt-revela`) si los datos entran en una transición; con copia no hay esqueleto y va directo.
+          // Costo aceptado por Gabriel: mientras dura (~0,6 s) Chrome no entrega los clics al contenido que entra.
+          if (base) aplicarSnapshot(siguiente);
+          else React.startTransition(() => aplicarSnapshot(siguiente));
           await guardarSnapshotStudio(siguiente, gen);
         } else if (versionCatalogoNueva) {
           // Sin cambios en bloques de Studio: si el catálogo local sigue en la misma versión,
