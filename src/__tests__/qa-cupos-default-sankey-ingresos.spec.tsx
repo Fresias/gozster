@@ -107,21 +107,21 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
       expect(html).toContain('data-testid="sankey-metrics-strip"');
 
       // 1. Facturación Potencial: $100.000
-      expect(html).toContain("Facturación Potencial");
+      expect(html).toContain("Facturación potencial");
       expect(clean).toMatch(/\$100[.,]000/);
 
       // 2. Cobranza Efectiva: $80.000 (80.0%)
-      expect(html).toContain("Cobranza Efectiva");
+      expect(html).toContain("Cobranza efectiva");
       expect(clean).toMatch(/\$80[.,]000/);
-      expect(clean).toContain("80.0%");
+      expect(clean).toContain("80 %");
 
       // 3. Por Cobrar / Deuda: $20.000 (20.0%)
-      expect(html).toContain("Por Cobrar / Deuda");
+      expect(html).toContain("Por cobrar");
       expect(clean).toMatch(/\$20[.,]000/);
-      expect(clean).toContain("20.0%");
+      expect(clean).toContain("20 %");
 
       // 4. Mix Canales: 80% Presencial / 20% Online
-      expect(html).toContain("Mix Canales");
+      expect(html).toContain("Canales");
       expect(clean).toMatch(/80\s*%\s*Presencial/);
     });
 
@@ -131,10 +131,10 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
       expect(html).toContain('data-testid="sankey-filter-bar"');
       expect(html).toContain("Todos");
       expect(clean).toMatch(/Cobrado\s*\(\$80[.,]000\)/);
-      expect(clean).toMatch(/Por Cobrar\s*\(\$20[.,]000\)/);
+      expect(clean).toMatch(/Por cobrar\s*\(\$20[.,]000\)/);
       expect(clean).toMatch(/Presencial\s*\(\$80[.,]000\)/);
       expect(clean).toMatch(/Online\s*\(\$20[.,]000\)/);
-      expect(html).toContain("Haz clic en un nodo o cinta para trazar su flujo");
+      expect(html).toContain("Hacé clic en un nodo o cinta para trazar su flujo");
     });
 
     it("GIVEN el lienzo SVG de Sankey WHEN se renderiza THEN dibuja los nodos principales y ribbons Bézier sin duplicar tarjetas de texto inferiores", () => {
@@ -150,7 +150,7 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
 
       // Verifica enlace directo de acción a Cobros
       expect(html).toContain('href="/studio/cobros"');
-      expect(html).toContain("Gestionar cobros y deudores");
+      expect(html).toContain("Gestionar cobros y cuotas vencidas");
     });
   });
 });

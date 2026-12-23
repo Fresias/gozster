@@ -278,7 +278,7 @@ describe("Carga de Studio · lectura y versión del catálogo", () => {
     red.estado.falla.catalogo = true;
     const fallo = await fetchCatalogoEjercicios(red.cliente as any);
     expect(fallo.ejercicios).toEqual([]);
-    expect(fallo.error).toBe("No se pudo cargar la biblioteca de ejercicios.");
+    expect(fallo.error).toBe("No pudimos cargar la biblioteca de ejercicios.");
   });
 });
 
@@ -381,7 +381,7 @@ describe("Carga de Studio · cargarCatalogoEjercicios", () => {
 
     await cargarCatalogoEjercicios();
     expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
-    expect(useRestoDatasetStudio.getState().resto?.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
+    expect(useRestoDatasetStudio.getState().resto?.ejerciciosError).toBe("No pudimos cargar la biblioteca de ejercicios.");
     expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false);
     expect(await leerCatalogoGuardado(COACH)).toBeNull();
 

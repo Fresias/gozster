@@ -112,7 +112,7 @@ describe("GOZS-1496: selector de período en Cobros", () => {
     const tasa = (html: string) => html.match(/data-testid="kpi-tasa-cobranza"[^>]*>(?:<[^>]+>)*([^<]+)/)?.[1]?.trim();
     const mes = renderToStaticMarkup(<CobrosPanel />);
     const trimestre = renderToStaticMarkup(<CobrosPanel initialPeriodo="trimestre" />);
-    expect(tasa(mes)).toMatch(/^\d+%$/);
+    expect(tasa(mes)).toMatch(/^\d+(,\d)? %$/);
     expect(tasa(trimestre)).toBe(tasa(mes));
   });
 

@@ -70,7 +70,7 @@ describe("resetearPasswordAlumno (contrato de la Edge Function)", () => {
   it("500/502: mensaje genérico de servidor", async () => {
     const { client } = clienteCon({ data: null, error: httpError(502) });
     const r = await resetearPasswordAlumno(client, ALUMNO_ID);
-    expect(!r.ok && r.error).toMatch(/No se pudo resetear la contraseña/);
+    expect(!r.ok && r.error).toMatch(/No pudimos restablecer la contraseña/);
   });
 
   it("error de red (fetch fallido o excepción): mensaje de conexión", async () => {

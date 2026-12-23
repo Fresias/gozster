@@ -619,7 +619,7 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       expect(html).toContain("aria-label=\"Ordenar por peso corporal\"");
 
       // Ratio relativo y formato visual accesible
-      expect(html).toContain("Ratio Relativo");
+      expect(html).toContain("Ratio relativo");
       expect(html).toContain("0,26×");
     });
 

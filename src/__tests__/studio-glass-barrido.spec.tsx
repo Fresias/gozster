@@ -242,7 +242,7 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
     for (const [archivo, rotulo] of [
       ["business-kpi-strip.tsx", "Cobrado"],
       ["cobros-panel.tsx", "Cobrado"],
-      ["studio-sankey-view.tsx", "Cobranza Efectiva"],
+      ["studio-sankey-view.tsx", "Cobranza efectiva"],
     ] as const) {
       const src = fuente(archivo);
       expect(src.match(/^\s+destacado$/gm), archivo).toHaveLength(1);

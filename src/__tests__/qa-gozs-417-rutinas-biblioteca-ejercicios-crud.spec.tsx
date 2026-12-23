@@ -185,7 +185,7 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
 
       const tabRutinas = getByTestId("tab-biblioteca-plantillas");
       expect(tabRutinas).toBeTruthy();
-      expect(tabRutinas.textContent).toContain("Rutinas y Plantillas");
+      expect(tabRutinas.textContent).toContain("Rutinas y plantillas");
 
       expect(queryByTestId("tab-biblioteca-ejercicios")).toBeNull();
       expect(mainTabs.textContent).not.toContain("Biblioteca de Ejercicios");

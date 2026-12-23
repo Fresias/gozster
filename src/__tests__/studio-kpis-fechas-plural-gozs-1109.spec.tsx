@@ -314,7 +314,7 @@ describe("GOZS-1109 (B-1 + B-2 + B-3 + Pluralización): coherencia en /studio, /
     expect(htmlCoach).toContain("1 alumno con cuota vencida");
     // GOZS-1423: la leyenda de la tasa de cobro dice los mismos montos que el porcentaje.
     expect(htmlCoach).toContain("$50.000 de $145.000 facturado");
-    expect(htmlCoach).toContain(">34%<");
+    expect(htmlCoach).toContain(">34 %<");
     expect(htmlCoach).toContain("1 alumno al día");
     expect(htmlCoach).not.toContain("1 pagos este mes");
     expect(htmlCoach).not.toContain("1 cuotas próximas a vencer");

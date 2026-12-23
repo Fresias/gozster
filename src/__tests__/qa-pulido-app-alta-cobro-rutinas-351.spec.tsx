@@ -142,9 +142,9 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
 
       expect(html).toContain('data-testid="alta-monto-suscripcion"');
       expect(html).toContain('data-testid="alta-medio-pago"');
-      expect(html).toContain('Pendiente');
-      expect(html).toContain('Liquidado');
-      expect(html).toContain('Transferencia Bancaria');
+      expect(html).toContain('Por cobrar');
+      expect(html).toContain('Pagada');
+      expect(html).toContain('Transferencia bancaria');
       expect(html).toContain('Efectivo');
     });
 
@@ -165,7 +165,7 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
       expect(itemPendiente.estado).toBe("PENDIENTE");
       expect(itemPendiente.ultimoPago).toBeUndefined();
 
-      const itemLiquidado = await store.registrarCobroInicial({
+      const itemPagada = await store.registrarCobroInicial({
         alumnoId: "alumno-nuevo-2",
         alumnoNombre: "Laura Torres",
         alumnoEmail: "laura@gozster.test",
@@ -175,10 +175,10 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
         notas: "Pagó en efectivo en recepción",
       });
 
-      expect(itemLiquidado.monto).toBe(40000);
-      expect(itemLiquidado.estado).toBe("PAGADO");
-      expect(itemLiquidado.ultimoPago).toBeDefined();
-      expect(itemLiquidado.ultimoPago?.medioPago).toBe("EFECTIVO");
+      expect(itemPagada.monto).toBe(40000);
+      expect(itemPagada.estado).toBe("PAGADO");
+      expect(itemPagada.ultimoPago).toBeDefined();
+      expect(itemPagada.ultimoPago?.medioPago).toBe("EFECTIVO");
     });
   });
 

@@ -54,7 +54,7 @@ describe("GOZS-342: Instant Loading Studio, Remoción de Botón Analítica y Ren
     });
 
     it("coach-dashboard-view.tsx nombra el encabezado H1 como 'Métricas & Retención'", () => {
-      expect(dashboardView).toContain("Métricas &amp; Retención");
+      expect(dashboardView).toContain("Métricas");
       expect(dashboardView).not.toContain("Dashboard de Analíticas &amp; Retención");
       expect(dashboardView).not.toContain("Dashboard de Analíticas");
     });

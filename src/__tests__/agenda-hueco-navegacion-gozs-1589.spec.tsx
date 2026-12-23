@@ -139,10 +139,10 @@ describe("GOZS-1589 · Agenda: horas vacías y navegación según filtro", () =>
     fireEvent.click(getByTestId("view-month-btn"));
     expect(getByTestId("today-btn").textContent).toBe("Mes");
     expect(getByTestId("today-btn").getAttribute("aria-label")).toBe("Ir al mes actual");
-    expect(titulo()).toBe("Mayo 2026");
+    expect(titulo()).toBe("Mayo de 2026");
     fireEvent.click(getByTestId("next-week-btn"));
-    expect(titulo()).toBe("Junio 2026");
+    expect(titulo()).toBe("Junio de 2026");
     fireEvent.click(getByTestId("today-btn"));
-    expect(titulo()).toBe("Mayo 2026");
+    expect(titulo()).toBe("Mayo de 2026");
   });
 });

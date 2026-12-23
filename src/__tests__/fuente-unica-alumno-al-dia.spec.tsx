@@ -155,8 +155,8 @@ describe("GOZS-694: fuente única para alumno al día", () => {
 
       expect(textoTestId(html, "kpi-alumnos-al-dia")).toBe("1 de 3");
       expect(textoTestId(html, "chip-filtro-al-dia")).toBe("Al día 1");
-      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 2");
-      expect(badgesCuota(html).sort()).toEqual(["Al día", "Pendiente", "Vencida"]);
+      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Sin pagar 2");
+      expect(badgesCuota(html).sort()).toEqual(["Al día", "Por vencer", "Vencida"]);
     });
 
     it("GIVEN un alumno sin fila en la vista WHEN se abre Inicio THEN cuenta como no al día, se ve 'Sin plan' y NO entra en 'Pago pendiente'", () => {
@@ -167,7 +167,7 @@ describe("GOZS-694: fuente única para alumno al día", () => {
       expect(textoTestId(html, "kpi-alumnos-al-dia")).toBe("1 de 3");
       expect(textoTestId(html, "chip-filtro-al-dia")).toBe("Al día 1");
       // GOZS-1102 (B-N2): los alumnos Sin plan (SIN_CONTRATACION) no tienen deuda real y no entran en Pago pendiente.
-      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 0");
+      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Sin pagar 0");
       expect(badgesCuota(html).sort()).toEqual(["Al día", "Sin plan", "Sin plan"]);
     });
 
@@ -176,7 +176,7 @@ describe("GOZS-694: fuente única para alumno al día", () => {
 
       expect(textoTestId(html, "kpi-alumnos-al-dia")).toBe("3 de 3");
       expect(textoTestId(html, "chip-filtro-al-dia")).toBe("Al día 3");
-      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 0");
+      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Sin pagar 0");
       expect(badgesCuota(html)).toEqual(["Al día", "Al día", "Al día"]);
     });
   });

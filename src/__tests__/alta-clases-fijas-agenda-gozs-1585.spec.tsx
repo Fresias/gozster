@@ -74,7 +74,7 @@ describe("GOZS-1585 · Alta: clases fijas desde las clases semanales de la agend
     const r = await abrirAlta();
     expect(listarHorariosActivos).toHaveBeenCalledTimes(1);
 
-    expect(r.getByText("Clases Fijas Semanales")).toBeTruthy();
+    expect(r.getByText("Clases fijas semanales")).toBeTruthy();
     for (const h of [FUNC_LUN_18, FUNC_MIE_18, FUNC_VIE_07]) expect(tarjeta(r, h.id)).not.toBeNull();
     // Boxeo no está marcado: su clase semanal no se ofrece.
     expect(tarjeta(r, BOX_MAR_20.id)).toBeNull();
@@ -91,7 +91,7 @@ describe("GOZS-1585 · Alta: clases fijas desde las clases semanales de la agend
     agenda.filas = [BOX_MAR_20];
     const r = await abrirAlta();
     // Funcional (marcada por defecto) no tiene clases semanales: no hay sección ni paso en el índice.
-    expect(r.queryByText("Clases Fijas Semanales")).toBeNull();
+    expect(r.queryByText("Clases fijas semanales")).toBeNull();
 
     // Al marcar Boxeo, que sí tiene, aparece solo su horario.
     fireEvent.change(r.getByTestId("alta-actividad-BOXEO"), { target: { value: "on", checked: true } });
@@ -101,12 +101,12 @@ describe("GOZS-1585 · Alta: clases fijas desde las clases semanales de la agend
   it("GIVEN una agenda sin clases semanales (o que falla al leerse) THEN la sección no aparece y el alta sigue", async () => {
     agenda.filas = [];
     let r = await abrirAlta();
-    expect(r.queryByText("Clases Fijas Semanales")).toBeNull();
+    expect(r.queryByText("Clases fijas semanales")).toBeNull();
     r.unmount();
 
     agenda.falla = true;
     r = await abrirAlta();
-    expect(r.queryByText("Clases Fijas Semanales")).toBeNull();
+    expect(r.queryByText("Clases fijas semanales")).toBeNull();
     expect(r.getByTestId("invite-student-submit")).toBeTruthy();
   });
 

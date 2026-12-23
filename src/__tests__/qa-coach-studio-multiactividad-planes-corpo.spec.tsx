@@ -53,7 +53,7 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
 
       // Alta de plan CORPO a $0
       const planCorpo = await store.crearPlan({
-        nombre: "Rutinas Online CORPO",
+        nombre: "Rutina online CORPO",
         actividad: "RUTINAS",
         duracionMeses: 12,
         limiteSemanal: null, // Rutinas no exige cupo semanal
@@ -99,7 +99,7 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
       // 1. Crear un plan corporativo a $0 en Cobros
       const manana = getMananaFechaString();
       const planCorpo = await cobrosStore.crearPlan({
-        nombre: "Rutinas Online CORPO",
+        nombre: "Rutina online CORPO",
         actividad: "RUTINAS",
         duracionMeses: 6,
         limiteSemanal: null,
@@ -148,7 +148,7 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
       expect(html).toContain('data-testid="membresia-clases-panel"');
       expect(html).toContain('data-testid="btn-asignar-nuevo-plan"');
       expect(html).toContain('data-testid="item-plan-desglose"');
-      expect(html).toContain("Planes de Membresía &amp; Multiactividad");
+      expect(html).toContain("Planes de membresía");
     });
   });
 
@@ -172,7 +172,7 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
 
       // Plan 2: CORPO ($0)
       const planCorpo = await cobrosStore.crearPlan({
-        nombre: "Rutinas Online CORPO",
+        nombre: "Rutina online CORPO",
         actividad: "RUTINAS",
         duracionMeses: 12,
         limiteSemanal: null,
@@ -239,14 +239,14 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
 
   describe("Helper derivarBadgePlan y formatearNombreCortoPlan", () => {
     it("abrevia nombres de plan y formatea correctamente badges $0, Al día y Vencida", () => {
-      expect(formatearNombreCortoPlan("Rutinas Online CORPO")).toBe("CORPO");
+      expect(formatearNombreCortoPlan("Rutina online CORPO")).toBe("CORPO");
       expect(formatearNombreCortoPlan("Pase Libre Funcional + Boxeo")).toBe("Pase Libre");
       expect(formatearNombreCortoPlan("Funcional 2x semana")).toBe("Funcional 2x");
       expect(formatearNombreCortoPlan("Boxeo 3x")).toBe("Boxeo");
 
       // Badge CORPO $0
       const badge0 = derivarBadgePlan({
-        nombrePlan: "Rutinas Online CORPO",
+        nombrePlan: "Rutina online CORPO",
         precio: 0,
         esVigente: true,
         esAlDia: true,

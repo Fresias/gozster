@@ -292,7 +292,7 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
 
       // Estructura de diálogo modal lateral
       expect(html).toContain('data-testid="historial-cobros-drawer"');
-      expect(html).toContain("Historial de Cobros y Pagos");
+      expect(html).toContain("Historial de cobros y pagos");
       expect(html).toContain("Sofía Rossi");
       expect(html).toContain("sofia.rossi@ejemplo.com");
       expect(html).toContain("+54 9 11 5566-7788");

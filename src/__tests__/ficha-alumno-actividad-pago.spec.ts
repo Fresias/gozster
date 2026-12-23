@@ -187,7 +187,7 @@ describe("FE Studio: Ficha del alumno con actividad, frecuencia, estado de pago 
       expect(estadoTomas.pago).toBe(false);
       expect(estadoTomas.etiquetaPrincipal).toBe("No pagó");
       expect(estadoTomas.estado).toBe("VENCIDO");
-      expect(estadoTomas.etiquetaDetalle).toBe("Vencido");
+      expect(estadoTomas.etiquetaDetalle).toBe("Vencida");
     });
 
     it("reconoce pago inmediato cuando se registra en la sesión", () => {

@@ -174,7 +174,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       );
       expect(htmlExpanded).toContain('data-testid="isla-activity-feed"');
       expect(htmlExpanded).toContain('data-testid="toggle-collapse-feed"');
-      expect(htmlExpanded).toContain("Colapsar Feed");
+      expect(htmlExpanded).toContain("Colapsar");
       expect(htmlExpanded).toContain('data-testid="activity-feed-date-group"');
 
       // Estado colapsado a riel
@@ -471,7 +471,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(html).toContain('data-testid="resize-dec-test-shared"');
       expect(html).toContain('data-testid="resize-inc-test-shared"');
       expect(html).toContain('data-testid="separate-row-test-shared"');
-      expect(html).toContain("60%");
+      expect(html).toContain("60 %");
 
       // Asa grip-vertical en Personalizar sin flechas visibles
       expect(html).toContain('data-testid="drag-handle-test-shared"');

@@ -361,7 +361,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       // Filtros de estado de cuota
       // Chips "Etiqueta {n}" con el número en gris (objetivo Inicio.html)
       expect(html).toMatch(/Al día <span[^>]*>32<\/span>/);
-      expect(html).toMatch(/Pago pendiente <span[^>]*>3<\/span>/);
+      expect(html).toMatch(/Sin pagar <span[^>]*>3<\/span>/);
       expect(html).toContain("Nuevos");
       // Chips de actividad
       expect(html).toContain('data-testid="filtro-actividad-chips"');

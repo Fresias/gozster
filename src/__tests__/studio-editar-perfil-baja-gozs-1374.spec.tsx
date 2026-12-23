@@ -307,7 +307,7 @@ describe("GOZS-1374 · Baja y reactivación", () => {
 
     const html = renderToStaticMarkup(<StudentDetail {...fichaProps(deBaja)} />);
     expect(html).toContain('data-testid="aviso-baja"');
-    expect(html).toMatch(/De baja desde \d{2}\/\d{2}/);
+    expect(html).toMatch(/De baja desde \d{1,2} [a-z]{3} \d{4}/);
     expect(html).toContain('data-testid="btn-reactivar"');
     expect(html).not.toContain('data-testid="student-menu-dar-de-baja"');
 

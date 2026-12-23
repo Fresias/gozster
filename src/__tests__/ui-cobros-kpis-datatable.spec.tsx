@@ -101,7 +101,7 @@ describe("GOZS-384: Coach Studio - Vista de Cobros (KPIs Superiores y DataTable 
 
       // 4. Tasa de cobro
       expect(html).toContain('data-testid="kpi-tasa-cobranza"');
-      expect(html).toContain(`${metricas.tasaCobranzaPct}%`);
+      expect(html).toContain(`${metricas.tasaCobranzaPct} %`);
 
       // Alumnos al día sincronizados
       expect(html).toContain(`${metricas.alumnosAlDia} alumnos al día`);
@@ -140,7 +140,7 @@ describe("GOZS-384: Coach Studio - Vista de Cobros (KPIs Superiores y DataTable 
       expect(html).toContain("$800.000");
       expect(html).toContain("$75.000");
       expect(html).toContain("$120.000");
-      expect(html).toContain("80%");
+      expect(html).toContain("80 %");
       expect(html).toContain("32 alumnos al día");
     });
   });
@@ -182,8 +182,8 @@ describe("GOZS-384: Coach Studio - Vista de Cobros (KPIs Superiores y DataTable 
 
       // StatusBadge semánticos
       expect(html).toContain('data-testid="estado-cobro-badge"');
-      expect(html).toContain("Vencido");
-      expect(html).toContain("Pagado");
+      expect(html).toContain("Vencida");
+      expect(html).toContain("Pagada");
 
       // Menú de acciones ⋯
       expect(html).toContain('data-testid="cobro-acciones-menu-btn"');

@@ -84,7 +84,7 @@ describe("AdherenciaCard — estados (spec §5.6)", () => {
   it("error: copy y botón Reintentar", () => {
     const h = html({ estado: "error", data: null });
     const t = texto(h);
-    expect(t).toContain("No se pudo cargar la adherencia.");
+    expect(t).toContain("No pudimos cargar la adherencia.");
     expect(t).toContain("Reintentar");
   });
 });

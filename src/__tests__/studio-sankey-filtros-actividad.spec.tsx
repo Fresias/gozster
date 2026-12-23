@@ -90,17 +90,17 @@ describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros 
       expect(html).toContain('data-testid="sankey-diagram"');
 
       // Potencial Total ($100.000)
-      expect(html).toContain("Potencial Total");
+      expect(html).toContain("Potencial total");
       expect(html).toContain("$100.000");
       expect(html).toContain('data-testid="sankey-node-potencial"');
 
       // Bifurcación: Efectivo Cobrado ($80.000)
-      expect(html).toContain("Efectivo Cobrado");
+      expect(html).toContain("Cobrado");
       expect(html).toContain("$80.000");
       expect(html).toContain('data-testid="sankey-node-cobrado"');
 
       // Bifurcación: Potencial Pendiente ($20.000)
-      expect(html).toContain("Potencial Pendiente");
+      expect(html).toContain("Por cobrar");
       expect(html).toContain("$20.000");
       expect(html).toContain('data-testid="sankey-node-pendiente"');
     });
@@ -147,9 +147,9 @@ describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros 
       expect(clean).toContain('data-testid="sankey-node-pendiente-rutinas"');
 
       // Deudores por actividad
-      expect(clean).toContain("Deudores Funcional: $10.000");
-      expect(clean).toContain("Deudores Boxeo: $5.000");
-      expect(clean).toContain("Deudores Rutinas: $5.000");
+      expect(clean).toContain("Sin pagar, Funcional: $10.000");
+      expect(clean).toContain("Sin pagar, Boxeo: $5.000");
+      expect(clean).toContain("Sin pagar, Rutina online: $5.000");
 
       // Nombres de atletas deudores
       expect(clean).toContain("Joaquín Paz");

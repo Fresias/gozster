@@ -1,7 +1,10 @@
 import { reportarErrorAppDiferido } from "@/lib/reportar-error-app-diferido";
 
-/** Códigos con los que las RPC levantan errores de negocio: su mensaje ya está escrito para el coach. */
-const CODIGO_DE_NEGOCIO = /^(GZ\d+|42501|P0002)$/;
+/**
+ * Códigos con los que las RPC levantan errores de negocio (`RAISE EXCEPTION`; sin `ERRCODE` es P0001): su mensaje
+ * ya está escrito para el coach. Postgres también usa algunos por su cuenta: a esos los frena `TECNICO`.
+ */
+const CODIGO_DE_NEGOCIO = /^(GZ\d+|P0001|P0002|42501|22023|23514)$/;
 
 /** Rastros de un error de red, de Postgres, de PostgREST o de JavaScript: no se le muestran a nadie. */
 const TECNICO =

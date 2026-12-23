@@ -29,7 +29,7 @@ describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA 
 
   it("ofrece Sustituir ejercicio (callback opcional) y estados con Segmented (44 px con dedo lo resuelve el componente)", () => {
     expect(section).toContain("onQuickSwap?: (alert: CriticalAlert) => void");
-    expect(section).toContain("Sustituir Ejercicio");
+    expect(section).toContain("Sustituir ejercicio");
     expect(section).toContain("persistAlertEstado");
     expect(section).toContain("<Segmented");
     expect(section).toContain("<Button");
@@ -46,9 +46,9 @@ describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA 
     expect(alertsData).not.toMatch(/\.from\(["']alertas_entrenador["']\)\s*\.update/);
     expect(alertsData).not.toMatch(/\.from\(["']alumno_historial_dolor["']\)\s*\.update/);
 
-    expect(section).toContain("No se pudo guardar. Reintentá.");
+    expect(section).toContain("No pudimos guardar. Reintentá.");
     expect(islaSalud).toContain("actualizarEstadoDolor");
-    expect(islaSalud).toContain("No se pudo guardar. Reintentá.");
+    expect(islaSalud).toContain("No pudimos guardar. Reintentá.");
   });
 
   it("P07: etiquetaNivelDolor y tonoNivelDolor mapean vocabulario visible de dolor ('bajo' -> 'leve', 'medio' -> 'moderado', 'alto' -> 'alto')", () => {

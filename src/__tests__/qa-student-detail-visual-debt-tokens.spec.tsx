@@ -70,7 +70,7 @@ describe("GOZS-504: Deuda visual en student-detail.tsx y sus islas (texto < 12px
 
   it("GIVEN student-detail.tsx THEN utiliza tokens semánticos (success-soft, warning-soft, danger-soft, neutral-soft)", () => {
     const content = fs.readFileSync(mainFile, "utf-8");
-    expect(content).toContain("bg-success-soft");
+    expect(content).toContain("<CuotaBadge");
     expect(content).toContain("bg-warning-soft");
     expect(content).toContain("bg-danger-soft");
     expect(content).toContain("text-success-soft-foreground");

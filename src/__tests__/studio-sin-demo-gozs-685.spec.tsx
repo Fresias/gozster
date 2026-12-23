@@ -173,7 +173,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
     );
 
     expect(html).toContain("$0");
-    expect(html).toContain("0%");
+    expect(html).toContain("0 %");
     expect(html).toContain("Mostrando 0 de 0");
     expect(html).not.toContain("71%");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
@@ -187,7 +187,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
 
     expect(html).toContain("$0");
     expect(html).not.toContain("995.000");
-    expect(html).toContain("0 alumnos morosos");
+    expect(html).toContain("0 alumnos con la cuota impaga");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });
 
@@ -371,7 +371,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
                   {
                     clase_id: claseId,
                     profesor_id: profId,
-                    perfiles: { nombre_completo: "Coach Asignado Dev" },
+                    perfiles: { nombre_completo: "Profesor asignado Dev" },
                   },
                 ],
                 error: null,
@@ -384,7 +384,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       await useClasesStore.getState().cargarAgenda();
       const profes = useClasesStore.getState().profesoresPorClase[claseId] ?? [];
       expect(profes).toHaveLength(1);
-      expect(profes[0]?.nombre_completo).toBe("Coach Asignado Dev");
+      expect(profes[0]?.nombre_completo).toBe("Profesor asignado Dev");
     } finally {
       (supabase.auth as any).getUser = origGetUser;
       (supabase as any).from = origFrom;

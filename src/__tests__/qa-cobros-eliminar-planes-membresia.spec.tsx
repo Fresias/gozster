@@ -133,13 +133,13 @@ describe("GOZS-420: Finanzas: Eliminación y desactivación de Planes de Membres
 
       // 4. Intentar eliminar el plan debe arrojar excepción
       await expect(store.eliminarPlan(planConAlumnos.id)).rejects.toThrow(
-        /tiene alumnos con contrataciones activas/i
+        /hay alumnos que lo tienen contratado/i
       );
 
       // 5. El plan debe seguir activo en el store
       const planEnStore = useCobrosStore.getState().planes.find((p) => p.id === planConAlumnos.id);
       expect(planEnStore?.activo).toBe(true);
-      expect(useCobrosStore.getState().error).toContain("tiene alumnos con contrataciones activas");
+      expect(useCobrosStore.getState().error).toContain("hay alumnos que lo tienen contratado");
     });
   });
 
