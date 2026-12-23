@@ -251,7 +251,7 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
                   aria-readonly="true"
                   aria-describedby="editar-email-ayuda"
                   value={alumno.email ?? ""}
-                  className="truncate bg-muted pl-10"
+                  className="truncate bg-muted !pl-10"
                 />
               </div>
               <p id="editar-email-ayuda" className="text-xs text-muted-foreground">
