@@ -1,6 +1,8 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
-import { crearDbMigrada } from "./helpers/pglite-migrada";
+import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
 
 // GOZS-1651 (OPT-06): `registrar_entrenamiento_lote` junta en una escritura la cabecera de la sesión
 // y sus series. Escenario trampa: reenviar un lote ya aplicado no reescribe ninguna fila (ni sube
@@ -281,5 +283,63 @@ describe("GOZS-1651 (OPT-06) · registrar_entrenamiento_lote", () => {
     );
     expect(r.rows[0]!.prosecdef).toBe(false);
     expect(r.rows[0]!.proconfig).toContain('search_path=""');
+  });
+});
+
+describe("GOZS-1674 · duracion_minutos nula en registrar_entrenamiento_lote", () => {
+  const cierre = (sid: string, duracion_minutos: number | null) => ({
+    sesion: {
+      id: sid,
+      alumno_id: A,
+      dia_id: DIA_1,
+      estado: "COMPLETADA",
+      duracion_minutos,
+      finalizada_at: "2026-12-16T05:00:00Z",
+    },
+    series: [],
+  });
+
+  it("TRAMPA · un cierre con duración null guarda NULL, no 0", async () => {
+    const sid = nuevaSesion();
+    const r = await lote(A, cierre(sid, null));
+    expect(r.sesion?.duracion_minutos).toBeNull();
+    expect((await estadoSesion(sid))?.duracion_minutos).toBeNull();
+  });
+
+  it.each([
+    [45, 45],
+    [-5, 0],
+    [900, 480],
+  ])("una duración de %i se guarda como %i", async (enviada, guardada) => {
+    const sid = nuevaSesion();
+    await lote(A, cierre(sid, enviada));
+    expect((await estadoSesion(sid))?.duracion_minutos).toBe(guardada);
+  });
+
+  it("sobre una sesión que ya existe: null explícito pisa el valor (como el upsert previo) y la clave ausente lo conserva", async () => {
+    const sid = nuevaSesion();
+    await lote(A, cierre(sid, 45));
+    await lote(A, { sesion: { id: sid, alumno_id: A, estado: "COMPLETADA" }, series: [] });
+    expect((await estadoSesion(sid))?.duracion_minutos).toBe(45);
+    await lote(A, cierre(sid, null));
+    expect((await estadoSesion(sid))?.duracion_minutos).toBeNull();
+  });
+
+  it("la migración se puede aplicar dos veces y conserva seguridad, search_path y permisos", async () => {
+    const definicion = async () =>
+      (
+        await db.query(
+          `SELECT prosrc, prosecdef, provolatile, proconfig, proacl::text AS acl
+             FROM pg_proc WHERE oid = 'public.registrar_entrenamiento_lote(jsonb)'::regprocedure`,
+        )
+      ).rows;
+    const antes = await definicion();
+    const sql = fs.readFileSync(
+      path.join(MIGRATIONS_DIR, "20261231230000_registrar_entrenamiento_lote_duracion_nula.sql"),
+      "utf-8",
+    );
+    await aplicarMigracion(db, sql);
+    await aplicarMigracion(db, sql);
+    expect(await definicion()).toEqual(antes);
   });
 });
