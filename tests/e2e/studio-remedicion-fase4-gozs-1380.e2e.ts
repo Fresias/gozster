@@ -117,9 +117,13 @@ for (const tema of ["light", "dark"] as TemaStudio[]) {
       expect(m.ratio, `${m.fg} sobre ${m.bg}`).toBeGreaterThanOrEqual(3);
     });
 
-    test("tabla: el ícono de orden inactivo llega a 3:1 en /studio y /studio/cobros", async ({ page }) => {
+    test("tabla: el ícono de orden inactivo llega a 3:1 en /studio/cobros", async ({ page }) => {
       await prepararStudio(page, tema);
-      for (const ruta of ["/studio", "/studio/cobros"]) {
+      // El directorio de Inicio no se ordena por columna: manda el orden de la base.
+      await abrirStudio(page, "/studio");
+      await expect(page.locator("#alumnos-directory tbody tr").first()).toBeVisible({ timeout: 45_000 });
+      await expect(page.locator("#alumnos-directory .s-tabla__orden")).toHaveCount(0);
+      for (const ruta of ["/studio/cobros"]) {
         await abrirStudio(page, ruta);
         const th = page.locator('th:not([aria-sort="ascending"]):not([aria-sort="descending"])').filter({
           has: page.locator(".s-tabla__orden svg"),
