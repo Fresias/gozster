@@ -90,3 +90,20 @@
 .theme-studio[data-v3] .s-medalla--1 { background: var(--s-aviso); color: var(--s-medalla-on); }
 .theme-studio[data-v3] .s-medalla--2 { background: var(--s-medalla-plata); color: var(--s-medalla-on); }
 .theme-studio[data-v3] .s-medalla--3 { background: var(--s-bronce); color: var(--s-medalla-on); }
+
+/* Reparto de un total en partes (Cobros · Ingresos): cobrado en tinta, por cobrar en gris, vencido en rojo.
+   El nombre y el monto de cada parte van siempre en la leyenda: el color nunca va solo. */
+.theme-studio[data-v3] .s-reparto { display: flex; gap: 2px; min-width: 4px; }
+.theme-studio[data-v3] .s-reparto__parte {
+  flex: var(--parte, 1) 1 0; min-width: 3px; height: 12px; border-radius: 4px;
+  display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+}
+.theme-studio[data-v3] .s-reparto--alto .s-reparto__parte { height: 24px; padding: 0 8px; }
+.theme-studio[data-v3] .s-reparto--alto .s-reparto__parte--fina { padding: 0; }
+.theme-studio[data-v3] [data-estado="cobrado"].s-reparto__parte,
+.theme-studio[data-v3] .s-reparto__marca[data-estado="cobrado"] { background: var(--s-graf-tinta); color: var(--s-surface); }
+.theme-studio[data-v3] [data-estado="porCobrar"].s-reparto__parte,
+.theme-studio[data-v3] .s-reparto__marca[data-estado="porCobrar"] { background: var(--s-graf-otros); color: var(--s-fg); }
+.theme-studio[data-v3] [data-estado="vencido"].s-reparto__parte,
+.theme-studio[data-v3] .s-reparto__marca[data-estado="vencido"] { background: var(--s-error); color: var(--s-error-on); }
+.theme-studio[data-v3] .s-reparto__marca { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; }

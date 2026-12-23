@@ -39,6 +39,7 @@ const mockDataset: LiveSupabaseDataset = {
 describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordatorio de Peso", () => {
   describe("1. Rutinas 2x1 en Pantalla Completa & Sidebar Unificado", () => {
     it("elimina el botón modal flotante aislado del sidebar y deja una única sección 'Rutinas & Constructor'", () => {
+      const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
       const shellSource = fs.readFileSync(
         path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
         "utf-8",
@@ -48,9 +49,9 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
       expect(shellSource).not.toContain("setRoutineBuilderOpen(true)");
 
       // Debe existir el enlace unificado a /studio/rutinas con Rutinas
-      expect(shellSource).toContain('href="/studio/rutinas"');
-      expect(shellSource).toContain('aria-label="Rutinas"');
-      expect(shellSource).toContain('data-testid="sidebar-routine-builder-btn"');
+      expect(secciones).toContain('ruta: "/studio/rutinas"');
+      expect(secciones).toContain('rotulo: "Rutinas"');
+      expect(secciones).toContain('testId: "sidebar-routine-builder-btn"');
     });
 
     it("RutinasLibrary renderiza los tabs principales 2x1 (Tab 1 Biblioteca & Plantillas, Tab 2 Constructor Visual)", () => {

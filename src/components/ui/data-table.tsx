@@ -11,6 +11,10 @@ import {
 import { Button } from "./button";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "./icons-iniciales";
 import { EmptyState } from "./empty-state";
+import { Skeleton } from "./skeleton";
+
+/** Filas de esqueleto de la primera carga. */
+const FILAS_ESQUELETO = 5;
 
 export interface ColumnDef<TData, TValue = unknown> {
   id?: string;
@@ -51,6 +55,12 @@ export interface DataTableProps<TData> {
   searchPlaceholder?: string;
   emptyTitle?: string;
   emptyDescription?: string;
+  /** Qué hacer cuando no hay filas («Quitar filtros»). */
+  emptyAction?: React.ReactNode;
+  /** Primera carga: filas de esqueleto en lugar del vacío. Con filas ya cargadas no cambia nada. */
+  cargando?: boolean;
+  /** Error de carga, con su reintento: ocupa el lugar del vacío. */
+  error?: React.ReactNode;
   className?: string;
   containerClassName?: string;
   tableClassName?: string;
@@ -97,6 +107,9 @@ export function DataTable<TData>({
   searchPlaceholder = "Buscar...",
   emptyTitle = "Sin resultados",
   emptyDescription = "No se encontraron elementos que coincidan con la búsqueda.",
+  emptyAction,
+  cargando = false,
+  error,
   className,
   containerClassName,
   tableClassName,
@@ -202,8 +215,18 @@ export function DataTable<TData>({
     return col.cell ? col.cell({ row, value, index }) : ((value as React.ReactNode) ?? "—");
   };
 
+  const esqueleto = cargando && !error && paginatedData.length === 0;
+  const sinFilas = error ?? (
+    <EmptyState bordered={false} title={emptyTitle} description={emptyDescription} action={emptyAction} />
+  );
+
   return (
-    <div className={cn("w-full space-y-3", className)}>
+    <div className={cn("w-full space-y-3", className)} aria-busy={esqueleto || undefined}>
+      {esqueleto && (
+        <span role="status" className="sr-only">
+          Cargando datos
+        </span>
+      )}
       {searchKey && (
         <div className="flex items-center gap-2 max-w-sm">
           <div className="relative w-full">
@@ -221,9 +244,14 @@ export function DataTable<TData>({
 
       {usaTarjetas ? (
         <ul className="divide-y divide-border-subtle" data-testid={tableTestId ? `${tableTestId}-mobile` : undefined}>
-          {paginatedData.length === 0 && (
-            <li><EmptyState bordered={false} title={emptyTitle} description={emptyDescription} /></li>
-          )}
+          {esqueleto
+            ? Array.from({ length: FILAS_ESQUELETO }, (_, i) => (
+                <li key={i} className="space-y-2 px-4 py-3" aria-hidden="true">
+                  <Skeleton shape="text" style={{ width: "55%" }} />
+                  <Skeleton shape="text" style={{ width: "80%" }} />
+                </li>
+              ))
+            : paginatedData.length === 0 && <li>{sinFilas}</li>}
           {paginatedData.map((row, rowIdx) => (
             <li
               key={rowIdx}
@@ -357,17 +385,23 @@ export function DataTable<TData>({
                     })}
                   </TableRow>
                 ))
+              ) : esqueleto ? (
+                Array.from({ length: FILAS_ESQUELETO }, (_, i) => (
+                  <TableRow key={i} aria-hidden="true">
+                    {columns.map((col, c) => (
+                      <TableCell key={colKey(col, c)} className={col.className}>
+                        <Skeleton shape="text" style={{ width: c === 0 ? "70%" : "45%" }} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
               ) : (
                 <TableRow>
                   <TableCell
                     colSpan={columns.length}
                     className="h-32 text-center p-0"
                   >
-                    <EmptyState
-                      bordered={false}
-                      title={emptyTitle}
-                      description={emptyDescription}
-                    />
+                    {sinFilas}
                   </TableCell>
                 </TableRow>
               )}

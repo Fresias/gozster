@@ -3,11 +3,13 @@
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { ChipButton } from "@/components/ui/chip";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
-import { SearchInput } from "@/components/ui/search-input";
+import { PageHeader } from "@/components/ui/page-header";
+import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
-import { StudioButton, StudioTabs } from "@/components/coach/glass";
+import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { CargarMas } from "@/components/coach/cargar-mas";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
 import { formatearFechaBaja } from "@/lib/baja-alumno";
@@ -31,6 +33,8 @@ import type { AlumnoVista } from "@/services/vista-alumnos-service";
  * GOZS-1445): no trae a todos los alumnos al cliente. Los filtros viven en la URL; al abrir la ficha
  * se anota el origen (GOZS-1490) y «Volver» trae el listado con los mismos filtros.
  */
+
+export const DESCRIPCION_ALUMNOS = "Buscá y filtrá a tus alumnos; tocá uno para abrir su ficha.";
 
 const MODALIDADES: ReadonlyArray<{ id: ModalidadGestion; label: string }> = [
   { id: "FUNCIONAL", label: "Funcional" },
@@ -98,6 +102,9 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave, version]);
 
+  const cargarPrimera = () => {
+    if (userId) void useVistaAlumnos.getState().cargar(createClient(), userId, filtroRpc);
+  };
   const cargarMas = React.useCallback(() => {
     if (!userId) return;
     void useVistaAlumnos.getState().cargarMas(createClient(), userId, filtroRpc);
@@ -112,6 +119,18 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
   const filas = lista?.filas ?? [];
   const deBaja = filtro.estado === "bajas";
   const hayFiltros = Boolean(filtro.q || filtro.pago || filtro.modalidad);
+
+  const errorCarga = (
+    <ErrorSeccion
+      forma={filas.length > 0 ? "aviso" : "bloque"}
+      className={filas.length > 0 ? "m-4 w-auto" : undefined}
+      titulo="No pudimos cargar los alumnos"
+      onReintentar={filas.length > 0 && lista?.siguiente ? cargarMas : cargarPrimera}
+      reintentando={cargando || Boolean(lista?.cargandoMas)}
+      data-testid="gestion-error"
+      testIdReintentar="btn-reintentar-gestion"
+    />
+  );
 
   const columnas: ColumnDef<AlumnoVista>[] = [
     {
@@ -170,19 +189,22 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
   ];
 
   return (
-    <Card className="min-w-0 p-0" data-testid="gestion-alumnos">
-      <div className="flex flex-col gap-3 px-4 pt-4">
-        <h1 className="text-lg font-semibold text-foreground">Gestión de alumnos</h1>
-
-        <SearchInput
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          onClear={() => setBusqueda("")}
-          placeholder="Buscar por nombre, correo o rutina"
-          aria-label="Buscar alumnos"
-          data-testid="gestion-buscar"
-        />
-
+    <section className="space-y-6" data-testid="gestion-alumnos">
+      <PageHeader title="Alumnos" description={DESCRIPCION_ALUMNOS} />
+    <Card className="min-w-0 p-0">
+      <Toolbar
+        search={
+          <StudioInput
+            busqueda
+            value={busqueda}
+            onValueChange={setBusqueda}
+            placeholder="Buscar por nombre, correo o rutina"
+            aria-label="Buscar alumnos"
+            className="w-full"
+            data-testid="gestion-buscar"
+          />
+        }
+      >
         <StudioTabs<EstadoGestion>
           value={filtro.estado}
           onChange={(estado) => aplicar({ estado })}
@@ -195,39 +217,30 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
             { value: "bajas", label: "Bajas", testId: "gestion-tab-bajas", badge: <Cuenta n={conteo?.baja} /> },
           ]}
         />
-
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar por modalidad">
-          {MODALIDADES.map((m) => (
-            <ChipButton
-              key={m.id}
-              pressed={filtro.modalidad === m.id}
-              onClick={() => aplicar({ modalidad: filtro.modalidad === m.id ? null : m.id })}
-              data-testid={`gestion-modalidad-${m.id}`}
-            >
-              {m.label}
-            </ChipButton>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar por estado de pago">
-          {PAGOS.map((p) => (
-            <ChipButton
-              key={p.id}
-              pressed={filtro.pago === p.id}
-              onClick={() => aplicar({ pago: filtro.pago === p.id ? null : p.id })}
-              data-testid={`gestion-pago-${p.id}`}
-            >
-              {p.label}
-            </ChipButton>
-          ))}
-        </div>
-
+      </Toolbar>
+      <Toolbar className="border-b border-border pt-0">
+        <GrupoFiltro
+          rotulo="Modalidad"
+          etiqueta="Filtrar por modalidad"
+          testId="gestion-modalidad"
+          opciones={MODALIDADES}
+          valor={filtro.modalidad}
+          onCambio={(modalidad) => aplicar({ modalidad })}
+        />
+        <GrupoFiltro
+          rotulo="Cuota"
+          etiqueta="Filtrar por estado de pago"
+          testId="gestion-pago"
+          opciones={PAGOS}
+          valor={filtro.pago}
+          onCambio={(pago) => aplicar({ pago })}
+        />
         {filtro.estado === "inactivos" && (
           <p className="text-xs text-muted-foreground">Sin entrenar hace 7 días o más, o con la membresía no activa.</p>
         )}
-      </div>
+      </Toolbar>
 
-      <div className="mt-3 w-full min-w-0 max-w-full overflow-x-auto">
+      <div className="w-full min-w-0 max-w-full overflow-x-auto">
         <DataTable
           columns={columnas}
           data={filas}
@@ -239,17 +252,57 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
           tableTestId="gestion-tabla"
           containerClassName="border-0 shadow-none rounded-none"
           rowClassName="cursor-pointer"
-          emptyTitle={cargando ? "Cargando alumnos…" : hayFiltros ? "Sin alumnos con estos filtros" : vacio(filtro.estado)}
-          emptyDescription={!cargando && hayFiltros ? "Probá quitando algún filtro." : undefined}
+          cargando={cargando}
+          error={lista?.error && filas.length === 0 ? errorCarga : undefined}
+          emptyTitle={hayFiltros ? "Sin alumnos con estos filtros" : vacio(filtro.estado)}
+          emptyDescription={hayFiltros ? "Probá quitando algún filtro." : undefined}
+          emptyAction={
+            hayFiltros ? (
+              <StudioButton variant="outline" size="sm" onClick={() => aplicar({ q: "", pago: null, modalidad: null })}>
+                Quitar filtros
+              </StudioButton>
+            ) : undefined
+          }
         />
-        {lista?.siguiente && <MasAlumnos onCargar={cargarMas} cargando={lista.cargandoMas} />}
-        {lista?.error && (
-          <p role="alert" className="px-4 pb-3 text-sm text-destructive" data-testid="gestion-error">
-            No se pudieron cargar los alumnos. {lista.error}
-          </p>
+        {lista?.siguiente && !lista.error && (
+          <CargarMas que="alumnos" automatico onCargar={cargarMas} cargando={lista.cargandoMas} testIdBoton="gestion-cargar-mas" />
         )}
+        {lista?.error && filas.length > 0 && errorCarga}
       </div>
     </Card>
+    </section>
+  );
+}
+
+/** Fichas de un filtro con su rótulo; volver a tocar la elegida la quita. */
+function GrupoFiltro<T extends string>({
+  rotulo,
+  etiqueta,
+  testId,
+  opciones,
+  valor,
+  onCambio,
+}: {
+  rotulo: string;
+  etiqueta: string;
+  testId: string;
+  opciones: ReadonlyArray<{ id: T; label: string }>;
+  valor: T | null;
+  onCambio: (valor: T | null) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="s-t-sec text-muted-foreground" aria-hidden="true">
+        {rotulo}
+      </span>
+      <FilterBar
+        aria-label={etiqueta}
+        className="flex-wrap"
+        value={valor}
+        onChange={(v) => onCambio(v === valor ? null : v)}
+        options={opciones.map((o) => ({ value: o.id, label: o.label, "data-testid": `${testId}-${o.id}` }))}
+      />
+    </div>
   );
 }
 
@@ -262,33 +315,4 @@ function vacio(estado: EstadoGestion): string {
 function Cuenta({ n }: { n: number | undefined }) {
   if (n === undefined) return null;
   return <span className="text-subtle-foreground tabular-nums">{n}</span>;
-}
-
-/** Pide la página siguiente cuando el final de la lista entra en pantalla; el botón queda para teclado. */
-function MasAlumnos({ onCargar, cargando }: { onCargar: () => void; cargando: boolean }) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const observador = new IntersectionObserver((entradas) => {
-      if (entradas.some((e) => e.isIntersecting)) onCargar();
-    }, { rootMargin: "400px 0px" });
-    observador.observe(el);
-    return () => observador.disconnect();
-  }, [onCargar]);
-  return (
-    <div ref={ref} className="flex justify-center px-4 py-3">
-      <StudioButton
-        variant="ghost"
-        size="sm"
-        onClick={onCargar}
-        disabled={cargando}
-        aria-busy={cargando}
-        data-testid="gestion-cargar-mas"
-        className="min-h-11"
-      >
-        {cargando ? "Cargando alumnos…" : "Ver más alumnos"}
-      </StudioButton>
-    </div>
-  );
 }

@@ -81,16 +81,16 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
   });
 
   describe("B. Verificación de Vista Dedicada /studio/ingresos y Diagrama Sankey reui.io (GOZS-355)", () => {
-    it("GIVEN la ruta /studio/ingresos/page.tsx WHEN se inspecciona THEN es Server Component sin datos del usuario que renderiza StudioSankeyView", () => {
+    it("GIVEN la ruta /studio/ingresos/page.tsx WHEN se inspecciona THEN es Server Component sin datos del usuario que renderiza la vista Ingresos de Cobros", () => {
       // GOZS-1444: sin `force-dynamic` (cacheComponents). La página no lee sesión ni base: los KPIs los
       // pide el navegador, así que su armazón prerenderizado no trae datos de nadie.
       expect(ingresosPageCode).not.toMatch(/export const dynamic\b/);
       expect(ingresosPageCode).not.toMatch(/createClient|cookies\(|getClaims|getUser|obtenerKpisNegocio/);
-      // GOZS-1408: la página delega en la sección cliente, que lee los KPIs y renderiza el Sankey.
+      // GOZS-1408: la página delega en la sección cliente, que lee los KPIs y renderiza la vista Ingresos de Cobros.
       expect(ingresosPageCode).toContain("<IngresosStudio");
       expect(
         fs.readFileSync(path.resolve(__dirname, "../components/coach/secciones/ingresos-studio.tsx"), "utf-8"),
-      ).toContain("<StudioSankeyView");
+      ).toContain("<IngresosPanel");
       expect(ingresosPageCode).toContain("Flujo de facturación y cobranza");
     });
 

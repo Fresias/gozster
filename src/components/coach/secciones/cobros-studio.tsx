@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
+import { CobrosVistas } from "@/components/coach/cobros-vistas";
 import { arranqueStudioEnCurso } from "@/lib/arranque-studio";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
@@ -47,6 +48,8 @@ interface Props {
   kpisYaPintados?: boolean;
 }
 
+const VISTAS = <CobrosVistas vista="cuotas" />;
+
 /**
  * GOZS-1408 / ADR-007 T05b (GOZS-1543): cuando el arranque de Studio viene de `sync_studio`,
  * `dataset.cobros` llega `undefined` (0 consultas a cobros en `/studio` Inicio) y `CobrosPanel`
@@ -86,13 +89,14 @@ function Cobros({ pagos, ...props }: Props) {
       accesoFinanciero={accesoFinanciero}
       isLiveMode={true}
       datasetDelLayout={cobrosPrecargados}
+      vistas={VISTAS}
     />
   );
 }
 
 export function CobrosStudio(props: Props) {
   return (
-    <ConDatos>
+    <ConDatos titulo="Cobros" indicadores={4}>
       <Cobros {...props} />
     </ConDatos>
   );
@@ -215,7 +219,7 @@ function PrimeraVisita({ clave, ocultarMontos }: { clave: string; ocultarMontos:
  */
 export function CobrosStudioCliente() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Cobros" indicadores={4}>
       <CobrosCliente />
     </ConDatos>
   );

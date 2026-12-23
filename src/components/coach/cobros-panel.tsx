@@ -5,7 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Chip, ChipButton } from "@/components/ui/chip";
+import { Chip } from "@/components/ui/chip";
 import {
   mapearCobrosDataset,
   useCobrosStore,
@@ -72,9 +72,10 @@ import {
 } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { diasRelativosAr, esCobroPorVencer, FORMATO_MONTO, formatearMesAnioAr } from "@/lib/cobros-formato";
 import { PageHeader } from "@/components/ui/page-header";
+import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { Progress } from "@/components/ui/progress";
-import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { useAlCambiarVisibilidad, useEstaVisible } from "@/lib/seccion-visible";
 import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registrar-pago-hoja";
@@ -83,6 +84,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { StudioButton, StudioInput, StudioKpi, StudioRowActions, StudioTabs } from "@/components/coach/glass";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { CargarMas } from "@/components/coach/cargar-mas";
 import {
   cobradoEnRangoDesdeIngresos,
   rangoPeriodoCobros,
@@ -106,6 +109,7 @@ const TEST_IDS_PAGO = {
 } as const;
 
 export { esCobroVencido };
+export { diasRelativosAr, esCobroPorVencer, FORMATO_MONTO, formatearMesAnioAr };
 
 function tieneDescuentoCobro(c: CobroItem): boolean {
   return Boolean(
@@ -114,13 +118,6 @@ function tieneDescuentoCobro(c: CobroItem): boolean {
       (c.descuento && c.descuento > 0) ||
       (c.ultimoPago?.descuento && c.ultimoPago.descuento > 0),
   );
-}
-
-export function esCobroPorVencer(
-  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
-  hoyIso: string,
-): boolean {
-  return c.estado === "PENDIENTE" && !esCobroVencido(c, hoyIso);
 }
 
 export function sumarUnDiaIso(fechaIso: string): string {
@@ -147,13 +144,6 @@ const FORMATO_FECHA_HORA = new Intl.DateTimeFormat("es-AR", {
   hour12: false,
   timeZone: ZONA_GIMNASIO,
 });
-export const FORMATO_MONTO = new Intl.NumberFormat("es-AR");
-const FORMATO_MES_ANIO = new Intl.DateTimeFormat("es-AR", {
-  month: "long",
-  year: "numeric",
-  timeZone: ZONA_GIMNASIO,
-});
-
 export function formatearFechaCortaPagoAr(iso: string): string {
   const valor = iso.trim();
   if (!valor) return iso;
@@ -167,11 +157,6 @@ export function formatearFechaCortaPagoAr(iso: string): string {
   return `${dia} ${mes}`.trim();
 }
 
-export function formatearMesAnioAr(fecha: Date = new Date()): string {
-  const t = FORMATO_MES_ANIO.format(fecha);
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
 export function formatearFechaHoraPagoAr(iso: string): string {
   const valor = iso.trim();
   if (!valor) return iso;
@@ -181,16 +166,6 @@ export function formatearFechaHoraPagoAr(iso: string): string {
   const f = new Date(valor);
   if (Number.isNaN(f.getTime())) return iso;
   return FORMATO_FECHA_HORA.format(f);
-}
-
-export function diasRelativosAr(fechaStr: string, hoyIso: string): string {
-  if (!fechaStr) return "";
-  const f = new Date(`${fechaStr.slice(0, 10)}T12:00:00Z`);
-  const hoy = new Date(`${hoyIso.slice(0, 10)}T12:00:00Z`);
-  const dias = Math.round((f.getTime() - hoy.getTime()) / 86_400_000);
-  if (dias === 0) return "hoy";
-  if (dias > 0) return dias === 1 ? "mañana" : `en ${dias} días`;
-  return dias === -1 ? "ayer" : `hace ${Math.abs(dias)} días`;
 }
 
 export interface CobrosPanelProps {
@@ -232,6 +207,8 @@ export interface CobrosPanelProps {
   pagosIniciales?: import("@/types/database.types").Pago[];
   /** GOZS-1609: las tarjetas ya estaban a la vista (`CobrosPrevia`); sin repetir su animación de entrada. */
   kpisYaPintados?: boolean;
+  /** Selector «Cuotas / Ingresos». Lo pone la sección: usa el router, y el panel no lo lee (GOZS-1572). */
+  vistas?: React.ReactNode;
 }
 
 export function CobrosPanel({
@@ -255,6 +232,7 @@ export function CobrosPanel({
   pagosIniciales,
   ingresosMensuales: ingresosDeLaSeccion = null,
   kpisYaPintados = false,
+  vistas,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -287,6 +265,7 @@ export function CobrosPanel({
     cargarMasCuotasPagadas,
     registrarPago,
     recuperarMontoOriginal,
+    pedidoCuotas,
     obtenerComprobante,
     crearPlan,
     modificarPlan,
@@ -782,6 +761,20 @@ export function CobrosPanel({
     setSheetPagoAbierto(true);
   };
 
+  // La vista Ingresos manda acá con un pedido («Renovar», «Planes y precios», «Registrar pago»).
+  React.useEffect(() => {
+    if (!pedidoCuotas || !estaVisible() || cargando) return;
+    useCobrosStore.setState({ pedidoCuotas: null });
+    if (pedidoCuotas.tipo === "planes") abrirModalGestionPlanes();
+    else if (pedidoCuotas.tipo === "vencidas") setFiltroEstado("VENCIDOS");
+    else {
+      const cuota = cobros.find((c) => c.id === pedidoCuotas.cobroId);
+      if (cuota) abrirModalPago(cuota);
+    }
+    // Se atiende una vez, cuando hay un pedido y las cuotas ya están.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedidoCuotas, cargando]);
+
   const retornarFocoAFila = React.useCallback((contratacionId: string) => {
     if (typeof window === "undefined") return;
     setTimeout(() => {
@@ -1180,31 +1173,15 @@ export function CobrosPanel({
 
       {/* Avisos y Errores */}
       {errorVisible && (
-        <Alert
-          variant="destructive"
-          icon={<AlertCircle className="s-ic s-ic-16" />}
+        <ErrorSeccion
+          titulo={errorVisible}
+          detalle={null}
+          onReintentar={reintentarCarga}
+          reintentando={cargando}
+          onCerrar={cerrarError}
           data-testid="cobros-error-alert"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <span className="s-aviso__desc">{errorVisible}</span>
-            <div className="s-aviso__acciones">
-              <StudioButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={reintentarCarga}
-                loading={cargando}
-                disabled={cargando}
-                data-testid="cobros-error-reintentar"
-              >
-                Reintentar
-              </StudioButton>
-              <IconButton size="sm" onClick={cerrarError} aria-label="Cerrar aviso">
-                <X className="s-ic s-ic-16" />
-              </IconButton>
-            </div>
-          </div>
-        </Alert>
+          testIdReintentar="cobros-error-reintentar"
+        />
       )}
 
       {aviso && (
@@ -1226,7 +1203,8 @@ export function CobrosPanel({
       )}
 
       {/* GOZS-1496: el selector semana/mes/trimestre se mudó del Inicio a Cobros. */}
-      <div className="flex items-center" data-testid="periodo-selector-container">
+      <div className="flex flex-wrap items-center justify-between gap-3" data-testid="periodo-selector-container">
+        {vistas}
         <StudioTabs<PeriodoCobros>
           data-testid="selector-periodo"
           value={periodo}
@@ -1427,77 +1405,56 @@ export function CobrosPanel({
       ) : (
         <Card>
           {/* Barra dentro de la tabla (K19): búsqueda + fichas de estado */}
-          <div className="s-barra border-b border-border">
-            <div className="s-barra__busqueda">
+          <Toolbar
+            className="border-b border-border"
+            search={
               <StudioInput
-                busqueda
-                inputRef={cobrosSearchRef}
-                value={busqueda}
-                onValueChange={setBusqueda}
-                placeholder="Buscar alumno o servicio"
-                aria-label="Buscar alumno o servicio"
-                className="w-full"
-                data-testid="cobros-search-input"
-              >
-              <SearchInput
-                ref={cobrosSearchRef}
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar alumno o servicio"
-                aria-label="Buscar alumno o servicio"
-                data-testid="cobros-search-input"
-              />
-              </StudioInput>
-            </div>
-
-            <div className="s-barra__filtros flex-wrap" role="group" aria-label="Filtro de estados">
-              {(
-                [
-                  { key: "TODOS", label: "Todos", count: filasBuscadas.length, testId: "filtro-todos-btn" },
-                  {
-                    key: "VENCIDOS",
-                    label: "Vencidos",
-                    count: filasBuscadas.filter((c) => esCobroVencido(c, hoyIso)).length,
-                    testId: "filtro-vencidos-btn",
-                  },
-                  {
-                    key: "PENDIENTES",
-                    label: "Por vencer",
-                    count: filasBuscadas.filter((c) => esCobroPorVencer(c, hoyIso)).length,
-                    testId: "filtro-pendientes-btn",
-                  },
-                  {
-                    key: "PAGADOS",
-                    label: "Pagados",
-                    count: filasBuscadas.filter((c) => c.estado === "PAGADO").length,
-                    testId: "filtro-pagados-btn",
-                  },
-                  {
-                    key: "DESCUENTOS",
-                    label: "Con descuento",
-                    count: filasBuscadas.filter(tieneDescuentoCobro).length,
-                    testId: "filtro-descuentos-btn",
-                  },
-                ] as const
-              ).map((tab) => {
-                const activo = filtroEstado === tab.key;
-                return (
-                  <ChipButton
-                    key={tab.key}
-                    onClick={() =>
-                      setFiltroEstado(tab.key === "DESCUENTOS" && activo ? "TODOS" : tab.key)
-                    }
-                    pressed={activo}
-                    count={tab.count}
-                    data-testid={tab.testId}
-                    suppressHydrationWarning
-                  >
-                    {tab.label}
-                  </ChipButton>
-                );
-              })}
-            </div>
-          </div>
+              busqueda
+              inputRef={cobrosSearchRef}
+              value={busqueda}
+              onValueChange={setBusqueda}
+              placeholder="Buscar alumno o servicio"
+              aria-label="Buscar alumno o servicio"
+              className="w-full"
+              data-testid="cobros-search-input"
+            />
+            }
+          >
+            <FilterBar<FiltroCobros>
+              aria-label="Filtro de estados"
+              className="flex-wrap"
+              value={filtroEstado}
+              // «Con descuento» se quita al volver a tocarla; las demás se reemplazan entre sí.
+              onChange={(v) => setFiltroEstado(v === "DESCUENTOS" && filtroEstado === v ? "TODOS" : v)}
+              options={[
+                { value: "TODOS", label: "Todos", count: filasBuscadas.length, "data-testid": "filtro-todos-btn" },
+                {
+                  value: "VENCIDOS",
+                  label: "Vencidos",
+                  count: filasBuscadas.filter((c) => esCobroVencido(c, hoyIso)).length,
+                  "data-testid": "filtro-vencidos-btn",
+                },
+                {
+                  value: "PENDIENTES",
+                  label: "Por vencer",
+                  count: filasBuscadas.filter((c) => esCobroPorVencer(c, hoyIso)).length,
+                  "data-testid": "filtro-pendientes-btn",
+                },
+                {
+                  value: "PAGADOS",
+                  label: "Pagados",
+                  count: filasBuscadas.filter((c) => c.estado === "PAGADO").length,
+                  "data-testid": "filtro-pagados-btn",
+                },
+                {
+                  value: "DESCUENTOS",
+                  label: "Con descuento",
+                  count: filasBuscadas.filter(tieneDescuentoCobro).length,
+                  "data-testid": "filtro-descuentos-btn",
+                },
+              ]}
+            />
+          </Toolbar>
           <DataTable
             columns={columns}
             data={cobrosTabla}
@@ -1512,6 +1469,21 @@ export function CobrosPanel({
                 ? `No hay coincidencias para "${busqueda}".`
                 : "No hay cuotas registradas bajo este filtro."
             }
+            emptyAction={
+              busqueda || filtroEstado !== "TODOS" ? (
+                <StudioButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setBusqueda("");
+                    setFiltroEstado("TODOS");
+                  }}
+                >
+                  Quitar filtros
+                </StudioButton>
+              ) : undefined
+            }
           />
           {/* OPT-12: las impagas llegan completas hasta el tope de PostgREST; si lo tocan, se avisa. */}
           {cuotasImpagasAlTope ? (
@@ -1521,18 +1493,12 @@ export function CobrosPanel({
           ) : null}
           {/* OPT-12: las cuotas pagadas llegan de a páginas; las anteriores se piden a demanda. */}
           {cursorCuotasPagadas ? (
-            <div className="flex justify-center px-4 pb-4">
-              <Button
-                variant="outline"
-                className="min-h-11"
-                onClick={() => void cargarMasCuotasPagadas()}
-                disabled={cargandoMasCuotas}
-                aria-busy={cargandoMasCuotas || undefined}
-                data-testid="cobros-ver-mas-pagadas"
-              >
-                {cargandoMasCuotas ? "Cargando cuotas pagadas…" : "Ver cuotas pagadas anteriores"}
-              </Button>
-            </div>
+            <CargarMas
+              que="cuotas pagadas"
+              onCargar={() => void cargarMasCuotasPagadas()}
+              cargando={cargandoMasCuotas}
+              testIdBoton="cobros-ver-mas-pagadas"
+            />
           ) : null}
         </Card>
       )}

@@ -71,6 +71,7 @@ import {
   olvidarIntencionStudio,
   pedirEnLaIntencion,
   programarIntencionHover,
+  seAdelanta,
 } from "@/lib/intencion-studio";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useClasesStore } from "@/store/use-clases-store";
@@ -282,17 +283,21 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
     // GOZS-1449: la hoja «Más» del armazón vive en su propio módulo diferido; sus enlaces cuentan igual.
     const armazonCompleto = shell + fuente("src/components/coach/studio-shell-mas.tsx");
     expect(armazonCompleto).not.toMatch(/prefetch=\{true\}|prefetch="(auto|full)"/);
-    expect(armazonCompleto.match(/prefetch=\{false\}/g)?.length ?? 0).toBeGreaterThanOrEqual(16);
+    // Los destinos salen de un registro: lo que se cuenta es que todo <Link> escrito lo lleve.
+    const enlaces = armazonCompleto.match(/<Link\b[\s\S]*?>/g) ?? [];
+    expect(enlaces.length).toBeGreaterThanOrEqual(5);
+    for (const enlace of enlaces) expect(enlace).toContain("prefetch={false}");
   });
 
   it("GIVEN el riel de vidrio THEN Inicio, Rutinas, Agenda, Cobros y Auditoría avisan la intención y el botón la escucha", () => {
     const shell = fuente("src/components/coach/studio-shell.tsx");
     for (const href of ["/studio", "/studio/rutinas", "/studio/agenda", "/studio/cobros", "/studio/auditoria"]) {
-      expect(shell, href).toContain(`onIntencion: adelantar("${href}")`);
+      expect(seAdelanta(href), href).toBe(true);
     }
     for (const href of ["/studio/dashboard", "/studio/ranking-funcional"]) {
-      expect(shell, href).not.toContain(`onIntencion: adelantar("${href}")`);
+      expect(seAdelanta(href), href).toBe(false);
     }
+    expect(shell).toContain("onIntencion: seAdelanta(s.ruta) ? adelantar(s.ruta) : undefined");
     const armazon = fuente("src/components/coach/glass/vidrio/armazon.tsx");
     for (const evento of ["onPointerEnter", "onFocus", "onPointerDown"]) {
       expect(armazon, evento).toContain(`${evento}={destino.onIntencion}`);

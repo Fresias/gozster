@@ -1,9 +1,9 @@
 import { SeccionCliente } from "@/components/coach/secciones/seccion-cliente";
 import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import { ConDatosServidor } from "@/components/coach/secciones/base";
-import { TITULOS_STUDIO } from "@/lib/titulos-studio";
+import { tituloSeccionStudio } from "@/lib/secciones-studio";
 
-export const metadata = { title: TITULOS_STUDIO["/studio/agenda"] };
+export const metadata = { title: tituloSeccionStudio("/studio/agenda") };
 
 // GOZS-1559: entre Inicio, Agenda, Rutinas, Cobros y Auditoría el armazón cambia de pestaña sin el
 // servidor (`SeccionCliente`).

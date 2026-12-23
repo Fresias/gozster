@@ -67,6 +67,9 @@ vi.mock("@/lib/supabase/browser", () => ({
 }));
 
 import { StudioShell } from "@/components/coach/studio-shell";
+import { HojaMasStudio } from "@/components/coach/studio-shell-mas";
+import { SECCIONES_STUDIO } from "@/lib/secciones-studio";
+import { render } from "@/test-utils/no-demo-literals";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
@@ -124,21 +127,22 @@ describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} 
     });
 
     it("también aplica prefetch={false} en los <Link> del menú móvil (Sheet)", () => {
-      const shellSource = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
-        "utf-8",
-      );
+      // La hoja «Más» y la barra salen del registro de secciones: se miran los enlaces ya renderizados.
+      capturedLinks.length = 0;
+      render(<HojaMasStudio open onOpenChange={() => {}} pathname="/studio" onAltaAlumno={() => {}} />);
+      const enHoja = SECCIONES_STUDIO.filter((s) => !s.enBarraInferior);
+      for (const s of enHoja) {
+        const enlaces = capturedLinks.filter((l) => l.href === s.ruta);
+        expect(enlaces.length, `Se esperaba un Link para ${s.ruta}`).toBeGreaterThan(0);
+        for (const enlace of enlaces) expect(enlace.prefetch, s.ruta).toBe(false);
+      }
+      const shellSource = ["studio-shell.tsx", "studio-shell-mas.tsx"]
+        .map((f) => fs.readFileSync(path.resolve(__dirname, "../components/coach", f), "utf-8"))
+        .join("\n");
       const linkTags = Array.from(shellSource.matchAll(/<Link\b[\s\S]*?>/g), (m) => m[0]);
 
-      for (const route of DYNAMIC_STUDIO_ROUTES) {
-        const matchingTags = linkTags.filter((tag) => tag.includes(`href="${route}"`));
-        expect(matchingTags.length, `Se esperaban tags <Link> para ${route}`).toBeGreaterThan(0);
-        for (const tag of matchingTags) {
-          expect(tag, `Todos los <Link href="${route}"> deben incluir prefetch={false}`).toContain(
-            "prefetch={false}",
-          );
-        }
-      }
+      expect(linkTags.length).toBeGreaterThan(0);
+      for (const tag of linkTags) expect(tag).toContain("prefetch={false}");
     });
   });
 

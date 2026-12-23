@@ -6,6 +6,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh }),
   usePathname: () => "/studio/dashboard",
   useSearchParams: () => new URLSearchParams(),
+  redirect: (ruta: string) => {
+    throw new Error(`redirect ${ruta}`);
+  },
 }));
 
 const rpcRetencion = vi.fn();
@@ -145,7 +148,7 @@ describe("GOZS-912: /studio/ingresos propaga el error de KPIs", () => {
   });
 });
 
-describe("GOZS-912: /studio/dashboard y /studio/metricas propagan errores de KPIs y retención", () => {
+describe("GOZS-912: /studio/dashboard propaga errores de KPIs y retención", () => {
   it("GIVEN la página THEN no espera obtenerKpisNegocio en SSR (GOZS-1408: TTFB sin la RPC)", () => {
     const el = CoachDashboardPage() as React.ReactElement<any>;
     expect(React.isValidElement(el)).toBe(true);
@@ -166,9 +169,9 @@ describe("GOZS-912: /studio/dashboard y /studio/metricas propagan errores de KPI
     expect(queryByTestId("kpi-cant-activas")).toBeNull();
   });
 
-  it("GIVEN /studio/metricas THEN reexporta la página del dashboard", async () => {
+  it("GIVEN /studio/metricas THEN redirige a /studio/dashboard", async () => {
     const metricas = await import("@/app/(coach)/studio/metricas/page");
-    expect(metricas.default).toBe(CoachDashboardPage);
+    expect(() => metricas.default()).toThrow("redirect /studio/dashboard");
   });
 
   it("GIVEN errorKpis THEN muestra role=alert y Reintentar reintenta la RPC y refresca", async () => {

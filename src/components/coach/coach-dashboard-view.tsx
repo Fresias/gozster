@@ -5,7 +5,6 @@ import { metricasRetencionCache } from "@/lib/metricas-retencion-cache";
 import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import * as React from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { calcularMetricasRetencion, useCoachStudioStore } from "@/store/use-coach-studio";
@@ -22,11 +21,12 @@ import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChipButton } from "@/components/ui/chip";
-import { AlertCircle, AlertTriangle, CloudOff, Users } from "@/components/ui/icons";
+import { AlertTriangle, CloudOff } from "@/components/ui/icons";
+import { FilterBar } from "@/components/ui/toolbar";
 import { PageHeader } from "@/components/ui/page-header";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { Toast } from "@/components/ui/toast";
-import { StudioAviso, StudioButton } from "@/components/coach/glass";
+import { StudioAviso } from "@/components/coach/glass";
 import {
   ETIQUETAS_FILTRO_ACTIVIDAD,
   alumnoTieneActividad,
@@ -297,24 +297,6 @@ export function CoachDashboardView({
         </StudioAviso>
       )}
 
-      {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
-      {errorCarga && (
-        <Alert
-          variant="destructive"
-          data-testid="dashboard-error-carga"
-          icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="s-t-body">
-              <strong className="s-t-strong">{errorCarga}</strong> Las métricas se muestran en cero hasta que la carga funcione.
-            </span>
-            <StudioButton type="button" variant="outline" size="sm" onClick={handleReintentarCarga}>
-              Reintentar
-            </StudioButton>
-          </div>
-        </Alert>
-      )}
-
       {/* Offline Status Warning Bar */}
       {!isOnline && (
         <Alert
@@ -331,48 +313,44 @@ export function CoachDashboardView({
       <PageHeader
         title={<>Métricas &amp; Retención</>}
         description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
-        actions={
-          <Link href="/studio" prefetch={false} className="s-btn s-btn--contorno">
-            <Users className="s-ic s-ic-16" aria-hidden="true" />
-            Ver Directorio de Atletas
-          </Link>
-        }
       />
 
-      {/* Selector de Filtro por Actividad */}
-      <div
-        className="s-barra__filtros"
-        data-testid="filtro-actividad-container"
-      >
-        <span className="s-t-label text-subtle-foreground">Actividad:</span>
-        {(["TODAS", "FUNCIONAL", "BOXEO", "RUTINAS"] as const).map((act) => {
-          const isActive = filtroActividad === act;
-          const label = ETIQUETAS_FILTRO_ACTIVIDAD[act];
-          const count = act === "TODAS"
-            ? alumnos.length
-            : alumnos.filter((a) =>
-                alumnoTieneActividad({
-                  alumnoId: a.id,
-                  actividad: act,
-                  alumnoActividades: alumnoActividadesEfectivas,
-                  contrataciones: contratacionesEfectivas,
-                  planes,
-                  alumno: a,
-                })
-              ).length;
+      {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
+      {errorCarga && (
+        <ErrorSeccion
+          titulo={errorCarga}
+          detalle="Las métricas se muestran en cero hasta que la carga funcione."
+          onReintentar={handleReintentarCarga}
+          data-testid="dashboard-error-carga"
+        />
+      )}
 
-          return (
-            <ChipButton
-              key={act}
-              pressed={isActive}
-              data-testid={`filtro-actividad-${act.toLowerCase()}`}
-              onClick={() => setFiltroActividad(act)}
-            >
-              {label} ({count})
-            </ChipButton>
-          );
-        })}
-      </div>
+      {/* Selector de Filtro por Actividad */}
+      <FilterBar
+        aria-label="Filtrar por actividad"
+        data-testid="filtro-actividad-container"
+        className="flex-wrap"
+        value={filtroActividad}
+        onChange={setFiltroActividad}
+        options={(["TODAS", "FUNCIONAL", "BOXEO", "RUTINAS"] as const).map((act) => ({
+          value: act,
+          label: ETIQUETAS_FILTRO_ACTIVIDAD[act],
+          count:
+            act === "TODAS"
+              ? alumnos.length
+              : alumnos.filter((a) =>
+                  alumnoTieneActividad({
+                    alumnoId: a.id,
+                    actividad: act,
+                    alumnoActividades: alumnoActividadesEfectivas,
+                    contrataciones: contratacionesEfectivas,
+                    planes,
+                    alumno: a,
+                  }),
+                ).length,
+          "data-testid": `filtro-actividad-${act.toLowerCase()}`,
+        }))}
+      />
 
       {/* Tarjetas KPI de Retención (RPC: obtener_metricas_retencion sincronizadas con KpisNegocio) */}
       <RetentionKpiCards

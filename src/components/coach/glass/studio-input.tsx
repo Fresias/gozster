@@ -21,6 +21,7 @@ export function StudioInput(props: StudioInputProps) {
   if (busqueda) {
     return (
       <SearchInput
+        ref={inputRef}
         {...resto}
         value={value}
         onChange={(e) => onValueChange(e.target.value)}

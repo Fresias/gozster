@@ -41,6 +41,8 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   const retentionContent = fs.readFileSync(retentionCardsPath, "utf-8");
   const quickSwapContent = fs.readFileSync(quickSwapModalPath, "utf-8");
   const whatsappContent = fs.readFileSync(whatsappModalPath, "utf-8");
+  // Los destinos de la navegación viven en el registro de secciones, no en el armazón.
+  const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
   const shellContent = fs.readFileSync(studioShellPath, "utf-8");
 
   // ==========================================================================
@@ -56,8 +58,8 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
       // No debe existir el botón grande de constructor en la cabecera principal junto al título
       expect(viewContent).toContain('data-testid="open-routine-builder-btn"');
       // Debe existir en la barra de herramientas y en el menú lateral
-      expect(shellContent).toContain('data-testid="sidebar-routine-builder-btn"');
-      expect(shellContent).toContain('aria-label="Rutinas"');
+      expect(secciones).toContain('testId: "sidebar-routine-builder-btn"');
+      expect(secciones).toContain('rotulo: "Rutinas"');
     });
 
     it("elimina de la tabla matriz las columnas pesadas: Vol. Semanal, 1RM Banca y 1RM Sentadilla", () => {

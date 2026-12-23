@@ -427,7 +427,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
       useRankingStore.setState({ syncError: `${RANKING_SYNC_ERROR_MSG}: boom.` });
       const html = render();
       expect(html).toContain('data-estado="error"');
-      expect(html).toContain("No se pudo actualizar el ranking");
+      expect(html).toContain("No pudimos actualizar el ranking");
       expect(html).toContain('data-testid="ranking-sync-reintentar"');
       expect(html).toContain("Reintentar");
     });
@@ -438,7 +438,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
       expect(html).toContain('data-estado="al-dia"');
       expect(html).not.toContain("Sin conexión");
       expect(html).not.toContain("Sincronizando…");
-      expect(html).not.toContain("No se pudo actualizar");
+      expect(html).not.toContain("No pudimos actualizar");
     });
   });
 });

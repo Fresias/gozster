@@ -72,6 +72,8 @@ import type { Perfil } from "@/types/database.types";
  * Referencia: 02-vistas.md §1, §2, §3, §4, 05-qa.md §3
  */
 describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y Ficha Base)", () => {
+  // Los destinos de la navegación viven en el registro de secciones, no en el armazón.
+  const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
   const shellSource = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
     "utf-8"
@@ -160,18 +162,18 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     });
 
     it("GIVEN desktop (1440px) THEN el sidebar agrupa la navegación en Alumnos, Operación y Negocio con Tooltips", () => {
-      expect(shellSource).toContain("Alumnos");
-      expect(shellSource).toContain("Operación");
-      expect(shellSource).toContain("Negocio");
+      expect(secciones).toContain('grupo: "Alumnos"');
+      expect(secciones).toContain('grupo: "Operación"');
+      expect(secciones).toContain('grupo: "Negocio"');
 
       // Rutas requeridas por sección
-      expect(shellSource).toContain('href="/studio"');
-      expect(shellSource).toContain('href="/studio/rutinas"');
-      expect(shellSource).toContain('data-testid="sidebar-routine-builder-btn"');
-      expect(shellSource).toContain('href="/studio/agenda"');
-      expect(shellSource).toContain('href="/studio/ranking-funcional"');
-      expect(shellSource).toContain('href="/studio/cobros"');
-      expect(shellSource).toContain('href="/studio/dashboard"');
+      expect(secciones).toContain('ruta: "/studio"');
+      expect(secciones).toContain('ruta: "/studio/rutinas"');
+      expect(secciones).toContain('testId: "sidebar-routine-builder-btn"');
+      expect(secciones).toContain('ruta: "/studio/agenda"');
+      expect(secciones).toContain('ruta: "/studio/ranking-funcional"');
+      expect(secciones).toContain('ruta: "/studio/cobros"');
+      expect(secciones).toContain('ruta: "/studio/dashboard"');
 
       // Tooltips presentes para estado colapsado
       expect(shellSource).toContain("Tooltip");

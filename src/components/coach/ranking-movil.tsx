@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
+import { PageHeader } from "@/components/ui/page-header";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, AlertTriangle, Check, ChevronLeft, CloudOff, Plus, X } from "@/components/ui/icons";
+import { AlertTriangle, Check, ChevronLeft, CloudOff, Plus, X } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -439,8 +441,10 @@ export function RankingMovil({
 
   return (
     <div className="space-y-4 pb-24" data-testid="ranking-funcional-view" data-vista="movil">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="m-0 text-2xl font-bold text-foreground">Ranking</h1>
+      <PageHeader
+        title="Ranking"
+        description="Kg levantados por kg de peso corporal."
+        actions={
         <div
           role="status"
           aria-live="polite"
@@ -449,27 +453,20 @@ export function RankingMovil({
           className="flex flex-wrap items-center justify-end gap-2"
         >
           {estadoSync.tipo === "sincronizando" && <StatusBadge variant="neutral">Sincronizando…</StatusBadge>}
-          {estadoSync.tipo === "error" && (
-            <>
-              <StatusBadge variant="danger" title={estadoSync.mensaje} icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}>
-                No se pudo actualizar
-              </StatusBadge>
-              <StudioButton
-                type="button"
-                size="sm"
-                variant="outline"
-                data-testid="ranking-sync-reintentar"
-                onClick={() => {
-                  setErrorInicial(null);
-                  void cargarVistaRanking(claseVista, ejercicioId, { forzar: true });
-                }}
-              >
-                Reintentar
-              </StudioButton>
-            </>
-          )}
         </div>
-      </div>
+        }
+      />
+
+      {estadoSync.tipo === "error" && (
+        <ErrorSeccion
+          titulo="No pudimos actualizar el ranking."
+          onReintentar={() => {
+            setErrorInicial(null);
+            void cargarVistaRanking(claseVista, ejercicioId, { forzar: true });
+          }}
+          testIdReintentar="ranking-sync-reintentar"
+        />
+      )}
 
       {estadoSync.tipo === "sin-conexion" && (
         <Alert variant="warning" data-testid="ranking-movil-offline" icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}>

@@ -1,7 +1,7 @@
 import { EjerciciosStudio } from "@/components/coach/secciones/ejercicios-studio";
-import { TITULOS_STUDIO } from "@/lib/titulos-studio";
+import { tituloSeccionStudio } from "@/lib/secciones-studio";
 
-export const metadata = { title: TITULOS_STUDIO["/studio/ejercicios"] };
+export const metadata = { title: tituloSeccionStudio("/studio/ejercicios") };
 
 // GOZS-1501: pestaña Ejercicios (biblioteca filtrada por patrón y enfoque, paginada en el servidor).
 export default function StudioEjerciciosPage() {

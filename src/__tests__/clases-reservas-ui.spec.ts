@@ -256,6 +256,6 @@ describe("Vistas y detalles de alumnos (#113 / GH #122)", () => {
     expect(fs.existsSync(path.resolve(__dirname, "../app/(coach)/studio/agenda/page.tsx"))).toBe(true);
     expect(readSource("../components/athlete/athlete-bottom-nav.tsx")).toContain('href: "/athlete/clases"');
     expect(readSource("../components/athlete/athlete-shell.tsx")).toContain("AthleteBottomNav");
-    expect(readSource("../components/coach/studio-shell.tsx")).toContain('href="/studio/agenda"');
+    expect(readSource("../lib/secciones-studio.ts")).toContain('ruta: "/studio/agenda"');
   });
 });

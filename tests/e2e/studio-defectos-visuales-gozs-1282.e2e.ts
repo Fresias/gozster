@@ -118,20 +118,20 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
     expect(await textoRecortado(page.getByTestId("tab-archivadas"))).toBe(false);
   });
 
-  test("Ingresos: «Detalle contable» se ve completo y la cabecera sigue el patrón de Studio", async ({ page }) => {
+  test("Ingresos: «Detalle» se ve completo y la cabecera sigue el patrón de Studio", async ({ page }) => {
     await prepararStudio(page, "light");
     await abrirStudio(page, "/studio/ingresos");
-    const columna = page.getByRole("columnheader", { name: "Detalle Contable" });
-    await expect(columna).toBeVisible();
-    expect(await textoRecortado(columna)).toBe(false);
-    const celdas = page.getByTestId("sankey-accessible-table").locator("tbody tr td:last-child");
-    for (const celda of await celdas.all()) {
+    const detalle = page.getByTestId("ingresos-detalle");
+    await expect(detalle).toBeVisible();
+    const celdas = await detalle.locator("thead th, tbody td, tfoot td").all();
+    expect(celdas.length).toBeGreaterThan(0);
+    for (const celda of celdas) {
       expect(await textoRecortado(celda), (await celda.textContent()) ?? "").toBe(false);
     }
     // Barra superior con el nombre de la sección y una sola miga (ninguna dentro de la página).
-    await expect(page.locator("header.s-cab--escritorio .s-cab__titulo")).toHaveText("Ingresos");
+    await expect(page.locator("header.s-cab--escritorio .s-cab__titulo")).toHaveText("Cobros");
     await expect(page.locator("main nav[aria-label='Breadcrumb']")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1, name: "Flujo de facturación y cobranza" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Cobros" })).toBeVisible();
   });
 });
 

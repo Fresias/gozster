@@ -95,6 +95,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/studio-datos.tsx": "L01",
   "src/components/coach/studio-secciones.tsx": "L01",
   "src/components/coach/secciones/*": "L01",
+  // Etapa 2 de consolidación: error de sección y final de lista, compartidos.
+  "src/components/coach/error-seccion.tsx": "L01",
+  "src/components/coach/cargar-mas.tsx": "L01",
   "src/app/(coach)/studio/error.tsx": "L01",
   // L02 · Inicio y directorio
   "src/app/(coach)/studio/page.tsx": "L02",
@@ -166,6 +169,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/coach-dashboard-view.tsx": "L09",
   "src/components/coach/progressive-overload-feed.tsx": "L09",
   "src/components/coach/studio-sankey-view.tsx": "L09",
+  // Etapa 2: Ingresos es una vista de Cobros.
+  "src/components/coach/ingresos-panel.tsx": "L09",
+  "src/components/coach/cobros-vistas.tsx": "L09",
   "src/components/coach/studio-sankey-modal.tsx": "L09",
   "src/components/coach/documentacion/documentacion-view.tsx": "L09",
   "src/components/coach/auditoria-cambios-panel.tsx": "L09",

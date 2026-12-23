@@ -116,7 +116,7 @@ describe("GOZS-1589 · Agenda: horas vacías y navegación según filtro", () =>
     const { container, getByTestId } = renderAgenda();
     const btn = getByTestId("today-btn");
     const titulo = () => container.querySelector("#agenda-titulo")?.textContent;
-    const subtitulo = () => container.querySelector("p.s-t-body")?.textContent;
+    const subtitulo = () => container.querySelector("p.s-pag-cab__desc")?.textContent;
 
     expect(btn.textContent).toBe("Semana");
     expect(btn.getAttribute("aria-label")).toBe("Ir a la semana actual");

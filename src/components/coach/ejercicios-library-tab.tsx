@@ -50,7 +50,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { VideoFrame } from "@/components/ui/video-frame";
@@ -60,8 +59,7 @@ import { nombreVt } from "@/lib/transicion-pestana";
 import {
   AlertCircle,
   AlertTriangle,
-  Loader2,
-  MoreHorizontal,
+    MoreHorizontal,
   Pencil,
   Play,
   Plus,
@@ -72,6 +70,8 @@ import {
 } from "@/components/ui/icons";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton, StudioIconButton, StudioInput } from "@/components/coach/glass";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { CargarMas } from "@/components/coach/cargar-mas";
 import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
 import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
 import {
@@ -754,17 +754,7 @@ export function EjerciciosLibraryTab({
               placeholder="Buscar por nombre, alias o código..."
               aria-label="Buscar ejercicios"
               data-testid="search-ejercicios-input"
-            >
-            <SearchInput
-              className="w-full sm:w-64"
-              value={busqueda}
-              onChange={(e) => handleBusquedaChange(e.target.value)}
-              onClear={() => handleBusquedaChange("")}
-              placeholder="Buscar por nombre, alias o código..."
-              aria-label="Buscar ejercicios"
-              data-testid="search-ejercicios-input"
             />
-            </StudioInput>
             <StudioButton className="shrink-0" onClick={handleOpenCreate} data-testid="btn-nuevo-ejercicio">
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Nuevo ejercicio
@@ -872,50 +862,27 @@ export function EjerciciosLibraryTab({
 
       {/* Listado de Ejercicios */}
       {modoServidor && paginaError && !pagina ? (
-        <div role="alert" className="s-vacio" data-testid="ejercicios-load-error">
-          <span className="s-vacio__ic s-c-error">
-            <AlertTriangle className="s-ic s-ic-24" aria-hidden="true" />
-          </span>
-          <h3 className="s-vacio__titulo">No se pudo cargar la biblioteca de ejercicios</h3>
-          <p className="s-vacio__texto">{paginaError} Revisá tu conexión e intentá de nuevo.</p>
-          <div className="s-vacio__accion">
-            <StudioButton
-              size="sm"
-              variant="outline"
-              onClick={() => setRecargaPagina((n) => n + 1)}
-              loading={paginaCargando}
-              data-testid="btn-reintentar-carga-ejercicios"
-            >
-              Reintentar
-            </StudioButton>
-          </div>
-        </div>
+        <ErrorSeccion
+          forma="bloque"
+          titulo="No pudimos cargar la biblioteca de ejercicios"
+          onReintentar={() => setRecargaPagina((n) => n + 1)}
+          reintentando={paginaCargando}
+          data-testid="ejercicios-load-error"
+          testIdReintentar="btn-reintentar-carga-ejercicios"
+        />
       ) : modoServidor && !pagina ? (
         <p role="status" className="s-t-sec text-muted-foreground" data-testid="ejercicios-cargando">
           Cargando ejercicios…
         </p>
       ) : !modoServidor && ejerciciosError && ejercicios.length === 0 ? (
-        <div role="alert" className="s-vacio" data-testid="ejercicios-load-error">
-          <span className="s-vacio__ic s-c-error">
-            <AlertTriangle className="s-ic s-ic-24" aria-hidden="true" />
-          </span>
-          <h3 className="s-vacio__titulo">No se pudo cargar la biblioteca de ejercicios</h3>
-          <p className="s-vacio__texto">{ejerciciosError} Revisá tu conexión e intentá de nuevo.</p>
-          {onRecargar && (
-            <div className="s-vacio__accion">
-              <StudioButton
-                size="sm"
-                variant="outline"
-                onClick={() => void handleReintentar()}
-                loading={reintentando}
-                data-testid="btn-reintentar-carga-ejercicios"
-              >
-                {reintentando && <Loader2 className="s-ic s-ic-16 animate-spin" aria-hidden="true" />}
-                {reintentando ? "Reintentando…" : "Reintentar"}
-              </StudioButton>
-            </div>
-          )}
-        </div>
+        <ErrorSeccion
+          forma="bloque"
+          titulo="No pudimos cargar la biblioteca de ejercicios"
+          onReintentar={onRecargar ? () => void handleReintentar() : undefined}
+          reintentando={reintentando}
+          data-testid="ejercicios-load-error"
+          testIdReintentar="btn-reintentar-carga-ejercicios"
+        />
       ) : !modoServidor && cargando && ejercicios.length === 0 ? (
         <p role="status" className="s-t-sec text-muted-foreground" data-testid="ejercicios-cargando">
           Cargando ejercicios…
@@ -1134,23 +1101,15 @@ export function EjerciciosLibraryTab({
             </div>
 
             {restantes > 0 && (
-              <div
-                className="mt-4 flex flex-col items-center gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between"
+              <CargarMas
+                que="ejercicios"
+                className="mt-4 border-t border-border"
+                onCargar={mostrarMas}
+                cargando={modoServidor && paginaCargando}
+                mostrando={{ visibles: ejerciciosVisibles.length, total: totalFiltrado }}
                 data-testid="ejercicios-paginacion"
-              >
-                <span className="s-t-sec text-muted-foreground">
-                  Mostrando {ejerciciosVisibles.length} de {totalFiltrado} ejercicios
-                </span>
-                <StudioButton
-                  variant="outline"
-                  size="sm"
-                  onClick={mostrarMas}
-                  loading={modoServidor && paginaCargando}
-                  data-testid="btn-mostrar-mas-ejercicios"
-                >
-                  Mostrar más ({Math.min(LOTE_EJERCICIOS_BIBLIOTECA, restantes)} de {restantes} restantes)
-                </StudioButton>
-              </div>
+                testIdBoton="btn-mostrar-mas-ejercicios"
+              />
             )}
           </div>
 
