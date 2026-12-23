@@ -62,7 +62,6 @@ import {
   Plus,
   ChevronDown,
   MoreHorizontal,
-  AlertCircle,
   CloudOff,
   Eye,
   Pencil,
@@ -73,6 +72,8 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import { PageHeader } from "@/components/ui/page-header";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { CargarMas } from "@/components/coach/cargar-mas";
 import { ListRow } from "@/components/ui/list-row";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -965,6 +966,16 @@ function CoachStudioViewContenido({
     // La clave resume el filtro; `version` sube con altas, bajas, ediciones y cobros.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directorioEnBase, claveDirectorio, versionDirectorio]);
+  /** Con filas a la vista falló la página siguiente; sin filas, la primera. */
+  const reintentarDirectorio = () => {
+    if (listaDirectorio?.filas.length && listaDirectorio.siguiente) {
+      cargarMasDirectorio();
+      return;
+    }
+    void obtenerClienteNavegador().then((cliente) =>
+      useVistaAlumnos.getState().cargar(cliente, usuarioDirectorio, filtroDirectorio),
+    );
+  };
   const cargarMasDirectorio = React.useCallback(() => {
     if (!directorioEnBase) return;
     void obtenerClienteNavegador().then((cliente) =>
@@ -1785,26 +1796,13 @@ function CoachStudioViewContenido({
       )}
 
       {datasetError && alumnos.length === 0 && !isLoading && (
-        <div
-          role="alert"
-          className="s-aviso s-aviso--error mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger-soft-border bg-danger-soft p-3 text-sm text-danger-soft-foreground"
+        <ErrorSeccion
+          className="mb-4"
+          titulo={datasetError}
+          onReintentar={() => void sincronizarStudio({ forzar: true })}
           data-testid="studio-dataset-load-error"
-        >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
-            <span>
-              <strong>{datasetError}</strong> Revisá tu conexión e intentá de nuevo.
-            </span>
-          </div>
-          <StudioButton
-            size="sm"
-            variant="outline"
-            onClick={() => void sincronizarStudio({ forzar: true })}
-            data-testid="btn-reintentar-carga-studio"
-          >
-            Reintentar
-          </StudioButton>
-        </div>
+          testIdReintentar="btn-reintentar-carga-studio"
+        />
       )}
 
       {/* Main view switcher · GOZS-1297: un <ViewTransition> por rama, en el punto de montaje (con un
@@ -2239,12 +2237,23 @@ function CoachStudioViewContenido({
                 />
                 {/* GOZS-1445: las páginas siguientes llegan al acercarse al final (o con el botón). */}
                 {hayMasAlumnos && (
-                  <MasAlumnos onCargar={verMasAlumnos} cargando={cargandoMasAlumnos} />
+                  <CargarMas
+                    que="alumnos"
+                    automatico
+                    onCargar={verMasAlumnos}
+                    cargando={cargandoMasAlumnos}
+                    data-testid="directorio-mas-alumnos"
+                    testIdBoton="btn-cargar-mas-alumnos"
+                  />
                 )}
                 {directorioEnBase && listaDirectorio?.error && (
-                  <p role="alert" className="px-4 pb-2 text-sm text-destructive" data-testid="directorio-error">
-                    No se pudieron cargar los alumnos. {listaDirectorio.error}
-                  </p>
+                  <ErrorSeccion
+                    className="m-4"
+                    titulo="No pudimos cargar los alumnos."
+                    onReintentar={reintentarDirectorio}
+                    data-testid="directorio-error"
+                    testIdReintentar="btn-reintentar-directorio"
+                  />
                 )}
                 {/* Leyenda de las letras de actividad (GOZS-1282) */}
                 <ActivityLabelsLegend className="px-4 pb-4" />
@@ -2456,37 +2465,3 @@ function CoachStudioViewContenido({
 
 /** GOZS-1571: filas del directorio por tramo. A 1440×900 la tabla arranca en y≈710 y entran 2–3 filas; con 10, la vuelta Cobros → Inicio midió 17–24 ms (15: 18–28 ms; 40: 30–44 ms). */
 const FILAS_POR_TRAMO = 10;
-
-/**
- * GOZS-1445: suma un tramo (o pide la página siguiente) cuando el final de la lista entra en pantalla.
- * El botón queda como alternativa (teclado, lectores de pantalla o sin IntersectionObserver).
- */
-function MasAlumnos({ onCargar, cargando }: { onCargar: () => void; cargando: boolean }) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const observador = new IntersectionObserver(
-      (entradas) => {
-        if (entradas.some((e) => e.isIntersecting)) onCargar();
-      },
-      { rootMargin: "400px 0px" },
-    );
-    observador.observe(el);
-    return () => observador.disconnect();
-  }, [onCargar]);
-  return (
-    <div ref={ref} className="flex justify-center px-4 py-3" data-testid="directorio-mas-alumnos">
-      <StudioButton
-        variant="ghost"
-        size="sm"
-        onClick={onCargar}
-        disabled={cargando}
-        aria-busy={cargando}
-        data-testid="btn-cargar-mas-alumnos"
-      >
-        {cargando ? "Cargando alumnos…" : "Ver más alumnos"}
-      </StudioButton>
-    </div>
-  );
-}

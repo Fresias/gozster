@@ -1,11 +1,10 @@
 import { Field } from "@/components/ui/field";
-import { AlertCircle } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { Toolbar, ToolbarFilters } from "@/components/ui/toolbar";
-import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { AuditoriaHistorial } from "@/components/coach/auditoria-historial";
 import {
   ACCIONES_AUDITADAS,
@@ -27,11 +26,13 @@ export function AuditoriaCambiosPanel({
   pagina = PAGINA_VACIA,
   filtro = {},
   error = null,
+  onReintentar,
 }: {
   userId: string;
   pagina?: PaginaAuditoria;
   filtro?: FiltroAuditoria;
   error?: string | null;
+  onReintentar?: () => void;
 }) {
   const hayFiltro = Boolean(filtro.entidad || filtro.accion);
 
@@ -88,9 +89,12 @@ export function AuditoriaCambiosPanel({
       </Card>
 
       {error ? (
-        <Alert variant="destructive" data-testid="auditoria-error" icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}>
-          <div className="s-aviso__desc">{error}</div>
-        </Alert>
+        <ErrorSeccion
+          titulo="No pudimos cargar el historial de cambios."
+          onReintentar={onReintentar}
+          data-testid="auditoria-error"
+          testIdReintentar="btn-reintentar-auditoria"
+        />
       ) : (
         <AuditoriaHistorial userId={userId} filtro={filtro} primeraPagina={pagina} />
       )}

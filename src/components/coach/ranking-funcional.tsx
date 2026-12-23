@@ -24,6 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NumberField } from "@/components/ui/number-field";
 import { PageHeader } from "@/components/ui/page-header";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -571,32 +572,20 @@ export function RankingFuncional({
                 Sincronizando… · El ranking aún no refleja los últimos registros
               </StatusBadge>
             )}
-            {estadoSync.tipo === "error" && (
-              <>
-                <StatusBadge
-                  variant="danger"
-                  title={estadoSync.mensaje}
-                  icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
-                >
-                  No se pudo actualizar el ranking
-                </StatusBadge>
-                <StudioButton
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  data-testid="ranking-sync-reintentar"
-                  onClick={() => {
-                    setErrorInicial(null);
-                    void cargarVistaRanking(activeClaseId, activeEjercicioId, { forzar: true });
-                  }}
-                >
-                  Reintentar
-                </StudioButton>
-              </>
-            )}
           </div>
         }
       />
+
+      {estadoSync.tipo === "error" && (
+        <ErrorSeccion
+          titulo="No pudimos actualizar el ranking."
+          onReintentar={() => {
+            setErrorInicial(null);
+            void cargarVistaRanking(activeClaseId, activeEjercicioId, { forzar: true });
+          }}
+          testIdReintentar="ranking-sync-reintentar"
+        />
+      )}
 
       {/* Avisos y Errores */}
       {aviso && (

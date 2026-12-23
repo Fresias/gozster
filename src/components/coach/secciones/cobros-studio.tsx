@@ -92,7 +92,7 @@ function Cobros({ pagos, ...props }: Props) {
 
 export function CobrosStudio(props: Props) {
   return (
-    <ConDatos>
+    <ConDatos titulo="Cobros" indicadores={4}>
       <Cobros {...props} />
     </ConDatos>
   );
@@ -215,7 +215,7 @@ function PrimeraVisita({ clave, ocultarMontos }: { clave: string; ocultarMontos:
  */
 export function CobrosStudioCliente() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Cobros" indicadores={4}>
       <CobrosCliente />
     </ConDatos>
   );

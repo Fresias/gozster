@@ -5,9 +5,12 @@ type Elemento = React.ReactElement<Record<string, unknown>>;
 const esAsync = (f: unknown): f is (p: unknown) => Promise<unknown> =>
   typeof f === "function" && f.constructor.name === "AsyncFunction";
 
+/** Lo que `<ConDatos>` recibe además del contenido: el encabezado de su armazón de carga. */
+const DEL_ARMAZON = new Set(["children", "titulo", "descripcion", "indicadores"]);
+
 /** Envoltorio sin props propias (`<ConDatos>`): la página entrega lo que tiene adentro. */
 const soloEnvuelve = (el: Elemento) =>
-  !esAsync(el.type) && Object.keys(el.props).join() === "children" && React.isValidElement(el.props.children);
+  !esAsync(el.type) && Object.keys(el.props).every((k) => DEL_ARMAZON.has(k)) && React.isValidElement(el.props.children);
 
 /**
  * GOZS-1444: con `cacheComponents`, las páginas de Studio devuelven un límite de carga (`<ConDatos>`) con un

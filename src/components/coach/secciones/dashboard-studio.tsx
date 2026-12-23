@@ -29,7 +29,7 @@ function Dashboard() {
 
 export function DashboardStudio() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Métricas & Retención" descripcion="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva." indicadores={1}>
       <Dashboard />
     </ConDatos>
   );

@@ -5,7 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Chip, ChipButton } from "@/components/ui/chip";
+import { Chip } from "@/components/ui/chip";
 import {
   mapearCobrosDataset,
   useCobrosStore,
@@ -89,6 +89,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { StudioButton, StudioInput, StudioKpi, StudioRowActions, StudioTabs } from "@/components/coach/glass";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { CargarMas } from "@/components/coach/cargar-mas";
 import {
   cobradoEnRangoDesdeIngresos,
   rangoPeriodoCobros,
@@ -1236,31 +1238,15 @@ export function CobrosPanel({
 
       {/* Avisos y Errores */}
       {errorVisible && (
-        <Alert
-          variant="destructive"
-          icon={<AlertCircle className="s-ic s-ic-16" />}
+        <ErrorSeccion
+          titulo={errorVisible}
+          detalle={null}
+          onReintentar={reintentarCarga}
+          reintentando={cargando}
+          onCerrar={cerrarError}
           data-testid="cobros-error-alert"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <span className="s-aviso__desc">{errorVisible}</span>
-            <div className="s-aviso__acciones">
-              <StudioButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={reintentarCarga}
-                loading={cargando}
-                disabled={cargando}
-                data-testid="cobros-error-reintentar"
-              >
-                Reintentar
-              </StudioButton>
-              <IconButton size="sm" onClick={cerrarError} aria-label="Cerrar aviso">
-                <X className="s-ic s-ic-16" />
-              </IconButton>
-            </div>
-          </div>
-        </Alert>
+          testIdReintentar="cobros-error-reintentar"
+        />
       )}
 
       {aviso && (
@@ -1548,6 +1534,21 @@ export function CobrosPanel({
                 ? `No hay coincidencias para "${busqueda}".`
                 : "No hay cuotas registradas bajo este filtro."
             }
+            emptyAction={
+              busqueda || filtroEstado !== "TODOS" ? (
+                <StudioButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setBusqueda("");
+                    setFiltroEstado("TODOS");
+                  }}
+                >
+                  Quitar filtros
+                </StudioButton>
+              ) : undefined
+            }
           />
           {/* OPT-12: las impagas llegan completas hasta el tope de PostgREST; si lo tocan, se avisa. */}
           {cuotasImpagasAlTope ? (
@@ -1557,18 +1558,12 @@ export function CobrosPanel({
           ) : null}
           {/* OPT-12: las cuotas pagadas llegan de a páginas; las anteriores se piden a demanda. */}
           {cursorCuotasPagadas ? (
-            <div className="flex justify-center px-4 pb-4">
-              <Button
-                variant="outline"
-                className="min-h-11"
-                onClick={() => void cargarMasCuotasPagadas()}
-                disabled={cargandoMasCuotas}
-                aria-busy={cargandoMasCuotas || undefined}
-                data-testid="cobros-ver-mas-pagadas"
-              >
-                {cargandoMasCuotas ? "Cargando cuotas pagadas…" : "Ver cuotas pagadas anteriores"}
-              </Button>
-            </div>
+            <CargarMas
+              que="cuotas pagadas"
+              onCargar={() => void cargarMasCuotasPagadas()}
+              cargando={cargandoMasCuotas}
+              testIdBoton="cobros-ver-mas-pagadas"
+            />
           ) : null}
         </Card>
       )}

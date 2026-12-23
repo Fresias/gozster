@@ -21,11 +21,12 @@ import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertCircle, AlertTriangle, CloudOff } from "@/components/ui/icons";
+import { AlertTriangle, CloudOff } from "@/components/ui/icons";
 import { FilterBar } from "@/components/ui/toolbar";
 import { PageHeader } from "@/components/ui/page-header";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { Toast } from "@/components/ui/toast";
-import { StudioAviso, StudioButton } from "@/components/coach/glass";
+import { StudioAviso } from "@/components/coach/glass";
 import {
   ETIQUETAS_FILTRO_ACTIVIDAD,
   alumnoTieneActividad,
@@ -296,24 +297,6 @@ export function CoachDashboardView({
         </StudioAviso>
       )}
 
-      {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
-      {errorCarga && (
-        <Alert
-          variant="destructive"
-          data-testid="dashboard-error-carga"
-          icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="s-t-body">
-              <strong className="s-t-strong">{errorCarga}</strong> Las métricas se muestran en cero hasta que la carga funcione.
-            </span>
-            <StudioButton type="button" variant="outline" size="sm" onClick={handleReintentarCarga}>
-              Reintentar
-            </StudioButton>
-          </div>
-        </Alert>
-      )}
-
       {/* Offline Status Warning Bar */}
       {!isOnline && (
         <Alert
@@ -331,6 +314,16 @@ export function CoachDashboardView({
         title={<>Métricas &amp; Retención</>}
         description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
       />
+
+      {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
+      {errorCarga && (
+        <ErrorSeccion
+          titulo={errorCarga}
+          detalle="Las métricas se muestran en cero hasta que la carga funcione."
+          onReintentar={handleReintentarCarga}
+          data-testid="dashboard-error-carga"
+        />
+      )}
 
       {/* Selector de Filtro por Actividad */}
       <FilterBar

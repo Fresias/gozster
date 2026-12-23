@@ -1,4 +1,4 @@
-// GOZS-1447 (T-21c): «Historial de cambios» por páginas. «Ver cambios anteriores» pide la siguiente
+// GOZS-1447 (T-21c): «Historial de cambios» por páginas. «Ver más cambios» pide la siguiente
 // desde el navegador con el cursor de `vista_auditoria`. GOZS-1554 (ADR-007 T06b): la página es armazón
 // estático y la primera página también la pide el navegador (sin cursor).
 import { expect, test, type Page } from "@playwright/test";
@@ -48,7 +48,7 @@ const AUDITORIA = Array.from({ length: 120 }, (_, i) => {
 });
 
 test.describe("GOZS-1447 · Historial de cambios por páginas", () => {
-  test("muestra 50, «Ver cambios anteriores» trae el resto sin repetir ni perder filas", async ({ page }) => {
+  test("muestra 50, «Ver más cambios» trae el resto sin repetir ni perder filas", async ({ page }) => {
     await iniciarSesion(page, { auditoria_cambios: AUDITORIA });
     const pedidosNavegador: string[] = [];
     page.on("request", (r) => {

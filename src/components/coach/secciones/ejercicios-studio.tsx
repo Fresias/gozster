@@ -14,6 +14,7 @@ const EjerciciosLibraryTab = dynamic(() =>
   import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
 );
 
+const DESCRIPCION = "Filtrá por patrón y enfoque, mirá la ficha y creá o editá tus ejercicios propios.";
 const porNombre = (a: Ejercicio, b: Ejercicio) => a.nombre.localeCompare(b.nombre);
 
 /**
@@ -48,7 +49,7 @@ function Ejercicios() {
     <section className="space-y-4" data-testid="studio-ejercicios">
       <PageHeader
         title="Ejercicios"
-        description="Filtrá por patrón y enfoque, mirá la ficha y creá o editá tus ejercicios propios."
+        description={DESCRIPCION}
       />
       <EjerciciosLibraryTab
         ejercicios={dataset.ejercicios}
@@ -75,7 +76,7 @@ function Ejercicios() {
 
 export function EjerciciosStudio() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Ejercicios" descripcion={DESCRIPCION}>
       <Ejercicios />
     </ConDatos>
   );

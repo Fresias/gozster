@@ -17,10 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
-import { AlertTriangle, Dumbbell, FileText, Loader2, Lock, MoreHorizontal, Pencil, Plus, Users } from "@/components/ui/icons";
+import { Dumbbell, FileText, Lock, MoreHorizontal, Pencil, Plus, Users } from "@/components/ui/icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ListRow } from "@/components/ui/list-row";
 import { PageHeader } from "@/components/ui/page-header";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
@@ -936,25 +937,14 @@ export function RutinasLibrary({
   ) =>
     planes.length === 0 ? (
       dataset.planesError && dataset.planes.length === 0 ? (
-        <div role="alert" className="s-vacio" data-testid="rutinas-load-error">
-          <span className="s-vacio__ic s-c-error">
-            <AlertTriangle className="s-ic s-ic-24" aria-hidden="true" />
-          </span>
-          <h3 className="s-vacio__titulo">No se pudieron cargar las rutinas</h3>
-          <p className="s-vacio__texto">{dataset.planesError} Revisá tu conexión e intentá de nuevo.</p>
-          <div className="s-vacio__accion">
-            <StudioButton
-              size="sm"
-              variant="outline"
-              onClick={() => void reintentarCargaPlanes()}
-              loading={reintentandoPlanes}
-              data-testid="btn-reintentar-carga-rutinas"
-            >
-              {reintentandoPlanes && <Loader2 className="s-ic s-ic-16 animate-spin" aria-hidden="true" />}
-              {reintentandoPlanes ? "Reintentando…" : "Reintentar"}
-            </StudioButton>
-          </div>
-        </div>
+        <ErrorSeccion
+          forma="bloque"
+          titulo="No pudimos cargar las rutinas"
+          onReintentar={() => void reintentarCargaPlanes()}
+          reintentando={reintentandoPlanes}
+          data-testid="rutinas-load-error"
+          testIdReintentar="btn-reintentar-carga-rutinas"
+        />
       ) : (
         renderEmptyState(tipo)
       )
