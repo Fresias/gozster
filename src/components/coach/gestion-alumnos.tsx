@@ -22,7 +22,7 @@ import {
   type PagoGestion,
 } from "@/lib/gestion-alumnos";
 import { createClient } from "@/lib/supabase/browser";
-import { claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
+import { claveConteoAlumnos, claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import type { AlumnoVista } from "@/services/vista-alumnos-service";
 
 /**
@@ -87,6 +87,8 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
   const filtroRpc = React.useMemo(() => filtroDirectorioDeGestion(filtro), [filtro]);
   const clave = claveVistaAlumnos(userId, filtroRpc);
   const lista = useVistaAlumnos((s) => (clave ? s.porClave[clave] : undefined));
+  // Los contadores no dependen del chip de pago: cambiarlo no los vuelve a pedir (GOZS-1672).
+  const conteo = useVistaAlumnos((s) => s.conteos[claveConteoAlumnos(userId, filtroRpc)]);
   const version = useVistaAlumnos((s) => s.version);
 
   React.useEffect(() => {
@@ -107,7 +109,6 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
   };
 
   const cargando = Boolean(userId) && (!lista || lista.cargando);
-  const conteo = lista?.conteo ?? null;
   const filas = lista?.filas ?? [];
   const deBaja = filtro.estado === "bajas";
   const hayFiltros = Boolean(filtro.q || filtro.pago || filtro.modalidad);
