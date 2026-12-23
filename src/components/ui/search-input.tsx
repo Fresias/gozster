@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { IconButton } from "./icon-button";
-import { Search, X } from "./icons";
+import { Search, X } from "./icons-iniciales";
 
 export type SearchInputSize = "sm" | "md" | "lg";
 

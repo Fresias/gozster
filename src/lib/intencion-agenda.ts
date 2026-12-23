@@ -13,7 +13,8 @@ export function adelantarAgenda(ahora: number): void {
   const { vista, testAhora, cargarAgenda } = useClasesStore.getState();
   const rango = rangoInicialAgenda(vista, testAhora ? new Date(testAhora) : new Date(ahora));
   if (!rango) return;
-  void cargarAgenda(rango).catch(() => {});
+  // GOZS-1670: en Mes, la misma lectura sin detalle que hace la sección.
+  void (vista === "mes" ? cargarAgenda(rango, { detalle: false }) : cargarAgenda(rango)).catch(() => {});
   // Feriados de los años visibles: Agenda los pide al abrirse y `cargarFeriados` comparte la lectura.
   const anios = new Set([rango.desde, new Date(new Date(rango.hasta).getTime() - 1)].map((d) => Number(claveDia(d).slice(0, 4))));
   for (const anio of anios) void cargarFeriados(anio).catch(() => {});

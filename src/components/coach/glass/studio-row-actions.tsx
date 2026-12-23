@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import { MoreHorizontal } from "@/components/ui/icons";
+import { MoreHorizontal } from "@/components/ui/icons-iniciales";
 import { cn } from "@/lib/utils";
 import { useModuloVidrio } from "./contexto";
 import { AMBITO_VIDRIO } from "./interruptor";

@@ -23,6 +23,7 @@ import {
   serializarMainStudio,
 } from "@/lib/studio-prepintado";
 import { purgarSnapshotStudio } from "@/lib/studio-snapshot-cache";
+import { registrarGuardadoAlSalir } from "@/components/coach/use-prepintado-studio";
 
 const COACH_A = "aaaaaaaa-0000-4000-8000-00000000000a";
 const COACH_B = "bbbbbbbb-0000-4000-8000-00000000000b";
@@ -158,5 +159,67 @@ describe("GOZS-1560 · pintura previa del Inicio (script inline)", () => {
     expect(guardarPrepintadoStudio(COACH_A, mainFalso(), { pathname: "/studio/agenda", search: "" })).toBe(false);
     expect(guardarPrepintadoStudio(null, mainFalso(), { pathname: "/studio", search: "" })).toBe(false);
     expect(storage.getItem(CLAVE_PREPINTADO_STUDIO)).toBeNull();
+  });
+});
+
+describe("GOZS-1608 · un solo guardado por salida", () => {
+  let ventana: EventTarget;
+  let documento: EventTarget & { visibilityState: string };
+  let guardados: number;
+  let soltar: () => void;
+
+  const cambiarVisibilidad = (estado: "visible" | "hidden") => {
+    documento.visibilityState = estado;
+    documento.dispatchEvent(new Event("visibilitychange"));
+  };
+  const pagehide = () => ventana.dispatchEvent(new Event("pagehide"));
+
+  beforeEach(() => {
+    ventana = new EventTarget();
+    documento = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const g = globalThis as unknown as { window: unknown; document: unknown };
+    g.window = ventana;
+    g.document = documento;
+    guardados = 0;
+    soltar = registrarGuardadoAlSalir(() => void guardados++);
+  });
+
+  afterEach(() => {
+    delete (globalThis as unknown as { document?: unknown }).document;
+  });
+
+  it("recarga (pagehide + visibilitychange): guarda una vez", () => {
+    pagehide();
+    cambiarVisibilidad("hidden");
+    expect(guardados).toBe(1);
+  });
+
+  it("pestaña que se oculta: guarda cada vez, y no al volver", () => {
+    cambiarVisibilidad("hidden");
+    cambiarVisibilidad("visible");
+    expect(guardados).toBe(1);
+    cambiarVisibilidad("hidden");
+    expect(guardados).toBe(2);
+  });
+
+  it("pestaña ya oculta que se cierra: guarda lo que cambió mientras estaba oculta", () => {
+    cambiarVisibilidad("hidden");
+    pagehide();
+    expect(guardados).toBe(2);
+  });
+
+  it("vuelve desde bfcache: la próxima salida guarda de nuevo", () => {
+    pagehide();
+    cambiarVisibilidad("hidden");
+    cambiarVisibilidad("visible");
+    cambiarVisibilidad("hidden");
+    expect(guardados).toBe(2);
+  });
+
+  it("al desmontar deja de escuchar", () => {
+    soltar();
+    pagehide();
+    cambiarVisibilidad("hidden");
+    expect(guardados).toBe(0);
   });
 });
