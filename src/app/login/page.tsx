@@ -20,6 +20,90 @@ import {
 import { cerrarSesionAlumno } from "@/lib/session-scope";
 import { MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
 
+const HCAPTCHA_SITEKEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITEKEY;
+
+declare global {
+  interface Window {
+    hcaptcha?: {
+      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+      reset: (id?: string) => void;
+      remove: (id: string) => void;
+    };
+  }
+}
+
+let hcaptchaPromesa: Promise<void> | null = null;
+function cargarHCaptcha(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (window.hcaptcha) return Promise.resolve();
+  if (hcaptchaPromesa) return hcaptchaPromesa;
+  hcaptchaPromesa = new Promise<void>((resolve) => {
+    const s = document.createElement("script");
+    s.src = "https://js.hcaptcha.com/1/api.js?render=explicit";
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve();
+    document.head.appendChild(s);
+  });
+  return hcaptchaPromesa;
+}
+
+/**
+ * CAPTCHA (hCaptcha) opt-in: solo se activa si NEXT_PUBLIC_HCAPTCHA_SITEKEY está seteada.
+ * Con la variable ausente el login funciona igual que hoy (CAPTCHA apagado en Supabase).
+ * Monta el widget por callback ref (sirve para el form de login y el de recuperación, que
+ * se renderizan de forma excluyente) y expone el token para pasarlo a Supabase Auth.
+ */
+function useHCaptcha() {
+  const activo = Boolean(HCAPTCHA_SITEKEY);
+  const widgetIdRef = React.useRef<string | null>(null);
+  const [token, setToken] = React.useState<string | null>(null);
+
+  const setContainer = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!activo) return;
+      if (!node) {
+        if (widgetIdRef.current && window.hcaptcha) {
+          try {
+            window.hcaptcha.remove(widgetIdRef.current);
+          } catch {}
+        }
+        widgetIdRef.current = null;
+        setToken(null);
+        return;
+      }
+      void cargarHCaptcha().then(() => {
+        const intentar = () => {
+          if (!node.isConnected || widgetIdRef.current) return;
+          if (!window.hcaptcha) {
+            window.setTimeout(intentar, 50);
+            return;
+          }
+          widgetIdRef.current = window.hcaptcha.render(node, {
+            sitekey: HCAPTCHA_SITEKEY as string,
+            callback: (t: string) => setToken(t),
+            "expired-callback": () => setToken(null),
+            "error-callback": () => setToken(null),
+          });
+        };
+        intentar();
+      });
+    },
+    [activo],
+  );
+
+  const reset = React.useCallback(() => {
+    setToken(null);
+    if (widgetIdRef.current && window.hcaptcha) {
+      try {
+        window.hcaptcha.reset(widgetIdRef.current);
+      } catch {}
+    }
+  }, []);
+
+  return { activo, token, reset, setContainer };
+}
+
 /**
  * Clave temporal (alta directa o reset del coach): bloquear hasta que elija una definitiva.
  * `app_metadata` es la fuente de verdad del middleware; `user_metadata` queda por compatibilidad.
@@ -63,6 +147,8 @@ function LoginForm() {
     router.prefetch(redirectTo);
   }, [router, redirectTo]);
 
+  const hcaptcha = useHCaptcha();
+
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
@@ -100,9 +186,13 @@ function LoginForm() {
       const supabase = createClient();
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(
         email.trim().toLowerCase(),
-        { redirectTo: `${window.location.origin}/auth/callback` },
+        {
+          redirectTo: `${window.location.origin}/auth/callback`,
+          captchaToken: hcaptcha.token ?? undefined,
+        },
       );
       if (resetError) {
+        hcaptcha.reset();
         setError("No pudimos enviar el email. Intentá de nuevo en unos minutos.");
       } else {
         // Respuesta neutra: no revela si el email existe.
@@ -124,9 +214,11 @@ function LoginForm() {
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
+        options: hcaptcha.token ? { captchaToken: hcaptcha.token } : undefined,
       });
 
       if (signInError || !data.user) {
+        hcaptcha.reset();
         setError("Email o contraseña incorrectos. Verificá tus datos e intentá de nuevo.");
         setLoading(false);
         return;
@@ -146,6 +238,7 @@ function LoginForm() {
       // GOZS-1374: cuenta dada de baja por su entrenador → no entra (el proxy también lo frena).
       if (rolClaim === "ALUMNO" && appMeta?.estado_cuenta === "BAJA_ADMINISTRATIVA") {
         await supabase.auth.signOut();
+        hcaptcha.reset();
         setError(MENSAJE_BAJA);
         setLoading(false);
         return;
@@ -234,10 +327,17 @@ function LoginForm() {
                 {error}
               </div>
             )}
+            {hcaptcha.activo && (
+              <div
+                ref={hcaptcha.setContainer}
+                className="flex justify-center"
+                data-testid="hcaptcha-reset"
+              />
+            )}
             <Button
               type="submit"
               size="lg"
-              disabled={loading || !email}
+              disabled={loading || !email || (hcaptcha.activo && !hcaptcha.token)}
               className="w-full"
               data-testid="reset-submit"
             >
@@ -395,10 +495,18 @@ function LoginForm() {
         </div>
       )}
 
+      {hcaptcha.activo && (
+        <div
+          ref={hcaptcha.setContainer}
+          className="flex justify-center"
+          data-testid="hcaptcha-login"
+        />
+      )}
+
       <Button
         type="submit"
         size="lg"
-        disabled={loading || !email || !password}
+        disabled={loading || !email || !password || (hcaptcha.activo && !hcaptcha.token)}
         className="w-full"
         data-testid="login-submit"
       >
