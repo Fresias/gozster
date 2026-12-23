@@ -190,6 +190,11 @@
 .theme-studio[data-v3] .s-aviso__titulo { font-weight: 600; color: inherit; }
 /* Sobre `Alert` (ui/alert.tsx): título y descripción apilados, con el color del rol */
 .theme-studio[data-v3] .s-aviso--bloque { display: block; }
+/* El ícono de `Alert` es absoluto: el hueco va en el aviso y no en sus hijos, que así alcanza también al
+   texto suelto (antes el ícono quedaba encima). `:where` deja que un botón de adentro conserve su relleno. */
+.theme-studio[data-v3] .s-aviso--bloque:has(> svg) { padding-inline-start: 38px; }
+.theme-studio[data-v3] .s-aviso--bloque > svg { left: 12px; top: 10px; color: inherit; }
+.theme-studio[data-v3] :where(.s-aviso--bloque > svg ~ *) { padding-inline-start: 0; transform: none; }
 .theme-studio[data-v3] .s-aviso__desc { color: inherit; font-size: 0.875rem; line-height: 1.25rem; }
 .theme-studio[data-v3] .s-aviso--ok { background: var(--s-ok-bg); color: var(--s-ok-fg); border-color: var(--s-ok); }
 .theme-studio[data-v3] .s-aviso--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); border-color: var(--s-aviso); }

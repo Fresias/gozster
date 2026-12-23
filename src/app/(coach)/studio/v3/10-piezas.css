@@ -97,6 +97,8 @@
 .theme-studio[data-v3] .s-numero__btn:last-child { border-left: 1px solid var(--s-line-soft); }
 .theme-studio[data-v3] .s-numero__btn:active { background: var(--s-surface-2); }
 .theme-studio[data-v3] .s-numero[aria-invalid="true"] { border-color: var(--s-error); }
+.theme-studio[data-v3] .s-numero[aria-invalid="true"]:focus-within { box-shadow: inset 0 0 0 1px var(--s-error); }
+.theme-studio[data-v3] .s-numero input[aria-invalid="true"] { box-shadow: none; } /* el error lo marca el marco */
 @media (max-width: 767px) { .theme-studio[data-v3] .s-numero input { font-size: 1rem; } }
 
 /* ───────── K36 Valor copiable / campo de solo lectura ───────── */

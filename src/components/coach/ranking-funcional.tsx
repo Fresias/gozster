@@ -317,6 +317,17 @@ export function RankingFuncional({
 
   // Estado de tracking de fila guardada localmente
   const [filasGuardadasLocal, setFilasGuardadasLocal] = React.useState<Record<string, boolean>>({});
+  /** Dato rechazado al guardar una fila: se avisa sobre la tabla y se marca el campo. */
+  const [errorFila, setErrorFila] = React.useState<{
+    alumnoId: string;
+    campo: "carga" | "peso";
+    mensaje: string;
+  } | null>(null);
+  React.useEffect(() => setErrorFila(null), [activeClaseId, activeEjercicioId]);
+  const conError = (alumnoId: string, campo: "carga" | "peso") =>
+    errorFila?.alumnoId === alumnoId && errorFila.campo === campo
+      ? { invalid: true, "aria-describedby": "ranking-error-fila" }
+      : undefined;
 
   // Sincronizar inputs de PR y perfil con valores existentes o prefill
   React.useEffect(() => {
@@ -364,6 +375,16 @@ export function RankingFuncional({
   }, [activeClaseId, activeEjercicioId, participantes, prs, todosAlumnos, perfilesActualizados]);
 
   // Fila unificada de guardado rápido: persiste peso corporal, carga y reps simultáneamente
+  const rechazarFila = (alumnoId: string, campo: "carga" | "peso", mensaje: string) => {
+    const nombre = participantes.find((p) => p.alumno_id === alumnoId)?.alumno_nombre;
+    setErrorFila({ alumnoId, campo, mensaje: nombre ? `${nombre}: ${mensaje}` : mensaje });
+    document
+      .querySelector<HTMLInputElement>(
+        `[data-testid="${campo === "carga" ? "input-pr-peso" : "input-peso-corporal"}-${alumnoId}"]`,
+      )
+      ?.focus();
+  };
+
   const handleGuardarFila = async (alumnoId: string) => {
     if (!activeClaseId || !activeEjercicioId) return;
 
@@ -378,7 +399,7 @@ export function RankingFuncional({
     const sexo = perfilInput.sexo;
 
     if (isNaN(pesoPr) || pesoPr < 0) {
-      alert("Por favor ingresá una carga válida (mayor o igual a 0 kg).");
+      rechazarFila(alumnoId, "carga", "ingresá una carga de 0 kg o más.");
       return;
     }
 
@@ -386,10 +407,11 @@ export function RankingFuncional({
       pesoCorporal !== undefined &&
       (isNaN(pesoCorporal) || pesoCorporal <= 0 || pesoCorporal > 500)
     ) {
-      alert("El peso corporal debe ser un número positivo (ej: 75.5 kg).");
+      rechazarFila(alumnoId, "peso", "el peso corporal tiene que ser mayor a 0 y de hasta 500 kg.");
       return;
     }
 
+    setErrorFila(null);
     const res = await guardarFilaRegistro({
       clase_id: activeClaseId,
       alumno_id: alumnoId,
@@ -517,8 +539,10 @@ export function RankingFuncional({
     [listaEjercicios],
   );
 
-  const marcarFilaSinGuardar = (alumnoId: string) =>
+  const marcarFilaSinGuardar = (alumnoId: string) => {
     setFilasGuardadasLocal((prev) => ({ ...prev, [alumnoId]: false }));
+    setErrorFila((prev) => (prev?.alumnoId === alumnoId ? null : prev));
+  };
 
   return (
     <div className="space-y-6 pb-12" data-testid="ranking-funcional-view">
@@ -695,6 +719,19 @@ export function RankingFuncional({
             </p>
           </div>
 
+          {errorFila && (
+            <div className="p-4 pb-0 lg:px-5">
+              <Alert
+                id="ranking-error-fila"
+                variant="destructive"
+                icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                data-testid="ranking-error-fila"
+              >
+                {errorFila.mensaje}
+              </Alert>
+            </div>
+          )}
+
           {participantes.length === 0 ? (
             <EmptyState
               bordered={false}
@@ -785,6 +822,7 @@ export function RankingFuncional({
                         <NumberField
                           align="end"
                           unit="kg"
+                          invalid={Boolean(conError(part.alumno_id, "peso"))}
                           control={
                             <Input
                               type="number"
@@ -793,6 +831,7 @@ export function RankingFuncional({
                               placeholder="65"
                               aria-label={`Peso corporal de ${part.alumno_nombre}`}
                               data-testid={`input-peso-corporal-${part.alumno_id}`}
+                              {...conError(part.alumno_id, "peso")}
                               value={perfilInput.peso_corporal_kg}
                               onChange={(e) => {
                                 const nuevoVal = e.target.value;
@@ -815,6 +854,7 @@ export function RankingFuncional({
                         <NumberField
                           align="end"
                           unit="kg"
+                          invalid={Boolean(conError(part.alumno_id, "carga"))}
                           control={
                             <Input
                               type="number"
@@ -823,6 +863,7 @@ export function RankingFuncional({
                               placeholder="0"
                               aria-label={`Carga de ${part.alumno_nombre} en kg`}
                               data-testid={`input-pr-peso-${part.alumno_id}`}
+                              {...conError(part.alumno_id, "carga")}
                               value={inputVal.peso_kg}
                               onChange={(e) => {
                                 const nuevoVal = e.target.value;
@@ -1115,14 +1156,15 @@ function EncabezadoOrden({
       }}
       onClick={() => onSort(col)}
       className={cn(
-        "s-tabla__orden cursor-pointer select-none",
+        "cursor-pointer select-none",
         align === "end" && "text-right",
         align === "center" && "text-center",
       )}
     >
+      {/* `s-tabla__orden` va adentro: es `inline-flex` y sobre el `<th>` lo sacaba de la grilla de la tabla. */}
       <span
         className={cn(
-          "inline-flex items-center gap-1",
+          "s-tabla__orden",
           align === "end" && "justify-end",
           align === "center" && "justify-center",
         )}
