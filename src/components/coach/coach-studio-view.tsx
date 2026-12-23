@@ -68,7 +68,7 @@ import {
   Pencil,
   WhatsApp,
   Check,
-} from "@/components/ui/icons";
+} from "@/components/ui/icons-iniciales";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
@@ -103,7 +103,7 @@ import { compararBajaMasReciente, estaDeBaja, formatearFechaBaja } from "@/lib/b
 
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { FiltroDirectorio, SemillaDirectorio } from "@/services/vista-alumnos-service";
-import { claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/use-vista-alumnos";
+import { claveConteoAlumnos, claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
@@ -944,6 +944,7 @@ function CoachStudioViewContenido({
   const directorioEnBase = isLiveInicio && Boolean(usuarioDirectorio);
   const claveDirectorio = claveVistaAlumnos(usuarioDirectorio, filtroDirectorio);
   const listaGuardada = useVistaAlumnos((s) => (claveDirectorio ? s.porClave[claveDirectorio] : undefined));
+  const conteoGuardado = useVistaAlumnos((s) => s.conteos[claveConteoAlumnos(usuarioDirectorio, filtroDirectorio)]);
   const versionDirectorio = useVistaAlumnos((s) => s.version);
   // Solo para el primer pintado, antes de que el efecto la siembre; ya consumida, manda el store.
   const semillaVigente =
@@ -972,7 +973,7 @@ function CoachStudioViewContenido({
   }, [directorioEnBase, usuarioDirectorio, filtroDirectorio]);
 
   const listaDirectorio = listaGuardada ?? (semillaVigente
-    ? { filas: semillaVigente.pagina.filas, siguiente: semillaVigente.pagina.siguiente, conteo: semillaVigente.conteo, cargando: false, cargandoMas: false, error: null }
+    ? { filas: semillaVigente.pagina.filas, siguiente: semillaVigente.pagina.siguiente, cargando: false, cargandoMas: false, error: null }
     : null);
   // Lo que el entrenador cambió en esta sesión (store) se ve en la fila aunque la página sea anterior.
   const alumnoPorId = React.useMemo(() => new Map(alumnos.map((a) => [a.id, a])), [alumnos]);
@@ -981,7 +982,7 @@ function CoachStudioViewContenido({
     : pestanaEstado === "de-baja"
       ? alumnosDeBajaFiltrados
       : alumnosActivosFiltrados;
-  const conteoDirectorio = directorioEnBase ? listaDirectorio?.conteo ?? null : null;
+  const conteoDirectorio = directorioEnBase ? conteoGuardado ?? semillaVigente?.conteo ?? null : null;
   // GOZS-1665: al señalar una fila se piden juntas las filas cargadas (1 pedido por tabla, no por alumno).
   const adelantarFila = (id: string) => adelantarFichaAlumno(id, Date.now(), filteredAlumnos.map((a) => a.id));
   // GOZS-1571 (ADR-007 T10e): en el DOM solo van las filas que el entrenador recorrió, de a
@@ -1004,7 +1005,8 @@ function CoachStudioViewContenido({
     setVentanaDirectorio((v) => ({ ...v, filas: v.filas + FILAS_POR_TRAMO }));
   }, [hayMasCargados, cargandoMasAlumnos, cargarMasDirectorio]);
   const sinAlumnosConFiltros = directorioEnBase
-    ? conteoDirectorio !== null && conteoDirectorio.activos + conteoDirectorio.baja === 0
+    ? // Activos y De baja son totales sin el chip de cuota (GOZS-1672): con un chip puesto, vacío es por el filtro.
+      conteoDirectorio !== null && (Boolean(filtroDirectorio.cuota) || conteoDirectorio.activos + conteoDirectorio.baja === 0)
     : filtradosSinPestana.length === 0;
 
   const selectedAlumno = idAlumnoUrl

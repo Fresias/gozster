@@ -103,6 +103,15 @@ async function abrirInicio(page: Page): Promise<StudioFixturesBundle> {
   const bundle = await prepararStudio(page, "light");
   await abrirStudio(page, "/studio");
   await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
+  // GOZS-1596: el Inicio entra con `s-vt-revela`; mientras dura, el navegador no entrega los clics a las filas
+  // (costo aceptado). Se mide la transición de la ficha, no la del revelado.
+  await page.waitForFunction(() => {
+    try {
+      return !document.documentElement.matches(":active-view-transition");
+    } catch {
+      return true; // navegador sin el selector: Studio no anima
+    }
+  });
   return bundle;
 }
 

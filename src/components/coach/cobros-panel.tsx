@@ -160,7 +160,7 @@ const FORMATO_FECHA_HORA = new Intl.DateTimeFormat("es-AR", {
   hour12: false,
   timeZone: ZONA_GIMNASIO,
 });
-const FORMATO_MONTO = new Intl.NumberFormat("es-AR");
+export const FORMATO_MONTO = new Intl.NumberFormat("es-AR");
 const FORMATO_MES_ANIO = new Intl.DateTimeFormat("es-AR", {
   month: "long",
   year: "numeric",
@@ -243,6 +243,8 @@ export interface CobrosPanelProps {
   periodoPagos?: PeriodoPagos;
   /** ADR-007 T05b: primera página de `vista_pagos` cuando `cobros` se carga bajo demanda en cliente. */
   pagosIniciales?: import("@/types/database.types").Pago[];
+  /** GOZS-1609: las tarjetas ya estaban a la vista (`CobrosPrevia`); sin repetir su animación de entrada. */
+  kpisYaPintados?: boolean;
 }
 
 export function CobrosPanel({
@@ -265,6 +267,7 @@ export function CobrosPanel({
   periodoPagos,
   pagosIniciales,
   ingresosMensuales: ingresosDeLaSeccion = null,
+  kpisYaPintados = false,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -1290,7 +1293,7 @@ export function CobrosPanel({
       </div>
 
       {/* KPIs con la misma tarjeta que Inicio (K5): rótulo, cifra y detalle */}
-      <div className="s-grilla-kpi" data-testid="cobros-kpis" suppressHydrationWarning>
+      <div className={kpisYaPintados ? "s-grilla-kpi [&>*]:!animate-none" : "s-grilla-kpi"} data-testid="cobros-kpis" suppressHydrationWarning>
         <StudioKpi
           destacado
           label="Cobrado"

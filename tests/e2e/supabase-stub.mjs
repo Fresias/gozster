@@ -582,6 +582,7 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     }));
   } else if (tabla === "reservas" && /clases(!inner)?\(/.test(select)) {
     // GOZS-1408: Ranking acota las reservas por la fecha de su clase (`clases!inner(inicio)` + `clases.inicio=gte/lte`).
+    // GOZS-1671: la Athlete App usa el mismo filtro (solo `gte`), igual que el bloque `clases` de `sync_alumno`.
     const clases = Array.isArray(fixtures.clases) ? fixtures.clases : [];
     const inner = select.includes("clases!inner(");
     rows = rows
@@ -1101,7 +1102,8 @@ http
       // OPT-01 (GOZS-1652): `sync_alumno` devuelve solo los bloques `consentimiento`, `dolor` y `chat`
       // (mismo contrato que la migración 20261231170000) cuando el cliente pide su clave. Sin `plan`,
       // `sesiones`, `racha` ni `clases`, la app cae a sus lecturas de siempre para esos bloques, que
-      // son las que estos E2E siembran. Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
+      // son las que estos E2E siembran (las reservas, acotadas a `rango.desde` como en 20261231232000).
+      // Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
       if (rpcName === "sync_alumno") {
         const pv = body?.p_versiones && typeof body.p_versiones === "object" ? body.p_versiones : {};
         const md5 = (v) => crypto.createHash("md5").update(String(v)).digest("hex");
@@ -1271,9 +1273,10 @@ http
           pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
           debe: financiero ? conPestana.filter((a) => cuotaDe(a) === "VENCIDA").length : 0,
           nuevos: conPestana.filter(nuevo).length,
-          activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
-          inactivos: base.filter((a) => enCuota(a) && inactivo(a)).length,
-          baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
+          // GOZS-1672: las pestañas cuentan el total, sin el chip de cuota.
+          activos: base.filter((a) => !deBaja(a)).length,
+          inactivos: base.filter(inactivo).length,
+          baja: base.filter(deBaja).length,
         };
 
         const baja = filtro.pestana === "baja";
@@ -1540,6 +1543,15 @@ http
         const feedbacks = (Array.isArray(fixtures.feedback_clase) ? fixtures.feedback_clase : [])
           .filter((f) => idsReservas.has(f.reserva_id))
           .map((f) => ({ reserva_id: f.reserva_id, sensacion: f.sensacion }));
+        // GOZS-1670: sin detalle (vista Mes) viaja el conteo por clase, como `ocupaCupo`.
+        if (body?.p_detalle === false) {
+          const ocupados = new Map();
+          for (const r of reservas) {
+            if (r.estado === "ANOTADO" || r.estado === "AUSENTE") ocupados.set(r.clase_id, (ocupados.get(r.clase_id) ?? 0) + 1);
+          }
+          const ocupacion = [...ocupados].map(([clase_id, n]) => ({ clase_id, ocupados: n }));
+          return send(200, { clases, reservas: [], profesores, feedbacks: [], ocupacion });
+        }
         return send(200, { clases, reservas, profesores, feedbacks });
       }
 

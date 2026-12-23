@@ -1,12 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { CobrosPanel, formatearMesAnioAr } from "@/components/coach/cobros-panel";
+import { CobrosPanel } from "@/components/coach/cobros-panel";
+import { arranqueStudioEnCurso } from "@/lib/arranque-studio";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
+import { useSeccionVisible } from "@/lib/seccion-visible";
 import { supabase } from "@/lib/supabase/client";
-import { claveKpisMesEnCurso, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
-import { claveIngresosMensuales, fetchIngresosMensuales, periodoIngresosCobros } from "@/services/cobros-lecturas";
+import { useCobrosStore } from "@/store/use-cobros-store";
+import {
+  claveKpisMesEnCurso,
+  faltaParaVencerKpis,
+  useKpisNegocioCache,
+  vigilarCambiosDeKpis,
+} from "@/store/use-kpis-negocio-cache";
+import {
+  claveIngresosMensuales,
+  fetchCobrosDatasetFromSupabase,
+  fetchIngresosMensuales,
+  periodoIngresosCobros,
+} from "@/services/cobros-lecturas";
 import {
   fetchPaginaPagos,
   periodoPagosCobros,
@@ -16,8 +29,8 @@ import {
 } from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
 import type { IngresosMensuales } from "@/lib/kpi-anual";
-import { ArmazonCargando } from "./armazon-cargando";
 import { ConDatos, useDatos } from "./base";
+import { CobrosPrevia } from "./cobros-previa";
 import { useSeccionCacheada } from "./use-seccion-cacheada";
 
 interface Props {
@@ -31,6 +44,7 @@ interface Props {
   currentUserId: string | null;
   userRole: string;
   initialError: string | null;
+  kpisYaPintados?: boolean;
 }
 
 /**
@@ -96,10 +110,29 @@ interface DatosCobros {
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : "error de red");
 
 /**
+ * GOZS-1609: KPIs del mes que Studio ya leyó en esta sesión (los trae `sync_studio`; Inicio los guarda con esta
+ * clave), o null si hay que pedirlos. Un cobro los da por viejos (`vigilarCambiosDeKpis`). Mientras `sync_studio`
+ * está en viaje pueden venir de la copia local, anterior a un cobro: tampoco valen.
+ */
+function kpisVigentes(clave: string): KpisNegocio | null {
+  if (arranqueStudioEnCurso() || faltaParaVencerKpis(clave) <= 0) return null;
+  return useKpisNegocioCache.getState().porClave[clave] ?? null;
+}
+
+/**
  * GOZS-1554: lo que antes leía la página de servidor (primera página de `vista_pagos` y KPIs del
  * negocio, en paralelo), ahora desde el navegador con la sesión del cliente y la misma RLS.
+ *
+ * GOZS-1609: en la primera visita (`conCuotas`) las cuotas se piden en el mismo viaje y quedan en el store antes
+ * de resolver: el panel entra completo, sin su propio esqueleto. No repite lo que Studio ya tiene: los KPIs
+ * vigentes y, con permiso financiero (sin él, `sync_studio` los manda sin precio), los planes.
  */
-export async function cargarDatosCobros(userRole: string, userId: string | null = null): Promise<DatosCobros> {
+export async function cargarDatosCobros(
+  userRole: string,
+  userId: string | null = null,
+  { conCuotas = false, planesDeSync = false }: { conCuotas?: boolean; planesDeSync?: boolean } = {},
+): Promise<DatosCobros> {
+  vigilarCambiosDeKpis();
   const periodoPagos = periodoPagosCobros();
   const errores: string[] = [];
   // OPT-11 (b4): la RPC sin rango usa el mes en curso (día 1 a hoy), igual que Inicio, Dashboard e
@@ -108,12 +141,21 @@ export async function cargarDatosCobros(userRole: string, userId: string | null 
   // OPT-12: el gráfico anual y los totales de semana/trimestre salen de un agregado del servidor, en el
   // mismo viaje paralelo que la primera página de pagos (sin recorrer las siguientes).
   const periodoIngresos = periodoIngresosCobros();
+  const kpisLeidos = kpisVigentes(claveKpis);
+  const planes = useCobrosStore.getState().planes;
+  const reusarPlanes = planesDeSync && planes.length > 0 && !arranqueStudioEnCurso();
+  const cuotas =
+    conCuotas && !useCobrosStore.getState().cuotasFrescas
+      ? fetchCobrosDatasetFromSupabase(supabase, reusarPlanes ? planes : undefined)
+      : null;
+  // El error lo informa `cargarCobros`, que espera esta misma promesa más abajo.
+  cuotas?.catch(() => {});
   const [pagosRes, kpis, ingresos] = await Promise.all([
     fetchPaginaPagos(supabase, periodoPagos).catch((e: unknown) => {
       errores.push(`No se pudieron cargar los pagos: ${mensaje(e)}`);
       return { filas: [] as Pago[], cursor: null };
     }),
-    obtenerKpisNegocio(supabase, { rol: userRole }).then((leidos) => {
+    kpisLeidos ?? obtenerKpisNegocio(supabase, { rol: userRole }).then((leidos) => {
       useKpisNegocioCache.getState().guardar(claveKpis, leidos);
       return leidos;
     }).catch((e: unknown) => {
@@ -125,33 +167,45 @@ export async function cargarDatosCobros(userRole: string, userId: string | null 
       return null;
     }),
   ]);
+  const ingresosMensuales = ingresos
+    ? { clave: claveIngresosMensuales(userId, periodoIngresos), datos: ingresos }
+    : null;
+  if (cuotas) {
+    const store = useCobrosStore.getState();
+    if (ingresosMensuales) store.guardarIngresosMensuales(ingresosMensuales.clave, ingresosMensuales.datos);
+    await store.cargarCobros({ pagosIniciales: pagosRes.filas, periodoPagos, cuotasIniciales: cuotas });
+  }
   return {
     pagos: pagosRes.filas,
     cursorPagos: pagosRes.cursor,
     periodoPagos,
-    ingresosMensuales: ingresos ? { clave: claveIngresosMensuales(userId, periodoIngresos), datos: ingresos } : null,
+    ingresosMensuales,
     kpis,
     initialError: errores.length > 0 ? `${errores.join(". ")}.` : null,
   };
 }
 
 function CobrosCliente() {
-  const { userId, userRole } = useDatos();
+  const { userId, userRole, dataset } = useDatos();
   const rol = userRole || "ENTRENADOR";
-  const cargar = React.useCallback(() => cargarDatosCobros(rol, userId ?? null), [rol, userId]);
+  const veFinanzas = puedeVerFinanzas({ userId, rol, accesoFinanciero: dataset.accesoFinanciero ?? null });
+  const planesDeSync = veFinanzas && Boolean(dataset.syncVersiones?.planes_membresia);
+  const cargar = React.useCallback(
+    () => cargarDatosCobros(rol, userId ?? null, { conCuotas: true, planesDeSync }),
+    [rol, userId, planesDeSync],
+  );
   const datos = useSeccionCacheada(`cobros:${rol}`, userId, cargar);
-  // Primera visita de la sesión: el armazón de Cobros (h1 y estructura) hasta que lleguen los pagos
-  // (GOZS-1567). Al volver, ya están.
-  if (!datos) {
-    return (
-      <ArmazonCargando
-        titulo="Cobros"
-        descripcion={<span suppressHydrationWarning>{formatearMesAnioAr()} · recibos internos, no fiscales.</span>}
-        indicadores={4}
-      />
-    );
-  }
-  return <Cobros {...datos} currentUserId={userId} userRole={rol} />;
+  const [conPrevia] = React.useState(!datos);
+  if (!datos) return <PrimeraVisita clave={claveKpisMesEnCurso(userId, rol)} ocultarMontos={!veFinanzas} />;
+  return <Cobros {...datos} currentUserId={userId} userRole={rol} kpisYaPintados={conPrevia} />;
+}
+
+/** Aparte de `CobrosCliente`: mirar la caché y la visibilidad no vuelve a renderizar el panel. */
+function PrimeraVisita({ clave, ocultarMontos }: { clave: string; ocultarMontos: boolean }) {
+  // Al mostrarse se decide de nuevo si los KPIs siguen vigentes.
+  useSeccionVisible();
+  useKpisNegocioCache((s) => s.porClave[clave]);
+  return <CobrosPrevia kpis={kpisVigentes(clave)} ocultarMontos={ocultarMontos} />;
 }
 
 /**

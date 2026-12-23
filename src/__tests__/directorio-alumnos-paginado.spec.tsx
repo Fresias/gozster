@@ -232,7 +232,9 @@ describe("GOZS-1445 · directorio de Alumnos por páginas", () => {
     fireEvent.click(vista.getByTestId("chip-filtro-pago-pendiente"));
     await vi.waitFor(() => expect(visibles(c)).toEqual([nombre(PENDIENTE)]));
     expect(vistas().at(-1)!.args.p_filtro).toEqual({ pestana: "activos", cuota: "pendiente" });
-    expect(red.estado.llamadas.some((l) => l.nombre === "contar_alumnos" && l.args.p_filtro.cuota === "pendiente")).toBe(true);
+    // GOZS-1672: los contadores ya están (semilla) y no dependen del chip.
+    expect(red.estado.llamadas.filter((l) => l.nombre === "contar_alumnos")).toEqual([]);
+    expect(vista.getByTestId("tab-activos").textContent).toContain("200");
     vista.unmount();
   });
 
