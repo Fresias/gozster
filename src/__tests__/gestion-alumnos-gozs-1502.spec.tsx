@@ -106,7 +106,7 @@ describe("GOZS-1502 · Gestión de alumnos", () => {
     llamadas.length = 0;
     nav.replace.mockReset();
     nav.push.mockReset();
-    useVistaAlumnos.setState({ porClave: {}, version: 0 });
+    useVistaAlumnos.setState({ porClave: {}, conteos: {}, version: 0 });
   });
   afterEach(() => {
     montada?.unmount();
@@ -125,6 +125,24 @@ describe("GOZS-1502 · Gestión de alumnos", () => {
     // Pestañas con sus contadores de la base.
     expect(getByTestId("gestion-tab-inactivos").textContent).toContain("2");
     expect(getByTestId("gestion-tab-bajas").textContent).toContain("1");
+  });
+
+  it("GOZS-1672: cambiar de chip de pago hace 1 pedido, ninguno a contar_alumnos, y los tres números no cambian", async () => {
+    const { getByTestId } = await montar();
+    const numeros = () => ["activos", "inactivos", "bajas"].map((t) => getByTestId(`gestion-tab-${t}`).textContent);
+    const antes = numeros();
+    for (const chip of ["debe", "al_dia", "pendiente"]) {
+      llamadas.length = 0;
+      fireEvent.click(getByTestId(`gestion-pago-${chip}`));
+      expect(numeros()).toEqual(antes); // sin parpadeo mientras llega la lista
+      await vaciar();
+      expect(llamadas.map((l) => l.nombre)).toEqual(["vista_alumnos"]);
+      expect(numeros()).toEqual(antes);
+    }
+    llamadas.length = 0;
+    fireEvent.click(getByTestId("gestion-modalidad-BOXEO"));
+    await vaciar();
+    expect(llamadas.filter((l) => l.nombre === "contar_alumnos")).toHaveLength(1);
   });
 
   it("GIVEN abro Alumnos WHEN filtro «Debe» THEN veo solo alumnos con cuota vencida (pedido a la base, no filtrado local)", async () => {
