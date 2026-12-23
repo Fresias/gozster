@@ -2,9 +2,11 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "./button";
+import { Alert } from "./alert";
+import { Button, type ButtonProps } from "./button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -22,6 +24,8 @@ export interface ConfirmDialogProps {
   description?: React.ReactNode;
   /** El verbo de la acción («Dar de baja»), no «Aceptar». */
   confirmLabel: React.ReactNode;
+  /** El verbo en curso mientras `busy` («Eliminando…»). Sin él queda `confirmLabel`. */
+  busyLabel?: React.ReactNode;
   cancelLabel?: React.ReactNode;
   /** No cierra la ventana: quien la usa la cierra cuando la acción termina. */
   onConfirm: () => void;
@@ -31,12 +35,24 @@ export interface ConfirmDialogProps {
   destructive?: boolean;
   /** Guardando: la acción queda con `aria-busy` y deshabilitada, y la ventana no se cierra. */
   busy?: boolean;
+  /** La acción no se puede hacer (falta un dato o algo la bloquea): queda deshabilitada. */
+  confirmDisabled?: boolean;
+  /** La acción falló: el motivo queda a la vista y la ventana sigue abierta para reintentar. */
+  error?: React.ReactNode;
   /** Reemplaza el ícono del círculo. Va con `s-ic s-ic-20`. */
   icon?: React.ReactNode;
   /** Deja la ventana en el HTML aunque esté cerrada. */
   forceMount?: boolean;
   /** Contenido extra entre la descripción y los botones. */
   children?: React.ReactNode;
+  /** Bajo 768 px ocupa toda la pantalla (confirmaciones con campos). */
+  fullOnMobile?: boolean;
+  /** Id propio del título, si algo de afuera lo referencia. */
+  titleId?: string;
+  /** Botón de las acciones; Studio pasa el suyo (`ConfirmacionStudio`). */
+  buttonComponent?: React.ElementType<ButtonProps & React.RefAttributes<HTMLButtonElement>>;
+  /** `data-testid` de cada parte cuando no sigue la regla de abajo. */
+  testIds?: { cancel?: string; confirm?: string; error?: string };
   /** Los botones reciben `<data-testid>-cancelar` y `<data-testid>-confirmar`. */
   "data-testid"?: string;
 }
@@ -51,18 +67,25 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  busyLabel,
   cancelLabel = "Cancelar",
   onConfirm,
   onCancel,
   destructive = false,
   busy = false,
+  confirmDisabled = false,
+  error,
   icon,
   forceMount,
   children,
+  fullOnMobile,
+  titleId: titleIdPropio,
+  buttonComponent: Boton = Button,
+  testIds,
   "data-testid": dataTestId,
 }: ConfirmDialogProps) {
   const baseId = React.useId();
-  const titleId = `${baseId}-titulo`;
+  const titleId = titleIdPropio ?? `${baseId}-titulo`;
   const descriptionId = `${baseId}-descripcion`;
   const hasDescription = description !== undefined && description !== null;
 
@@ -77,22 +100,21 @@ export function ConfirmDialog({
   }, [open, destructive]);
 
   const handleOpenChange = (next: boolean) => {
-    if (!next) {
-      if (busy) return;
-      onCancel?.();
-    }
+    if (!next) onCancel?.();
     onOpenChange(next);
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange} busy={busy}>
       <DialogContent
         role="alertdialog"
         aria-labelledby={titleId}
         aria-describedby={hasDescription ? descriptionId : undefined}
         forceMount={forceMount}
         data-testid={dataTestId}
+        layout="sections"
         size="sm"
+        fullOnMobile={fullOnMobile}
         className="s-confirma"
       >
         <DialogHeader>
@@ -107,27 +129,38 @@ export function ConfirmDialog({
             <DialogDescription id={descriptionId}>{description}</DialogDescription>
           ) : null}
         </DialogHeader>
-        {children}
+        {children || error ? (
+          <DialogBody>
+            {error ? (
+              <Alert variant="destructive" data-testid={testIds?.error}>
+                {error}
+              </Alert>
+            ) : null}
+            {children}
+          </DialogBody>
+        ) : null}
         <DialogFooter>
-          <Button
+          <Boton
+            type="button"
             ref={cancelRef}
             variant="secondary"
             disabled={busy}
             onClick={() => handleOpenChange(false)}
-            data-testid={dataTestId ? `${dataTestId}-cancelar` : undefined}
+            data-testid={testIds?.cancel ?? (dataTestId ? `${dataTestId}-cancelar` : undefined)}
           >
             {cancelLabel}
-          </Button>
-          <Button
+          </Boton>
+          <Boton
+            type="button"
             ref={confirmRef}
             variant={destructive ? "destructive" : "default"}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             aria-busy={busy ? true : undefined}
             onClick={onConfirm}
-            data-testid={dataTestId ? `${dataTestId}-confirmar` : undefined}
+            data-testid={testIds?.confirm ?? (dataTestId ? `${dataTestId}-confirmar` : undefined)}
           >
-            {confirmLabel}
-          </Button>
+            {busy && busyLabel ? busyLabel : confirmLabel}
+          </Boton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

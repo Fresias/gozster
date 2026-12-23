@@ -5,6 +5,9 @@ import { usePresencia } from "./use-presencia";
 interface PopoverContextValue {
   open: boolean;
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Envuelve disparador y contenido: un clic acá adentro no es «afuera». */
+  raizRef: React.RefObject<HTMLDivElement | null>;
+  disparadorRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 const PopoverContext = React.createContext<PopoverContextValue | null>(null);
@@ -22,6 +25,9 @@ export function Popover({
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : uncontrolledOpen;
 
+  const raizRef = React.useRef<HTMLDivElement>(null);
+  const disparadorRef = React.useRef<HTMLButtonElement>(null);
+
   const setOpen = React.useCallback(
     (action: React.SetStateAction<boolean>) => {
       const next = typeof action === "function" ? action(open) : action;
@@ -32,8 +38,8 @@ export function Popover({
   );
 
   return (
-    <PopoverContext.Provider value={{ open, setOpen }}>
-      <div className="relative inline-block">{children}</div>
+    <PopoverContext.Provider value={{ open, setOpen, raizRef, disparadorRef }}>
+      <div ref={raizRef} className="relative inline-block">{children}</div>
     </PopoverContext.Provider>
   );
 }
@@ -51,7 +57,9 @@ export function PopoverTrigger({
   const ctx = React.useContext(PopoverContext);
   return (
     <button
+      ref={ctx?.disparadorRef}
       type="button"
+      aria-expanded={ctx?.open ?? false}
       onClick={() => ctx?.setOpen((prev) => !prev)}
       className={className}
       {...props}
@@ -83,19 +91,42 @@ export function PopoverContent({
   React.useEffect(() => {
     if (!ctx?.open) return;
     const handleClickOutside = (event: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
+      // El disparador ya alterna solo: si cerrara también acá, su clic lo volvería a abrir.
+      if (ctx.raizRef.current && !ctx.raizRef.current.contains(event.target as Node)) {
         ctx.setOpen(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      ctx.setOpen(false);
+      ctx.disparadorRef.current?.focus();
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [ctx]);
+
+  // Al abrir, el foco entra al primer control (o al panel, si no hay ninguno).
+  const abierto = ctx?.open ?? false;
+  React.useEffect(() => {
+    const panel = popoverRef.current;
+    if (!abierto || !panel || panel.contains(document.activeElement)) return;
+    const primero = panel.querySelector<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    (primero ?? panel).focus();
+  }, [abierto]);
 
   if (!visible && !forceMount) return null;
 
   return (
     <div
       ref={popoverRef}
+      tabIndex={-1}
       hidden={!visible || undefined}
       data-saliendo={presencia.saliendo || undefined}
       data-alinea={align}

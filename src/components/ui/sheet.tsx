@@ -2,12 +2,23 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "./icons";
 import { usePresencia } from "./use-presencia";
+import {
+  useEnvioVentana,
+  useNombreVentana,
+  useRetornoFoco,
+  useTituloVentana,
+  VentanaContext,
+  type FormularioVentanaProps,
+} from "./use-ventana";
 
 interface SheetContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
+  busy: boolean;
   triggerRef: React.MutableRefObject<HTMLElement | null>;
 }
+
+const SheetLayoutContext = React.createContext<"free" | "sections">("free");
 
 const SheetContext = React.createContext<SheetContextValue | null>(null);
 
@@ -22,10 +33,16 @@ export function useSheet() {
 export function Sheet({
   open: controlledOpen,
   onOpenChange,
+  busy = false,
   children,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Guardando: ni Escape, ni el velo, ni el botón de cierre cierran la ventana, y `SheetForm` no se
+   * envía otra vez. Quien la usa la cierra cuando la acción termina.
+   */
+  busy?: boolean;
   children: React.ReactNode;
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
@@ -36,6 +53,7 @@ export function Sheet({
 
   const setOpen = React.useCallback(
     (next: boolean) => {
+      if (!next && busy) return;
       if (!isControlled) {
         setUncontrolledOpen(next);
       }
@@ -44,11 +62,11 @@ export function Sheet({
         triggerRef.current.focus();
       }
     },
-    [isControlled, onOpenChange],
+    [isControlled, onOpenChange, busy],
   );
 
   return (
-    <SheetContext.Provider value={{ open, setOpen, triggerRef }}>
+    <SheetContext.Provider value={{ open, setOpen, busy, triggerRef }}>
       {children}
     </SheetContext.Provider>
   );
@@ -142,11 +160,12 @@ export const SheetContent = React.forwardRef<
   },
   ref,
 ) => {
-  const { open: abierto, setOpen, triggerRef } = useSheet();
+  const { open: abierto, setOpen, busy } = useSheet();
   const presencia = usePresencia(abierto ? true : null, SALIDA);
   /** Abierto o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
   const open = presencia.item !== null;
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
+  const { valor: ventana, tituloId } = useNombreVentana(busy);
 
   const handleDialogRef = (node: HTMLDialogElement | null) => {
     dialogRef.current = node;
@@ -154,8 +173,7 @@ export const SheetContent = React.forwardRef<
     else if (ref) (ref as React.MutableRefObject<HTMLDialogElement | null>).current = node;
   };
 
-  /** Lo que tenía el foco al abrir: vuelve ahí al cerrar aunque no se haya usado `SheetTrigger`. */
-  const focoPrevioRef = React.useRef<HTMLElement | null>(null);
+  useRetornoFoco(abierto, open, dialogRef);
 
   // Sync open state with HTML5 <dialog>
   React.useEffect(() => {
@@ -164,8 +182,6 @@ export const SheetContent = React.forwardRef<
 
     if (open) {
       if (!dialogEl.open) {
-        const activo = document.activeElement;
-        if (activo instanceof HTMLElement && !dialogEl.contains(activo)) focoPrevioRef.current = activo;
         const abrir = modal ? dialogEl.showModal : dialogEl.show;
         if (typeof abrir === "function") {
           try {
@@ -197,29 +213,6 @@ export const SheetContent = React.forwardRef<
       }
     }
   }, [open, modal]);
-
-  // Al cerrar, el foco vuelve a lo que lo tenía al abrir (si sigue en la página y nadie lo movió).
-  // Va con `open` (no `abierto`): mientras sale, un <dialog> modal sigue abierto y lo de afuera es inerte.
-  React.useEffect(() => {
-    if (open) return;
-    const previo = focoPrevioRef.current;
-    focoPrevioRef.current = null;
-    if (!previo || !previo.isConnected) return;
-    const activo = document.activeElement;
-    if (!activo || activo === document.body || dialogRef.current?.contains(activo)) previo.focus();
-  }, [open]);
-
-  // Si quien lo usa lo desmonta estando abierto (`if (!isOpen) return null`), no hay salida: el foco vuelve igual.
-  React.useEffect(
-    () => () => {
-      const previo = focoPrevioRef.current;
-      focoPrevioRef.current = null;
-      if (!previo || !previo.isConnected) return;
-      const activo = document.activeElement;
-      if (!activo || activo === document.body) previo.focus();
-    },
-    [],
-  );
 
   // Handle Escape key
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
@@ -282,7 +275,7 @@ export const SheetContent = React.forwardRef<
       ref={handleDialogRef}
       role="dialog"
       aria-modal={modal ? "true" : undefined}
-      aria-labelledby={ariaLabelledBy}
+      aria-labelledby={ariaLabelledBy ?? (ariaLabel ? undefined : tituloId)}
       aria-label={ariaLabel}
       onCancel={handleCancel}
       onKeyDown={handleKeyDown}
@@ -308,11 +301,14 @@ export const SheetContent = React.forwardRef<
         {...props}
       >
         <div className={secciones ? "relative flex min-h-0 flex-1 flex-col" : "relative"}>
-          {children}
+          <VentanaContext.Provider value={ventana}>
+            <SheetLayoutContext.Provider value={layout}>{children}</SheetLayoutContext.Provider>
+          </VentanaContext.Provider>
           {hideClose ? null : (
             <button
               type="button"
               onClick={() => setOpen(false)}
+              disabled={busy}
               aria-label={closeLabel}
               data-testid={closeTestId}
               className="absolute right-0 top-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-panel__cerrar"
@@ -328,13 +324,40 @@ export const SheetContent = React.forwardRef<
 
 SheetContent.displayName = "SheetContent";
 
+/**
+ * Formulario de la ventana: va dentro de `SheetContent` y envuelve cabecera, cuerpo y pie. Conserva la
+ * columna para que el cuerpo se desplace y el pie quede fijo; con `busy` no se envía de nuevo.
+ */
+export const SheetForm = React.forwardRef<HTMLFormElement, FormularioVentanaProps>(
+  ({ className, onSubmit, ...props }, ref) => {
+    const { ocupado, enviar } = useEnvioVentana(onSubmit);
+    return (
+      <form
+        ref={ref}
+        aria-busy={ocupado || undefined}
+        onSubmit={enviar}
+        className={cn("flex min-h-0 flex-1 flex-col s-dialogo__form", className)}
+        {...props}
+      />
+    );
+  },
+);
+
+SheetForm.displayName = "SheetForm";
+
 export function SheetHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
+  const layout = React.useContext(SheetLayoutContext);
   return (
     <div
-      className={cn("flex flex-col space-y-2 text-left mb-6 pr-8", className)}
+      className={cn(
+        layout === "sections"
+          ? "flex flex-col text-left s-dialogo__cab s-dialogo__cab--col"
+          : "flex flex-col space-y-2 text-left mb-6 pr-8",
+        className,
+      )}
       {...props}
     />
   );
@@ -342,13 +365,26 @@ export function SheetHeader({
 
 SheetHeader.displayName = "SheetHeader";
 
+/** Studio v3 (K10): cuerpo con scroll propio. Solo con `layout="sections"`. */
+export function SheetBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("min-h-0 s-dialogo__cuerpo", className)} {...props} />;
+}
+
+SheetBody.displayName = "SheetBody";
+
 export function SheetFooter({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
+  const layout = React.useContext(SheetLayoutContext);
   return (
     <div
-      className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 gap-2 mt-auto pt-6 border-t border-border/50", className)}
+      className={cn(
+        layout === "sections"
+          ? "s-dialogo__pie"
+          : "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 gap-2 mt-auto pt-6 border-t border-border/50",
+        className,
+      )}
       {...props}
     />
   );
@@ -359,13 +395,17 @@ SheetFooter.displayName = "SheetFooter";
 export const SheetTitle = React.forwardRef<
   HTMLHeadingElement,
   React.HTMLAttributes<HTMLHeadingElement>
->(({ className, ...props }, ref) => (
-  <h2
-    ref={ref}
-    className={cn("text-lg font-bold text-foreground", "s-dialogo__titulo", className)}
-    {...props}
-  />
-));
+>(({ className, id, ...props }, ref) => {
+  const tituloId = useTituloVentana(id);
+  return (
+    <h2
+      ref={ref}
+      id={tituloId}
+      className={cn("text-lg font-bold text-foreground", "s-dialogo__titulo", className)}
+      {...props}
+    />
+  );
+});
 
 SheetTitle.displayName = "SheetTitle";
 
