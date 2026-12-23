@@ -76,11 +76,9 @@ import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Toast } from "@/components/ui/toast";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { esAlumno } from "@/lib/es-alumno";
 import {
-  StudioAviso,
   StudioButton,
   StudioInput,
   StudioRowActions,
@@ -338,7 +336,6 @@ function CoachStudioViewContenido({
     isChatOpen,
     isWhatsAppEnabled,
     isRoutineBuilderOpen,
-    toast,
     currentPage,
     itemsPerPage,
     openChatForAlumno,
@@ -348,7 +345,6 @@ function CoachStudioViewContenido({
     setChatAlumnoId,
     setRoutineBuilderOpen,
     setCurrentPage,
-    dismissToast,
     clonarUltimaRutina,
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
@@ -1756,19 +1752,6 @@ function CoachStudioViewContenido({
 
   return (
     <div className="relative w-full max-w-full overflow-x-hidden pb-28 sm:pb-32">
-      {/* Toast feedback visual optimista */}
-      {toast && (
-        // K13 (P17): aviso flotante de nivel 3, dentro del ámbito.
-        <StudioAviso titulo={toast.title} mensaje={toast.message}>
-        <div className="s-toasts fixed right-4 top-4 z-50 max-w-md">
-          <Toast variant="success" onClose={dismissToast} closeLabel="Cerrar notificación" aria-live="polite">
-            <span className="s-t-strong block text-sm font-semibold text-foreground">{toast.title}</span>
-            <span className="s-t-body mt-0.5 block text-sm text-muted-foreground">{toast.message}</span>
-          </Toast>
-        </div>
-        </StudioAviso>
-      )}
-
       {/* Offline Status Warning Bar */}
       {!isOnline && (
         <div

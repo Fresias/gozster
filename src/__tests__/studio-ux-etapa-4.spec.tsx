@@ -2,11 +2,14 @@ import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AvisosStudio, useAvisoPasajero } from "@/components/coach/avisos-studio";
 import { ConfirmarDescarte, ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { RegistrarPagoHoja, type RegistrarPagoHojaProps } from "@/components/coach/registrar-pago-hoja";
 import { Dialog, DialogContent, DialogForm, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetForm, SheetTitle } from "@/components/ui/sheet";
+import { removeToast, toastStore } from "@/components/ui/toast";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 const COACH = path.resolve(__dirname, "../components/coach");
@@ -152,5 +155,39 @@ describe("Etapa 4 · un solo «Registrar pago»", () => {
     expect(cobros).toContain('data-testid="error-pago-monto"');
     const ficha = renderToStaticMarkup(<RegistrarPagoHoja {...props({ pago, permiteCero: true })} />);
     expect(ficha).not.toContain('data-testid="error-pago-monto"');
+  });
+});
+
+describe("Etapa 4 · un solo canal de avisos pasajeros", () => {
+  afterEach(() => {
+    removeToast();
+    useCoachStudioStore.setState({ toast: null });
+  });
+
+  it.each([
+    ["success", "success"],
+    ["info", "neutral"],
+    ["warning", "error"],
+  ] as const)("el aviso «%s» del store sale una vez como «%s» y no se repite al volver", (type, variant) => {
+    useCoachStudioStore.setState({ toast: { id: "t-1", type, title: "Plan actualizado", message: "Ya se ve." } });
+    render(<AvisosStudio />);
+    expect(toastStore.getSnapshot()).toHaveLength(1);
+    expect(toastStore.getSnapshot()[0]).toMatchObject({ message: "Plan actualizado. Ya se ve.", variant });
+    expect(useCoachStudioStore.getState().toast).toBeNull();
+    render(<AvisosStudio />);
+    expect(toastStore.getSnapshot()).toHaveLength(1);
+  });
+
+  it("el mensaje de otro store pasa al canal y se limpia", () => {
+    const limpiar = vi.fn();
+    function Prueba({ mensaje }: { mensaje: string | null }) {
+      useAvisoPasajero(mensaje, limpiar, { testId: "aviso-prueba" });
+      return null;
+    }
+    render(<Prueba mensaje={null} />);
+    expect(limpiar).not.toHaveBeenCalled();
+    render(<Prueba mensaje="Clase creada." />);
+    expect(limpiar).toHaveBeenCalledTimes(1);
+    expect(toastStore.getSnapshot()[0]).toMatchObject({ message: "Clase creada.", "data-testid": "aviso-prueba" });
   });
 });

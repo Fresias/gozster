@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
@@ -63,9 +64,7 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
     >
       <h3 className="s-t-strong text-foreground">Alertas de dolor</h3>
       {errorMsg && (
-        <p role="alert" className="s-t-sec text-danger-soft-foreground">
-          {errorMsg}
-        </p>
+        <Alert variant="destructive">{errorMsg}</Alert>
       )}
       <div className="space-y-2">
         {sorted.map((alert) => {

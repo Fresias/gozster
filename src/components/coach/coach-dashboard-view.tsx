@@ -25,8 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
 import { AlertCircle, AlertTriangle, CloudOff, Users } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
-import { Toast } from "@/components/ui/toast";
-import { StudioAviso, StudioButton } from "@/components/coach/glass";
+import { StudioButton } from "@/components/coach/glass";
 import {
   ETIQUETAS_FILTRO_ACTIVIDAD,
   alumnoTieneActividad,
@@ -128,11 +127,9 @@ export function CoachDashboardView({
   );
 
   const {
-    toast,
     isHistoricalLoadsOpen,
     isChatOpen,
     chatAlumnoId,
-    dismissToast,
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
@@ -285,18 +282,6 @@ export function CoachDashboardView({
 
   return (
     <div className="relative w-full max-w-full overflow-x-hidden pb-28 sm:pb-32 space-y-6">
-      {/* Toast feedback visual optimista */}
-      {toast && (
-        <StudioAviso titulo={toast.title} mensaje={toast.message}>
-        <div className="s-toasts" aria-live="polite">
-          <Toast variant="success" onClose={dismissToast} closeLabel="Cerrar notificación">
-            <span className="s-t-strong block text-foreground">{toast.title}</span>
-            <span className="s-t-sec block text-muted-foreground">{toast.message}</span>
-          </Toast>
-        </div>
-        </StudioAviso>
-      )}
-
       {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
       {errorCarga && (
         <Alert

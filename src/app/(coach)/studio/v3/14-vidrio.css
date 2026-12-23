@@ -31,6 +31,10 @@
 
 /* Los avisos se ubican solos (fijos, abajo a la derecha): su caja no ocupa lugar. */
 .theme-studio[data-v3] .s-vidrio-avisos { display: contents; }
+/* En el celular dejan libre la barra inferior, igual que `.s-toasts`. */
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-vidrio-avisos > [data-glass-skip] { margin-bottom: 56px; }
+}
 
 /* Acciones de fila: reserva el ancho del grupo en reposo (32 px por acción) para que la fila no salte. */
 .theme-studio[data-v3] .s-vidrio-acciones { position: relative; justify-content: flex-end; min-width: calc(var(--s-vidrio-n, 1) * 32px + 6px); min-height: var(--s-h-sm); }

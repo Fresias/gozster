@@ -1456,7 +1456,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         ),
         toast: {
           id: `toast-${Date.now()}`,
-          type: "warning",
+          type: "info",
           title: "Extensión excepcional aplicada",
           message: `Vencimiento extendido a ${nuevaFechaFin}. Motivo registrado en auditoría.`,
         },
