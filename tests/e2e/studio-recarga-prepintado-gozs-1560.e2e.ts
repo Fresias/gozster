@@ -12,7 +12,8 @@
  * Escenario 1 (criterios 1 y 2): Prueba A, 6 recargas cada 3–4 s con el documento servido por el SW.
  * Escenario 2 (R-01): al cerrar sesión no queda documento, snapshot ni pintura previa; con otra
  * cuenta no aparece nada de la anterior antes de hidratar.
- * Escenario 3 (GOZS-1580, T10f): guardia de presupuesto de la reapertura (DCL y UI útil).
+ * Escenario 3 (GOZS-1580, T10f): guardia de presupuesto de la reapertura (DCL y UI útil) y, desde
+ * GOZS-1608, guardia determinista de la salida: recargar desde /studio guarda la pintura una sola vez.
  */
 
 import { expect, test, type Page } from "@playwright/test";
@@ -207,6 +208,9 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
    * `getBoundingClientRect`/`checkVisibility` en cada mutación (como el de la Prueba A) fuerza estilo y
    * layout de la pintura previa en medio del parseo: mete ~15–25 ms dentro del DCL que sin el
    * observador no existen (bisect de T10f), así que el instrumento inflaría lo que mide.
+   *
+   * GOZS-1608: cada recarga sale de `/studio`, y lo que hace el documento que se va demora al nuevo. Los
+   * tiempos dependen de la máquina; la cantidad de guardados al salir, no: tiene que ser exactamente 1.
    */
   test("presupuesto: mediana de DCL ≤ 40 ms y de UI útil ≤ 80 ms en 17 reaperturas, sin esqueletos", async ({ page }) => {
     test.setTimeout(150_000);
@@ -216,6 +220,14 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
       const w = window as unknown as { __p: { util: number | null; ocupado: number } };
       const p = { util: null as number | null, ocupado: 0 };
       w.__p = p;
+      // Guardados de la pintura previa: se cuentan en sessionStorage para leerlos desde el documento nuevo.
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (clave: string, valor: string) {
+        if (clave === "gozs:studio-prepintado") {
+          setItem.call(sessionStorage, "e2e-guardados", String(Number(sessionStorage.getItem("e2e-guardados") ?? 0) + 1));
+        }
+        return setItem.call(this, clave, valor);
+      };
       const cuadro = () => {
         const main = document.querySelector("main");
         if (main) {
@@ -249,20 +261,24 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
       supabase.length = 0;
       rsc = 0;
       const doc = page.waitForResponse((r) => new URL(r.url()).pathname === "/studio" && r.request().isNavigationRequest());
+      await page.evaluate(() => sessionStorage.removeItem("e2e-guardados"));
       await page.reload();
       const respuestaDoc = await doc;
       await expect(page.getByTestId("alumnos-directory")).toContainText(nombres[0]!);
       await page.waitForLoadState("networkidle");
       const m = await page.evaluate(() => ({
         dcl: (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).domContentLoadedEventEnd,
+        salida: (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).unloadEventStart,
+        guardados: Number(sessionStorage.getItem("e2e-guardados") ?? 0),
         ...(window as unknown as { __p: { util: number | null; ocupado: number } }).__p,
       }));
       dcl.push(m.dcl);
       util.push(m.util ?? Infinity);
-      const nota = `carga ${i}: dcl=${m.dcl.toFixed(1)} util=${m.util?.toFixed(1)} sw=${respuestaDoc.fromServiceWorker()} ocupado=${m.ocupado} rsc=${rsc} rpc=[${supabase.join(",")}]`;
+      const nota = `carga ${i}: dcl=${m.dcl.toFixed(1)} util=${m.util?.toFixed(1)} salida=${m.salida.toFixed(1)} guardados=${m.guardados} sw=${respuestaDoc.fromServiceWorker()} ocupado=${m.ocupado} rsc=${rsc} rpc=[${supabase.join(",")}]`;
       notas.push(nota);
       expect(respuestaDoc.fromServiceWorker(), nota).toBe(true);
       expect(m.ocupado, nota).toBe(0);
+      expect(m.guardados, nota).toBe(1);
       expect(supabase.filter((p) => p === "rpc/sync_studio"), nota).toHaveLength(1);
       expect(rsc, nota).toBe(0);
     }

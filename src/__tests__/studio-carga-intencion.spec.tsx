@@ -235,8 +235,8 @@ describe("Carga de Studio · pedir en la intención: Agenda encuentra la lectura
   it("GIVEN la vista guardada es «mes» WHEN el coach señala Agenda THEN se lee el mes, que es lo que abre la sección", async () => {
     useClasesStore.setState({ vista: "mes" });
     pedirEnLaIntencion("/studio/agenda", "/studio", router());
-    await vi.waitFor(() => expect(useClasesStore.getState().rangoAgenda).not.toBeNull());
-    expect(useClasesStore.getState().rangoAgenda).toEqual(rangoInicialAgenda("mes", new Date()));
+    await vi.waitFor(() => expect(useClasesStore.getState().rangoMes).not.toBeNull());
+    expect(useClasesStore.getState().rangoMes).toEqual(rangoInicialAgenda("mes", new Date()));
 
     const vista = render(
       <StudioDatosProvider datos={datosDelLayout()}>
@@ -245,7 +245,9 @@ describe("Carga de Studio · pedir en la intención: Agenda encuentra la lectura
     );
     await vi.waitFor(() => expect(useClasesStore.getState().cargando).toBe(false));
     for (let i = 0; i < 20; i++) await Promise.resolve();
-    for (const tabla of TABLAS_AGENDA) expect(pedidos(tabla), tabla).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
+    // GOZS-1670: el mes se lee sin detalle; las clases fijas las pide Semana.
+    expect(pedidos("clases_fijas")).toBe(0);
     vista.unmount();
   });
 

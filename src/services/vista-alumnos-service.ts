@@ -33,7 +33,10 @@ export interface FiltroDirectorio {
   sin_entrenar?: boolean;
 }
 
-/** Chips (respetan pestaña, búsqueda, actividad y «sin entrenar») y pestañas (respetan el resto). */
+/**
+ * Chips (respetan pestaña, búsqueda, actividad y «sin entrenar») y pestañas (búsqueda, actividad y
+ * «sin entrenar»). Ninguno depende del chip de cuota elegido (GOZS-1672).
+ */
 export interface ConteoDirectorio {
   todos: number;
   al_dia: number;
@@ -95,28 +98,40 @@ export function filtroRpc(filtro: FiltroDirectorio): Record<string, string | boo
   return salida;
 }
 
+/** Llama a una RPC del directorio; un error o una respuesta con otra forma se lanza. */
+async function leerDirectorio<T>(
+  client: SupabaseClient<Database>,
+  rpc: "vista_alumnos" | "contar_alumnos",
+  args: { p_filtro: Json; p_cursor?: Json; p_limite?: number },
+  esValida: (data: T) => boolean,
+): Promise<T> {
+  const { data, error } = await client.rpc(rpc, args);
+  if (error) throw new Error(error.message || "No se pudieron leer los alumnos.");
+  if (!data || !esValida(data as unknown as T)) throw new Error(`Respuesta inválida de ${rpc}.`);
+  return data as unknown as T;
+}
+
 export async function fetchVistaAlumnos(
   client: SupabaseClient<Database>,
   params: { filtro: FiltroDirectorio; cursor?: CursorVistaAlumnos | null; limite?: number },
 ): Promise<PaginaVistaAlumnos> {
-  const { data, error } = await client.rpc("vista_alumnos", {
-    p_cursor: (params.cursor ?? null) as unknown as Json,
-    p_limite: params.limite ?? VISTA_ALUMNOS_LIMITE,
-    p_filtro: filtroRpc(params.filtro) as unknown as Json,
-  });
-  if (error) throw new Error(error.message || "No se pudieron cargar los alumnos.");
-  const pagina = data as unknown as PaginaVistaAlumnos | null;
-  if (!pagina || !Array.isArray(pagina.filas)) throw new Error("Respuesta inválida de vista_alumnos.");
+  const pagina = await leerDirectorio<PaginaVistaAlumnos>(
+    client,
+    "vista_alumnos",
+    {
+      p_cursor: (params.cursor ?? null) as unknown as Json,
+      p_limite: params.limite ?? VISTA_ALUMNOS_LIMITE,
+      p_filtro: filtroRpc(params.filtro) as unknown as Json,
+    },
+    (p) => Array.isArray(p.filas),
+  );
   return { filas: pagina.filas, siguiente: pagina.siguiente ?? null };
 }
 
-export async function fetchConteoAlumnos(
-  client: SupabaseClient<Database>,
-  filtro: FiltroDirectorio,
-): Promise<ConteoDirectorio> {
-  const { data, error } = await client.rpc("contar_alumnos", { p_filtro: filtroRpc(filtro) as unknown as Json });
-  if (error) throw new Error(error.message || "No se pudieron contar los alumnos.");
-  const conteo = data as unknown as ConteoDirectorio | null;
-  if (!conteo || typeof conteo.todos !== "number") throw new Error("Respuesta inválida de contar_alumnos.");
-  return conteo;
-}
+export const fetchConteoAlumnos = (client: SupabaseClient<Database>, filtro: FiltroDirectorio): Promise<ConteoDirectorio> =>
+  leerDirectorio<ConteoDirectorio>(
+    client,
+    "contar_alumnos",
+    { p_filtro: filtroRpc(filtro) as unknown as Json },
+    (c) => typeof c.todos === "number",
+  );

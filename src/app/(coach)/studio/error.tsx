@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Card } from "@/components/ui/card";
-import { AlertTriangle } from "@/components/ui/icons";
+import { AlertTriangle } from "@/components/ui/icons-iniciales";
 import { StudioButton } from "@/components/coach/glass";
 import { reportarErrorAppDiferido as reportarErrorApp } from "@/lib/reportar-error-app-diferido";
 

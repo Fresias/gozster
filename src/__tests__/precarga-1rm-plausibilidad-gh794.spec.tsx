@@ -545,7 +545,7 @@ describe("GH #794 (GOZS-1053): Precarga por 1RM inverso (+ RPE), reps/rangos pre
         expect(z3x01.zona).toBe("typo");
         expect(z3x01.esAtipicaAlConfirmar).toBe(true);
         expect(z3x01.encabezado).toBe("¡EPA! ¿Se te escapó un número?");
-        expect(z3x01.mensaje).toBe("7.5kg x 10, ¿Lo confirmás como marca real?");
+        expect(z3x01.mensaje).toBe("7,5kg x 10, ¿Lo confirmás como marca real?");
       }
     });
 

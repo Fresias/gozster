@@ -143,9 +143,11 @@ export async function fetchRelacionadasDeCuotas(
  * OPT-12: cuotas, contrataciones, planes y actividades de Cobros sin `select("*")` ni lecturas sin tope.
  * Impagas completas (hasta 1.000, con aviso si llegan), pagadas por página, y el resto filtrado por los
  * ids de esas cuotas. Los pagos no se leen acá: primera página de `vista_pagos` y `kpi_ingresos_mensuales`.
+ * GOZS-1609: con `planesCargados` (los que trajo `sync_studio`) no se piden los planes.
  */
 export async function fetchCobrosDatasetFromSupabase(
   clientParam?: SupabaseClient<Database>,
+  planesCargados?: PlanMembresia[],
 ): Promise<CobrosDatasetAcotado> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const [impagasRes, pagadas, planesMembresiaRes] = await Promise.all([
@@ -157,7 +159,9 @@ export async function fetchCobrosDatasetFromSupabase(
       .order("id", { ascending: false })
       .limit(POSTGREST_MAX_ROWS),
     fetchPaginaCuotasPagadas(client),
-    client.from("planes_membresia").select(COLUMNAS_PLANES).order("precio", { ascending: true }).limit(200),
+    planesCargados
+      ? { data: planesCargados, error: null }
+      : client.from("planes_membresia").select(COLUMNAS_PLANES).order("precio", { ascending: true }).limit(200),
   ]);
 
   if (impagasRes.error) {

@@ -24,7 +24,7 @@ import {
   type CursorPagos,
   type PeriodoPagos,
 } from "@/services/cobros-service";
-import type { CursorCuotas } from "@/services/cobros-lecturas";
+import type { CobrosDatasetAcotado, CursorCuotas } from "@/services/cobros-lecturas";
 
 /**
  * OPT-12: las lecturas acotadas y el agregado de ingresos se cargan al entrar a Cobros, no con el JS
@@ -452,6 +452,8 @@ interface CobrosState {
     pagosIniciales?: Pago[];
     periodoPagos?: PeriodoPagos;
     cursorPagos?: CursorPagos | null;
+    /** GOZS-1609: cuotas que la sección ya está leyendo (en paralelo con los pagos). Sin esto, se piden acá. */
+    cuotasIniciales?: Promise<CobrosDatasetAcotado>;
     /**
      * GOZS-1559: al volver a Cobros, no relee cuotas, contrataciones ni perfiles si la última lectura
      * de este usuario sigue fresca (`SECCION_STUDIO_FRESCURA_MS`). Las mutaciones ya viven en el store.
@@ -677,7 +679,7 @@ export const useCobrosStore = create<CobrosState>()(
           // OPT-12: cuotas acotadas, primera página de pagos y agregado de ingresos, en paralelo. Sin recorrer
           // las páginas siguientes de `vista_pagos`.
           const [datasetBase, primeraPagina, ingresos] = await Promise.all([
-            fetchCobrosDatasetFromSupabase(supabase),
+            opciones?.cuotasIniciales ?? fetchCobrosDatasetFromSupabase(supabase),
             usaPagosIniciales
               ? Promise.resolve(opciones!.pagosIniciales!)
               : fetchPaginaPagos(supabase, periodoPagos).then((p) => p.filas),

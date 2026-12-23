@@ -484,7 +484,7 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
       if (table === "reservas") {
         return {
           select: () => ({
-            eq: async () => ({
+            eq: () => ({ gte: async () => ({
               data: [
                 {
                   id: reservaId,
@@ -496,7 +496,7 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
                 },
               ],
               error: null,
-            }),
+            }) }),
           }),
         } as any;
       }

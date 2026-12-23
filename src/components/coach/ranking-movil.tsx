@@ -440,7 +440,7 @@ export function RankingMovil({
   return (
     <div className="space-y-4 pb-24" data-testid="ranking-funcional-view" data-vista="movil">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="m-0 text-2xl font-bold text-foreground">Ranking</h2>
+        <h1 className="m-0 text-2xl font-bold text-foreground">Ranking</h1>
         <div
           role="status"
           aria-live="polite"
