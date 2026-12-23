@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Plus, X } from "./icons";
+import { Plus, X } from "./icons-iniciales";
 
 export type ChipVariant =
   | "neutral"

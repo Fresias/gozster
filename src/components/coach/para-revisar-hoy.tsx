@@ -18,7 +18,7 @@ import {
   type CriticalAlert,
 } from "@/components/coach/critical-alerts-data";
 import { useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
-import { ChevronRight } from "@/components/ui/icons";
+import { ChevronRight } from "@/components/ui/icons-iniciales";
 import { StudioButton } from "@/components/coach/glass";
 import { diasCalendarioAr, tiempoRelativoAr } from "@/lib/fechas-ar";
 
