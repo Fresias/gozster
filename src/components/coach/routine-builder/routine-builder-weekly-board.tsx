@@ -56,6 +56,7 @@ import {
   FILTROS_PRINCIPALES_VACIOS,
   type FiltrosPrincipales,
 } from "@/lib/filtros-ejercicios";
+import { InterruptorRepetible, MarcaRepetible } from "./dia-repetible";
 import { QuickSwapModal } from "../quick-swap-modal";
 import {
   AlertCircle,
@@ -237,6 +238,7 @@ export function RoutineBuilderWeeklyBoard({
             id: `builder-day-${Date.now()}`,
             nombre: "Día 1 · Principal",
             orden: 1,
+            repetible: false,
             ejercicios: [],
           },
         ];
@@ -315,6 +317,7 @@ export function RoutineBuilderWeeklyBoard({
         id: `builder-day-${Date.now()}`,
         nombre: `Día ${nextOrder}`,
         orden: nextOrder,
+        repetible: false,
         ejercicios: [],
       };
       const updated = normalizarSuperseries([...days, newDay], null);
@@ -832,6 +835,7 @@ export function RoutineBuilderWeeklyBoard({
                 <ChipButton
                   pressed={isSelected}
                   count={dia.ejercicios.length}
+                  icon={dia.repetible ? <MarcaRepetible /> : undefined}
                   onClick={() => setSelectedDayIdx(idx)}
                   onDoubleClick={() => handleStartRenameDay(idx)}
                   data-testid={`board-day-chip-${idx}`}
@@ -919,6 +923,14 @@ export function RoutineBuilderWeeklyBoard({
           Biblioteca ({catalogoActivosCount})
         </StudioButton>
       </div>
+
+      {currentDay && (
+        <InterruptorRepetible
+          repetible={currentDay.repetible ?? false}
+          disabled={soloLectura || isSaving}
+          onChange={(repetible) => setDays(days.map((d, i) => (i === selectedDayIdx ? { ...d, repetible } : d)))}
+        />
+      )}
 
       {/* Listado de tarjetas de ejercicios */}
       {currentDay?.ejercicios.length === 0 ? (

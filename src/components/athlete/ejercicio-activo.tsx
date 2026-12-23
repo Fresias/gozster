@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { calcularProgresoAlCerrar } from "@/lib/athlete-dias";
 import { AvisoMolestia } from "@/components/athlete/aviso-molestia";
 import { AvisoRecord } from "@/components/athlete/aviso-record";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
@@ -44,6 +45,7 @@ export function EjercicioActivo() {
     quitarVideoDeSerie, ej, esDrop, esCicloSS, totalVueltasSS, vueltaActivaSS, hechas, siguiente,
     abierta, filasAprox,
   } = vm;
+  const progresoSemana = calcularProgresoAlCerrar(planAlumno?.dias, sesionesCompletadas, currentSession);
 
   return (
     <div className="a-view" data-testid="live-workout-container">
@@ -300,11 +302,9 @@ export function EjercicioActivo() {
         duracionMinutos={duracionCierreMinutos}
         rachaDias={Math.max(1, (sesionesCompletadas?.length || 0) + 1)}
         rachaPrevia={Math.max(0, sesionesCompletadas?.length || 0)}
-        metaDiasSemana={planAlumno?.dias?.length || 3}
-        diasCompletadosSemana={Math.min(
-          planAlumno?.dias?.length || 3,
-          Math.max(1, (sesionesCompletadas?.length || 0) + 1),
-        )}
+        metaDiasSemana={progresoSemana?.total}
+        diasCompletadosSemana={progresoSemana?.hechos}
+        extrasSemana={progresoSemana?.extras}
         recordsObtenidos={sessionPRs}
         studentName={currentSession.studentName}
         nombrePreferido={nombrePreferido}

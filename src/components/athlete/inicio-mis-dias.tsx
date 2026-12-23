@@ -19,6 +19,7 @@ import {
   calcularSemanaPlan,
   estimarDuracionDiaMinutos,
   etiquetaDia,
+  formatearProgresoSemana,
   formatearResumenDia,
   primerNombre,
   saludoAlumno,
@@ -66,6 +67,7 @@ import {
   TrendingUp,
   ClipboardList,
   RachaFlama,
+  RotateCcw,
   especificacionRacha,
 } from "@/components/athlete/icons";
 import { InstalarAppCard } from "@/components/athlete/instalar-app-card";
@@ -417,6 +419,7 @@ export function InicioMisDias() {
           orden: d.orden,
           nombre: d.nombre,
           plan_id: d.plan_id,
+          repetible: d.repetible,
           ejerciciosCount,
           duracionMinutos: estimarDuracionDiaMinutos(ejerciciosDia, ejerciciosCount),
         };
@@ -450,6 +453,8 @@ export function InicioMisDias() {
     yaEntrenoHoy,
     semanaCompleta,
     diaProximo,
+    progreso,
+    soloRepetibles,
   } = React.useMemo(() => {
     return calcularEstadosDias({
       dias: diasItems,
@@ -489,7 +494,7 @@ export function InicioMisDias() {
   const handleConfirmChange = () => {
     if (!sheetSelectedDiaId) return;
     const seleccionado = diasConEstado.find((d) => d.id === sheetSelectedDiaId);
-    if (!seleccionado || seleccionado.estado === "DONE") return;
+    if (!seleccionado || seleccionado.estado === "DONE" || seleccionado.estado === "REPEATABLE") return;
 
     const isChanging = sheetSelectedDiaId !== diaTeTocaHoy?.id;
     const motivo = isChanging ? sheetMotivo : null;
@@ -648,10 +653,28 @@ export function InicioMisDias() {
     }
   };
 
-  const diaHero = diaActivoHoy || diaProximo || diasConEstado[0];
+  // GOZS-1711: los repetibles van en su propio grupo, fuera de la secuencia.
+  const diasSecuencia = diasConEstado.filter((d) => d.estado !== "REPEATABLE");
+  const diasRepetibles = diasConEstado.filter((d) => d.estado === "REPEATABLE");
+  // Un repetible a medio hacer ocupa el héroe con «Seguir»: así «Empezar» otro día no pisa sus series.
+  const repetibleEnCurso =
+    diasRepetibles.find((d) => d.id === currentSession.dia_id) &&
+    derivarEstadoSesionLocal({
+      session: currentSession,
+      sessionStartedAt,
+      sesionesCompletadas,
+      ahoraMs: ahoraClases.getTime(),
+    }) === "EN_CURSO"
+      ? diasRepetibles.find((d) => d.id === currentSession.dia_id)
+      : undefined;
+  const diaHero = repetibleEnCurso || diaActivoHoy || diaProximo || (soloRepetibles ? undefined : diasConEstado[0]);
   // Ya entrenó hoy o cerró la semana: el héroe anuncia el próximo, no "Te toca hoy".
   const heroEsProximo = !cambioDeDia && (semanaCompleta || yaEntrenoHoy);
-  const heroLabel = heroEsProximo ? "Próximo entrenamiento" : "Te toca hoy";
+  const heroLabel = repetibleEnCurso
+    ? "Entrenamiento en curso"
+    : heroEsProximo
+      ? "Próximo entrenamiento"
+      : "Te toca hoy";
   // Solo una sesión EN_CURSO (vigente, con series y no cerrada) bloquea el cambio de día;
   // PARA_CERRAR (≥ 3 h sin series) no bloquea ni muestra "Seguir" (GH #808).
   const sesionIniciada = Boolean(
@@ -674,7 +697,8 @@ export function InicioMisDias() {
   };
 
   const handlePickDay = (dia: DiaConEstado) => {
-    if (dia.estado === "DONE") {
+    // Hecho o repetible: va directo a entrenar, sin motivo ni «día sugerido».
+    if (dia.estado === "DONE" || dia.estado === "REPEATABLE") {
       if (sesionIniciada && diaHero && dia.id !== diaHero.id) {
         showToast("Terminá la sesión actual antes de cambiar de día.", "warn");
         return;
@@ -1084,7 +1108,14 @@ export function InicioMisDias() {
         >
           <div className="a-hp" data-testid="hero-dia-hoy">
             <div className="a-hrow2">
-              {cambioDeDia ? (
+              {repetibleEnCurso ? (
+                <>
+                  <span className="a-t-label a-eh">En curso</span>
+                  <span className="a-chip a-t-label" data-testid="tag-repetible">
+                    Repetible
+                  </span>
+                </>
+              ) : cambioDeDia ? (
                 <>
                   <span className="a-t-label a-eh">Hoy</span>
                   <span className="a-chip a-t-label" data-testid="tag-cambiaste-dia">
@@ -1141,11 +1172,29 @@ export function InicioMisDias() {
         </section>
       )}
 
-      {/* Lista: Tus Días */}
-      <p className="a-eb a-t-label">Tus días</p>
+      {/* GOZS-1711: todos los días son repetibles → no hay «te toca»: elige el alumno */}
+      {soloRepetibles && !repetibleEnCurso && (
+        <section aria-label="Elegí tu día" className="a-hero" data-testid="heroe-elegi-tu-dia">
+          <div className="a-hp">
+            <h2 className="a-t-d">Elegí tu día</h2>
+            <small className="a-t-sec">Podés hacer cualquiera cuando quieras, las veces que quieras.</small>
+          </div>
+        </section>
+      )}
 
+      {/* Lista: Tus Días */}
+      {!soloRepetibles && (
+      <p className="a-eb a-t-label">
+        Tus días
+        {diasRepetibles.length > 0 && (
+          <span data-testid="progreso-semana"> · {formatearProgresoSemana(progreso)}</span>
+        )}
+      </p>
+      )}
+
+      {!soloRepetibles && (
       <section className="a-card a-days" aria-label="Lista de días de rutina">
-        {diasConEstado.map((dia: DiaConEstado) => {
+        {diasSecuencia.map((dia: DiaConEstado) => {
           const isDone = dia.estado === "DONE";
           const isToday = dia.estado === "TODAY";
           const isSkipped = dia.estado === "PENDING_SKIPPED";
@@ -1193,6 +1242,34 @@ export function InicioMisDias() {
           );
         })}
       </section>
+      )}
+
+      {/* GOZS-1711: días repetibles, aparte de la secuencia */}
+      {diasRepetibles.length > 0 && (
+        <>
+          <p className="a-eb a-t-label">Podés repetir</p>
+          <section className="a-card a-days" aria-label="Días que podés repetir" data-testid="dias-repetibles">
+            {diasRepetibles.map((dia) => (
+              <button
+                key={dia.id}
+                type="button"
+                onClick={() => handlePickDay(dia)}
+                className="a-row"
+                data-testid={`dia-row-${dia.id}`}
+              >
+                <span className="a-num">
+                  <RotateCcw width={16} height={16} className="a-i" />
+                </span>
+                <span className="a-rt">
+                  <b className="a-t-bs">{etiquetaDia(dia)}</b>
+                  <small className="a-t-sec">{dia.subtitulo}</small>
+                </span>
+                <ChevronRight width={18} height={18} className="a-i" />
+              </button>
+            ))}
+          </section>
+        </>
+      )}
 
       {/* Sheet Inferior: ¿Qué día querés hacer hoy? */}
       {isSheetOpen && (
@@ -1222,7 +1299,9 @@ export function InicioMisDias() {
                   ¿Qué día querés hacer hoy?
                 </h2>
                 <p className="a-t-sec a-muted mt-1">
-                  El Día {diaTeTocaHoy?.orden ?? 1} no se pierde: queda como el próximo.
+                  {!diaTeTocaHoy && diasRepetibles.length > 0
+                    ? "Ya hiciste todos los días de la semana. Podés sumar un repetible."
+                    : `El Día ${diaTeTocaHoy?.orden ?? 1} no se pierde: queda como el próximo.`}
                 </p>
               </div>
               <button
@@ -1237,7 +1316,7 @@ export function InicioMisDias() {
 
             {/* Opciones de días */}
             <div className="a-qgroup" role="group" aria-label="Día">
-              {diasConEstado.map((dia: DiaConEstado) => {
+              {diasSecuencia.map((dia: DiaConEstado) => {
                 const isDone = dia.estado === "DONE";
                 const isSelected = sheetSelectedDiaId === dia.id;
                 const isNaturalNext = dia.id === diaTeTocaHoy?.id;
@@ -1322,6 +1401,7 @@ export function InicioMisDias() {
             )}
 
             {/* Confirm button */}
+            {(diaTeTocaHoy || diasRepetibles.length === 0) && (
             <button
               type="button"
               onClick={handleConfirmChange}
@@ -1331,6 +1411,36 @@ export function InicioMisDias() {
             >
               Hacer Día {diasConEstado.find((d) => d.id === sheetSelectedDiaId)?.orden ?? 1} hoy
             </button>
+            )}
+
+            {/* GOZS-1711: un repetible no es un cambio de día; tocarlo arranca el entrenamiento */}
+            {diasRepetibles.length > 0 && (
+              <div className="space-y-2 pt-1" data-testid="sheet-repetibles">
+                <p className="a-t-label a-muted" id="sheet-repetibles-titulo">
+                  Podés repetir
+                </p>
+                <div className="a-qgroup" role="group" aria-labelledby="sheet-repetibles-titulo">
+                  {diasRepetibles.map((dia) => (
+                    <button
+                      key={dia.id}
+                      type="button"
+                      onClick={() => {
+                        setIsSheetOpen(false);
+                        handlePickDay(dia);
+                      }}
+                      className="a-opt"
+                      data-testid={`sheet-option-repetible-${dia.id}`}
+                    >
+                      <span className="a-ck">
+                        <RotateCcw width={20} height={20} className="a-i" />
+                      </span>
+                      <b className="a-t-bs">{etiquetaDia(dia)}</b>
+                      <small className="a-t-sec">{dia.subtitulo}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

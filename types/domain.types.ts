@@ -469,7 +469,11 @@ export type PlanEntrenamiento = Tables<"planes_entrenamiento"> & {
   dias_count?: number;
   ejercicios_count?: number;
 };
-export type DiaRutina = Tables<"dias_rutina">;
+/**
+ * GOZS-1711: `repetible` es opcional porque un día guardado en el dispositivo antes de la columna no la trae.
+ * Al guardar, `undefined` no viaja: la base conserva la marca.
+ */
+export type DiaRutina = Omit<Tables<"dias_rutina">, "repetible"> & { repetible?: boolean };
 export type EjercicioEnRutina = Tables<"ejercicios_en_rutina">;
 export type RegistroSesion = Tables<"registro_sesiones">;
 export type RegistroSerie = Tables<"registro_series">;

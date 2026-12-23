@@ -89,7 +89,7 @@ export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"]
 const PERFILES_DATASET_COLUMNS =
   "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido, tambien_entrena";
 
-const DIAS_RUTINA_DATASET_COLUMNS = "id, plan_id, nombre, orden";
+const DIAS_RUTINA_DATASET_COLUMNS = "id, plan_id, nombre, orden, repetible";
 
 const EJERCICIOS_EN_RUTINA_DATASET_COLUMNS =
   "id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, descanso_max_segundos, rpe_objetivo, notas, es_superserie, grupo_superserie, tempo, force_rpe_required, tempo_activo, tipo_serie, tipo_medicion, tiempo_objetivo_segundos, es_unilateral";

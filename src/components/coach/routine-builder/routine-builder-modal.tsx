@@ -82,6 +82,7 @@ import {
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { QuickSwapModal } from "../quick-swap-modal";
+import { InterruptorRepetible, MarcaRepetible } from "./dia-repetible";
 import { SustituirEjercicioModal } from "./sustituir-ejercicio-modal";
 import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
@@ -128,6 +129,8 @@ export interface BuilderDay {
   id: string;
   nombre: string;
   orden: number;
+  /** GOZS-1711: el alumno lo hace cuando quiere. Sin valor = la copia local no lo sabe: no viaja al guardar. */
+  repetible?: boolean;
   ejercicios: BuilderExercise[];
 }
 
@@ -198,6 +201,7 @@ export function buildGuardarRutinaPayload(input: {
     dias: input.days.map((d) => ({
       ...(enSitio ? idPersistido(d.id) : {}),
       nombre: d.nombre,
+      ...(d.repetible === undefined ? {} : { repetible: d.repetible }),
       ejercicios: d.ejercicios.map((e, idx, arr) => {
         const esSuperserie = e.grupo_superserie !== null;
         const esUltimoDeSuperserie =
@@ -313,6 +317,7 @@ export function mapPlanToBuilderDays(
       id: d.id,
       nombre: d.nombre,
       orden: d.orden,
+      ...(d.repetible === undefined ? {} : { repetible: d.repetible }),
       ejercicios: dEjercicios,
     };
   });
@@ -675,6 +680,7 @@ function RoutineBuilderEditor({
       id: `builder-day-${Date.now()}`,
       nombre: `Día ${nextOrder}`,
       orden: nextOrder,
+      repetible: false,
       ejercicios: [],
     };
     setOpenCircuit(null);
@@ -1885,6 +1891,7 @@ function RoutineBuilderEditor({
               pressed={idx === selectedDayIdx}
               onClick={() => irADia(idx)}
               className="shrink-0"
+              icon={d.repetible ? <MarcaRepetible /> : undefined}
             >
               {d.nombre.trim() || "Sin nombre"} ({d.ejercicios.length})
             </ChipButton>
@@ -1964,6 +1971,14 @@ function RoutineBuilderEditor({
                 </StudioButton>
               </div>
             </div>
+
+            <InterruptorRepetible
+              repetible={currentDay?.repetible ?? false}
+              disabled={soloLectura || isSaving}
+              onChange={(repetible) =>
+                setDays((prev) => prev.map((d, idx) => (idx === selectedDayIdx ? { ...d, repetible } : d)))
+              }
+            />
 
             {currentDay?.ejercicios.length === 0 ? (
               <EmptyState

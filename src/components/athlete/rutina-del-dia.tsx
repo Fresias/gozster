@@ -7,7 +7,7 @@ import { esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
 import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import { isWarmup } from "@/lib/serie-tipo";
-import { esMismoDiaLocal, estimarDuracionDiaMinutos } from "@/lib/athlete-dias";
+import { calcularProgresoAlCerrar, esMismoDiaLocal, estimarDuracionDiaMinutos } from "@/lib/athlete-dias";
 import { parseRepRange } from "@/lib/routine-helpers";
 import { formatRangoSegundos, leerRangoSegundos } from "@/lib/rango-segundos";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
@@ -147,9 +147,15 @@ export function RutinaDelDia() {
           }));
     return estimarDuracionDiaMinutos(ejercicios, currentSession.ejercicios.length);
   }, [planAlumno, currentSession.dia_id, currentSession.ejercicios]);
+  // GOZS-1711: un repetible se puede volver a empezar el mismo día; solo está terminado si se cerró esta sesión.
+  const esDiaRepetible = Boolean(planAlumno?.dias?.find((d) => d.id === currentSession.dia_id)?.repetible);
   const diaTerminadoHoy = (sesionesCompletadas ?? []).some(
-    (s) => s.dia_id === currentSession.dia_id && esMismoDiaLocal(s.fecha),
+    (s) =>
+      s.dia_id === currentSession.dia_id &&
+      esMismoDiaLocal(s.fecha) &&
+      (!esDiaRepetible || s.id === currentSession.id),
   );
+  const progresoSemana = calcularProgresoAlCerrar(planAlumno?.dias, sesionesCompletadas, currentSession);
   const [ssTooltipGrupo, setSsTooltipGrupo] = React.useState<number | null>(null);
   // GOZS-939: long-press en una fila abre la vista previa (video + indicaciones).
   const [previewExercise, setPreviewExercise] = React.useState<LiveWorkoutExercise | null>(null);
@@ -775,11 +781,9 @@ export function RutinaDelDia() {
         duracionMinutos={duracionCierreMinutos}
         rachaDias={Math.max(1, (sesionesCompletadas?.length || 0) + 1)}
         rachaPrevia={Math.max(0, sesionesCompletadas?.length || 0)}
-        metaDiasSemana={planAlumno?.dias?.length || 3}
-        diasCompletadosSemana={Math.min(
-          planAlumno?.dias?.length || 3,
-          Math.max(1, (sesionesCompletadas?.length || 0) + 1),
-        )}
+        metaDiasSemana={progresoSemana?.total}
+        diasCompletadosSemana={progresoSemana?.hechos}
+        extrasSemana={progresoSemana?.extras}
         recordsObtenidos={sessionPRs}
         studentName={currentSession.studentName}
         nombrePreferido={nombrePreferido}

@@ -14,6 +14,8 @@ export interface PlantillaDiaItem {
   id: string;
   nombre: string;
   orden: number;
+  /** GOZS-1711: solo en rutinas del coach; el catálogo genérico no lo usa. */
+  repetible?: boolean;
   ejercicios: PlantillaEjercicioItem[];
 }
 
