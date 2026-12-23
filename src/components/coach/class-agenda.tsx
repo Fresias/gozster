@@ -31,6 +31,7 @@ import { ButtonGroup, ButtonGroupItem } from "@/components/ui/button-group";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Chip, ChipButton } from "@/components/ui/chip";
+import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -1308,15 +1309,12 @@ export function ClassAgenda({
   return (
     <section className="space-y-6" aria-labelledby="agenda-titulo" data-testid="class-agenda" suppressHydrationWarning>
       {/* Cabecera del calendario (Sección 4) */}
-      <header className="flex flex-wrap items-end justify-between gap-4" suppressHydrationWarning>
-        <div className="flex flex-col gap-1">
-          <h1 id="agenda-titulo" className="s-t-d m-0 capitalize text-foreground">
-            {headerTitulo}
-          </h1>
-          <p className="s-t-body m-0 text-muted-foreground">{headerSubtitulo}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        suppressHydrationWarning
+        title={<span id="agenda-titulo">{headerTitulo}</span>}
+        description={headerSubtitulo}
+        actions={
+          <>
           {/* Segmented Día/Semana/Mes */}
           <StudioTabs<VistaAgenda>
             value={vista}
@@ -1356,8 +1354,9 @@ export function ClassAgenda({
               Sin conexión · agenda guardada
             </Chip>
           )}
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {!isOnline && (
         <Alert

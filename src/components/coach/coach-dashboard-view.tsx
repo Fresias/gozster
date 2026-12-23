@@ -5,7 +5,6 @@ import { metricasRetencionCache } from "@/lib/metricas-retencion-cache";
 import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import * as React from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { calcularMetricasRetencion, useCoachStudioStore } from "@/store/use-coach-studio";
@@ -23,7 +22,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
-import { AlertCircle, AlertTriangle, CloudOff, Users } from "@/components/ui/icons";
+import { AlertCircle, AlertTriangle, CloudOff } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Toast } from "@/components/ui/toast";
 import { StudioAviso, StudioButton } from "@/components/coach/glass";
@@ -331,12 +330,6 @@ export function CoachDashboardView({
       <PageHeader
         title={<>Métricas &amp; Retención</>}
         description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
-        actions={
-          <Link href="/studio" prefetch={false} className="s-btn s-btn--contorno">
-            <Users className="s-ic s-ic-16" aria-hidden="true" />
-            Ver Directorio de Atletas
-          </Link>
-        }
       />
 
       {/* Selector de Filtro por Actividad */}

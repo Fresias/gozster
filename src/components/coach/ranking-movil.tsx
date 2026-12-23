@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, AlertTriangle, Check, ChevronLeft, CloudOff, Plus, X } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
@@ -439,8 +440,10 @@ export function RankingMovil({
 
   return (
     <div className="space-y-4 pb-24" data-testid="ranking-funcional-view" data-vista="movil">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="m-0 text-2xl font-bold text-foreground">Ranking</h1>
+      <PageHeader
+        title="Ranking"
+        description="Kg levantados por kg de peso corporal."
+        actions={
         <div
           role="status"
           aria-live="polite"
@@ -469,7 +472,8 @@ export function RankingMovil({
             </>
           )}
         </div>
-      </div>
+        }
+      />
 
       {estadoSync.tipo === "sin-conexion" && (
         <Alert variant="warning" data-testid="ranking-movil-offline" icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}>

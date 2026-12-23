@@ -548,7 +548,7 @@ export function RankingFuncional({
     <div className="space-y-6 pb-12" data-testid="ranking-funcional-view">
       {/* Cabecera y señal de sincronización */}
       <PageHeader
-        title="Ranking funcional"
+        title="Ranking"
         description="Cargá el récord de cada alumno; el ranking compara kg levantados por kg de peso corporal."
         actions={
           <div

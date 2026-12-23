@@ -71,7 +71,8 @@ import {
 } from "@/components/ui/icons-iniciales";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChipButton } from "@/components/ui/chip";
+import { Chip, ChipButton } from "@/components/ui/chip";
+import { PageHeader } from "@/components/ui/page-header";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
@@ -1813,42 +1814,34 @@ function CoachStudioViewContenido({
         <ViewTransition key="lista" enter="s-vt-detalle" exit="s-vt-detalle" default="none">
         <div className="w-full max-w-[1280px] mx-auto space-y-6">
           {/* Header de Coach Studio (08 §4.1, 09 P02): Saludo H1 + Segmented + Alta de Alumno */}
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-col gap-1 min-w-0">
-              <div className="flex items-center gap-3">
-                <h1 className="s-t-d text-2xl font-semibold text-foreground m-0">
-                  {coachFirstName ? `Hola, ${coachFirstName}` : "Hola"}
-                </h1>
-                {isLoading ? (
-                  <span className="s-chip inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                    Sincronizando...
-                  </span>
-                ) : null}
-              </div>
-              <p className="text-sm text-muted-foreground tabular-nums m-0">
+          <PageHeader
+            title={coachFirstName ? `Hola, ${coachFirstName}` : "Hola"}
+            description={
+              <span className="tabular-nums">
                 <span className="sm:hidden">
                   {fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")} · {conteoClasesHoy ?? "—"} {conteoClasesHoy === 1 ? "clase" : "clases"} hoy
                 </span>
                 <span className="hidden sm:inline">
                   {fechaSaludo} · {conteoClasesHoy ?? "—"} {conteoClasesHoy === 1 ? "clase" : "clases"} hoy, {totalParaRevisar} alertas para revisar.
                 </span>
-              </p>
-            </div>
-
-            {/* Acciones de Cabecera: Alta de Alumno (P02). El período pasó a Cobros (GOZS-1496). */}
-            <div className="flex items-center gap-3">
-              <StudioButton
-                variant="default"
-                size="sm"
-                onClick={() => setIsInviteModalOpen(true)}
-                data-testid="open-invite-student-btn"
-                title="Dar de alta a un nuevo alumno al instante"
-              >
-                <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                <span>Alta de alumno</span>
-              </StudioButton>
-            </div>
-          </div>
+              </span>
+            }
+            actions={
+              <>
+                {isLoading ? <Chip>Sincronizando…</Chip> : null}
+                {/* Alta de alumno (P02). El período pasó a Cobros (GOZS-1496). */}
+                <StudioButton
+                  variant="default"
+                  onClick={() => setIsInviteModalOpen(true)}
+                  data-testid="open-invite-student-btn"
+                  title="Dar de alta a un nuevo alumno al instante"
+                >
+                  <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                  <span>Alta de alumno</span>
+                </StudioButton>
+              </>
+            }
+          />
 
           {/* Fila superior de 4 KPIs consumiendo la fuente única de verdad KpisNegocio (GOZS-379, FIX-06, FIX-08) */}
           <div>

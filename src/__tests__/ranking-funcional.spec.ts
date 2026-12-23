@@ -450,7 +450,7 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       );
 
       // Título en sentence case, sin badge ni emoji (objetivo Ranking.html)
-      expect(html).toContain("Ranking funcional");
+      expect(html).toMatch(/<h1[^>]*>Ranking<\/h1>/);
       expect(html).not.toContain("PR / Peso Corporal");
 
       // Selectores de clase y ejercicio

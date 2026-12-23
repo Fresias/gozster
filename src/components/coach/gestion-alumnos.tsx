@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { ChipButton } from "@/components/ui/chip";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
@@ -170,10 +171,10 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
   ];
 
   return (
-    <Card className="min-w-0 p-0" data-testid="gestion-alumnos">
+    <section className="space-y-6" data-testid="gestion-alumnos">
+      <PageHeader title="Alumnos" description="Buscá y filtrá a tus alumnos; tocá uno para abrir su ficha." />
+    <Card className="min-w-0 p-0">
       <div className="flex flex-col gap-3 px-4 pt-4">
-        <h1 className="text-lg font-semibold text-foreground">Gestión de alumnos</h1>
-
         <SearchInput
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
@@ -250,6 +251,7 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
         )}
       </div>
     </Card>
+    </section>
   );
 }
 
