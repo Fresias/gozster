@@ -3,12 +3,11 @@
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { ChipButton } from "@/components/ui/chip";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
-import { SearchInput } from "@/components/ui/search-input";
+import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
-import { StudioButton, StudioTabs } from "@/components/coach/glass";
+import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
 import { formatearFechaBaja } from "@/lib/baja-alumno";
@@ -174,16 +173,19 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
     <section className="space-y-6" data-testid="gestion-alumnos">
       <PageHeader title="Alumnos" description="Buscá y filtrá a tus alumnos; tocá uno para abrir su ficha." />
     <Card className="min-w-0 p-0">
-      <div className="flex flex-col gap-3 px-4 pt-4">
-        <SearchInput
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          onClear={() => setBusqueda("")}
-          placeholder="Buscar por nombre, correo o rutina"
-          aria-label="Buscar alumnos"
-          data-testid="gestion-buscar"
-        />
-
+      <Toolbar
+        search={
+          <StudioInput
+            busqueda
+            value={busqueda}
+            onValueChange={setBusqueda}
+            placeholder="Buscar por nombre, correo o rutina"
+            aria-label="Buscar alumnos"
+            className="w-full"
+            data-testid="gestion-buscar"
+          />
+        }
+      >
         <StudioTabs<EstadoGestion>
           value={filtro.estado}
           onChange={(estado) => aplicar({ estado })}
@@ -196,39 +198,30 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
             { value: "bajas", label: "Bajas", testId: "gestion-tab-bajas", badge: <Cuenta n={conteo?.baja} /> },
           ]}
         />
-
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar por modalidad">
-          {MODALIDADES.map((m) => (
-            <ChipButton
-              key={m.id}
-              pressed={filtro.modalidad === m.id}
-              onClick={() => aplicar({ modalidad: filtro.modalidad === m.id ? null : m.id })}
-              data-testid={`gestion-modalidad-${m.id}`}
-            >
-              {m.label}
-            </ChipButton>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar por estado de pago">
-          {PAGOS.map((p) => (
-            <ChipButton
-              key={p.id}
-              pressed={filtro.pago === p.id}
-              onClick={() => aplicar({ pago: filtro.pago === p.id ? null : p.id })}
-              data-testid={`gestion-pago-${p.id}`}
-            >
-              {p.label}
-            </ChipButton>
-          ))}
-        </div>
-
+      </Toolbar>
+      <Toolbar className="border-b border-border pt-0">
+        <GrupoFiltro
+          rotulo="Modalidad"
+          etiqueta="Filtrar por modalidad"
+          testId="gestion-modalidad"
+          opciones={MODALIDADES}
+          valor={filtro.modalidad}
+          onCambio={(modalidad) => aplicar({ modalidad })}
+        />
+        <GrupoFiltro
+          rotulo="Cuota"
+          etiqueta="Filtrar por estado de pago"
+          testId="gestion-pago"
+          opciones={PAGOS}
+          valor={filtro.pago}
+          onCambio={(pago) => aplicar({ pago })}
+        />
         {filtro.estado === "inactivos" && (
           <p className="text-xs text-muted-foreground">Sin entrenar hace 7 días o más, o con la membresía no activa.</p>
         )}
-      </div>
+      </Toolbar>
 
-      <div className="mt-3 w-full min-w-0 max-w-full overflow-x-auto">
+      <div className="w-full min-w-0 max-w-full overflow-x-auto">
         <DataTable
           columns={columnas}
           data={filas}
@@ -252,6 +245,38 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
       </div>
     </Card>
     </section>
+  );
+}
+
+/** Fichas de un filtro con su rótulo; volver a tocar la elegida la quita. */
+function GrupoFiltro<T extends string>({
+  rotulo,
+  etiqueta,
+  testId,
+  opciones,
+  valor,
+  onCambio,
+}: {
+  rotulo: string;
+  etiqueta: string;
+  testId: string;
+  opciones: ReadonlyArray<{ id: T; label: string }>;
+  valor: T | null;
+  onCambio: (valor: T | null) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="s-t-sec text-muted-foreground" aria-hidden="true">
+        {rotulo}
+      </span>
+      <FilterBar
+        aria-label={etiqueta}
+        className="flex-wrap"
+        value={valor}
+        onChange={(v) => onCambio(v === valor ? null : v)}
+        options={opciones.map((o) => ({ value: o.id, label: o.label, "data-testid": `${testId}-${o.id}` }))}
+      />
+    </div>
   );
 }
 

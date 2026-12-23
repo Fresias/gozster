@@ -2,6 +2,8 @@ import { Field } from "@/components/ui/field";
 import { AlertCircle } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
+import { Toolbar, ToolbarFilters } from "@/components/ui/toolbar";
 import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
 import { AuditoriaHistorial } from "@/components/coach/auditoria-historial";
@@ -45,8 +47,21 @@ export function AuditoriaCambiosPanel({
         }
       />
 
-      <form method="get" className="s-barra" data-testid="auditoria-filtros">
-        <div className="s-barra__filtros">
+      <Card>
+      <form method="get" data-testid="auditoria-filtros">
+      <Toolbar
+        end={
+          <>
+            <StudioButton type="submit">Filtrar</StudioButton>
+            {hayFiltro && (
+              <a href="?" className="s-btn s-btn--fantasma">
+                Limpiar
+              </a>
+            )}
+          </>
+        }
+      >
+        <ToolbarFilters aria-label="Filtros del historial" className="flex-wrap">
           <Field label="Entidad">
             <Select name="entidad" defaultValue={filtro.entidad ?? ""}>
               <option value="">Todas</option>
@@ -67,16 +82,10 @@ export function AuditoriaCambiosPanel({
               ))}
             </Select>
           </Field>
-        </div>
-        <div className="s-barra__fin">
-          <StudioButton type="submit">Filtrar</StudioButton>
-          {hayFiltro && (
-            <a href="?" className="s-btn s-btn--fantasma">
-              Limpiar
-            </a>
-          )}
-        </div>
+        </ToolbarFilters>
+      </Toolbar>
       </form>
+      </Card>
 
       {error ? (
         <Alert variant="destructive" data-testid="auditoria-error" icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}>

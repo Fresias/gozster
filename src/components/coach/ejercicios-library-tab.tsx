@@ -49,7 +49,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { VideoFrame } from "@/components/ui/video-frame";
@@ -752,17 +751,7 @@ export function EjerciciosLibraryTab({
               placeholder="Buscar por nombre, alias o código..."
               aria-label="Buscar ejercicios"
               data-testid="search-ejercicios-input"
-            >
-            <SearchInput
-              className="w-full sm:w-64"
-              value={busqueda}
-              onChange={(e) => handleBusquedaChange(e.target.value)}
-              onClear={() => handleBusquedaChange("")}
-              placeholder="Buscar por nombre, alias o código..."
-              aria-label="Buscar ejercicios"
-              data-testid="search-ejercicios-input"
             />
-            </StudioInput>
             <StudioButton className="shrink-0" onClick={handleOpenCreate} data-testid="btn-nuevo-ejercicio">
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Nuevo ejercicio

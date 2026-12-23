@@ -21,8 +21,8 @@ import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChipButton } from "@/components/ui/chip";
 import { AlertCircle, AlertTriangle, CloudOff } from "@/components/ui/icons";
+import { FilterBar } from "@/components/ui/toolbar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Toast } from "@/components/ui/toast";
 import { StudioAviso, StudioButton } from "@/components/coach/glass";
@@ -333,39 +333,31 @@ export function CoachDashboardView({
       />
 
       {/* Selector de Filtro por Actividad */}
-      <div
-        className="s-barra__filtros"
+      <FilterBar
+        aria-label="Filtrar por actividad"
         data-testid="filtro-actividad-container"
-      >
-        <span className="s-t-label text-subtle-foreground">Actividad:</span>
-        {(["TODAS", "FUNCIONAL", "BOXEO", "RUTINAS"] as const).map((act) => {
-          const isActive = filtroActividad === act;
-          const label = ETIQUETAS_FILTRO_ACTIVIDAD[act];
-          const count = act === "TODAS"
-            ? alumnos.length
-            : alumnos.filter((a) =>
-                alumnoTieneActividad({
-                  alumnoId: a.id,
-                  actividad: act,
-                  alumnoActividades: alumnoActividadesEfectivas,
-                  contrataciones: contratacionesEfectivas,
-                  planes,
-                  alumno: a,
-                })
-              ).length;
-
-          return (
-            <ChipButton
-              key={act}
-              pressed={isActive}
-              data-testid={`filtro-actividad-${act.toLowerCase()}`}
-              onClick={() => setFiltroActividad(act)}
-            >
-              {label} ({count})
-            </ChipButton>
-          );
-        })}
-      </div>
+        className="flex-wrap"
+        value={filtroActividad}
+        onChange={setFiltroActividad}
+        options={(["TODAS", "FUNCIONAL", "BOXEO", "RUTINAS"] as const).map((act) => ({
+          value: act,
+          label: ETIQUETAS_FILTRO_ACTIVIDAD[act],
+          count:
+            act === "TODAS"
+              ? alumnos.length
+              : alumnos.filter((a) =>
+                  alumnoTieneActividad({
+                    alumnoId: a.id,
+                    actividad: act,
+                    alumnoActividades: alumnoActividadesEfectivas,
+                    contrataciones: contratacionesEfectivas,
+                    planes,
+                    alumno: a,
+                  }),
+                ).length,
+          "data-testid": `filtro-actividad-${act.toLowerCase()}`,
+        }))}
+      />
 
       {/* Tarjetas KPI de Retención (RPC: obtener_metricas_retencion sincronizadas con KpisNegocio) */}
       <RetentionKpiCards

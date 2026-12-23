@@ -228,9 +228,9 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
       />,
     );
 
-    expect(dashboard.getByTestId("filtro-actividad-todas").textContent).toContain("Todas (2)");
-    expect(dashboard.getByTestId("filtro-actividad-boxeo").textContent).toContain("Boxeo (1)");
-    expect(dashboard.getByTestId("filtro-actividad-rutinas").textContent).toContain("Rutina online (1)");
+    expect(dashboard.getByTestId("filtro-actividad-todas").textContent).toContain("Todas 2");
+    expect(dashboard.getByTestId("filtro-actividad-boxeo").textContent).toContain("Boxeo 1");
+    expect(dashboard.getByTestId("filtro-actividad-rutinas").textContent).toContain("Rutina online 1");
     expect(dashboard.container.innerHTML).not.toContain('data-testid="activity-label-');
     dashboard.unmount();
 

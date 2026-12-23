@@ -249,8 +249,10 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
   });
 
   it("buscadores de barra, filtro de objetivo y menú de la ficha", () => {
-    for (const archivo of ["coach-studio-view.tsx", "cobros-panel.tsx", "rutinas-library.tsx", "ejercicios-library-tab.tsx"]) {
-      expect(fuente(archivo), archivo).toMatch(/<StudioInput\s+busqueda[\s\S]*?<SearchInput[\s\S]*?\/>\s*<\/StudioInput>/);
+    // Un solo buscador: `StudioInput` ya dibuja `SearchInput` con el vidrio apagado, sin repetirlo en cada pantalla.
+    for (const archivo of ["coach-studio-view.tsx", "cobros-panel.tsx", "rutinas-library.tsx", "ejercicios-library-tab.tsx", "gestion-alumnos.tsx"]) {
+      expect(fuente(archivo), archivo).toMatch(/<StudioInput\s+busqueda/);
+      expect(fuente(archivo), archivo).not.toContain("<SearchInput");
     }
     expect(fuente("cobros-panel.tsx")).toContain("inputRef={cobrosSearchRef}");
     expect(fuente("rutinas-library.tsx")).toMatch(/<StudioSelect[\s\S]*?data-testid="rutinas-objetivo-select"[\s\S]*?<Select[\s\S]*?<\/Select>\s*<\/StudioSelect>/);

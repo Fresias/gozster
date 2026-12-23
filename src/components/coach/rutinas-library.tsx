@@ -21,7 +21,6 @@ import { AlertTriangle, Dumbbell, FileText, Loader2, Lock, MoreHorizontal, Penci
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ListRow } from "@/components/ui/list-row";
 import { PageHeader } from "@/components/ui/page-header";
-import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
@@ -1118,18 +1117,7 @@ export function RutinasLibrary({
                     placeholder="Buscar por nombre o alumno"
                     aria-label="Buscar rutinas"
                     data-testid="search-rutinas-input"
-                  >
-                  <SearchInput
-                    className="w-full md:w-72"
-                    type="search"
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    onClear={() => setBusqueda("")}
-                    placeholder="Buscar por nombre o alumno"
-                    aria-label="Buscar rutinas"
-                    data-testid="search-rutinas-input"
                   />
-                  </StudioInput>
 
                   {/* Filtro por objetivo (objetivo Rutinas.html: selector "Todos los objetivos") */}
                   <div className="shrink-0" data-testid="rutinas-tags-filter">

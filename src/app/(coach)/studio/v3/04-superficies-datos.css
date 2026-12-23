@@ -255,7 +255,8 @@
 /* ───────── K19 Barra de filtros y acciones masivas ───────── */
 .theme-studio[data-v3] .s-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
 .theme-studio[data-v3] .s-barra__busqueda { flex: 1 1 220px; max-width: 320px; }
-.theme-studio[data-v3] .s-barra__filtros { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.theme-studio[data-v3] .s-barra__filtros { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.theme-studio[data-v3] .s-barra__filtros > * { flex: none; }
 .theme-studio[data-v3] .s-barra__fin { margin-left: auto; display: flex; gap: 8px; }
 .theme-studio[data-v3] .s-masiva {
   position: sticky; bottom: 16px; z-index: 5;

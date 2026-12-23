@@ -83,30 +83,30 @@ export function ProgressiveOverloadFeed({
         </div>
 
         {/* Filter chips */}
-        <div className="s-barra__filtros" role="toolbar" aria-label="Filtros de sobrecarga">
-          <ChipButton pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>
-            Todas ({alertas.length})
+        <div className="s-barra__filtros flex-wrap" role="toolbar" aria-label="Filtros de sobrecarga">
+          <ChipButton count={alertas.length} pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>
+            Todas
           </ChipButton>
-          <ChipButton
+          <ChipButton count={recordsCount}
             pressed={filter === "RECORD_1RM"}
             onClick={() => setFilter("RECORD_1RM")}
             icon={<Trophy className="s-ic s-ic-16" aria-hidden="true" />}
           >
-            Récords 1RM ({recordsCount})
+            Récords 1RM
           </ChipButton>
-          <ChipButton
+          <ChipButton count={loadCount}
             pressed={filter === "CARGA"}
             onClick={() => setFilter("CARGA")}
             icon={<Flame className="s-ic s-ic-16" aria-hidden="true" />}
           >
-            Carga ({loadCount})
+            Carga
           </ChipButton>
-          <ChipButton
+          <ChipButton count={volumeCount}
             pressed={filter === "VOLUMEN"}
             onClick={() => setFilter("VOLUMEN")}
             icon={<TrendingUp className="s-ic s-ic-16" aria-hidden="true" />}
           >
-            Volumen ({volumeCount})
+            Volumen
           </ChipButton>
         </div>
       </div>

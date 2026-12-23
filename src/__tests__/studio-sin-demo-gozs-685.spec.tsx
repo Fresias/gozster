@@ -151,7 +151,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       />,
     );
 
-    expect(html).toContain("Todas (0)");
+    expect(html).toMatch(/data-testid="filtro-actividad-todas"[^>]*>Todas\s*<span[^>]*>0<\/span>/);
     expect(html).toContain(">0<");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });

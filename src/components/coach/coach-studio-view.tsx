@@ -74,7 +74,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListRow } from "@/components/ui/list-row";
-import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Toast } from "@/components/ui/toast";
@@ -2066,18 +2065,7 @@ function CoachStudioViewContenido({
                         }}
                         placeholder="Buscar alumno"
                         aria-label="Buscar alumno"
-                      >
-                      <SearchInput
-                        size="sm"
-                        value={filterQuery}
-                        onChange={(e) => {
-                          setFilterQuery(e.target.value);
-                          setCurrentPage(1);
-                        }}
-                        placeholder="Buscar alumno"
-                        aria-label="Buscar alumno"
                       />
-                      </StudioInput>
                     </div>
 
                     {/* Herramientas secundarias del directorio, fuera de la vista principal */}

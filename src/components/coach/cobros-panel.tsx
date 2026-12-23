@@ -72,8 +72,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { Progress } from "@/components/ui/progress";
-import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { useAlCambiarVisibilidad, useEstaVisible } from "@/lib/seccion-visible";
 import {
@@ -1484,77 +1484,56 @@ export function CobrosPanel({
       ) : (
         <Card>
           {/* Barra dentro de la tabla (K19): búsqueda + fichas de estado */}
-          <div className="s-barra border-b border-border">
-            <div className="s-barra__busqueda">
+          <Toolbar
+            className="border-b border-border"
+            search={
               <StudioInput
-                busqueda
-                inputRef={cobrosSearchRef}
-                value={busqueda}
-                onValueChange={setBusqueda}
-                placeholder="Buscar alumno o servicio"
-                aria-label="Buscar alumno o servicio"
-                className="w-full"
-                data-testid="cobros-search-input"
-              >
-              <SearchInput
-                ref={cobrosSearchRef}
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar alumno o servicio"
-                aria-label="Buscar alumno o servicio"
-                data-testid="cobros-search-input"
-              />
-              </StudioInput>
-            </div>
-
-            <div className="s-barra__filtros flex-wrap" role="group" aria-label="Filtro de estados">
-              {(
-                [
-                  { key: "TODOS", label: "Todos", count: filasBuscadas.length, testId: "filtro-todos-btn" },
-                  {
-                    key: "VENCIDOS",
-                    label: "Vencidos",
-                    count: filasBuscadas.filter((c) => esCobroVencido(c, hoyIso)).length,
-                    testId: "filtro-vencidos-btn",
-                  },
-                  {
-                    key: "PENDIENTES",
-                    label: "Por vencer",
-                    count: filasBuscadas.filter((c) => esCobroPorVencer(c, hoyIso)).length,
-                    testId: "filtro-pendientes-btn",
-                  },
-                  {
-                    key: "PAGADOS",
-                    label: "Pagados",
-                    count: filasBuscadas.filter((c) => c.estado === "PAGADO").length,
-                    testId: "filtro-pagados-btn",
-                  },
-                  {
-                    key: "DESCUENTOS",
-                    label: "Con descuento",
-                    count: filasBuscadas.filter(tieneDescuentoCobro).length,
-                    testId: "filtro-descuentos-btn",
-                  },
-                ] as const
-              ).map((tab) => {
-                const activo = filtroEstado === tab.key;
-                return (
-                  <ChipButton
-                    key={tab.key}
-                    onClick={() =>
-                      setFiltroEstado(tab.key === "DESCUENTOS" && activo ? "TODOS" : tab.key)
-                    }
-                    pressed={activo}
-                    count={tab.count}
-                    data-testid={tab.testId}
-                    suppressHydrationWarning
-                  >
-                    {tab.label}
-                  </ChipButton>
-                );
-              })}
-            </div>
-          </div>
+              busqueda
+              inputRef={cobrosSearchRef}
+              value={busqueda}
+              onValueChange={setBusqueda}
+              placeholder="Buscar alumno o servicio"
+              aria-label="Buscar alumno o servicio"
+              className="w-full"
+              data-testid="cobros-search-input"
+            />
+            }
+          >
+            <FilterBar<FiltroCobros>
+              aria-label="Filtro de estados"
+              className="flex-wrap"
+              value={filtroEstado}
+              // «Con descuento» se quita al volver a tocarla; las demás se reemplazan entre sí.
+              onChange={(v) => setFiltroEstado(v === "DESCUENTOS" && filtroEstado === v ? "TODOS" : v)}
+              options={[
+                { value: "TODOS", label: "Todos", count: filasBuscadas.length, "data-testid": "filtro-todos-btn" },
+                {
+                  value: "VENCIDOS",
+                  label: "Vencidos",
+                  count: filasBuscadas.filter((c) => esCobroVencido(c, hoyIso)).length,
+                  "data-testid": "filtro-vencidos-btn",
+                },
+                {
+                  value: "PENDIENTES",
+                  label: "Por vencer",
+                  count: filasBuscadas.filter((c) => esCobroPorVencer(c, hoyIso)).length,
+                  "data-testid": "filtro-pendientes-btn",
+                },
+                {
+                  value: "PAGADOS",
+                  label: "Pagados",
+                  count: filasBuscadas.filter((c) => c.estado === "PAGADO").length,
+                  "data-testid": "filtro-pagados-btn",
+                },
+                {
+                  value: "DESCUENTOS",
+                  label: "Con descuento",
+                  count: filasBuscadas.filter(tieneDescuentoCobro).length,
+                  "data-testid": "filtro-descuentos-btn",
+                },
+              ]}
+            />
+          </Toolbar>
           <DataTable
             columns={columns}
             data={cobrosTabla}
