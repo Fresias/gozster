@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   Calendar,
   Check,
-  CheckCircle,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -59,6 +58,7 @@ import {
 } from "@/components/ui/sheet";
 import { DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
 import { useEstaVisible } from "@/lib/seccion-visible";
+import { useAvisoPasajero } from "@/components/coach/avisos-studio";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import {
   ProveedorVidrio,
@@ -445,6 +445,7 @@ export function ClassAgenda({
     quitarAnotadoCoach,
     limpiarMensajes,
   } = useClasesStore();
+  useAvisoPasajero(aviso, () => useClasesStore.setState({ aviso: null }), { testId: "agenda-aviso-alert" });
   const [errorInicial, setErrorInicial] = React.useState<string | null>(initialError);
   React.useEffect(() => {
     if (initialError) setErrorInicial(initialError);
@@ -1387,22 +1388,6 @@ export function ClassAgenda({
                 <X className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
               </IconButton>
             </div>
-          </div>
-        </Alert>
-      )}
-
-      {aviso && (
-        <Alert
-          role="status"
-          variant="success"
-          icon={<CheckCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
-          data-testid="agenda-aviso-alert"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <span>{aviso}</span>
-            <IconButton size="sm" onClick={limpiarMensajes} aria-label="Cerrar aviso">
-              <X className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
-            </IconButton>
           </div>
         </Alert>
       )}

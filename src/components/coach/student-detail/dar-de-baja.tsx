@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { Alert } from "@/components/ui/alert";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton } from "@/components/coach/glass";
 import { IconButton } from "@/components/ui/icon-button";
@@ -323,9 +324,9 @@ export function AvisoBaja({ nombre, fechaBaja, onReactivar }: AvisoBajaProps) {
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-1 text-xs text-danger-soft-foreground">
+        <Alert variant="destructive" className="mt-2">
           {error}
-        </p>
+        </Alert>
       )}
     </div>
   );

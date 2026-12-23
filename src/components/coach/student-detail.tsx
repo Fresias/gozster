@@ -2199,9 +2199,7 @@ export function StudentDetail({
           </div>
 
           {errorAccion && (
-            <p role="alert" className="rounded-md border border-danger-soft-border bg-danger-soft p-2.5 text-xs font-medium s-c-error" data-testid="error-accion-coach">
-              {errorAccion}
-            </p>
+            <Alert variant="destructive" data-testid="error-accion-coach">{errorAccion}</Alert>
           )}
 
           {/* Registro Histórico de Sustituciones Trazables */}
@@ -2891,9 +2889,7 @@ export function StudentDetail({
                   : "Aplicar extensión excepcional"}
               </StudioButton>
               {errorAccion && (
-                <p role="alert" className="rounded-md border border-danger-soft-border bg-danger-soft p-2.5 text-xs font-medium s-c-error" data-testid="error-accion-coach">
-                  {errorAccion}
-                </p>
+                <Alert variant="destructive" data-testid="error-accion-coach">{errorAccion}</Alert>
               )}
             </div>
           </div>
