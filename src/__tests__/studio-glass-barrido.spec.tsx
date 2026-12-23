@@ -273,13 +273,12 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
     );
     expect(sinVidrio(aviso)).toBe(html(deSiempre));
     expect(conVidrio(aviso)).toBe("");
-    for (const archivo of ["coach-studio-view.tsx", "coach-dashboard-view.tsx"]) {
-      expect(fuente(archivo), archivo).toMatch(
-        /<StudioAviso titulo=\{toast\.title\} mensaje=\{toast\.message\}>\s*<div className="s-toasts[\s\S]*?<\/StudioAviso>/,
-      );
+    // Etapa 4: ninguna pantalla dibuja su aviso; el armazón monta una sola región, con o sin vidrio.
+    for (const archivo of ["coach-studio-view.tsx", "coach-dashboard-view.tsx", "studio-shell.tsx"]) {
+      expect(fuente(archivo), archivo).not.toMatch(/<(?:StudioAviso|Toast)\b|className="s-toasts/);
     }
-    // El contenedor de avisos de vidrio se monta una vez, en el armazón, y solo con el vidrio prendido.
-    expect(fuente("studio-shell.tsx")).toContain('{vidrio ? <StudioToaster titulo="Avisos" data-testid="studio-avisos" /> : null}');
+    expect(fuente("studio-shell.tsx").match(/<AvisosStudio \/>/g)).toHaveLength(1);
+    expect(fuente("avisos-studio.tsx")).toContain('<StudioToaster titulo="Avisos" data-testid="studio-avisos" />');
   });
 
   it("el texto debajo de la cifra se lee sobre la tinta", () => {

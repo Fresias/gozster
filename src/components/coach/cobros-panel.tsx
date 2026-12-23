@@ -53,7 +53,6 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
-  CheckCircle,
   ChevronDown,
   ChevronUp,
   CloudOff,
@@ -95,6 +94,7 @@ import {
 } from "@/lib/kpis-negocio";
 import type { IngresosMensuales } from "@/lib/kpi-anual";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
+import { useAvisoPasajero } from "@/components/coach/avisos-studio";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { MONTO_OCULTO, MontoOculto } from "@/components/coach/monto-oculto";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
@@ -272,6 +272,7 @@ export function CobrosPanel({
     eliminarPlan,
     tieneContratacionesActivas,
   } = useCobrosStore();
+  useAvisoPasajero(aviso, () => useCobrosStore.setState({ aviso: null }), { testId: "cobros-aviso-alert" });
 
   const mappedInitial = React.useMemo(
     () => (initialDataset ? mapearCobrosDataset(initialDataset, initialPerfiles ?? []) : null),
@@ -1182,24 +1183,6 @@ export function CobrosPanel({
           data-testid="cobros-error-alert"
           testIdReintentar="cobros-error-reintentar"
         />
-      )}
-
-      {aviso && (
-        <Alert
-          variant="success"
-          role="status"
-          icon={<CheckCircle className="s-ic s-ic-16" />}
-          data-testid="cobros-aviso-alert"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <span className="s-aviso__desc">{aviso}</span>
-            <div className="s-aviso__acciones">
-              <IconButton size="sm" onClick={limpiarMensajes} aria-label="Cerrar aviso">
-                <X className="s-ic s-ic-16" />
-              </IconButton>
-            </div>
-          </div>
-        </Alert>
       )}
 
       {/* GOZS-1496: el selector semana/mes/trimestre se mudó del Inicio a Cobros. */}

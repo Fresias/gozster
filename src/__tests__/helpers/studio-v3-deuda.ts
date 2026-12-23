@@ -114,6 +114,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/student-card.tsx": "L02",
   // Etapa 4: confirmaciones y descarte comunes a todas las ventanas de Studio.
   "src/components/coach/confirmaciones.tsx": "L01",
+  // Etapa 4: el canal único de avisos pasajeros.
+  "src/components/coach/avisos-studio.tsx": "L01",
   "src/components/coach/critical-alerts-inbox.tsx": "L02",
   "src/components/coach/retention-kpi-cards.tsx": "L02",
   // L03 · ficha (cuerpo)

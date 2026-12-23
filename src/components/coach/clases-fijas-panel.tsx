@@ -5,7 +5,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AlertCircle } from "@/components/ui/icons";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StudioButton } from "@/components/coach/glass";
@@ -122,10 +121,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
             </StudioButton>
           </div>
           {error && (
-            <p role="alert" className="s-field__error s-c-error s-t-body m-0 text-danger-soft-foreground">
-              <AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
-              {error}
-            </p>
+            <Alert variant="destructive">{error}</Alert>
           )}
         </CardContent>
       </Card>

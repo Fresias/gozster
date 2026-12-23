@@ -25,8 +25,6 @@ import { AlertTriangle, CloudOff } from "@/components/ui/icons";
 import { FilterBar } from "@/components/ui/toolbar";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
-import { Toast } from "@/components/ui/toast";
-import { StudioAviso } from "@/components/coach/glass";
 import {
   ETIQUETAS_FILTRO_ACTIVIDAD,
   alumnoTieneActividad,
@@ -128,11 +126,9 @@ export function CoachDashboardView({
   );
 
   const {
-    toast,
     isHistoricalLoadsOpen,
     isChatOpen,
     chatAlumnoId,
-    dismissToast,
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
@@ -285,18 +281,6 @@ export function CoachDashboardView({
 
   return (
     <div className="relative w-full max-w-full overflow-x-hidden pb-28 sm:pb-32 space-y-6">
-      {/* Toast feedback visual optimista */}
-      {toast && (
-        <StudioAviso titulo={toast.title} mensaje={toast.message}>
-        <div className="s-toasts" aria-live="polite">
-          <Toast variant="success" onClose={dismissToast} closeLabel="Cerrar notificación">
-            <span className="s-t-strong block text-foreground">{toast.title}</span>
-            <span className="s-t-sec block text-muted-foreground">{toast.message}</span>
-          </Toast>
-        </div>
-        </StudioAviso>
-      )}
-
       {/* Offline Status Warning Bar */}
       {!isOnline && (
         <Alert

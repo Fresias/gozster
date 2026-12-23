@@ -43,7 +43,6 @@ import {
   StudioRail,
   StudioSearch,
   StudioThemeToggle,
-  StudioToaster,
   useVidrio,
   type StudioRailGrupo,
   type StudioSearchItem,
@@ -72,7 +71,13 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
-import { Toast } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast";
+import { AvisosStudio } from "@/components/coach/avisos-studio";
+
+/** Avisos del armazón que quedan hasta reintentar: el `id` evita que se apilen. */
+const AVISO_MAS = "studio-mas-error";
+const AVISO_BUSCAR = "studio-buscar-error";
+
 import {
   Users,
   Dumbbell,
@@ -324,9 +329,8 @@ export function StudioShell({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   // GOZS-1449: la hoja «Más» se monta cuando su chunk bajó y queda montada (cierra con su animación).
   const [HojaMas, setHojaMas] = React.useState<HojaMasComponente | null>(() => hojaMasCargada);
-  const [masSinCargar, setMasSinCargar] = React.useState(false);
   const abrirMas = () => {
-    setMasSinCargar(false);
+    toast.dismiss(AVISO_MAS);
     setIsMobileMenuOpen(true);
     if (HojaMas) return;
     cargarHojaMas().then(
@@ -336,16 +340,21 @@ export function StudioShell({
       },
       () => {
         setIsMobileMenuOpen(false);
-        setMasSinCargar(true);
+        // GOZS-1449: sin red y sin el chunk de «Más», el armazón queda y avisa; «Reintentar» lo vuelve a pedir.
+        toast.error("Sin conexión: no se pudo abrir el menú.", {
+          id: AVISO_MAS,
+          duration: 0,
+          action: { label: "Reintentar", onClick: abrirMas, "data-testid": "studio-mas-reintentar" },
+          "data-testid": "studio-mas-error",
+        });
       },
     );
   };
 
   const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
   const [HojaBuscar, setHojaBuscar] = React.useState<HojaBuscarComponente | null>(() => hojaBuscarCargada);
-  const [buscarSinCargar, setBuscarSinCargar] = React.useState(false);
   const abrirBuscar = () => {
-    setBuscarSinCargar(false);
+    toast.dismiss(AVISO_BUSCAR);
     setIsMobileSearchOpen(true);
     if (HojaBuscar) return;
     cargarHojaBuscar().then(
@@ -355,7 +364,12 @@ export function StudioShell({
       },
       () => {
         setIsMobileSearchOpen(false);
-        setBuscarSinCargar(true);
+        toast.error("Sin conexión: no pudimos abrir el buscador.", {
+          id: AVISO_BUSCAR,
+          duration: 0,
+          action: { label: "Reintentar", onClick: abrirBuscar },
+          "data-testid": "studio-buscar-error",
+        });
       },
     );
   };
@@ -1253,21 +1267,6 @@ export function StudioShell({
           Cargando menú
         </span>
       ) : null}
-      {/* GOZS-1449: sin red y sin el chunk de «Más», el armazón queda y avisa; «Reintentar» lo vuelve a pedir. */}
-      {masSinCargar && (
-        <div className="s-toasts" role="region" aria-label="Avisos del menú">
-          <Toast
-            variant="error"
-            data-testid="studio-mas-error"
-            action={{ label: "Reintentar", onClick: abrirMas, "data-testid": "studio-mas-reintentar" }}
-            onClose={() => setMasSinCargar(false)}
-            closeLabel="Cerrar aviso"
-          >
-            Sin conexión: no se pudo abrir el menú.
-          </Toast>
-        </div>
-      )}
-
       {HojaBuscar ? (
         <HojaBuscar
           open={isMobileSearchOpen}
@@ -1281,22 +1280,8 @@ export function StudioShell({
           onElegir={handleSelectAlumno}
         />
       ) : null}
-      {buscarSinCargar && (
-        <div className="s-toasts" role="region" aria-label="Avisos del buscador">
-          <Toast
-            variant="error"
-            data-testid="studio-buscar-error"
-            action={{ label: "Reintentar", onClick: abrirBuscar }}
-            onClose={() => setBuscarSinCargar(false)}
-            closeLabel="Cerrar aviso"
-          >
-            Sin conexión: no pudimos abrir el buscador.
-          </Toast>
-        </div>
-      )}
-
-      {/* Avisos de vidrio (abajo a la derecha). Con el vidrio apagado no se monta nada: cada pantalla dibuja el suyo. */}
-      {vidrio ? <StudioToaster titulo="Avisos" data-testid="studio-avisos" /> : null}
+      {/* Avisos pasajeros de todo Studio: una sola región, con o sin vidrio. */}
+      <AvisosStudio />
 
       {sesionStaff && tambienEntrenaOpen ? (
         <TambienEntrenaDialog

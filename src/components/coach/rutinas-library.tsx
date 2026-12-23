@@ -24,6 +24,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/components/ui/toast";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
 import {
@@ -105,7 +106,6 @@ export function RutinasLibrary({
   const [eliminandoEnCurso, setEliminandoEnCurso] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [shareError, setShareError] = React.useState<string | null>(null);
-  const [aviso, setAviso] = React.useState<string | null>(null);
   const [selectedTag, setSelectedTag] = React.useState<string>("Todos");
   const [busqueda, setBusqueda] = React.useState<string>("");
 
@@ -284,7 +284,6 @@ export function RutinasLibrary({
   const abrirCompartir = (plan: PlanEntrenamiento) => {
     setShareError(null);
     setError(null);
-    setAviso(null);
     setCompartiendo(plan);
   };
 
@@ -342,7 +341,6 @@ export function RutinasLibrary({
     if (duplicandoId) return;
     setDuplicandoId(plan.id);
     setError(null);
-    setAviso(null);
     try {
       const nuevoNombre = nombreUnico(plan.nombre, nombresExistentes);
       const nuevoId = await duplicarPlantillaAMisPlantillas(plan.id, nuevoNombre);
@@ -350,7 +348,7 @@ export function RutinasLibrary({
       setBuilder(null);
       setActiveMainTab("biblioteca");
       setSubTab("plantillas");
-      setAviso(`Duplicaste “${plan.nombre}” como “${nuevoNombre}” en Mis plantillas.`);
+      toast.success(`Duplicaste “${plan.nombre}” como “${nuevoNombre}” en Mis plantillas.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos duplicar la plantilla. Intenta de nuevo.");
     } finally {
@@ -362,14 +360,13 @@ export function RutinasLibrary({
     if (guardandoPlantillaId) return;
     setGuardandoPlantillaId(plan.id);
     setError(null);
-    setAviso(null);
     try {
       const nuevoNombre = nombreUnico(plan.nombre, nombresExistentes);
       const nuevoId = await guardarRutinaComoPlantilla(plan.id, nuevoNombre);
       await recargarRutinas(nuevoId ? [nuevoId] : []);
       // GOZS-1408: igual que «Duplicar», se pasa a «Mis Plantillas» para que la copia quede a la vista.
       setSubTab("plantillas");
-      setAviso(`Guardaste “${plan.nombre}” como plantilla “${nuevoNombre}” en Mis plantillas. La rutina del alumno no cambió.`);
+      toast.success(`Guardaste “${plan.nombre}” como plantilla “${nuevoNombre}” en Mis plantillas. La rutina del alumno no cambió.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos guardar la rutina como plantilla. Intenta de nuevo.");
     } finally {
@@ -381,7 +378,6 @@ export function RutinasLibrary({
     if (!eliminando || eliminandoEnCurso) return;
     setEliminandoEnCurso(true);
     setError(null);
-    setAviso(null);
     try {
       const planEliminado = eliminando;
       await eliminarPlantillaPropia(planEliminado.id);
@@ -391,7 +387,7 @@ export function RutinasLibrary({
         planesCompartidos: (prev.planesCompartidos ?? []).filter((pc) => pc.plan_id !== planEliminado.id),
       }));
       setEliminando(null);
-      setAviso(`Eliminaste la plantilla “${planEliminado.nombre}”.`);
+      toast.success(`Eliminaste la plantilla “${planEliminado.nombre}”.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos eliminar la plantilla. Intenta de nuevo.");
       setEliminando(null);
@@ -404,7 +400,6 @@ export function RutinasLibrary({
     if (!asignando || !alumnoElegido) return;
     setEnCurso(true);
     setError(null);
-    setAviso(null);
     try {
       const nombresAlumno = dataset.planes.filter((p) => p.alumno_id === alumnoElegido).map((p) => p.nombre);
       const nombrePropuesto = nombreUnico(asignando.nombre, nombresAlumno);
@@ -426,7 +421,7 @@ export function RutinasLibrary({
         setBuilder({ plan: clon, alumnoId });
         setActiveMainTab("constructor");
       }
-      else setAviso("La rutina se asignó, pero no pudimos cargarla. Recarga la página para verla.");
+      else toast("La rutina se asignó, pero no pudimos cargarla. Recargá la página para verla.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos asignar la rutina. Intenta de nuevo.");
     } finally {
@@ -437,7 +432,6 @@ export function RutinasLibrary({
   /** Sin `planId` la acción ya aplicó lo que devolvió el servidor (OPT-07) y no se recarga. */
   const cambiarEstado = async (accion: () => Promise<void>, planId?: string) => {
     setError(null);
-    setAviso(null);
     try {
       await accion();
       if (planId) await recargarRutinas([planId]);
@@ -1029,10 +1023,6 @@ export function RutinasLibrary({
         </div>
 
         <TabsContent value="biblioteca" className="space-y-4 pt-3">
-          {aviso && (
-            <Alert role="status">{aviso}</Alert>
-          )}
-
           <Tabs value={subTab} onValueChange={setSubTab} className="w-full space-y-4">
             {/* Header Unificado: Selectores de Pestañas ('De alumnos', 'Plantillas', ...) + Barra de Filtros (Búsqueda y Objetivos) */}
             <div
