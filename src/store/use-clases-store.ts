@@ -916,7 +916,12 @@ export const useClasesStore = create<ClasesState>()(
                     .gte("inicio", desde.toISOString())
                     .lt("inicio", hasta.toISOString())
                     .order("inicio", { ascending: true }),
-                  supabase.from("reservas").select("*").eq("alumno_id", userId),
+                  // GOZS-1671: mismo recorte que `sync_alumno` (clases desde `desde`, sin tope superior).
+                  supabase
+                    .from("reservas")
+                    .select("*, clases!inner(inicio)")
+                    .eq("alumno_id", userId)
+                    .gte("clases.inicio", desde.toISOString()),
                   supabase
                     .from("contrataciones")
                     .select("*")
@@ -932,7 +937,8 @@ export const useClasesStore = create<ClasesState>()(
                   Array.isArray(reservasRes.data)
                 ) {
                   const clasesReales = clasesRes.data as Clase[];
-                  const reservasReales = reservasRes.data as Reserva[];
+                  // `clases` viene solo para filtrar: no se guarda en la reserva.
+                  const reservasReales = reservasRes.data.map(({ clases: _clase, ...reserva }) => reserva as Reserva);
                   const contratacionesReales =
                     !contratacionesRes?.error && Array.isArray(contratacionesRes?.data)
                       ? (contratacionesRes.data as Contratacion[])
