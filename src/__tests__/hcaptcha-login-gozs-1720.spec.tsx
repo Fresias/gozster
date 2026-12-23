@@ -130,36 +130,23 @@ describe("GOZS-1720 · submit y captchaToken hacia Supabase Auth", () => {
     expect(captchaBloqueaEnvio(false, null)).toBe(false);
   });
 
-  function authFalso() {
-    return {
-      signInWithPassword: vi.fn().mockResolvedValue({ data: {}, error: null }),
-      resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
-    };
-  }
-
   it("GIVEN un token WHEN inicia sesión o recupera clave THEN Supabase recibe captchaToken", async () => {
-    const { iniciarSesion, pedirRecuperacion } = await import("@/lib/hcaptcha");
-    const auth = authFalso();
-    await iniciarSesion(auth, "a@b.com", "clave", "tok-1");
-    expect(auth.signInWithPassword).toHaveBeenCalledWith({
+    const { argsSignIn, opcionesReset } = await import("@/lib/hcaptcha");
+    expect(argsSignIn("a@b.com", "clave", "tok-1")).toEqual({
       email: "a@b.com",
       password: "clave",
       options: { captchaToken: "tok-1" },
     });
-    await pedirRecuperacion(auth, "a@b.com", "https://app/auth/callback", "tok-2");
-    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("a@b.com", {
+    expect(opcionesReset("https://app/auth/callback", "tok-2")).toEqual({
       redirectTo: "https://app/auth/callback",
       captchaToken: "tok-2",
     });
   });
 
   it("GIVEN sitekey ausente (sin token) WHEN inicia sesión o recupera clave THEN la llamada es la de siempre", async () => {
-    const { iniciarSesion, pedirRecuperacion } = await import("@/lib/hcaptcha");
-    const auth = authFalso();
-    await iniciarSesion(auth, "a@b.com", "clave", null);
-    expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "a@b.com", password: "clave" });
-    await pedirRecuperacion(auth, "a@b.com", "https://app/auth/callback", null);
-    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("a@b.com", {
+    const { argsSignIn, opcionesReset } = await import("@/lib/hcaptcha");
+    expect(argsSignIn("a@b.com", "clave", null)).toEqual({ email: "a@b.com", password: "clave" });
+    expect(opcionesReset("https://app/auth/callback", null)).toEqual({
       redirectTo: "https://app/auth/callback",
     });
   });

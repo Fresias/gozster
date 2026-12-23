@@ -51,41 +51,19 @@ export function captchaBloqueaEnvio(activo: boolean, token: string | null): bool
   return activo && !token;
 }
 
-type AuthConCaptcha = {
-  signInWithPassword: (args: {
-    email: string;
-    password: string;
-    options?: { captchaToken: string };
-  }) => Promise<unknown>;
-  resetPasswordForEmail: (
-    email: string,
-    options: { redirectTo: string; captchaToken?: string },
-  ) => Promise<unknown>;
-};
-
-/** Login con contraseña; con token, Supabase Auth recibe `captchaToken`. */
-export function iniciarSesion<A extends AuthConCaptcha>(
-  auth: A,
+/** Argumentos de `signInWithPassword`; con token, Supabase Auth recibe `captchaToken`. */
+export function argsSignIn(
   email: string,
   password: string,
   token: string | null,
-): ReturnType<A["signInWithPassword"]> {
-  return auth.signInWithPassword({
-    email,
-    password,
-    ...(token ? { options: { captchaToken: token } } : {}),
-  }) as ReturnType<A["signInWithPassword"]>;
+): { email: string; password: string; options?: { captchaToken: string } } {
+  return token ? { email, password, options: { captchaToken: token } } : { email, password };
 }
 
-/** Email de recuperación; con token, Supabase Auth recibe `captchaToken`. */
-export function pedirRecuperacion<A extends AuthConCaptcha>(
-  auth: A,
-  email: string,
+/** Opciones de `resetPasswordForEmail`; con token, Supabase Auth recibe `captchaToken`. */
+export function opcionesReset(
   redirectTo: string,
   token: string | null,
-): ReturnType<A["resetPasswordForEmail"]> {
-  return auth.resetPasswordForEmail(
-    email,
-    token ? { redirectTo, captchaToken: token } : { redirectTo },
-  ) as ReturnType<A["resetPasswordForEmail"]>;
+): { redirectTo: string; captchaToken?: string } {
+  return token ? { redirectTo, captchaToken: token } : { redirectTo };
 }

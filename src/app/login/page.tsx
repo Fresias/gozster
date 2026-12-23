@@ -23,8 +23,8 @@ import {
   MENSAJE_CAPTCHA_NO_CARGO,
   captchaBloqueaEnvio,
   cargarHCaptcha,
-  iniciarSesion,
-  pedirRecuperacion,
+  argsSignIn,
+  opcionesReset,
 } from "@/lib/hcaptcha";
 
 const HCAPTCHA_SITEKEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITEKEY;
@@ -208,11 +208,9 @@ function LoginForm() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const { error: resetError } = await pedirRecuperacion(
-        supabase.auth,
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
         email.trim().toLowerCase(),
-        `${window.location.origin}/auth/callback`,
-        hcaptcha.token,
+        opcionesReset(`${window.location.origin}/auth/callback`, hcaptcha.token),
       );
       if (resetError) {
         hcaptcha.reset();
@@ -234,11 +232,8 @@ function LoginForm() {
 
     try {
       const supabase = createClient();
-      const { data, error: signInError } = await iniciarSesion(
-        supabase.auth,
-        email.trim().toLowerCase(),
-        password,
-        hcaptcha.token,
+      const { data, error: signInError } = await supabase.auth.signInWithPassword(
+        argsSignIn(email.trim().toLowerCase(), password, hcaptcha.token),
       );
 
       if (signInError || !data.user) {
