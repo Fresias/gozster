@@ -42,8 +42,8 @@ export interface CierreDiaModalProps {
   rachaPrevia?: number;
   metaDiasSemana?: number;
   diasCompletadosSemana?: number;
-  /** GOZS-1711: sesiones de días repetibles esta semana; se muestran aparte («2 de 2 días · +2»). */
-  extrasSemana?: number;
+  /** GOZS-1711: solo si todos los días del plan son repetibles; reemplaza «X de N días» por esta cantidad. */
+  entrenamientosRepetibles?: number;
   recordsObtenidos?: RecordSesionItem[];
   studentName?: string;
   nombrePreferido?: string | null;
@@ -65,7 +65,7 @@ export function CierreDiaModal({
   duracionTexto,
   metaDiasSemana = 3,
   diasCompletadosSemana = 1,
-  extrasSemana = 0,
+  entrenamientosRepetibles,
   recordsObtenidos = [],
   studentName,
   nombrePreferido: nombrePreferidoProp,
@@ -219,14 +219,14 @@ export function CierreDiaModal({
           <Flame width={22} height={22} className="a-i" />
           <span className="a-rt">
             <b className="a-t-bs" data-testid="racha-dias-valor">
-              {metaDiasSemana === 0
-                ? `Esta semana: ${extrasSemana} ${extrasSemana === 1 ? "entrenamiento" : "entrenamientos"}`
+              {entrenamientosRepetibles !== undefined
+                ? `Esta semana: ${entrenamientosRepetibles} ${entrenamientosRepetibles === 1 ? "entrenamiento" : "entrenamientos"}`
                 : `Racha semanal: ${diasCompletadosSemana} de ${metaDiasSemana} ${
                     metaDiasSemana === 1 ? "día" : "días"
-                  }${extrasSemana > 0 ? ` · +${extrasSemana}` : ""}`}
+                  }`}
             </b>
             <small className="a-t-sec a-muted" data-testid="meta-semanal-avance">
-              {metaDiasSemana === 0
+              {entrenamientosRepetibles !== undefined
                 ? "Tus días son repetibles: hacelos cuando quieras."
                 : "Cuenta solo los días de tu plan; el descanso no la corta."}
             </small>

@@ -53,7 +53,7 @@ describe("GOZS-1711 · secuencia y «te toca hoy»", () => {
   it("la misma sesión repetida por id cuenta una vez", () => {
     const r = calcular(PLAN, [sesion("core", LUNES, "x"), sesion("core", LUNES, "x")]);
     expect(estado(r, "core").vecesSemana).toBe(1);
-    expect(r.progreso.extras).toBe(1);
+    expect(r.progreso.sesionesRepetibles).toBe(1);
   });
 
   it("un elegido que es repetible se ignora (no hay cambio de día)", () => {
@@ -72,18 +72,18 @@ describe("GOZS-1711 · semana completa y progreso", () => {
     expect(r.diaActivoHoy).toBeNull();
     expect(r.diasConEstado.some((d) => d.subtitulo === "Te toca hoy" || d.estado === "TODAY")).toBe(false);
     expect(r.diaProximo?.id).toBe("d1");
-    expect(formatearProgresoSemana(r.progreso)).toBe("2/2");
+    expect(formatearProgresoSemana(r.progreso)).toBe("2/3");
   });
 
-  it("los repetibles van aparte: «2/2 · +2»", () => {
+  it("cada repetible es un día más y cuenta una vez aunque se repita: «3/3»", () => {
     const r = calcular(PLAN, [sesion("d1", LUNES), sesion("d2", MARTES), sesion("core", LUNES), sesion("core", MARTES)]);
-    expect(r).toMatchObject({ diasHechosCount: 2, totalDias: 2, semanaCompleta: true });
-    expect(formatearProgresoSemana(r.progreso)).toBe("2/2 · +2");
+    expect(r).toMatchObject({ diasHechosCount: 3, totalDias: 3, semanaCompleta: true });
+    expect(formatearProgresoSemana(r.progreso)).toBe("3/3");
   });
 
-  it("trampa X ≥ N: dos repetibles y un día de la secuencia no completan la semana", () => {
+  it("trampa: un día de la secuencia y dos veces el repetible dan 2/3 y no completan la semana", () => {
     const p = calcularProgresoSemana(PLAN, [sesion("d1", LUNES), sesion("core", LUNES), sesion("core", MARTES)], HOY);
-    expect(p).toEqual({ hechos: 1, total: 2, extras: 2, completa: false });
+    expect(p).toEqual({ hechos: 2, total: 3, completa: false, soloRepetibles: false, sesionesRepetibles: 2 });
   });
 
   it("el próximo tras completar la semana es el primero de la secuencia, no un repetible con orden 1", () => {
@@ -102,7 +102,7 @@ describe("GOZS-1711 · semana completa y progreso", () => {
     const sesiones = [sesion("core", LUNES), sesion("core", MARTES)];
     const r = calcular([D1, D2, { ...CORE, repetible: false }], sesiones);
     expect(estado(r, "core").estado).toBe("DONE");
-    expect(r.progreso).toEqual({ hechos: 1, total: 3, extras: 0, completa: false });
+    expect(r.progreso).toMatchObject({ hechos: 1, total: 3, sesionesRepetibles: 0, completa: false });
   });
 
   it("sin repetibles, `false` y ausente dan el mismo resultado que siempre", () => {
@@ -119,15 +119,15 @@ describe("GOZS-1711 · cierre del día usa el mismo cálculo", () => {
   it("suma la sesión que se cierra una sola vez, esté o no en la lista", () => {
     const previas = [sesion("d1", LUNES)];
     const actual = { id: "cierre", dia_id: "d2" };
-    const esperado = { hechos: 2, total: 2, extras: 0, completa: true };
+    const esperado = { hechos: 2, total: 3, completa: true, soloRepetibles: false, sesionesRepetibles: 0 };
     expect(calcularProgresoAlCerrar(PLAN, previas, actual, HOY)).toEqual(esperado);
     expect(calcularProgresoAlCerrar(PLAN, [...previas, sesion("d2", HOY_ISO, "cierre")], actual, HOY)).toEqual(esperado);
   });
 
-  it("cerrar un repetible suma al extra y no a los días; las semanas viejas no cuentan", () => {
+  it("cerrar por segunda vez un repetible no suma otro día; las semanas viejas no cuentan", () => {
     const previas = [sesion("d1", SEMANA_PASADA), sesion("core", LUNES)];
-    expect(calcularProgresoAlCerrar(PLAN, previas, { id: "c", dia_id: "core" }, HOY)).toEqual({
-      hechos: 0, total: 2, extras: 2, completa: false,
+    expect(calcularProgresoAlCerrar(PLAN, previas, { id: "c", dia_id: "core" }, HOY)).toMatchObject({
+      hechos: 1, total: 3, sesionesRepetibles: 2, completa: false,
     });
   });
 

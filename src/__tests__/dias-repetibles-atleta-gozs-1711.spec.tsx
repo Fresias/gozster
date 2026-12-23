@@ -190,20 +190,20 @@ describe("GOZS-1711 · varias sesiones del mismo repetible", () => {
   it("en un teléfono nuevo, las dos sesiones remotas del mismo día llegan completas", async () => {
     useOfflineQueueStore.setState({ isOnline: true });
     await sincronizar([CORE], "p1", [{ id: R1, dia_id: CORE, fecha: LUNES }, { id: R2, dia_id: CORE, fecha: MARTES }]);
-    expect(estados().progreso.extras).toBe(2);
+    expect(estados().progreso.sesionesRepetibles).toBe(2);
   });
 
   it("un día hecho dos veces que pasa a repetible muestra 2× aunque el bloque de sesiones vuelva sin cambios; desmarcado, cuenta una", async () => {
     useAthleteStore.setState({ planAlumno: plan([]) });
     entrenar(CORE);
     entrenar(CORE);
-    expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, extras: 0 });
+    expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, sesionesRepetibles: 0 });
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [] });
     await sincronizar([CORE], "p1", "sinCambios");
-    expect(estados().progreso).toMatchObject({ hechos: 0, total: 2, extras: 2 });
+    expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, sesionesRepetibles: 2 });
     await sincronizar([], "p2", "sinCambios");
     expect(estados().diasConEstado.find((d) => d.id === CORE)?.estado).toBe("DONE");
-    expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, extras: 0 });
+    expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, sesionesRepetibles: 0 });
   });
 });
 
@@ -240,7 +240,7 @@ describe("GOZS-1711 · Inicio", () => {
     expect(t.indexOf("Core")).toBeGreaterThan(t.indexOf("Podés repetir"));
     expect(r.getAllByTestId(`dia-row-${CORE}`)).toHaveLength(1);
     expect(r.getByTestId("dias-repetibles").textContent).toContain("Repetible · cuando quieras");
-    expect(r.getByTestId("progreso-semana").textContent).toContain("0/2");
+    expect(r.getByTestId("progreso-semana").textContent).toContain("0/3");
     fireEvent.click(r.getByTestId(`dia-row-${CORE}`));
     expect(r.queryByTestId("sheet-cambiar-dia")).toBeNull();
     expect(store()).toMatchObject({ diaActivoId: CORE, diaSugeridoId: null, motivoCambioDia: null });

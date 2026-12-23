@@ -117,19 +117,22 @@ function sesionesUnicasDeLaSemana(
 }
 
 export interface ProgresoSemana {
-  /** X: días de la secuencia hechos esta semana (cada día cuenta una vez). */
+  /** X: días del plan hechos esta semana, repetibles incluidos (cada día cuenta una vez, aunque se repita). */
   hechos: number;
-  /** N: días de la secuencia. 0 = todos los días del plan son repetibles. */
+  /** N: todos los días del plan. */
   total: number;
-  /** Sesiones de días repetibles esta semana: se muestran aparte y no completan la semana. */
-  extras: number;
+  /** Todos los días NO repetibles hechos: puede ser true con hechos < total si falta un repetible. */
   completa: boolean;
+  /** Todos los días del plan son repetibles: no se muestra X/N. */
+  soloRepetibles: boolean;
+  /** Sesiones de días repetibles esta semana, contando cada repetición. */
+  sesionesRepetibles: number;
 }
 
 /**
  * GOZS-1711: ÚNICO lugar donde se decide qué cuenta como progreso semanal (Inicio y cierre del día).
- * Semana completa = todos los días NO repetibles hechos. Que los repetibles vayan aparte como «+E» y no
- * sumen a X ni a N se dedujo de esa regla: si cambia, se cambia acá.
+ * Decisión de Gabriel: en X/N cada repetible es un día más y cuenta una sola vez; «Semana completa» sigue
+ * dependiendo solo de los días NO repetibles.
  */
 export function calcularProgresoSemana(
   dias: readonly DiaRutinaItem[],
@@ -140,18 +143,18 @@ export function calcularProgresoSemana(
   const hechosSet = new Set(semana.map((s) => s.dia_id));
   const repetibles = new Set(dias.filter((d) => d.repetible).map((d) => d.id));
   const secuencia = diasDeSecuencia(dias);
-  const hechos = secuencia.filter((d) => hechosSet.has(d.id)).length;
   return {
-    hechos,
-    total: secuencia.length,
-    extras: semana.filter((s) => repetibles.has(s.dia_id)).length,
-    completa: secuencia.length > 0 && hechos === secuencia.length,
+    hechos: dias.filter((d) => hechosSet.has(d.id)).length,
+    total: dias.length,
+    completa: secuencia.length > 0 && secuencia.every((d) => hechosSet.has(d.id)),
+    soloRepetibles: dias.length > 0 && secuencia.length === 0,
+    sesionesRepetibles: semana.filter((s) => repetibles.has(s.dia_id)).length,
   };
 }
 
-/** «2/2», o «2/2 · +2» si además hizo repetibles. */
-export function formatearProgresoSemana({ hechos, total, extras }: ProgresoSemana): string {
-  return `${hechos}/${total}${extras > 0 ? ` · +${extras}` : ""}`;
+/** «2/3». */
+export function formatearProgresoSemana({ hechos, total }: ProgresoSemana): string {
+  return `${hechos}/${total}`;
 }
 
 /** Progreso para el cierre del día: incluye la sesión que se cierra aunque todavía no esté en la lista. */
@@ -209,7 +212,7 @@ export interface CalcularEstadosDiasResult {
   semanaCompleta: boolean;
   diaHechoHoy: DiaRutinaItem | null;
   diaProximo: DiaRutinaItem | null;
-  /** N, X y repetibles de la semana (`diasHechosCount`, `totalDias` y `semanaCompleta` salen de acá). */
+  /** X, N y repetibles de la semana (`diasHechosCount`, `totalDias` y `semanaCompleta` salen de acá). */
   progreso: ProgresoSemana;
   /** Todos los días del plan son repetibles: no hay «te toca», el alumno elige. */
   soloRepetibles: boolean;
@@ -243,7 +246,7 @@ export function calcularEstadosDias({
       semanaCompleta: false,
       diaHechoHoy: null,
       diaProximo: null,
-      progreso: { hechos: 0, total: 0, extras: 0, completa: false },
+      progreso: calcularProgresoSemana([], []),
       soloRepetibles: false,
     };
   }
@@ -372,7 +375,7 @@ export function calcularEstadosDias({
     diaHechoHoy,
     diaProximo,
     progreso,
-    soloRepetibles: progreso.total === 0,
+    soloRepetibles: progreso.soloRepetibles,
   };
 }
 

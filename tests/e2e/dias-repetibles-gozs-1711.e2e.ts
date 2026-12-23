@@ -41,7 +41,7 @@ test.describe("@multi-viewport GOZS-1711 · días repetibles", () => {
     await abrirInicio(page, [CORE], [sesion(1, CORE)]);
     await expect(page.getByTestId("dias-repetibles")).toContainText("Repetible · 1× esta semana");
     await expect(page.getByTestId("empezar-dia-btn")).toContainText("Empezar Día 1");
-    await expect(page.getByTestId("progreso-semana")).toContainText("0/2 · +1");
+    await expect(page.getByTestId("progreso-semana")).toContainText("1/3");
     expect((await fila(page, CORE).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await evidencia(page, info, "atleta-inicio");
 
@@ -62,7 +62,7 @@ test.describe("@multi-viewport GOZS-1711 · días repetibles", () => {
     await page.getByTestId("tab-registro-dia").click();
     await page.getByTestId("terminar-entrenamiento-btn").click();
     await expect(page.getByTestId("cierre-dia-modal")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("racha-dias-valor")).toHaveText("Racha semanal: 0 de 2 días · +2");
+    await expect(page.getByTestId("racha-dias-valor")).toHaveText("Racha semanal: 1 de 3 días");
     await evidencia(page, info, "atleta-cierre");
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
     await expect(page.getByTestId("dias-repetibles")).toContainText("Repetible · 2× esta semana");
@@ -84,14 +84,14 @@ test.describe("@multi-viewport GOZS-1711 · días repetibles", () => {
     await abrirInicio(page, [CORE], [sesion(1, D1), sesion(2, D2)]);
     await expect(page.getByTestId("tag-semana-completa")).toBeVisible();
     await expect(page.getByText("Te toca hoy")).toHaveCount(0);
-    await expect(page.getByTestId("progreso-semana")).toContainText("2/2");
+    await expect(page.getByTestId("progreso-semana")).toContainText("2/3");
     await expect(page.getByTestId("dias-repetibles")).toContainText("Repetible · cuando quieras");
     await evidencia(page, info, "atleta-semana-completa");
   });
 
   test("atleta: dos sesiones del mismo repetible en el servidor llegan las dos a un teléfono nuevo", async ({ page }) => {
     await abrirInicio(page, [CORE], [sesion(1, D1), sesion(2, D2), sesion(3, CORE), sesion(4, CORE)]);
-    await expect(page.getByTestId("progreso-semana")).toContainText("2/2 · +2");
+    await expect(page.getByTestId("progreso-semana")).toContainText("3/3");
     await expect(page.getByTestId("dias-repetibles")).toContainText("Repetible · 2× esta semana");
   });
 

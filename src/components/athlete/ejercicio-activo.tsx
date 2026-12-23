@@ -304,7 +304,7 @@ export function EjercicioActivo() {
         rachaPrevia={Math.max(0, sesionesCompletadas?.length || 0)}
         metaDiasSemana={progresoSemana?.total}
         diasCompletadosSemana={progresoSemana?.hechos}
-        extrasSemana={progresoSemana?.extras}
+        entrenamientosRepetibles={progresoSemana?.soloRepetibles ? progresoSemana.sesionesRepetibles : undefined}
         recordsObtenidos={sessionPRs}
         studentName={currentSession.studentName}
         nombrePreferido={nombrePreferido}
