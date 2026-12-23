@@ -697,16 +697,9 @@ async function prepararCoherencia(
   return estado;
 }
 
-async function expandirDirectorioSiCerrado(page: Page) {
-  const dir = page.getByTestId("alumnos-directory");
-  await expect(dir).toBeVisible({ timeout: 60_000 });
-  const toggleBtn = dir.locator("button[aria-expanded]").first();
-  if ((await toggleBtn.count()) > 0) {
-    const expanded = await toggleBtn.getAttribute("aria-expanded");
-    if (expanded === "false") {
-      await toggleBtn.click();
-    }
-  }
+/** El directorio de Inicio está siempre abierto (ya no se pliega). */
+async function esperarDirectorio(page: Page) {
+  await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 60_000 });
 }
 
 function filaDirectorio(page: Page, nombre: string) {
@@ -794,7 +787,7 @@ async function verificarC2AlumnosAlDia(page: Page) {
   const alDiaInicio = Number((await kpiActivosLoc.innerText()).match(/\b(\d+)\b/)?.[1] ?? "NaN");
 
   // 2. Directorio (/studio): contador del chip "Al día N"
-  await expandirDirectorioSiCerrado(page);
+  await esperarDirectorio(page);
   const chipAlDia = page.getByTestId("chip-filtro-al-dia");
   await expect(chipAlDia).toBeVisible();
   const alDiaDirectorio = Number((await chipAlDia.innerText()).match(/(\d+)\s*$/)?.[1] ?? "NaN");
@@ -967,8 +960,8 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(itemMolestia).toContainText(/EVA\s*8/i);
 
     // 2. Directorio de Alumnos: Camila Sintética muestra badge de molestia en Rodilla (alto)
-    await expandirDirectorioSiCerrado(page);
-    await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill(ALUMNA_DOLOR_NOMBRE);
+    await esperarDirectorio(page);
+    await page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true }).fill(ALUMNA_DOLOR_NOMBRE);
     const filaAlumna = filaDirectorio(page, ALUMNA_DOLOR_NOMBRE);
     await expect(filaAlumna).toBeVisible();
     await expect(filaAlumna).toContainText(/Rodilla\s*·\s*alto/i);
@@ -1036,7 +1029,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     // 2. Verificación E2E en la Isla de Fuerza y Progreso de la Ficha de Alumno
     await page.goto("/studio");
     await esperarSeccionRevelada(page);
-    await expandirDirectorioSiCerrado(page);
+    await esperarDirectorio(page);
     const filaFuerza = filaDirectorio(page, ALUMNO_FUERZA_NOMBRE);
     await expect(filaFuerza).toBeVisible();
     await filaFuerza.getByRole("button", { name: new RegExp(ALUMNO_FUERZA_NOMBRE, "i") }).first().click();
@@ -1079,8 +1072,8 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(bandeja).not.toContainText(ALUMNO_SIN_DOLOR_NOMBRE);
 
     // 2. Directorio: la fila del alumno sin dolor no tiene ningún badge de molestia ni alerta
-    await expandirDirectorioSiCerrado(page);
-    await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill(ALUMNO_SIN_DOLOR_NOMBRE);
+    await esperarDirectorio(page);
+    await page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true }).fill(ALUMNO_SIN_DOLOR_NOMBRE);
     const filaSinDolor = filaDirectorio(page, ALUMNO_SIN_DOLOR_NOMBRE);
     await expect(filaSinDolor).toBeVisible();
     await expect(filaSinDolor).not.toContainText(/Rodilla|Hombro|Lumbar|Molestia/i);

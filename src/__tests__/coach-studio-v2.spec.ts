@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -77,10 +78,6 @@ export function evaluateActividadSemaphore(
 }
 
 describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
   const criticalAlertsPath = path.resolve(
     __dirname,
     "../components/coach/critical-alerts-inbox.tsx"
@@ -102,7 +99,7 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     "../../supabase/migrations/20261017100000_alertas_historial_dolor_quick_swap.sql"
   );
 
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
+  const viewContent = fuenteInicio();
   const alertsContent = fs.readFileSync(criticalAlertsPath, "utf-8");
   const alertsDataContent = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/critical-alerts-data.ts"),

@@ -1,4 +1,5 @@
 import React from "react";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import fs from "node:fs";
@@ -212,7 +213,7 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
     });
 
     it("GIVEN CoachStudioView WHEN se renderiza la tabla de alumnos THEN expone el badge de alumno estancado (+30 días sin PR)", () => {
-      const studioCode = read("../components/coach/coach-studio-view.tsx");
+      const studioCode = fuenteInicio();
       // Badge de alumno estancado en la tabla y en la ficha
       expect(studioCode).toContain("30 d sin récord");
       expect(studioCode).toContain("Alumno estancado (+30 días sin PR");

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -7,10 +8,6 @@ import {
 } from "@/lib/strength-metrics";
 
 describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonomía Táctil (Issue #43 / GOZS-27)", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
   const criticalAlertsPath = path.resolve(
     __dirname,
     "../components/coach/critical-alerts-inbox.tsx"
@@ -32,7 +29,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     "../components/coach/studio-shell.tsx"
   );
 
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
+  const viewContent = fuenteInicio();
   const alertsContent = fs.readFileSync(criticalAlertsPath, "utf-8");
   const alertsDataContent = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/critical-alerts-data.ts"),

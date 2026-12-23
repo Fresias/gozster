@@ -41,6 +41,7 @@ export const CLASES_DE_PANTALLAS = [
   "sr-only",
   "text-danger-soft-foreground",
   "text-foreground",
+  "text-warning-soft-foreground",
   "touch-manipulation",
   "w-16",
   "w-56",

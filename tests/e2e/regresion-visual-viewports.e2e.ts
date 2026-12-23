@@ -286,7 +286,7 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
     // ─── UX-D: Directorio de Alumnos ───────────────────────────────────────
     await ejecutarEscenario(
       "UX-D",
-      "Directorio (DataTable de 15 Filas y Paginación)",
+      "Directorio (8 filas y «Ver todos los alumnos»)",
       async () => {
         await page.goto("/studio");
         await page.waitForLoadState("domcontentloaded");
@@ -298,6 +298,7 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
         // Verificar que hay filas de alumnos renderizadas en el directorio abierto por defecto
         const filas = dir.locator("tbody tr, [data-testid^='btn-ver-ficha-']");
         await expect(filas.first()).toBeVisible({ timeout: 15_000 });
+        await expect(dir.getByTestId("directorio-ver-todos")).toBeVisible();
       }
     );
 

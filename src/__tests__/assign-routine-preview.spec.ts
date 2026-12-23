@@ -1,4 +1,5 @@
 import * as React from "react";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -254,10 +255,7 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
     it("CoachStudioView monta AssignRoutinePreviewModal y conecta el rayito a la previsualización", async () => {
       const fs = await import("fs");
       const path = await import("path");
-      const studioViewCode = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-        "utf-8",
-      );
+      const studioViewCode = fuenteInicio();
 
       // Importa y monta AssignRoutinePreviewModal
       expect(studioViewCode).toContain("AssignRoutinePreviewModal");

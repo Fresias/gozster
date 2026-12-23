@@ -1,11 +1,12 @@
 import * as React from "react";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { filasDesdeHistorial, mejor1RM, type FilaMarca } from "@/lib/ficha-marcas";
+import { GraficoUnRM } from "@/components/coach/student-detail/grafico-1rm";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible } from "@/components/ui/collapsible";
 import { IconButton } from "@/components/ui/icon-button";
-import { ArrowDown, ArrowUp, HelpCircle } from "@/components/ui/icons";
+import { HelpCircle } from "@/components/ui/icons";
 import {
   Tooltip,
   TooltipTrigger,
@@ -50,79 +51,6 @@ export interface IslaMetricas1RMProps {
   canMoveDown?: boolean;
   canMoveLeft?: boolean;
   canMoveRight?: boolean;
-}
-
-interface SparklineSvgProps {
-  data: number[];
-  width?: number;
-  height?: number;
-  padding?: number;
-  unit?: string;
-  label: string;
-  testId?: string;
-}
-
-function SparklineSvg({
-  data,
-  width = 280,
-  height = 44,
-  padding = 8,
-  unit = "kg",
-  label,
-  testId,
-}: SparklineSvgProps) {
-  if (!data || data.length === 0) return null;
-
-  const min = Math.min(...data);
-  const max = Math.max(...data);
-  const range = max - min || 1;
-  const n = data.length;
-
-  const points = data.map((val, idx) => {
-    const x =
-      n > 1 ? padding + (idx / (n - 1)) * (width - 2 * padding) : width / 2;
-    const y = height - padding - ((val - min) / range) * (height - 2 * padding);
-    return {
-      x: Math.round(x * 10) / 10,
-      y: Math.round(y * 10) / 10,
-      val,
-    };
-  });
-
-  const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
-  const firstPoint = points[0]!;
-  const lastPoint = points[points.length - 1]!;
-  const areaPoints = `${firstPoint.x},${height - padding} ${polylinePoints} ${lastPoint.x},${height - padding}`;
-
-  return (
-    <svg
-      role="img"
-      aria-label={`${label}: de ${firstPoint.val} ${unit} a ${lastPoint.val} ${unit}`}
-      viewBox={`0 0 ${width} ${height}`}
-      className="h-11 w-full select-none overflow-visible"
-      data-testid={testId}
-    >
-      <title>{label}</title>
-      <desc>{`${label}: valores entre ${min} ${unit} y ${max} ${unit}`}</desc>
-      <polygon points={areaPoints} className="fill-primary" fillOpacity={0.12} />
-      <polyline
-        fill="none"
-        points={polylinePoints}
-        className="stroke-primary stroke-2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {points.map((p, idx) => (
-        <circle
-          key={idx}
-          cx={p.x}
-          cy={p.y}
-          r="3"
-          className="fill-primary stroke-card stroke-2"
-        />
-      ))}
-    </svg>
-  );
 }
 
 export function IslaMetricas1RM({
@@ -295,13 +223,13 @@ export function IslaMetricas1RM({
 
   // 1RM Epley por sesión del ejercicio mostrado (últimas 8 sesiones, P04)
   const serie1RM = React.useMemo(() => {
-    if (!Array.isArray(historialCargas) || !hay1RM) return [] as number[];
+    if (!Array.isArray(historialCargas) || !hay1RM) return [] as { fecha: string; kg: number }[];
     const asc = [...historialCargas].sort(
       (a, b) =>
         new Date(a.sesion?.fecha || (a as any).fecha || 0).getTime() -
         new Date(b.sesion?.fecha || (b as any).fecha || 0).getTime()
     );
-    const out: number[] = [];
+    const out: { fecha: string; kg: number }[] = [];
     for (const entry of asc) {
       if (!Array.isArray(entry.series)) continue;
       let best = 0;
@@ -312,7 +240,7 @@ export function IslaMetricas1RM({
           best = Math.max(best, estimar1RM(s.peso_kg, reps, "epley"));
         }
       }
-      if (best > 0) out.push(Math.round(best * 10) / 10);
+      if (best > 0) out.push({ fecha: entry.sesion?.fecha ?? "", kg: Math.round(best * 10) / 10 });
     }
     return out.slice(-8);
   }, [historialCargas, ejercicioLider, hay1RM]);
@@ -337,9 +265,18 @@ export function IslaMetricas1RM({
         // OPT-03: el 1RM es de todo el historial (marcas del servidor, decisión de Gabriel); la progresión y
         // los gráficos siguen sobre las sesiones cargadas y se aclara sobre cuántas.
         meta={
-          historialCargas.length > 0
-            ? `últimos 2 meses · ${historialCargas.length === 1 ? "progresión sobre la última sesión cargada" : `progresión sobre las últimas ${historialCargas.length} sesiones cargadas`}`
-            : "últimos 2 meses"
+          historialCargas.length === 0 ? (
+            "últimos 2 meses"
+          ) : (
+            // A la vista va lo corto; el lector de pantalla recibe la aclaración completa.
+            <>
+              <span className="sr-only">
+                {`últimos 2 meses · progresión sobre ${historialCargas.length === 1 ? "la " : "las "}`}
+              </span>
+              {historialCargas.length === 1 ? "última sesión" : `últimas ${historialCargas.length} sesiones`}
+              <span className="sr-only">{historialCargas.length === 1 ? " cargada" : " cargadas"}</span>
+            </>
+          )
         }
         isCollapsed={isCollapsed}
         onToggleCollapse={onToggleCollapse}
@@ -371,9 +308,9 @@ export function IslaMetricas1RM({
           </div>
         }
       >
-        <div className="grid gap-6 p-4 sm:grid-cols-2">
+        <div className="s-isla-cuerpo grid gap-x-8 gap-y-4 sm:grid-cols-2">
           {/* Columna izquierda: 1RM estimado del ejercicio líder (Epley) + sparkline por sesión */}
-          <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-1">
             <p className="s-t-label m-0 text-subtle-foreground">
               1RM estimado{hay1RM ? ` · ${ejercicioLider}` : ""}
             </p>
@@ -384,8 +321,13 @@ export function IslaMetricas1RM({
               {hay1RM ? fmtKg(maxEpley) : "—"}
             </div>
 
+            {serie1RM.length >= 2 && (
+              <GraficoUnRM puntos={serie1RM} ejercicio={ejercicioLider} />
+            )}
+
             {/* "Fórmula Epley · ver detalle": detalle de ambas fórmulas (P06) */}
             <Collapsible
+              className="s-colapsa--texto"
               open={formulasOpen}
               onOpenChange={setFormulasOpen}
               title={<span className="s-t-sec text-muted-foreground">Fórmula Epley · ver detalle</span>}
@@ -437,33 +379,8 @@ export function IslaMetricas1RM({
               </div>
             </Collapsible>
 
-            {serie1RM.length >= 2 && (
-              <div className="mt-2 max-w-[280px] text-foreground" data-testid="grafico-1rm-sesiones">
-                <div className="flex items-stretch gap-2">
-                  <div
-                    className="s-t-sec flex flex-col justify-between tabular-nums text-subtle-foreground"
-                    aria-hidden="true"
-                    data-testid="eje-y-1rm"
-                  >
-                    <span>{fmtKg(Math.max(...serie1RM))}</span>
-                    <span>{fmtKg(Math.min(...serie1RM))}</span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <SparklineSvg
-                      data={serie1RM}
-                      label={`1RM Epley por sesión · ${ejercicioLider}`}
-                      testId="sparkline-1rm-sesiones"
-                    />
-                  </div>
-                </div>
-                <p className="s-t-sec m-0 mt-1 text-right text-subtle-foreground" data-testid="eje-x-1rm">
-                  Sesiones (últimas {serie1RM.length})
-                </p>
-              </div>
-            )}
-
             {pesoCorporalActual ? (
-              <p data-testid="evolucion-peso-corporal" className="s-t-sec m-0 mt-3 tabular-nums text-muted-foreground">
+              <p data-testid="evolucion-peso-corporal" className="s-t-sec m-0 tabular-nums text-muted-foreground">
                 Peso corporal · {fmtKg(pesoCorporalActual)}
               </p>
             ) : null}
@@ -481,21 +398,22 @@ export function IslaMetricas1RM({
                   <li
                     key={ej.ejercicioNombre || idx}
                     data-testid={`ejercicio-prog-${idx}`}
-                    className="flex items-center gap-3 py-3"
+                    className="flex items-center gap-3 py-2.5"
                     title={`${ej.gananciaKg > 0 ? "+" : ""}${formatearNumero(ej.gananciaKg)} kg en 2 meses`}
                   >
-                    <span className="s-t-body min-w-0 flex-1 truncate text-foreground">{ej.nombre}</span>
+                    <span className="s-t-body min-w-0 flex-1 leading-tight text-foreground">{ej.nombre}</span>
                     <span className="s-t-num whitespace-nowrap text-muted-foreground">
                       {String(ej.inicioKg).replace(".", ",")} {"\u2192"} {String(ej.actualKg).replace(".", ",")} kg
                     </span>
                     <Badge
                       variant={sube ? "success" : baja ? "destructive" : "secondary"}
-                      className="min-w-[60px] justify-center tabular-nums"
+                      className="min-w-[60px] shrink-0 justify-center tabular-nums"
                     >
-                      {sube ? <ArrowUp className="s-ic s-ic-16" aria-hidden="true" /> : null}
-                      {baja ? <ArrowDown className="s-ic s-ic-16" aria-hidden="true" /> : null}
                       <span className="s-sr">{sube ? "Sube " : baja ? "Baja " : ""}</span>
-                      {formatearPorcentaje(Math.abs(ej.cambioPct), 0)}
+                      {/* El signo va por CSS: el lector de pantalla ya dice «Sube» o «Baja». */}
+                      <span className={sube ? "before:content-['+']" : baja ? "before:content-['−']" : undefined}>
+                        {formatearPorcentaje(Math.abs(ej.cambioPct), 0)}
+                      </span>
                     </Badge>
                   </li>
                 );

@@ -120,7 +120,6 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
           planesMembresia: [],
           cobros: [],
         }}
-        initialAlumnosExpanded={true}
         userRole="ADMIN"
       />,
     );
@@ -128,7 +127,9 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
     // GOZS-1389: antes de que responda el RPC de KPIs, la cifra es un hueco (no un «$0» que no es dato);
     // el «$0» real tras la carga se cubre en studio-kpis-sin-cero-falso-gozs-1389.spec.tsx.
     expect(html).toContain('data-testid="kpi-cargando"');
-    expect(html).toContain("Mostrando 0 de 0");
+    expect(html).toMatch(/data-testid="chip-filtro-todos"[^>]*>Todos\s*<span[^>]*>0<\/span>/);
+    expect(html).toContain("No tenés alumnos activos");
+    expect(html).not.toContain('data-testid="directorio-mostrando"');
     expect(html).not.toContain("Celeste");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });

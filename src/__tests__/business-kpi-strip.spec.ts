@@ -1,11 +1,12 @@
 import fs from "node:fs";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { esSinEntrenar7d } from "@/lib/sin-entrenar";
 import { DEMO_GIMNASIO, DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 const read = (p: string) => fs.readFileSync(path.resolve(__dirname, p), "utf-8");
-const view = read("../components/coach/coach-studio-view.tsx");
+const view = fuenteInicio();
 const strip = read("../components/coach/business-kpi-strip.tsx");
 
 describe("GOZS-136: franja de 4 KPIs de negocio", () => {
@@ -15,8 +16,8 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
     expect(view).not.toContain("RetentionKpiCards");
   });
 
-  it("el click despliega la tabla y aplica el filtro", () => {
-    expect(view).toMatch(/setIsAlumnosExpanded\(true\);\s*setSinEntrenarFilter\(true\);/);
+  it("el click aplica el filtro en la tabla (siempre abierta)", () => {
+    expect(view).toMatch(/onSinEntrenarClick=\{\(\) => \{\s*setSinEntrenarFilter\(true\);\s*setCurrentPage\(1\);/);
     expect(view).toContain("!sinEntrenarFilter || (kpis?.sin_entrenar_7d_ids ?? []).includes(a.id)");
     expect(view).toContain("sin_entrenar_7d_ids");
     expect(view).toContain("Sin entrenar +7 días");

@@ -4,7 +4,7 @@ import { esperarPestanaElegida, pestanaPorTestId, ROL_PESTANA } from "./helpers/
 
 /**
  * GOZS-1492 · Jerarquía visual en Studio.
- * - Inicio: «Para revisar» y «Clases de hoy» se destacan sobre el resto de las tarjetas.
+ * - Inicio: «Para revisar» y «Clases de hoy» van antes que el directorio, y «Para revisar» ocupa más ancho.
  * - Rutinas: «Mis Plantillas» es la primera pestaña y abre activa.
  * - Tarjeta de rutina: cambia al pasar el mouse y al enfocar con teclado.
  * Escenario trampa: el contraste (WCAG 2.1 AA) se mide en el navegador, en tema claro y oscuro.
@@ -87,25 +87,18 @@ for (const tema of ["light", "dark"] as TemaStudio[]) {
       await prepararStudio(page, tema);
     });
 
-    test("Inicio: «Para revisar» y «Clases de hoy» se destacan y cumplen AA", async ({ page }, info) => {
+    test("Inicio: «Para revisar» y «Clases de hoy» van primero y cumplen AA", async ({ page }, info) => {
       await abrirStudio(page, "/studio");
-      const fondo = await fondoPagina(page);
-      const normal = await caja(page.getByTestId("alumnos-directory"));
+      const posicion = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+      await expect(page.getByTestId("alumnos-directory")).toBeVisible();
 
       for (const id of ["para-revisar-hoy-container", "clases-hoy-container"]) {
         const tarjeta = page.getByTestId(id);
         await expect(tarjeta).toBeVisible();
-        const d = await caja(tarjeta);
 
-        // Se destaca respecto de una tarjeta común del mismo Inicio.
-        expect(d.bordeArriba, `${id}: filete superior`).toBeGreaterThan(normal.bordeArriba);
-        expect(d.colorBorde, `${id}: borde`).not.toBe(normal.colorBorde);
-        expect(d.sombra, `${id}: elevación`).not.toBe(normal.sombra);
-
-        // WCAG 1.4.11 (no texto, 3:1): el borde y el filete se distinguen del fondo y de la tarjeta.
-        expect(contraste(d.colorBordeArriba, fondo), `${id}: filete vs fondo`).toBeGreaterThanOrEqual(3);
-        expect(contraste(d.colorBordeArriba, d.fondo), `${id}: filete vs tarjeta`).toBeGreaterThanOrEqual(3);
-        expect(contraste(d.colorBorde, fondo), `${id}: borde vs fondo`).toBeGreaterThanOrEqual(3);
+        // La jerarquía la da el lugar: arriba del directorio.
+        const d = await posicion(id);
+        expect(d.y + d.height, `${id}: antes del directorio`).toBeLessThanOrEqual((await posicion("alumnos-directory")).y);
 
         // WCAG 1.4.3 (texto, 4,5:1) sobre todo el texto visible de la tarjeta.
         const textos = await textosVisibles(tarjeta);
@@ -114,6 +107,11 @@ for (const tema of ["light", "dark"] as TemaStudio[]) {
           expect(contraste(t.color, t.fondo), `${id}: «${t.texto}»`).toBeGreaterThanOrEqual(4.5);
         }
       }
+
+      // Lado a lado, lo que hay que revisar lleva más ancho que la agenda.
+      const [revisar, clases] = [await posicion("para-revisar-hoy-container"), await posicion("clases-hoy-container")];
+      expect(revisar.x).toBeLessThan(clases.x);
+      expect(revisar.width).toBeGreaterThan(clases.width);
 
       const bloque = page.getByTestId("para-revisar-hoy-container").locator("xpath=../..");
       await info.attach(`inicio-${tema}.png`, {

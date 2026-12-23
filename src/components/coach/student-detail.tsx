@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   X,
   ArrowRightLeft,
-  ArrowLeft,
   ArrowRight,
   Plus,
   MoreHorizontal,
@@ -58,7 +57,6 @@ import type {
   PlanEntrenamiento,
 } from "@/types/database.types";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   StudioButton,
@@ -106,7 +104,6 @@ import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { AgregarActividadModal } from "@/components/coach/agregar-actividad-modal";
 import type { ActividadSelector } from "@/components/coach/actividades-frecuencia-selector";
 import { derivarMembresiaPorActividad } from "@/lib/membresia-por-actividad";
-import { ActivityLabels } from "@/components/coach/activity-labels";
 import { derivarLabelsActividadAlumno } from "@/lib/alumno-actividades";
 import { esUuid } from "@/lib/athlete/uuid";
 import {
@@ -124,6 +121,8 @@ import {
   derivarMontoSuscripcion,
 } from "@/lib/alumno-ficha";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
+import { IdentidadFicha } from "@/components/coach/student-detail/identidad-ficha";
+import { ResumenFicha } from "@/components/coach/student-detail/resumen-ficha";
 import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import {
   esEntrenadorDeApoyo,
@@ -133,11 +132,10 @@ import {
 } from "@/lib/entrenador-apoyo";
 import { claveDia, horaLocal } from "@/lib/clases";
 import { resumenCuestionario } from "@/lib/cuestionario-inicial";
-import { diaSemanaCorto, diasCalendarioAr, fechaCorta, fechaHora, mesAnioCorto } from "@/lib/fechas-ar";
-import { CUOTA, estadoCuotaDe } from "@/lib/estado-cuota";
-import { formatearDinero, iniciales } from "@/lib/formato";
+import { diaSemanaCorto, diasCalendarioAr, fechaCorta, fechaDiaMes, fechaHora } from "@/lib/fechas-ar";
+import { CUOTA, estadoCuotaDe, type EstadoCuota } from "@/lib/estado-cuota";
+import { formatearDinero } from "@/lib/formato";
 import { CuotaBadge } from "@/components/coach/cuota-badge";
-import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
 import { mensajeDeError } from "@/lib/mensaje-error";
 
 const TEST_IDS_PAGO = {
@@ -212,7 +210,7 @@ export interface StudentDetailProps {
 /**
  * GOZS-1375 · Cascada de entrada de la ficha (13-transiciones-vista.css §4b). Solo durante `ficha-entra`
  * cada bloque toma su propio `view-transition-name` (`--s-vt-bloque`) y su paso (`data-vt-cascada`):
- * cabecera 0 → últimas sesiones 1 → rutina 2 → salud 3 → el resto 4. Se hace por CSS y no con un
+ * cabecera 0 → resumen 1 → rutina 2 → salud 3 → el resto 4. Se hace por CSS y no con un
  * <ViewTransition> por bloque porque los bloques viven dentro de la grilla y de un <div> que entra con
  * la ficha: un límite anidado debajo de un nodo que se inserta no dispara `enter`.
  */
@@ -518,7 +516,9 @@ export function StudentDetail({
       if (dias <= 0) return { fechaGrupo: "HOY", horaOFecha: `Hoy, ${horaLocal(d)}` };
       if (dias === 1) return { fechaGrupo: "AYER", horaOFecha: "Ayer" };
       if (dias < 7) return { fechaGrupo: "ESTA SEMANA", horaOFecha: diaSemanaCorto(d) };
-      return { fechaGrupo: "ANTERIORES", horaOFecha: fechaCorta(d) };
+      // El año solo hace falta cuando no es el de hoy.
+      const mismoAnio = claveDia(d).slice(0, 4) === claveDia(ahora).slice(0, 4);
+      return { fechaGrupo: "ANTERIORES", horaOFecha: mismoAnio ? fechaDiaMes(d) : fechaCorta(d) };
     };
     const eventos: Array<ActivityFeedItem & { ts: number }> = [];
     (effectiveHistorialCargas ?? []).forEach((entry, idx) => {
@@ -550,7 +550,6 @@ export function StudentDetail({
     }
     return eventos
       .sort((a, b) => b.ts - a.ts)
-      .slice(0, 6)
       .map(({ ts: _ts, ...e }) => e);
   }, [effectiveHistorialCargas, chatActivePainAlert]);
 
@@ -949,15 +948,16 @@ export function StudentDetail({
     return base;
   }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion, sinPlanComercialReal, estadoAlumnoVista]);
 
-  const headerPaymentBadge = React.useMemo(() => {
+  /** Estado de la cuota de la insignia del encabezado y del resumen. */
+  const estadoCuotaFicha = React.useMemo<EstadoCuota>(() => {
     if (sinPlanComercialReal) {
-      return <CuotaBadge estado="SIN_PLAN" data-testid="badge-sin-plan" />;
+      return "SIN_PLAN";
     }
     if (alumno.estado_membresia === "BAJA" || alumno.estado_membresia === "INACTIVA") {
-      return <CuotaBadge estado={estadoCuotaDe(alumno.estado_membresia)} />;
+      return estadoCuotaDe(alumno.estado_membresia);
     }
     if (pagoRegistradoEnSesion) {
-      return <CuotaBadge estado="AL_DIA" />;
+      return "AL_DIA";
     }
     if (cobroItem) {
       const esVenc =
@@ -966,34 +966,40 @@ export function StudentDetail({
           cobroItem.fechaVencimiento.slice(0, 10) < hoyIsoAr &&
           cobroItem.estado !== "PAGADO");
       if (esVenc) {
-        return <CuotaBadge estado="VENCIDA" />;
+        return "VENCIDA";
       }
       if (cobroItem.estado === "PENDIENTE") {
-        return <CuotaBadge estado="POR_VENCER" />;
+        return "POR_VENCER";
       }
     }
     if (estadoAlumnoVista) {
       if (estadoAlumnoVista.estado === "VENCIDA") {
-        return <CuotaBadge estado="VENCIDA" />;
+        return "VENCIDA";
       }
       if (estadoAlumnoVista.estado === "PENDIENTE") {
-        return <CuotaBadge estado="POR_VENCER" />;
+        return "POR_VENCER";
       }
       if (estadoAlumnoVista.estado === "EN_PAUSA") {
-        return <CuotaBadge estado="EN_PAUSA" />;
+        return "EN_PAUSA";
       }
       if (estadoAlumnoVista.estado === "SIN_CONTRATACION") {
-        return <CuotaBadge estado="SIN_PLAN" data-testid="badge-sin-plan" />;
+        return "SIN_PLAN";
       }
       if (estadoAlumnoVista.al_dia === true) {
-        return <CuotaBadge estado="AL_DIA" />;
+        return "AL_DIA";
       }
     }
     if (cobroItem?.estado === "PAGADO") {
-      return <CuotaBadge estado="AL_DIA" />;
+      return "AL_DIA";
     }
-    return <CuotaBadge estado={estadoCuotaDe(alumno.estado_membresia)} />;
+    return estadoCuotaDe(alumno.estado_membresia);
   }, [sinPlanComercialReal, alumno.estado_membresia, pagoRegistradoEnSesion, cobroItem, hoyIsoAr, estadoAlumnoVista]);
+  const headerPaymentBadge = (
+    <CuotaBadge
+      estado={estadoCuotaFicha}
+      data-testid={estadoCuotaFicha === "SIN_PLAN" ? "badge-sin-plan" : undefined}
+    />
+  );
 
   const montoSuscripcion = React.useMemo(() => {
     return derivarMontoSuscripcion({
@@ -1142,7 +1148,7 @@ export function StudentDetail({
 
   const DEFAULT_LAYOUT_COLUMNS_V2: LayoutColumns = {
     left: ["routine_workbench", "metricas_1rm"],
-    right: ["salud_anamnesis", "activity_feed", "administracion"],
+    right: ["salud_anamnesis", "administracion", "activity_feed"],
   };
 
   const DEFAULT_ISLAND_ORDER = [
@@ -1150,8 +1156,8 @@ export function StudentDetail({
     "routine_workbench",
     "metricas_1rm",
     "salud_anamnesis",
-    "activity_feed",
     "administracion",
+    "activity_feed",
   ];
 
   interface CanvasRow {
@@ -1163,7 +1169,7 @@ export function StudentDetail({
   const DEFAULT_CANVAS_ROWS: CanvasRow[] = [
     { id: "row-timeline", items: ["timeline"] },
     { id: "row-left", items: ["routine_workbench", "metricas_1rm"] },
-    { id: "row-right", items: ["salud_anamnesis", "activity_feed", "administracion"] },
+    { id: "row-right", items: ["salud_anamnesis", "administracion", "activity_feed"] },
   ];
 
   const [layoutColumns, setLayoutColumns] = React.useState<LayoutColumns>(DEFAULT_LAYOUT_COLUMNS_V2);
@@ -1941,184 +1947,9 @@ export function StudentDetail({
       </Card>
   );
 
+  // Contenido de «Historial» y «Registros»: las pestañas las dibuja la isla de la rutina.
   const routineTabsNode = (
     <div className="space-y-4">
-      <StudioTabs
-        value={activeTab}
-        onChange={(value) => onTabChange(value as CoachStudioTab)}
-        aria-label="Pestañas de la ficha del alumno"
-        options={[
-          { value: "rutina_actual", label: "Rutina actual" },
-          { value: "historial_rutinas", label: `Historial de rutinas (${historialPlanes.length})` },
-          {
-            value: "registros_sesiones",
-            label: `Registros (${totalSesionesFicha ?? effectiveHistorialCargas.length})`,
-            testId: "tab-registros-sesiones",
-          },
-        ]}
-      />
-
-      {/* TAB 1: Rutina actual */}
-      {activeTab === "rutina_actual" && (
-        <div className="space-y-4">
-          {rutinaActiva ? (
-            <Card>
-              <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <CardTitle>
-                      {rutinaActiva.nombre}
-                    </CardTitle>
-                    {getPlanBadge(rutinaActiva.estado, rutinaActiva.fecha_fin)}
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Creado el{" "}
-                    {fechaCorta(rutinaActiva.created_at)}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <StudioButton
-                    variant="outline"
-                    size="sm"
-                    onClick={onOpenHistoricalLoads}
-                    
-                  >
-                    Ver cargas y RPE
-                  </StudioButton>
-                </div>
-              </CardHeader>
-
-              <CardContent className="space-y-4">
-                {rutinaActiva.comentarios && (
-                  <div className="rounded-md border border-border bg-muted p-3 text-xs text-muted-foreground">
-                    <span className="font-semibold text-foreground">
-                      Notas del entrenador:{" "}
-                    </span>
-                    {rutinaActiva.comentarios}
-                  </div>
-                )}
-
-                {/* Días y ejercicios */}
-                <div className="space-y-3">
-                  <h4 className="s-t-label">
-                    Estructura de la rutina ({currentPlanDias.length} Días)
-                  </h4>
-
-                  {currentPlanDias.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      Sin días cargados en esta rutina.
-                    </p>
-                  ) : (
-                    currentPlanDias.map((dia) => {
-                      const ejerciciosDelDia = ordenarPorPlan(
-                        ejerciciosEnRutina.filter((er) => er.dia_id === dia.id),
-                      );
-
-                      return (
-                        <div
-                          key={dia.id}
-                          className="rounded-lg border border-border bg-muted p-4"
-                        >
-                          <h5 className="text-sm font-semibold text-foreground">
-                            {dia.nombre}
-                          </h5>
-
-                          <div className="mt-3 divide-y divide-border">
-                            {ejerciciosDelDia.map((item) => {
-                              const ejercicioInfo = ejerciciosCatalogo.find(
-                                (e) => e.id === item.ejercicio_id,
-                              );
-
-                              return (
-                                <div
-                                  key={item.id}
-                                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs first:pt-0 last:pb-0"
-                                >
-                                  <div>
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-medium text-foreground">
-                                        {ejercicioInfo?.nombre ??
-                                          "Ejercicio personalizado"}
-                                      </span>
-                                      {item.es_superserie && (
-                                        <Badge
-                                          variant="warning"
-                                          className="text-xs"
-                                        >
-                                          {etiquetaSuperserieDelDia(ejerciciosDelDia, item)}
-                                        </Badge>
-                                      )}
-                                      {item.tempo_activo && item.tempo && (
-                                        <Badge
-                                          variant="outline"
-                                          className="border-neutral-soft-border text-neutral-soft-foreground text-xs"
-                                        >
-                                          Tempo {item.tempo}
-                                        </Badge>
-                                      )}
-                                      {item.force_rpe_required && (
-                                        <Badge
-                                          variant="outline"
-                                          className="border-warning-soft-border text-warning-soft-foreground text-xs"
-                                        >
-                                          RPE obligatorio
-                                        </Badge>
-                                      )}
-                                    </div>
-                                    {item.notas && (
-                                      <p className="text-xs text-muted-foreground">
-                                        {item.notas}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  <div className="flex items-center gap-3 font-mono text-xs">
-                                    <span className="rounded bg-secondary px-2 py-1">
-                                      {item.series} × {item.repeticiones}
-                                    </span>
-                                    {item.rpe_objetivo && (
-                                      <span className="s-t-strong">
-                                        RPE {item.rpe_objetivo}
-                                      </span>
-                                    )}
-                                    <span className="text-muted-foreground">
-                                      {item.descanso_segundos}s desc.
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  El alumno no tiene una rutina activa.
-                </p>
-                <div className="mt-4">
-                  <StudioButton
-                    variant="default"
-                    onClick={handleClonar}
-                    disabled={isCloning}
-                    
-                  >
-                    Clonar última rutina ahora
-                  </StudioButton>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      )}
-
       {/* TAB 2: Historial de rutinas */}
       {activeTab === "historial_rutinas" && (
         <div className="space-y-4">
@@ -2321,9 +2152,9 @@ export function StudentDetail({
               onChange={(value) => setFiltroRutinaRegistros(value)}
               aria-label="Filtro de rutina"
               options={[
-                { value: "TODAS", label: `Todas (${effectiveHistorialCargas.length})` },
-                { value: "ACTUAL", label: "Rutina activa" },
-                { value: "PASADAS", label: "Rutinas pasadas" },
+                { value: "TODAS", label: "Todas", badge: effectiveHistorialCargas.length },
+                { value: "ACTUAL", label: "Activa" },
+                { value: "PASADAS", label: "Pasadas" },
               ]}
             />
           </div>
@@ -2810,21 +2641,60 @@ export function StudentDetail({
       </Card>
   );
 
+  // «Últimas sesiones» vive en Registros. Conserva su lugar en la configuración de paneles: quien la había
+  // ocultado o plegado la sigue teniendo así.
+  const ultimasSesionesNode =
+    visibleIslands["timeline"] !== false ? (
+      <div data-testid="canvas-row-timeline" className="w-full min-w-0">
+        <IslaTimelineRibbon
+          historialCargas={effectiveHistorialCargas}
+          totalSesiones={totalSesionesFicha}
+          primeraSesionFecha={adherenciaFicha?.primera ?? null}
+          prsServidor={marcasFicha?.prs}
+          mejorPesoGlobal={mejorPesoGlobalFicha}
+          isCollapsed={!!collapsedIslands["timeline"]}
+          onToggleCollapse={() => toggleCollapseIsland("timeline")}
+        />
+      </div>
+    ) : null;
+
+  // Plan, vencimiento y monto de la membresía: los usan el resumen y la isla «Membresía».
+  const primeraContratacion = todasContratacionesAlumno[0];
+  const planPrincipal = primeraContratacion?.plan_membresia_id
+    ? planesCobros.find((p) => p.id === primeraContratacion.plan_membresia_id)
+    : undefined;
+  const nombrePlanReal =
+    cobroItem?.servicioNombre ||
+    planPrincipal?.nombre ||
+    (primeraContratacion?.actividad === "BOXEO"
+      ? "Boxeo"
+      : primeraContratacion?.actividad === "FUNCIONAL"
+      ? "Funcional"
+      : primeraContratacion?.tipo_servicio === "ASESORIA_ONLINE"
+      ? "Rutina online"
+      : undefined);
+  // GOZS-1423: una cuota pagada vence cuando termina la vigencia persistida de su contratación.
+  const fechaFinReal = (cobroItem ? vencimientoVisible(cobroItem) : null) ?? primeraContratacion?.fecha_fin ?? null;
+  const montoReal = cobroItem
+    ? montoSuscripcion.formateado
+    : primeraContratacion?.precio_pactado != null
+    ? formatearDinero(primeraContratacion.precio_pactado)
+    : undefined;
+
   const renderIsland = (islandId: string, index = 0, total = 6) => {
     const isTarget = dropTargetIslandId === islandId && draggedIslandId !== islandId;
     const isCollapsed = !!collapsedIslands[islandId];
 
-    const isTimeline = islandId === "timeline";
     const isLeft = layoutColumns.left.includes(islandId);
     const isRight = layoutColumns.right.includes(islandId);
-    const colList = isLeft ? layoutColumns.left : isRight ? layoutColumns.right : ["timeline"];
+    const colList = isLeft ? layoutColumns.left : isRight ? layoutColumns.right : [];
     const colIndex = colList.indexOf(islandId);
 
     const isSharedRow = false;
     const currentWidth = isLeft ? 67 : isRight ? 33 : 100;
 
-    const canMoveUp = isTimeline ? false : true;
-    const canMoveDown = isTimeline ? true : islandId === "administracion" ? false : true;
+    const canMoveUp = colIndex > 0;
+    const canMoveDown = colIndex < colList.length - 1;
     const canMoveLeft = isRight;
     const canMoveRight = isLeft;
 
@@ -2837,39 +2707,6 @@ export function StudentDetail({
     const onHide = () => toggleIslandVisibility(islandId);
 
     switch (islandId) {
-      case "timeline":
-        return (
-          <IslaTimelineRibbon
-            key="timeline"
-            historialCargas={effectiveHistorialCargas}
-            totalSesiones={totalSesionesFicha}
-            primeraSesionFecha={adherenciaFicha?.primera ?? null}
-            prsServidor={marcasFicha?.prs}
-            mejorPesoGlobal={mejorPesoGlobalFicha}
-            isCollapsed={isCollapsed}
-            onToggleCollapse={() => toggleCollapseIsland("timeline")}
-            isCanvasMode={isCanvasMode}
-            isDragTarget={isTarget}
-            onDragStart={handleDragStart("timeline")}
-            onDragOver={handleDragOver("timeline")}
-            onDragLeave={handleDragLeave("timeline")}
-            onDrop={handleDrop("timeline")}
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-            onMoveLeft={onMoveLeft}
-            onMoveRight={onMoveRight}
-            onSeparateRow={onSeparateRow}
-            onResizeWidth={onResizeWidth}
-            currentWidth={currentWidth}
-            isSharedRow={isSharedRow}
-            onHide={onHide}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            canMoveLeft={canMoveLeft}
-            canMoveRight={canMoveRight}
-          />
-        );
-
       case "activity_feed":
         return (
           <IslaActivityFeed
@@ -2937,6 +2774,7 @@ export function StudentDetail({
               <div className="space-y-4">
                 {/* P06: el heatmap de adherencia vive arriba de la pestaña Registros */}
                 {adherenciaNode}
+                {ultimasSesionesNode}
                 {routineTabsNode}
               </div>
             }
@@ -3002,6 +2840,13 @@ export function StudentDetail({
             onDragLeave={handleDragLeave("salud_anamnesis")}
             onDrop={handleDrop("salud_anamnesis")}
             cuestionarioNode={cuestionarioNode}
+            estadoCuestionario={
+              cuestionario
+                ? "Cuestionario inicial respondido"
+                : cuestionarioError || estadoFicha === "cargando"
+                  ? "Cuestionario inicial"
+                  : "Cuestionario inicial sin respuestas"
+            }
             painAlertsNode={<StudentPainAlerts alumnoId={alumno.id} onQuickSwap={onQuickSwap} />}
             dolorActivo={dolorLocal}
             evaDolorActual={dolorLocal?.eva ?? 0}
@@ -3036,38 +2881,7 @@ export function StudentDetail({
         );
 
       case "administracion": {
-        const primeraContratacion = todasContratacionesAlumno[0];
-        const planPrincipal = primeraContratacion?.plan_membresia_id
-          ? planesCobros.find((p) => p.id === primeraContratacion.plan_membresia_id)
-          : undefined;
-        const nombrePlanReal =
-          cobroItem?.servicioNombre ||
-          planPrincipal?.nombre ||
-          (primeraContratacion?.actividad === "BOXEO"
-            ? "Boxeo"
-            : primeraContratacion?.actividad === "FUNCIONAL"
-            ? "Funcional"
-            : primeraContratacion?.tipo_servicio === "ASESORIA_ONLINE"
-            ? "Rutina online"
-            : undefined);
-        // GOZS-1423: una cuota pagada vence cuando termina la vigencia persistida de su contratación.
-        const fechaFinReal = (cobroItem ? vencimientoVisible(cobroItem) : null) ?? primeraContratacion?.fecha_fin ?? null;
-        const montoReal = cobroItem
-          ? montoSuscripcion.formateado
-          : primeraContratacion?.precio_pactado != null
-          ? formatearDinero(primeraContratacion.precio_pactado)
-          : undefined;
-
         const entrenadorApoyoNode = (
-          <>
-            {gestionaPermisoMontos && (
-              <PermisoMontosPanel
-                nombre={alumno.nombre_completo || "Este entrenador"}
-                permitido={permisoMontos}
-                onCambiar={handleCambiarPermisoMontos}
-                initialConfirmDialogOpen={initialConfirmFinancieroOpen}
-              />
-            )}
             <EntrenadorApoyoPanel
               alumno={alumnoConApoyo}
               coaches={availableTransferCoaches}
@@ -3076,7 +2890,6 @@ export function StudentDetail({
               onAsignarApoyo={handleAsignarEntrenadorApoyo}
               onQuitarApoyo={handleQuitarEntrenadorApoyo}
             />
-          </>
         );
 
         return (
@@ -3114,6 +2927,21 @@ export function StudentDetail({
             }
             chatResponsableNode={chatPanelNode}
             entrenadorApoyoNode={entrenadorApoyoNode}
+            apoyoResumen={
+              alumnoConApoyo.profesor_apoyo_id
+                ? availableTransferCoaches.find((c) => c.id === alumnoConApoyo.profesor_apoyo_id)?.nombre ?? "Asignado"
+                : "Sin apoyo"
+            }
+            permisoMontosNode={
+              gestionaPermisoMontos ? (
+                <PermisoMontosPanel
+                  nombre={alumno.nombre_completo || "Este entrenador"}
+                  permitido={permisoMontos}
+                  onCambiar={handleCambiarPermisoMontos}
+                  initialConfirmDialogOpen={initialConfirmFinancieroOpen}
+                />
+              ) : undefined
+            }
             nivelVistaNode={nivelVistaNode}
             cuestionarioNode={cuestionarioNode}
             accesoNode={
@@ -3179,70 +3007,60 @@ export function StudentDetail({
 
   return (
     <div className="space-y-4">
-      {/* 1. Cabecera de la ficha (objetivo Ficha.html): avatar 48 px, nombre, estado en badges con texto
-             y tres acciones (Personalizar · Asignar rutina · Enviar mensaje) + menú «Más» con lo secundario */}
+      {/* 1. Cabecera de la ficha (objetivo Ficha.html): avatar, nombre, insignias con texto
+             y acciones (Asignar rutina · Enviar mensaje · Personalizar) + menú «Más» con lo secundario */}
       <div
         data-testid="student-detail-header"
-        className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5"
+        className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4"
         {...bloqueCascada("cabecera", 0)}
       >
-        <div className="flex min-w-0 items-center gap-4">
-          {/* GOZS-1490: «Volver» visible en todos los anchos; lleva a la pantalla de origen. */}
+        <IdentidadFicha
+          alumno={alumno}
+          onBack={onBack}
+          insigniaCuota={
+            puedeVerFinanzas ? (
+              headerPaymentBadge
+            ) : esApoyoViewer ? (
+              <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
+                Entrenador de apoyo
+              </Badge>
+            ) : null
+          }
+          zonaDolor={chatActivePainAlert ? chatActivePainAlert.zona || "articulación" : null}
+          modalidades={labelsActividad}
+          sinConexion={isOffline}
+        />
+
+        <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:gap-2">
           <StudioButton
+            type="button"
             variant="outline"
             size="sm"
-            onClick={onBack}
-            className="gap-1.5"
-            data-testid="ficha-volver-btn"
+            onClick={handleAsignarRutina}
+            className="flex-1 sm:flex-none"
+            data-testid="btn-asignar-rutina"
+            aria-label={`Asignar rutina a ${alumno.nombre_completo}`}
           >
-            <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
-            <span>Volver</span>
+            Asignar rutina
           </StudioButton>
 
-          {/* GOZS-1297: mismo `name` que el avatar de la fila del directorio (coach-studio-view.tsx): viaja al abrir. */}
-          <ViewTransition name={`alumno-avatar-${alumno.id}`} share="s-vt-compartido" default="none">
-            <Avatar className="h-12 w-12 shrink-0" data-testid="student-avatar">
-              <AvatarFallback
-                className="bg-muted text-foreground font-semibold text-sm"
-                aria-label={alumno.nombre_completo}
-              >
-                {iniciales(alumno.nombre_completo)}
-              </AvatarFallback>
-            </Avatar>
-          </ViewTransition>
+          {/* Acción primaria única de la vista */}
+          <StudioButton
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => {
+              onOpenChat?.();
+              openChatForAlumno(alumno.id);
+            }}
+            className="flex-1 gap-2 sm:flex-none"
+            data-testid="enviar-mensaje-btn"
+            aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}
+          >
+            <MessageSquare className="s-ic s-ic-16 max-sm:hidden" aria-hidden="true" />
+            Enviar mensaje
+          </StudioButton>
 
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              {/* GOZS-1375: mismo `name` que el nombre de la fila del directorio: viaja al abrir. */}
-              <ViewTransition name={`alumno-nombre-${alumno.id}`} share="s-vt-compartido" default="none">
-                <h1 className="s-t-d m-0">
-                  {alumno.nombre_completo}
-                </h1>
-              </ViewTransition>
-              <ActivityLabels labels={labelsActividad} />
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
-              {puedeVerFinanzas ? (
-                headerPaymentBadge
-              ) : esApoyoViewer ? (
-                <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
-                  Entrenador de apoyo
-                </Badge>
-              ) : null}
-              {chatActivePainAlert && (
-                <Badge variant="warning">Dolor en {(chatActivePainAlert.zona || "articulación").toLowerCase()}</Badge>
-              )}
-              {isOffline && <Badge variant="warning">Sin conexión</Badge>}
-              <span className="truncate">
-                {alumno.email ?? "Sin email"}
-                {alumno.telefono && <span data-testid="ficha-telefono"> · {alumno.telefono}</span>} · alumno desde{" "}
-                {mesAnioCorto(alumno.created_at)}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
           {/* Personalizar layout (Modo Canvas) como botón de ícono (D3) */}
           <StudioButton
             type="button"
@@ -3261,35 +3079,6 @@ export function StudentDetail({
             title="Personalizar"
           >
             <LayoutGrid className="s-ic s-ic-16" aria-hidden="true" />
-          </StudioButton>
-
-          <StudioButton
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleAsignarRutina}
-            
-            data-testid="btn-asignar-rutina"
-            aria-label={`Asignar rutina a ${alumno.nombre_completo}`}
-          >
-            Asignar rutina
-          </StudioButton>
-
-          {/* Acción primaria única de la vista */}
-          <StudioButton
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={() => {
-              onOpenChat?.();
-              openChatForAlumno(alumno.id);
-            }}
-            className="gap-2"
-            data-testid="enviar-mensaje-btn"
-            aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}
-          >
-            <MessageSquare className="s-ic s-ic-16" aria-hidden="true" />
-            Enviar mensaje
           </StudioButton>
 
           {/* Acciones complementarias (menú Más) */}
@@ -3459,18 +3248,31 @@ export function StudentDetail({
         </div>
       )}
 
+      <div {...bloqueCascada("resumen", 1)}>
+        <ResumenFicha
+          cuota={
+            puedeVerFinanzas
+              ? {
+                  estado: estadoCuotaFicha,
+                  plan: tienePlanComercialReal ? nombrePlanReal : undefined,
+                  vencimiento: fechaFinReal,
+                  monto: tienePlanComercialReal ? montoReal : undefined,
+                }
+              : null
+          }
+          historialCargas={effectiveHistorialCargas}
+          totalSesiones={totalSesionesFicha}
+          primeraSesionFecha={adherenciaFicha?.primera ?? null}
+          mejoresServidor={marcasFicha?.mejores}
+          dolor={dolorLocal}
+        />
+      </div>
+
       {/* Canvas Modular de Islas Autónomas y Colapsables con Layout en 2 Columnas Balanceado (GOZS-395) */}
       <div
         data-testid="student-detail-modular-canvas"
-        className="space-y-4 pt-2 max-w-full overflow-x-hidden"
+        className="space-y-4 pt-1 max-w-full overflow-x-hidden"
       >
-        {/* Upper Timeline Ribbon (Sesiones) */}
-        {visibleIslands["timeline"] !== false && (
-          <div data-testid="canvas-row-timeline" className="w-full min-w-0" {...bloqueCascada("timeline", 1)}>
-            {renderIsland("timeline", 0, 1)}
-          </div>
-        )}
-
         {/* Grilla balanceada en 2 columnas en desktop (≥ 960px) y 1 columna en < 960px */}
         <div
           data-testid="student-detail-grid-columns"
@@ -3527,7 +3329,7 @@ export function StudentDetail({
 
           <DialogBody>
             {[
-              { id: "timeline", title: "Sesiones", desc: "Cronología de sesiones y cargas pico", icon: Timer },
+              { id: "timeline", title: "Sesiones", desc: "Últimas sesiones, en la pestaña Registros", icon: Timer },
               { id: "activity_feed", title: "Actividad", desc: "Eventos, cobros y mensajes en vivo", icon: ClipboardList },
               { id: "routine_workbench", title: "Rutina", desc: "Rutina activa, pasadas y registros", icon: Dumbbell },
               { id: "metricas_1rm", title: "Cargas y 1RM", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },

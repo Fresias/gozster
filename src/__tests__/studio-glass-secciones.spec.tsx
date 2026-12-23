@@ -163,7 +163,7 @@ describe("Fase 4 · las acciones de fila no se van bajo el dedo", () => {
   });
 
   it("los dos usos reales pasan las acciones de siempre como hijo (son las que responden al toque)", () => {
-    for (const ruta of ["src/components/coach/coach-studio-view.tsx", "src/components/coach/cobros-panel.tsx"]) {
+    for (const ruta of ["src/components/coach/directorio/columnas-alumnos.tsx", "src/components/coach/cobros-panel.tsx"]) {
       const pantalla = leer(ruta);
       expect(pantalla, ruta).toMatch(/<StudioRowActions\b[\s\S]*?<\/StudioRowActions>/);
     }

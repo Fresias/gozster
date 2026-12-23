@@ -210,7 +210,7 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
     }
     expect(enFila).toEqual([]);
     // Celdas de tabla (Alumnos y Cobros): el único envoltorio es el de acciones de fila.
-    for (const archivo of ["coach-studio-view.tsx", "cobros-panel.tsx"]) {
+    for (const archivo of ["directorio/columnas-alumnos.tsx", "cobros-panel.tsx"]) {
       const src = fuente(archivo);
       for (const m of src.matchAll(/\bcell:\s*\(/g)) {
         const celda = src.slice(m.index, src.indexOf("\n      },\n", m.index));
@@ -225,7 +225,7 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
   });
 
   it("acciones de fila: Alumnos y Cobros montan el grupo de vidrio solo en la fila señalada", () => {
-    const alumnos = fuente("coach-studio-view.tsx");
+    const alumnos = fuente("directorio/columnas-alumnos.tsx");
     const cobros = fuente("cobros-panel.tsx");
     for (const src of [alumnos, cobros]) {
       expect(src.match(/<StudioRowActions\b/g)).toHaveLength(1);

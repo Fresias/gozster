@@ -78,9 +78,18 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
       expect(html).toContain('data-testid="isla-activity-feed"');
       expect(html).toContain('data-testid="isla-administrativa"');
 
-      // Upper ribbon de timeline arriba
-      expect(html).toContain('data-testid="canvas-row-timeline"');
-      expect(html).toContain('data-testid="isla-timeline-ribbon"');
+      // Membresía en segundo lugar de la columna derecha, después de Salud y antes de Actividad
+      const lugar = (id: string) => html.indexOf(`data-testid="${id}"`);
+      expect(lugar("isla-salud-anamnesis")).toBeLessThan(lugar("isla-administrativa"));
+      expect(lugar("isla-administrativa")).toBeLessThan(lugar("isla-activity-feed"));
+
+      // Arriba va el resumen; las últimas sesiones pasaron a la pestaña Registros
+      expect(html).toContain('data-testid="ficha-resumen"');
+      expect(lugar("ficha-resumen")).toBeLessThan(lugar("student-detail-grid-columns"));
+      expect(html).not.toContain('data-testid="canvas-row-timeline"');
+      const registros = renderToStaticMarkup(<StudentDetail {...defaultProps} activeTab="registros_sesiones" />);
+      expect(registros).toContain('data-testid="canvas-row-timeline"');
+      expect(registros).toContain('data-testid="isla-timeline-ribbon"');
     });
   });
 
@@ -263,6 +272,7 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
         <StudentDetail
           {...defaultProps}
           alumno={alumnoSinCoach}
+          activeTab="registros_sesiones"
           rutinaActiva={null}
           historialPlanes={[]}
         />

@@ -72,27 +72,26 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
     expect(cortados, "nombres truncados con la columna Rutina sobrada").toEqual([]);
   });
 
-  test("Inicio: los avatares apilados muestran las iniciales enteras", async ({ page }) => {
+  test("Inicio: los avatares de «Sin entrenar» muestran las iniciales enteras", async ({ page }) => {
     await abrirInicio(page);
-    const pila = page.getByTestId("seccion-sin-entrenar").locator(".s-avatares");
-    await expect(pila).toBeVisible();
-    const tapadas = await pila.evaluate((el) => {
-      const avatares = Array.from(el.children) as HTMLElement[];
-      const problemas: string[] = [];
-      avatares.forEach((av, i) => {
-        const siguiente = avatares[i + 1];
-        if (!siguiente) return;
+    await page.getByTestId("revisar-filtro-sin_entrenar").click();
+    // Ya no van apilados: uno por fila de «Para revisar hoy».
+    const filas = page.getByTestId("para-revisar-hoy-list").getByTestId("revisar-item-sin-entrenar");
+    await expect(filas.first()).toBeVisible();
+    const avatares = filas.locator(".s-avatar");
+    await expect(avatares).toHaveCount(await filas.count());
+    const tapadas = await avatares.evaluateAll((els) =>
+      els.flatMap((av) => {
         const rango = document.createRange();
         // El texto, no la caja de `AvatarFallback`, que ocupa todo el círculo.
         rango.selectNodeContents(document.createTreeWalker(av, NodeFilter.SHOW_TEXT).nextNode()!);
         const letras = rango.getBoundingClientRect();
-        // El de la derecha pinta encima: su anillo (box-shadow) ocupa 2 px por fuera de su caja.
-        const anillo = parseFloat(getComputedStyle(siguiente).boxShadow.match(/(\d+(?:\.\d+)?)px\s*$/)?.[1] ?? "0");
-        const borde = siguiente.getBoundingClientRect().left - anillo;
-        if (letras.right > borde) problemas.push(`${av.textContent}: ${letras.right.toFixed(1)} > ${borde.toFixed(1)}`);
-      });
-      return problemas;
-    });
+        const caja = av.getBoundingClientRect();
+        const nombre = av.parentElement!.querySelector(".s-persona__nombre")!.getBoundingClientRect();
+        const entra = letras.left >= caja.left && letras.right <= caja.right && caja.right <= nombre.left;
+        return entra ? [] : [`${av.textContent}: ${letras.left.toFixed(1)}–${letras.right.toFixed(1)} en ${caja.left.toFixed(1)}–${caja.right.toFixed(1)}`];
+      }),
+    );
     expect(tapadas).toEqual([]);
   });
 

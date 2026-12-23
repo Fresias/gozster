@@ -3,7 +3,7 @@ import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CreditCard, ClipboardList, MessageSquare, Settings } from "@/components/ui/icons";
+import { CreditCard, ClipboardList, MessageSquare, Plus, Settings } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { MontoOculto } from "@/components/coach/monto-oculto";
@@ -38,6 +38,10 @@ export interface IslaAdministrativaProps {
   clasesFijasNode?: React.ReactNode;
   chatResponsableNode?: React.ReactNode;
   entrenadorApoyoNode?: React.ReactNode;
+  /** Quién apoya hoy, a la derecha de la fila plegada. */
+  apoyoResumen?: string;
+  /** Permiso para ver montos: solo aparece cuando la ficha es de alguien del equipo. */
+  permisoMontosNode?: React.ReactNode;
   nivelVistaNode?: React.ReactNode;
   cuestionarioNode?: React.ReactNode;
   accesoNode?: React.ReactNode;
@@ -87,6 +91,8 @@ export function IslaAdministrativa({
   clasesFijasNode,
   chatResponsableNode,
   entrenadorApoyoNode,
+  apoyoResumen = "Sin apoyo",
+  permisoMontosNode,
   nivelVistaNode,
   cuestionarioNode,
   accesoNode,
@@ -130,6 +136,14 @@ export function IslaAdministrativa({
   // pestaña queda a la vista (gestión desplegada y pestaña activa) y después queda montado.
   const [gestionAbierta, setGestionAbierta] = React.useState(false);
   const [clasesFijasVistas, setClasesFijasVistas] = React.useState(false);
+  const gestionRef = React.useRef<HTMLDivElement>(null);
+  const verHistorial = () => {
+    onVerHistorialPagos?.();
+    setActiveTab("pagos");
+    setGestionAbierta(true);
+    // Con el panel ya abierto en el DOM: en celular queda debajo del pliegue.
+    requestAnimationFrame(() => gestionRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
+  };
   const pestanaClasesFijas = ocultarFinanzas ? "config" : "contratacion";
   React.useEffect(() => {
     if (gestionAbierta && activeTab === pestanaClasesFijas) setClasesFijasVistas(true);
@@ -189,7 +203,8 @@ export function IslaAdministrativa({
           /* GOZS-1586: los badges de cada actividad van a la derecha de la píldora de estado. */
           <div className="flex flex-wrap items-center justify-end gap-1.5" data-testid="membresia-encabezado-badges">
             <CuotaBadge estado={estadoCuota} data-testid="badge-estado-cobro" />
-            {actividadesMembresia.map((a) => (
+            {/* Con una sola, la modalidad ya está en el encabezado de la ficha. */}
+            {actividadesMembresia.length > 1 && actividadesMembresia.map((a) => (
               <Badge key={a.id} variant="outline" data-testid={`badge-actividad-${a.actividad}`}>
                 {a.nombre}
               </Badge>
@@ -232,10 +247,10 @@ export function IslaAdministrativa({
         )
       }
     >
-      <div className="p-4 space-y-4">
+      <div className="s-isla-cuerpo">
         {ocultarFinanzas && (
           /* GOZS-1412: sin permiso financiero la base no devuelve cuotas, pagos ni membresías. */
-          <div data-testid="isla-membresia-oculta" className="flex items-start justify-between gap-2">
+          <div data-testid="isla-membresia-oculta" className="flex items-start justify-between gap-2 pb-4">
             <div className="space-y-1">
               <p className="s-t-strong m-0 text-foreground">Cuota y pagos</p>
               <p className="s-t-sec m-0 text-muted-foreground">
@@ -247,9 +262,9 @@ export function IslaAdministrativa({
         )}
         {!ocultarFinanzas && (
         /* Resumen de membresía (objetivo Ficha.html): plan y monto, detalle del último pago, acciones */
-        <div data-testid="isla-membresia-resumen" className="space-y-3">
+        <div data-testid="isla-membresia-resumen" className="space-y-3 pb-4">
           <div className="flex items-start justify-between gap-2">
-            <div className="space-y-1">
+            <div className="min-w-0">
               <p
                 className="s-t-strong m-0 text-foreground"
                 data-testid="membresia-plan-activo"
@@ -273,7 +288,7 @@ export function IslaAdministrativa({
             )}
           </div>
 
-          {actividadesMembresia.length > 0 && (
+          {actividadesMembresia.length > 1 && (
             <ul className="m-0 grid list-none gap-1.5 p-0" data-testid="membresia-actividades">
               {actividadesMembresia.map((a) => (
                 <li
@@ -290,20 +305,7 @@ export function IslaAdministrativa({
             </ul>
           )}
 
-          {onAgregarActividad && (
-            <StudioButton
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full"
-              onClick={onAgregarActividad}
-              data-testid="btn-agregar-actividad"
-            >
-              Agregar actividad
-            </StudioButton>
-          )}
-
-          <div className="grid grid-cols-2 items-center gap-2">
+          <div className="s-membresia-acciones">
             {esSinPlan && onAsignarPlan ? (
               <StudioButton
                 type="button"
@@ -326,28 +328,58 @@ export function IslaAdministrativa({
               </StudioButton>
             )}
             <StudioButton
-              variant="link"
-              onClick={() => {
-                if (onVerHistorialPagos) onVerHistorialPagos();
-                setActiveTab("pagos");
-              }}
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={verHistorial}
               data-testid="btn-historial-pagos"
             >
               Historial
             </StudioButton>
+            {onAgregarActividad && (
+              <StudioButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onAgregarActividad}
+                aria-label="Agregar actividad"
+                className="gap-1.5"
+                data-testid="btn-agregar-actividad"
+              >
+                <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                Actividad
+              </StudioButton>
+            )}
           </div>
         </div>
         )}
 
-        {entrenadorApoyoNode}
+        {permisoMontosNode && <div className="pb-4">{permisoMontosNode}</div>}
+
+        {entrenadorApoyoNode && (
+          <Collapsible
+            className="s-colapsa--fila"
+            data-testid="membresia-fila-apoyo"
+            title={
+              <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                <span>Entrenador de apoyo</span>
+                <span className="s-t-sec truncate text-muted-foreground">{apoyoResumen}</span>
+              </span>
+            }
+          >
+            <div className="pb-4">{entrenadorApoyoNode}</div>
+          </Collapsible>
+        )}
 
         {/* Gestión ampliada (contratación, staff y nivel de vista) fuera de la vista principal */}
         <Collapsible
-          title={ocultarFinanzas ? "Más gestión del equipo y seguimiento" : "Más gestión de la membresía"}
-          className="border-t border-border pt-3"
+          ref={gestionRef}
+          title={<span>{ocultarFinanzas ? "Más gestión del equipo y seguimiento" : "Más gestión de la membresía"}</span>}
+          className="s-colapsa--fila -mb-3"
+          open={gestionAbierta}
           onOpenChange={setGestionAbierta}
         >
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mt-3">
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mb-4">
           <TabsList className="flex-wrap border-b border-border pb-2">
             {!ocultarFinanzas && (
               <>
@@ -396,6 +428,7 @@ export function IslaAdministrativa({
           {cuestionarioNode}
           {accesoNode}
         </div>
+        <div className="h-4" aria-hidden="true" />
         </Collapsible>
       </div>
     </IslaCardShell>

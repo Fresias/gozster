@@ -14,6 +14,7 @@ import {
   type EjercicioAgrupado,
   type SerieRegistro,
 } from "@/lib/registro-agrupado";
+import { formatearNumero } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { diaSemanaCorto, fechaCorta } from "@/lib/fechas-ar";
@@ -40,7 +41,7 @@ const SESIONES_MOVIL = 3;
 const UMBRAL_EJERCICIOS = 30;
 const EJERCICIOS_INICIALES = 10;
 
-const kg = (n: number) => `${n} kg`;
+const kg = (n: number) => `${formatearNumero(n)} kg`;
 
 const TACTIL = "[touch-action:manipulation] [-webkit-tap-highlight-color:transparent]";
 
@@ -48,7 +49,7 @@ function ChipSerie({ serie }: { serie: SerieRegistro }) {
   return (
     <Chip variant="outline" className="font-mono text-xs font-semibold tabular-nums">
       {textoSerie(serie)}
-      {serie.rpe_real ? <span className="num text-[var(--s-fg-2)]">@{serie.rpe_real}</span> : null}
+      {serie.rpe_real ? <span className="num text-[var(--s-fg-2)]">@{formatearNumero(Number(serie.rpe_real))}</span> : null}
     </Chip>
   );
 }
@@ -86,7 +87,7 @@ function MiniLinea({ valores, ancho, className }: { valores: number[]; ancho: nu
           strokeLinecap="round"
         />
       ) : null}
-      <circle cx={ultimo[0]} cy={ultimo[1]} r={4} fill="var(--s-graf-1)" />
+      <circle cx={ultimo[0]} cy={ultimo[1]} r={4} fill="var(--s-fg)" />
     </svg>
   );
 }
@@ -103,8 +104,8 @@ function EncabezadoEjercicio({ ej }: { ej: EjercicioAgrupado }) {
           <span className="max-sm:hidden"> · última {fechaCorta(ej.ultimaFecha)}</span>
         </span>
       </span>
+      {/* En celular el renglón no da para la línea: queda la cifra. */}
       <MiniLinea valores={ej.evolucion} ancho={110} className="max-sm:hidden" />
-      <MiniLinea valores={ej.evolucion} ancho={64} className="sm:hidden" />
       {ej.ultimoPeso !== null ? (
         <span className="shrink-0 font-mono text-base font-bold tabular-nums text-[var(--s-fg)]">{kg(ej.ultimoPeso)}</span>
       ) : null}
@@ -167,6 +168,8 @@ function PorEjercicio({ entries }: { entries: HistoricalLoadEntry[] }) {
   return (
     <div className="space-y-2">
       <StudioAccordion
+        // Con vidrio la caja se ajusta al contenido: sin ancho propio, el ejercicio abierto quedaba en blanco.
+        className="w-full"
         // Si el filtro cambia el primer ejercicio, el acordeón vuelve a abrir el nuevo primero.
         key={primero ?? "vacio"}
         aria-label="Registros por ejercicio"

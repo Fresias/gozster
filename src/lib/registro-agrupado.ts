@@ -1,3 +1,4 @@
+import { formatearNumero } from "./formato";
 import type { HistoricalLoadEntry } from "@/types/historial";
 
 /**
@@ -115,5 +116,5 @@ export function agruparSeriesDeSesion(series: SerieRegistro[]): FilaEjercicioEnS
 /** Texto de una serie: «100×5»; sin kilos, «×12». */
 export function textoSerie(s: SerieRegistro): string {
   const p = pesoValido(s);
-  return p !== null ? `${p}×${s.reps_hechas ?? 0}` : `×${s.reps_hechas ?? 0}`;
+  return p !== null ? `${formatearNumero(p)}×${s.reps_hechas ?? 0}` : `×${s.reps_hechas ?? 0}`;
 }

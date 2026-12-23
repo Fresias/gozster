@@ -397,8 +397,9 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
   it("GIVEN ClasesHoyAtajosChat, StudioShell y RielVidrio THEN los enlaces renderizados llevan prefetch={false}", () => {
     const vClases = render(<ClasesHoyAtajosChat clases={[]} reservas={[]} isLiveMode />);
     const linkAgenda = buscarTodos(vClases.container, (el) => el.getAttribute?.("href") === "/studio/agenda");
-    expect(linkAgenda).toHaveLength(1);
-    expect(linkAgenda[0].getAttribute("data-prefetch")).toBe("false");
+    // «Ver agenda» y «Nueva clase»
+    expect(linkAgenda).toHaveLength(2);
+    for (const a of linkAgenda) expect(a.getAttribute("data-prefetch")).toBe("false");
     vClases.unmount();
 
     const vShell = render(

@@ -1,3 +1,4 @@
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -232,8 +233,7 @@ describe("GOZS-24 / Issue #40: Bimodal Theme (Modo Día Suave & Modo Noche Pulid
     });
 
     it("verifica que coach-studio-view.tsx implementa el cuadro con filas de 48px y columna matriz", () => {
-      const viewPath = path.resolve(__dirname, "../components/coach/coach-studio-view.tsx");
-      const viewContent = fs.readFileSync(viewPath, "utf-8");
+      const viewContent = fuenteInicio();
 
       // Filas de 56 px (h-14, objetivo Inicio.html) ≥ 48 px táctiles
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');

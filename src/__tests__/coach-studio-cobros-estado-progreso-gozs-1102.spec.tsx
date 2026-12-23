@@ -405,7 +405,8 @@ describe("GOZS-1102 (B-N2): coherencia 'Pendiente' / 'Sin plan' en /studio y hea
 
     const htmlTodos = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} coachName="Coach" />);
     expect(textoTestId(htmlTodos, "chip-filtro-al-dia")).toBe("Al día 1");
-    expect(textoTestId(htmlTodos, "chip-filtro-pago-pendiente")).toBe("Sin pagar 1");
+    expect(textoTestId(htmlTodos, "chip-filtro-pago-pendiente")).toBe("Por vencer 1");
+    expect(textoTestId(htmlTodos, "chip-filtro-vencida")).toBe("Vencida 0");
     expect(badgesCuota(htmlTodos).sort()).toEqual(["Al día", "En pausa", "Por vencer", "Sin plan"]);
 
     const htmlFiltroPendiente = renderToStaticMarkup(

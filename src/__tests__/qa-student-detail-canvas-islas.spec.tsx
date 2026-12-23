@@ -83,7 +83,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       const html = renderToStaticMarkup(
         <StudentDetail
           alumno={alumnoLucas}
-          activeTab="rutina_actual"
+          activeTab="registros_sesiones"
           onTabChange={vi.fn()}
           onBack={vi.fn()}
           rutinaActiva={null}
@@ -103,7 +103,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(html).toContain('data-testid="btn-modo-canvas"');
       expect(html).toContain('aria-label="Personalizar el orden de las islas"');
 
-      // Upper Timeline Ribbon presente con sus nodos cronológicos
+      // «Últimas sesiones» vive en la pestaña Registros, con sus nodos cronológicos
       expect(html).toContain('data-testid="isla-timeline-ribbon"');
       expect(html).toContain('data-testid="ribbon-node"');
       expect(html).toContain("Últimas sesiones");
@@ -125,7 +125,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       const html = renderToStaticMarkup(
         <StudentDetail
           alumno={alumnoLucas}
-          activeTab="rutina_actual"
+          activeTab="registros_sesiones"
           onTabChange={vi.fn()}
           onBack={vi.fn()}
           rutinaActiva={null}
@@ -168,6 +168,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
           isCollapsed={false}
           onToggleCollapse={vi.fn()}
           isRailCollapsed={false}
+          isCanvasMode
           onToggleRail={vi.fn()}
           items={[{ id: "e1", tipo: "sesion", titulo: "Sesión registrada", detalle: "Sentadilla 120 kg × 3", fechaGrupo: "HOY", horaOFecha: "Hoy 10:30" }]}
         />
@@ -381,7 +382,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       const html = renderToStaticMarkup(
         <StudentDetail
           alumno={alumnoLucas}
-          activeTab="rutina_actual"
+          activeTab="registros_sesiones"
           onTabChange={vi.fn()}
           onBack={vi.fn()}
           rutinaActiva={null}

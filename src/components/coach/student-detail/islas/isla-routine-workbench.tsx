@@ -8,11 +8,10 @@ import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { Segmented } from "@/components/ui/segmented";
-import { ChipButton } from "@/components/ui/chip";
+import { Chip, ChipButton } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowRightLeft, LinkIcon } from "@/components/ui/icons";
+import { AlertTriangle, ArrowRightLeft, LinkIcon } from "@/components/ui/icons";
 import { StudioTabs } from "@/components/coach/glass";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -92,6 +91,13 @@ function formatDescanso(segundos?: number | null, max?: number | null): string {
     return `${segundos / 60} min`;
   }
   return `${segundos} s`;
+}
+
+/** «Día 1: Torso pesado» → rótulo «Día 1» y nombre «Torso pesado». Sin ese prefijo, el rótulo sale del orden. */
+function partesDelDia(nombre: string, indice: number): { rotulo: string; texto: string | null } {
+  const m = /^\s*(d[ií]a\s+\w{1,2})\s*(?:[:·.–—-]\s*(.+))?$/i.exec(nombre);
+  if (m) return { rotulo: m[1]!, texto: m[2]?.trim() || null };
+  return { rotulo: `Día ${indice + 1}`, texto: nombre };
 }
 
 function formatRPE(rpe?: number | string | null): string {
@@ -335,6 +341,19 @@ export function IslaRoutineWorkbench({
           </Badge>
         ) : null
       }
+      accion={
+        <StudioTabs
+          size="md"
+          aria-label="Pestañas de la rutina del alumno"
+          value={normalizedTab}
+          onChange={(tab) => handleTabSelect(tab)}
+          options={[
+            { value: "actual", label: "Rutina actual" },
+            { value: "historial", label: "Historial", badge: historialCount },
+            { value: "registros", label: "Registros", badge: registrosCount, testId: "tab-registros-sesiones" },
+          ]}
+        />
+      }
       isCollapsed={isCollapsed}
       onToggleCollapse={onToggleCollapse}
       isCanvasMode={isCanvasMode}
@@ -366,53 +385,44 @@ export function IslaRoutineWorkbench({
         </div>
       }
     >
-      <div className="p-4 space-y-4">
-        {/* Estructura de pestañas accesibles: Actual, Historial, Registros */}
-        <StudioTabs
-          size="md"
-          aria-label="Pestañas de la rutina del alumno"
-          value={normalizedTab}
-          onChange={(tab) => handleTabSelect(tab)}
-          options={[
-            { value: "actual", label: "Rutina actual" },
-            { value: "historial", label: `Historial (${historialCount})` },
-            { value: "registros", label: `Registros (${registrosCount})`, testId: "tab-registros-sesiones" },
-          ]}
-        />
-
+      <div>
         {/* GOZS-1376 (ficha 20): al cambiar de pestaña (Transition de <Segmented>), el panel que sale se
             funde en 150 ms y el que entra sube 10 px en 400 ms desde los 100 ms. */}
         {/* CONTENIDO TAB 1: Rutina Actual */}
         {normalizedTab === "actual" && (
           <ViewTransition enter="s-vt-pestana-ficha" exit="s-vt-pestana-ficha" default="none">
-          <div className="space-y-4" data-testid="workbench-actual-panel">
+          <div data-testid="workbench-actual-panel">
             {rutinaActiva ? (
               <>
                 {/* Chips de selección rápida de días */}
                 {currentPlanDias.length === 0 ? (
-                  <p className="s-t-sec py-2 text-muted-foreground">
+                  <p className="s-t-sec s-isla-lado pb-4 text-muted-foreground">
                     Sin días configurados en esta rutina.
                   </p>
                 ) : (
                   <div
                     role="tablist"
                     aria-label="Días de la rutina"
-                    className="flex items-center gap-2 overflow-x-auto pb-1"
+                    className="s-dias-rutina s-isla-lado pb-4"
                   >
-                    {currentPlanDias.map((dia) => {
+                    {currentPlanDias.map((dia, indice) => {
+                      const partes = partesDelDia(dia.nombre, indice);
                       const isSelected = activeDiaId === dia.id;
                       return (
                         <ChipButton
                           key={dia.id}
                           role="tab"
                           aria-selected={isSelected}
-                          pressed={isSelected}
                           aria-label={dia.nombre}
                           data-testid="workbench-day-chip"
                           onClick={() => handleSelectDia(dia.id)}
-                          className="whitespace-nowrap"
+                          title={dia.nombre}
+                          className="s-dia-rutina"
                         >
-                          <span data-testid="workbench-day-accordion">{dia.nombre}</span>
+                          <span className="s-dia-rutina__n">{partes.rotulo}</span>
+                          <span className="s-dia-rutina__txt empty:hidden" data-testid="workbench-day-accordion">
+                            {partes.texto}
+                          </span>
                         </ChipButton>
                       );
                     })}
@@ -423,7 +433,8 @@ export function IslaRoutineWorkbench({
                 {ejerciciosDelDia.length === 0 ? (
                   <EmptyState size="compact" bordered={false} title="Sin ejercicios configurados en este día." />
                 ) : (
-                  <Table>
+                  <div className="border-t border-border">
+                  <Table embedded stacked className="s-tabla--rutina">
                       <TableHeader>
                         <TableRow>
                           <TableHead>Ejercicio</TableHead>
@@ -446,10 +457,11 @@ export function IslaRoutineWorkbench({
                             <TableRow
                               key={item.id || `ej-${idx}`}
                               data-testid="workbench-exercise-row"
+                              data-tono={hasPain ? "aviso" : undefined}
                               className={hasPain ? "bg-warning-soft" : undefined}
                             >
-                              <TableCell className="min-w-[200px]">
-                                <div className="space-y-1">
+                              <TableCell className="s-tabla__principal">
+                                <div className="space-y-0.5">
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <span className="s-t-strong text-foreground">
                                       {ejercicioInfo?.nombre ?? "Ejercicio personalizado"}
@@ -463,25 +475,30 @@ export function IslaRoutineWorkbench({
                                       </span>
                                     )}
                                   </div>
-                                  {(hasPain || item.notas) && (
-                                    <p className="s-t-sec m-0 text-muted-foreground">
-                                      {[hasPain && painAlert?.zona ? `Dolor de ${painAlert.zona.toLowerCase()} activo` : null, item.notas]
-                                        .filter(Boolean)
-                                        .join(" · ")}
-                                    </p>
+                                  {item.notas && (
+                                    <p className="s-t-sec m-0 text-muted-foreground">{item.notas}</p>
+                                  )}
+                                  {hasPain && (
+                                    <Chip
+                                      variant="warning"
+                                      className="!px-0"
+                                      icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+                                    >
+                                      {painAlert?.zona ? `Dolor de ${painAlert.zona.toLowerCase()} activo` : "Dolor activo"}
+                                    </Chip>
                                   )}
                                 </div>
                               </TableCell>
-                              <TableCell className="s-t-num whitespace-nowrap text-foreground">
+                              <TableCell data-rot="Series × reps" className="s-t-num whitespace-nowrap text-foreground">
                                 {item.series} × {item.repeticiones}
                               </TableCell>
-                              <TableCell className="s-t-num whitespace-nowrap text-foreground">
+                              <TableCell data-rot="Última carga" className="s-t-num whitespace-nowrap text-foreground">
                                 {getUltimaCarga(item, ejercicioInfo, historialCargas)}
                               </TableCell>
-                              <TableCell className="s-t-num whitespace-nowrap text-foreground">
+                              <TableCell data-rot="Descanso" className="s-t-num whitespace-nowrap text-foreground">
                                 {formatDescanso(item.descanso_segundos, item.descanso_max_segundos)}
                               </TableCell>
-                              <TableCell className="whitespace-nowrap">
+                              <TableCell data-rot="RPE" className="whitespace-nowrap">
                                 {item.rpe_objetivo ? (
                                   <span className="s-t-num text-foreground">
                                     {formatRPE(item.rpe_objetivo)}
@@ -490,7 +507,7 @@ export function IslaRoutineWorkbench({
                                   <span className="text-muted-foreground">—</span>
                                 )}
                               </TableCell>
-                              <TableCell className="text-right whitespace-nowrap">
+                              <TableCell className="s-tabla__accion text-right whitespace-nowrap">
                                 <IconButton
                                   variant="ghost"
                                   size="sm"
@@ -506,17 +523,24 @@ export function IslaRoutineWorkbench({
                         })}
                       </TableBody>
                     </Table>
+                  </div>
                 )}
 
                 {/* Nota del coach y estado de dolor */}
                 {(rutinaActiva.comentarios || hasAnyPainInPlan) && (
-                  <p className="s-t-body m-0 text-muted-foreground">
+                  <p
+                    className={
+                      rutinaActiva.comentarios
+                        ? "s-t-sec m-0 s-isla-lado border-t border-border py-3 text-muted-foreground"
+                        : "sr-only"
+                    }
+                  >
                     {rutinaActiva.comentarios && (
                       <>
                         <span className="s-t-strong text-foreground">Nota del coach:</span> {rutinaActiva.comentarios}
                       </>
                     )}
-                    {hasAnyPainInPlan && " La fila resaltada tiene una alerta de dolor activa."}
+                    {hasAnyPainInPlan && <span className="sr-only"> La fila resaltada tiene una alerta de dolor activa.</span>}
                   </p>
                 )}
               </>
@@ -530,7 +554,7 @@ export function IslaRoutineWorkbench({
         {/* CONTENIDO TAB 2: Historial */}
         {normalizedTab === "historial" && (
           <ViewTransition enter="s-vt-pestana-ficha" exit="s-vt-pestana-ficha" default="none">
-          <div data-testid="workbench-historial-panel" className="space-y-4">
+          <div data-testid="workbench-historial-panel" className="s-isla-cuerpo space-y-4">
             {historialNode ? (
               historialNode
             ) : childrenTabs ? (
@@ -566,7 +590,7 @@ export function IslaRoutineWorkbench({
         {/* CONTENIDO TAB 3: Registros */}
         {normalizedTab === "registros" && (
           <ViewTransition enter="s-vt-pestana-ficha" exit="s-vt-pestana-ficha" default="none">
-          <div data-testid="panel-registros-sesiones" className="space-y-4">
+          <div data-testid="panel-registros-sesiones" className="s-isla-cuerpo space-y-4">
             {registrosNode ? (
               registrosNode
             ) : childrenTabs ? (
