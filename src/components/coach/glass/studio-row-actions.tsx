@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -121,7 +122,8 @@ export function StudioRowActions(props: StudioRowActionsProps) {
     };
     // Solo el mouse señala. Con un toque no hay «señalar»: la fila cambiaría bajo el dedo y el toque se perdería.
     const entrar = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") setActiva(true);
+      // Se monta en el acto: si el cambio llegara entre presionar y soltar, el botón se iría y el clic se perdería.
+      if (e.pointerType === "mouse") flushSync(() => setActiva(true));
     };
     // Solo el foco de teclado monta el grupo. El foco que deja un clic o un toque no: la acción se iría antes del clic.
     const enfocar = (e: FocusEvent) => {

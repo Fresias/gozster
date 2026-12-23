@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 // GOZS-813 · Red de seguridad pre-lanzamiento del Coach Studio (Go/No-go 4/12, alpha cerrada sin Resend).
 // F-1 alta directa, F-7 reseteo de contraseña, F-12 renovar / extensión excepcional. Fixtures 100 % sintéticos.
@@ -121,11 +122,11 @@ async function abrirFicha(page: Page, pestana: RegExp) {
   await expect(page.getByTestId("alta-alumno-success")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Listo", exact: true }).click();
 
-  const buscador = page.getByTestId("studio-quick-search-input");
+  const buscador = buscadorEncabezado(page);
   await expect(buscador).toBeVisible({ timeout: 45_000 });
   await buscador.click();
   await buscador.fill("Sintético");
-  await page.getByTestId(`search-result-${ALUMNO_ID}`).first().click();
+  await resultadoBuscador(page, { id: ALUMNO_ID, nombre: ALUMNO_NOMBRE }).click();
   await expect(page.getByTestId("student-detail-header")).toContainText(ALUMNO_NOMBRE, { timeout: 15_000 });
   // Contratación y acceso viven en la gestión ampliada de la isla Membresía (<details> + pestañas).
   await page.getByText("Más gestión de la membresía", { exact: true }).click();

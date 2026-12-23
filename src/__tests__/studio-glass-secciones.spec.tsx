@@ -148,7 +148,8 @@ describe("Fase 4 · las acciones de fila no se van bajo el dedo", () => {
   const fuente = leer("src/components/coach/glass/studio-row-actions.tsx");
 
   it("solo el mouse señala la fila: un toque usa las acciones en reposo", () => {
-    expect(fuente).toMatch(/const entrar = \(e: PointerEvent\) => \{\s*if \(e\.pointerType === "mouse"\) setActiva\(true\);/);
+    // En el acto (`flushSync`): si el grupo llegara entre presionar y soltar, el botón se iría y el clic se perdería.
+    expect(fuente).toMatch(/const entrar = \(e: PointerEvent\) => \{\s*(?:\/\/.*\s*)?if \(e\.pointerType === "mouse"\) flushSync\(\(\) => setActiva\(true\)\);/);
   });
 
   it("solo el foco de teclado monta el grupo: el foco que deja un clic no saca el botón antes del clic", () => {

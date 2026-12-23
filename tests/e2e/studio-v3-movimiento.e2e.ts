@@ -10,6 +10,7 @@ import {
   tokenMovimiento,
   type MedidaMovimiento,
 } from "./helpers/studio-v3";
+import { VIDRIO } from "./helpers/vidrio";
 
 /**
  * Studio v3 · movimiento sobre la app (04-MOVIMIENTO.md).
@@ -119,7 +120,13 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     const texto = await medirPresionado(page, '[data-testid="btn-nuevo-ejercicio"]');
     expect(texto.reposo.transform).toBe("none");
     expect(texto.presionado.transform).toBe("matrix(0.97, 0, 0, 0.97, 0, 0)");
-    expect(texto.presionado.radio).not.toBe(texto.reposo.radio);
+    if (VIDRIO) {
+      // Sin GPU (como en esta máquina) el gesto lo pone Studio, sin cambio de forma; con GPU lo dibuja la librería.
+      await expect(page.locator("html")).toHaveAttribute("data-vidrio-gpu", "no");
+      expect(texto.presionado.radio).toBe(texto.reposo.radio);
+    } else {
+      expect(texto.presionado.radio).not.toBe(texto.reposo.radio);
+    }
     expect(texto.transicion.duracion).toBe(`${(await token(page, "--s-d-presion")).ms / 1000}s`);
     expect(norm(texto.transicion.curva)).toBe((await token(page, "--s-ease-std")).curva);
   });
@@ -164,7 +171,8 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
 
   test("animacionesVivas ignora solo lo finished de ::view-transition*; una finished suelta o una de ::view-transition* en curso se cuentan (D7)", async ({ page }) => {
     await prepararStudio(page, "light");
-    await abrirStudio(page, "/studio/rutinas");
+    // Se parte de Cobros: las tarjetas de Rutinas dejan su `s-fade` terminado y retenido (`.s-cambia`, relleno `both`).
+    await abrirStudio(page, "/studio/cobros");
     await cambiarDeSeccion(page, "/studio/agenda");
     // Tras la transición quedan residuales finished de ::view-transition*: no se cuentan.
     await expect.poll(() => animacionesVivas(page)).toEqual([]);

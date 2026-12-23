@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { abrirRutinaDeAlumna, builder, conectarBd, prepararSesion, publicar, sembrar } from "./helpers/qa-constructor";
+import { buscadorEncabezado } from "./helpers/vidrio";
 
 // GOZS-1489: en el constructor, al hacer scroll, la búsqueda de alumno del encabezado de Studio se va con la página
 // y la búsqueda de ejercicios queda a la vista. Trampa: con la búsqueda fija, el catálogo y la ficha de un ejercicio
@@ -55,7 +56,7 @@ async function abrirConstructor(page: Page) {
 test.describe("GOZS-1489 · búsqueda de ejercicios fija en el constructor", () => {
   test("constructor clásico: al bajar, la búsqueda de alumno se va y el acceso a ejercicios queda a la vista", async ({ page }) => {
     await abrirConstructor(page);
-    const alumno = page.getByTestId("studio-quick-search-input");
+    const alumno = buscadorEncabezado(page);
     const ejercicios = builder(page).getByTestId("builder-exercise-search-bar");
     expect(await enVentana(alumno)).toBe(1);
 
@@ -87,7 +88,7 @@ test.describe("GOZS-1489 · búsqueda de ejercicios fija en el constructor", () 
     await builder(page).getByTestId("view-mode-board-btn").click();
     const tablero = page.getByTestId("routine-builder-weekly-board");
     await expect(tablero).toBeVisible();
-    const alumno = page.getByTestId("studio-quick-search-input");
+    const alumno = buscadorEncabezado(page);
     const busqueda = tablero.getByTestId("board-catalog-search-input");
 
     await alFondo(page);

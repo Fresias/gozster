@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { FORBIDDEN_DEMO_LITERALS } from "@/test-utils/no-demo-literals";
+import { esperarPestanaElegida, pestanaPorTestId } from "./helpers/vidrio";
 
 // GOZS-930 · Suite permanente pre-corte sobre develop (datos 100 % sintéticos, G4/G5; cero cambios en src/):
 //  - Bloque 1: /studio/rutinas — pestañas de biblioteca, plantilla compartida (duplicar/asignar sin borrar)
@@ -230,7 +231,7 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       await dialogo.getByRole("button", { name: "Asignar", exact: true }).click();
 
       // Abre el clon asignado en el Constructor Visual (develop: pestaña, no modal).
-      await expect(page.getByTestId("tab-constructor-visual")).toHaveAttribute("aria-selected", "true");
+      await esperarPestanaElegida(pestanaPorTestId(page, "tab-constructor-visual"));
       expect(enviado).toEqual([{ p_plan_id: P_AJENA, p_alumno_id: ALUMNO_ID }]);
       await page.getByTestId("tab-biblioteca-plantillas").click();
 
@@ -256,7 +257,7 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       await expect(page.getByTestId("alerta-ejercicio-en-uso")).toContainText("1 instancia");
       const confirmar = page.getByTestId("btn-confirmar-eliminar");
       await expect(confirmar).toBeDisabled();
-      await expect(confirmar).toHaveText("Eliminar bloqueado");
+      await expect(confirmar).toHaveAccessibleName("Eliminar bloqueado");
       await confirmar.click({ force: true });
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("modal-confirmar-eliminar-ejercicio")).toHaveCount(0);

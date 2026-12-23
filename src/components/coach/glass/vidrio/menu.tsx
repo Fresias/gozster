@@ -33,11 +33,12 @@ import type {
   StudioRowActionsProps,
 } from "../tipos";
 
+// Los menús van con `modal={false}`, como el de siempre: un clic afuera cierra el menú y además hace lo suyo.
 export function MenuVidrio({ open, onOpenChange, children }: StudioMenuProps) {
   return (
     <div className={cn(AMBITO_VIDRIO, "s-vidrio-caja")}>
       <HojaVidrio />
-      <GlassMenu open={open} onOpenChange={(abierto: boolean) => onOpenChange?.(abierto)}>
+      <GlassMenu modal={false} open={open} onOpenChange={(abierto: boolean) => onOpenChange?.(abierto)}>
         {children}
       </GlassMenu>
     </div>
@@ -166,7 +167,7 @@ export function AccionesFilaVidrio({
   }
   const hayDestructiva = menu.some((m) => m.destructiva);
   return (
-    <GlassDropdownMenu onOpenChange={(abierto: boolean) => onMenuAbierto?.(abierto)}>
+    <GlassDropdownMenu modal={false} onOpenChange={(abierto: boolean) => onMenuAbierto?.(abierto)}>
       <HojaVidrio />
       {grupo}
       <GlassDropdownMenuContent align="end" className="min-w-52 text-[var(--s-fg)]">

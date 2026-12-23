@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { ChevronDown } from "./icons";
+import { ChevronDown } from "./icons-iniciales";
 
 export interface CollapsibleProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {

@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import type { PlanEntrenamiento } from "@/types/database.types";
+import { esperarPestanaElegida, pestanaPorTestId } from "./helpers/vidrio";
 
 // GOZS-297: biblioteca /studio/rutinas contra el stub. El SSR lee las fixtures del stub;
 // las llamadas del navegador (RPC, errores_app, recarga) se interceptan con page.route.
@@ -233,7 +234,7 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
 
     await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*2/);
     // Sin recargar ni tocar pestañas: la lista a la vista es «Mis Plantillas» y trae la copia.
-    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveAttribute("aria-selected", "true");
+    await esperarPestanaElegida(pestanaPorTestId(page, "tab-plantillas-maestras"));
     await expect(page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre (copia)" })).toBeVisible();
     expect(enviado).toHaveLength(1);
   });

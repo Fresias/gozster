@@ -90,9 +90,13 @@ describe("Vidrio de Studio · Fase 2 · con el vidrio prendido", () => {
   it("el riel reemplaza a la barra lateral y conserva navegación, nombres y data-testid", () => {
     const salida = conVidrio(<StudioRail {...riel()}>{LADO}</StudioRail>);
     expect(salida).not.toContain("barra lateral de siempre");
-    expect(salida).toMatch(/<aside[^>]*aria-label="Navegación Coach Studio"[^>]*class="s-vidrio s-lado s-rielv"/);
-    // Un <nav> por grupo, con su nombre.
-    for (const nombre of ["Alumnos", "Negocio", "Otras vistas"]) expect(salida).toContain(`<nav aria-label="${nombre}">`);
+    expect(salida).toMatch(/<aside[^>]*class="s-vidrio s-lado s-rielv"/);
+    // Una sola navegación, con el nombre de siempre; cada grupo es una barra de botones con su nombre.
+    expect(salida.match(/<nav /g)).toHaveLength(1);
+    expect(salida).toContain('<nav aria-label="Navegación Coach Studio"');
+    for (const nombre of ["Alumnos", "Negocio", "Otras vistas"]) {
+      expect((salida.match(/<div[^>]*role="toolbar"[^>]*>/g) ?? []).some((d) => d.includes(`aria-label="${nombre}"`)), nombre).toBe(true);
+    }
     // Cada destino se nombra con su palabra; el activo es la página actual.
     expect(salida).toMatch(/<button[^>]*aria-label="Inicio"[^>]*aria-current="page"/);
     expect(salida).toMatch(/<button[^>]*aria-label="Agenda"/);
@@ -104,6 +108,33 @@ describe("Vidrio de Studio · Fase 2 · con el vidrio prendido", () => {
     expect(salida).toContain('data-testid="studio-account-menu"');
     expect(salida).toMatch(/<button[^>]*aria-label="Menú de cuenta"/);
     expect(salida).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="Fijar nombres"[^>]*data-testid="sidebar-toggle-btn"/);
+  });
+
+  it("un destino con dirección es un enlace de verdad, con su nombre, su palabra y su data-testid", () => {
+    const salida = conVidrio(
+      <StudioRail
+        {...riel({
+          grupos: [
+            {
+              rotulo: "Alumnos",
+              destinos: [
+                { id: "inicio", etiqueta: "Inicio", icono: <Home />, activo: true, href: "/studio", onSelect: nada },
+                { id: "cobros", etiqueta: "Cobros", icono: <CreditCard />, href: "/studio/cobros", onSelect: nada, "data-testid": "sidebar-cobros-link" },
+              ],
+            },
+          ],
+        })}
+      >
+        {LADO}
+      </StudioRail>,
+    );
+    const enlaces = salida.match(/<a [^>]*>/g) ?? [];
+    const cobros = enlaces.find((a) => a.includes('href="/studio/cobros"'));
+    expect(cobros).toContain('aria-label="Cobros"');
+    expect(cobros).toContain('data-testid="sidebar-cobros-link"');
+    expect(cobros).not.toMatch(/ (type|role)=/);
+    expect(enlaces.find((a) => a.includes('href="/studio"'))).toContain('aria-current="page"');
+    expect(salida).not.toMatch(/<button[^>]*aria-label="(Inicio|Cobros)"/);
   });
 
   it("con los nombres fijos lo dice el botón y el riel queda abierto", () => {
@@ -156,7 +187,7 @@ describe("Vidrio de Studio · Fase 2 · el armazón", () => {
     expect(armazon).toMatch(/data-fijo=\{vidrio \? [^:]+ : undefined\}/);
     expect(armazon).toContain('vidrio && "s-cab--vidrio"');
     // La ficha abierta solo se lee de la URL para el riel con el vidrio prendido (GOZS-1297).
-    expect(armazon).toContain("<ConFichaUrl enStudio={vidrio && isStudioActive}>");
+    expect(armazon).toContain("<ConFichaUrlMontado enStudio={vidrio && isStudioActive}>");
   });
 
   it("el riel mide 76 px y, con los nombres fijos desde 1 024 px, 232", () => {

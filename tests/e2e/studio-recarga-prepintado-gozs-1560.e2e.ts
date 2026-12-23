@@ -18,6 +18,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { abrirStudio, APP_URL, prepararStudio } from "./helpers/studio-v3";
+import { menuCuenta } from "./helpers/vidrio";
 
 interface Medida {
   h1: number | null;
@@ -166,7 +167,7 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
 
     const menu = page.getByTestId("studio-account-menu").getByRole("button", { name: /Menú de cuenta/i });
     await menu.click();
-    await page.locator("#s-capas").getByRole("menuitem", { name: /Cerrar sesión/i }).click();
+    await menuCuenta(page).getByRole("menuitem", { name: /Cerrar sesión/i }).click();
     await page.waitForURL("**/login**");
     const restos = await page.evaluate(async () => ({
       prepintado: window.localStorage.getItem("gozs:studio-prepintado"),

@@ -10,6 +10,7 @@ import {
 import { calcularProgresion, estimar1RM } from "@/lib/progresion";
 import { claveDia } from "@/lib/clases";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { esperarPestanaElegida, pestana } from "./helpers/vidrio";
 
 /**
  * GOZS-377 / GOZS-1240: Suite Automatizada de Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
@@ -983,7 +984,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(alertSalud).toContainText(/Rodilla/i);
     await expect(alertSalud).toContainText(/alto|Agudo/i);
     await expect(alertSalud).toContainText(/EVA\s*8/i);
-    await expect(islaSalud.getByRole("tab", { name: "Pendiente" })).toHaveAttribute("aria-selected", "true");
+    await esperarPestanaElegida(pestana(islaSalud, "Pendiente"));
   });
 
   test("C6: Transición de dolor a Atendida se refleja de inmediato en Ficha y Bandeja", async ({ page }) => {
@@ -1002,14 +1003,14 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(islaSalud).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("alert-salud")).toBeVisible();
 
-    const tabPendiente = islaSalud.getByRole("tab", { name: "Pendiente" });
-    const tabAtendida = islaSalud.getByRole("tab", { name: "Atendida" });
-    await expect(tabPendiente).toHaveAttribute("aria-selected", "true");
-    await expect(tabAtendida).toHaveAttribute("aria-selected", "false");
+    const tabPendiente = pestana(islaSalud, "Pendiente");
+    const tabAtendida = pestana(islaSalud, "Atendida");
+    await esperarPestanaElegida(tabPendiente);
+    await esperarPestanaElegida(tabAtendida, false);
 
     await tabAtendida.click();
-    await expect(tabAtendida).toHaveAttribute("aria-selected", "true");
-    await expect(tabPendiente).toHaveAttribute("aria-selected", "false");
+    await esperarPestanaElegida(tabAtendida);
+    await esperarPestanaElegida(tabPendiente, false);
 
     // Volver al inicio y verificar que 'Para revisar hoy' ya no muestra la molestia pendiente
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();

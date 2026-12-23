@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 // GOZS-1692 · En notebooks (1366×768 y 1280×720) el pie del diálogo «Registrar Pago de Cuota»
 // quedaba recortado: el <form> intermedio no seguía la columna flex del .s-dialogo.
@@ -111,11 +112,11 @@ async function abrirFicha(page: Page) {
   await expect(page.getByTestId("alta-alumno-success")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Listo", exact: true }).click();
 
-  const buscador = page.getByTestId("studio-quick-search-input");
+  const buscador = buscadorEncabezado(page);
   await expect(buscador).toBeVisible({ timeout: 45_000 });
   await buscador.click();
   await buscador.fill("Sintético");
-  await page.getByTestId(`search-result-${ALUMNO_ID}`).first().click();
+  await resultadoBuscador(page, { id: ALUMNO_ID, nombre: ALUMNO_NOMBRE }).click();
   await expect(page.getByTestId("student-detail-header")).toContainText(ALUMNO_NOMBRE, { timeout: 15_000 });
 }
 

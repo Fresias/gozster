@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 /**
  * GOZS-1490 · Botón «Volver» visible en la cabecera de la ficha del alumno (también en escritorio) que
@@ -10,8 +11,8 @@ const volver = (page: Page) => page.getByTestId("student-detail-header").getByTe
 
 /** Abre la ficha de Cecilia con el buscador del encabezado (sirve desde cualquier sección). */
 async function abrirFichaDesdeBuscador(page: Page, ceciliaId: string) {
-  await page.getByTestId("studio-quick-search-input").fill("Cecilia");
-  await page.getByTestId(`search-result-${ceciliaId}`).first().click();
+  await buscadorEncabezado(page).fill("Cecilia");
+  await resultadoBuscador(page, { id: ceciliaId, nombre: "Cecilia Godoy" }).click();
   await expect(page.getByTestId("student-detail-header")).toContainText("Cecilia Godoy", { timeout: 30_000 });
   expect(new URL(page.url()).searchParams.get("alumno")).toBe(ceciliaId);
 }

@@ -191,6 +191,32 @@ function ConFichaUrl({
   );
 }
 
+function AnotarFichaUrl({ id, alCambiar }: { id: string | null; alCambiar: (id: string | null) => void }) {
+  React.useLayoutEffect(() => alCambiar(id), [id, alCambiar]);
+  return null;
+}
+
+/**
+ * `ConFichaUrl` para el riel de vidrio, que tiene que quedar siempre montado: bajo el Suspense de
+ * `ConFichaUrl`, React tiraba el riel del HTML al hidratar y lo volvía a montar en cada cambio entre Inicio
+ * y otra sección (se perdían los clics tempranos y el foco del teclado). Acá solo la lectura va bajo Suspense.
+ */
+function ConFichaUrlMontado({
+  enStudio,
+  children,
+}: {
+  enStudio: boolean;
+  children: (idAlumnoUrl: string | null) => React.ReactNode;
+}) {
+  const [idAlumnoUrl, setIdAlumnoUrl] = React.useState<string | null>(null);
+  return (
+    <>
+      <ConFichaUrl enStudio={enStudio}>{(id) => <AnotarFichaUrl id={id} alCambiar={setIdAlumnoUrl} />}</ConFichaUrl>
+      {children(idAlumnoUrl)}
+    </>
+  );
+}
+
 /** Ancho de escritorio (≥ 1 024 px): entre 768 y 1 023 la barra es riel aunque el estado diga «expandida». */
 // GOZS-1581: una sola `MediaQueryList`. El armazón se renderiza en cada cambio de pestaña y crear una en cada
 // lectura del snapshot salía en el perfil del clic.
@@ -532,8 +558,8 @@ export function StudioShell({
   const conTooltip = esRiel;
 
   /**
-   * Destino del riel de vidrio: sus ítems son botones (la palabra que aparece al señalarlos no convive
-   * con un enlace), así que navegan desde acá. `alClic` es el mismo manejador del enlace de siempre:
+   * Clic simple en un destino del riel de vidrio que `navegarDesdeEnlace` no resolvió antes: navega desde
+   * acá para que el riel muestre la espera. `alClic` es el mismo manejador del enlace de siempre:
    * si resuelve el clic en el lugar (cerrar la ficha, ir al directorio), no se navega.
    */
   const irDesdeRiel = (href: string, alClic?: (e: Pick<React.MouseEvent, "preventDefault">) => void) => () => {
@@ -563,7 +589,7 @@ export function StudioShell({
    * Agenda, arranca la lectura de la grilla (`pedirEnLaIntencion` decide qué destinos lo admiten).
    * En hover sobre Agenda se aplica un micro-delay (~80 ms) cancelable en `pointerleave`/`pointerout`;
    * en `focus` y `pointerdown` se dispara a 0 ms.
-   * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
+   * Los enlaces se atienden desde la raíz del armazón; los del riel de vidrio, además, uno por uno.
    */
   React.useEffect(() => () => cancelarIntencionPendiente(), []);
   // GOZS-1559: en vez del precalentado `_rsc` de Rutinas (GOZS-1421), con el navegador ocioso quedan
@@ -647,6 +673,7 @@ export function StudioShell({
           etiqueta: "Inicio",
           icono: <Home aria-hidden="true" />,
           activo: isStudioActive && !idAlumnoUrl,
+          href: "/studio",
           onSelect: irDesdeRiel("/studio", irAInicio),
           onIntencion: adelantar("/studio"),
         },
@@ -657,6 +684,7 @@ export function StudioShell({
           activo: isAlumnosActive || (isStudioActive && Boolean(idAlumnoUrl)),
           cuenta: alumnosList.length,
           "aria-label": alumnosList.length > 0 ? `Alumnos, ${alumnosList.length}` : undefined,
+          href: "/studio/alumnos",
           onSelect: irDesdeRiel("/studio/alumnos"),
           onIntencion: adelantar("/studio/alumnos"),
         },
@@ -665,6 +693,7 @@ export function StudioShell({
           etiqueta: "Rutinas",
           icono: <Dumbbell aria-hidden="true" />,
           activo: isRutinasActive,
+          href: "/studio/rutinas",
           onSelect: irDesdeRiel("/studio/rutinas"),
           onIntencion: adelantar("/studio/rutinas"),
           "data-testid": "sidebar-routine-builder-btn",
@@ -674,6 +703,7 @@ export function StudioShell({
           etiqueta: "Ejercicios",
           icono: <BookOpen aria-hidden="true" />,
           activo: isEjerciciosActive,
+          href: "/studio/ejercicios",
           onSelect: irDesdeRiel("/studio/ejercicios"),
           onIntencion: adelantar("/studio/ejercicios"),
           "data-testid": "sidebar-ejercicios-link",
@@ -688,6 +718,7 @@ export function StudioShell({
           etiqueta: "Agenda",
           icono: <Calendar aria-hidden="true" />,
           activo: isAgendaActive,
+          href: "/studio/agenda",
           onSelect: irDesdeRiel("/studio/agenda"),
           onIntencion: adelantar("/studio/agenda"),
           onCancelarIntencion: () => cancelarIntencionPendiente("/studio/agenda"),
@@ -697,6 +728,7 @@ export function StudioShell({
           etiqueta: "Ranking",
           icono: <Trophy aria-hidden="true" />,
           activo: isRankingActive,
+          href: "/studio/ranking-funcional",
           onSelect: irDesdeRiel("/studio/ranking-funcional"),
           "data-testid": "sidebar-ranking-link",
         },
@@ -713,6 +745,7 @@ export function StudioShell({
           cuenta: cuotasVencidasCount,
           alerta: true,
           "aria-label": cuotasVencidasCount > 0 ? `Cobros, ${cuotasVencidasCount} cuotas vencidas` : undefined,
+          href: "/studio/cobros",
           onSelect: irDesdeRiel("/studio/cobros"),
           onIntencion: adelantar("/studio/cobros"),
           "data-testid": "sidebar-cobros-link",
@@ -722,6 +755,7 @@ export function StudioShell({
           etiqueta: "Métricas",
           icono: <BarChart3 aria-hidden="true" />,
           activo: isDashboardActive,
+          href: "/studio/dashboard",
           onSelect: irDesdeRiel("/studio/dashboard"),
           "data-testid": "sidebar-metricas-link",
         },
@@ -730,6 +764,7 @@ export function StudioShell({
           etiqueta: "Documentación",
           icono: <FileText aria-hidden="true" />,
           activo: isDocumentacionActive,
+          href: "/studio/documentacion",
           onSelect: irDesdeRiel("/studio/documentacion"),
           "data-testid": "sidebar-documentacion-link",
         },
@@ -738,6 +773,7 @@ export function StudioShell({
           etiqueta: "Historial de cambios",
           icono: <History aria-hidden="true" />,
           activo: isAuditoriaActive,
+          href: "/studio/auditoria",
           onSelect: irDesdeRiel("/studio/auditoria"),
           onIntencion: adelantar("/studio/auditoria"),
           "data-testid": "sidebar-auditoria-link",
@@ -805,7 +841,7 @@ export function StudioShell({
       data-fijo={vidrio ? String(rielFijo && esEscritorioAncho) : undefined}
     >
       {/* Vidrio prendido: riel de íconos. Apagado: la barra lateral de siempre, que va como hijo. */}
-      <ConFichaUrl enStudio={vidrio && isStudioActive}>
+      <ConFichaUrlMontado enStudio={vidrio && isStudioActive}>
         {(idAlumnoUrl) => (
       <StudioRail
         grupos={vidrio ? gruposRiel(idAlumnoUrl) : []}
@@ -815,7 +851,9 @@ export function StudioShell({
             etiqueta: etiquetaAthlete,
             icono: tambienEntrena ? <Dumbbell aria-hidden="true" /> : <Smartphone aria-hidden="true" />,
             activo: Boolean(isAthleteActive),
+            href: "/athlete",
             onSelect: irDesdeRiel("/athlete"),
+            "data-testid": tambienEntrena ? "studio-mi-entrenamiento" : undefined,
           },
         ]}
         cuenta={{
@@ -1217,7 +1255,7 @@ export function StudioShell({
       </aside>
       </StudioRail>
         )}
-      </ConFichaUrl>
+      </ConFichaUrlMontado>
 
       {/* Columna de contenido: encabezado + página */}
       <div className="s-main flex flex-col min-w-0">

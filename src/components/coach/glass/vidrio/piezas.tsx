@@ -10,6 +10,7 @@ import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { GlassSearch } from "@/components/liquid-glass/glass-search";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Search } from "@/components/ui/icons";
+import { cambiarConDireccion } from "@/lib/transicion-pestana";
 import { cn } from "@/lib/utils";
 import { AMBITO_VIDRIO } from "../interruptor";
 import { HojaVidrio } from "./estilo";
@@ -130,7 +131,9 @@ export function PestanasVidrio<T extends string = string>({
       <GlassTabs<T>
         aria-label={ariaLabel ?? ""}
         value={value}
-        onValueChange={onChange}
+        // Igual que `Segmented`: el panel entra desde el lado de la opción elegida (GOZS-1376). Sin el tipo
+        // `segmentado`, que es de la pastilla: acá la marca es la lente, que se mueve sola.
+        onValueChange={(nuevo) => cambiarConDireccion(opciones.map((o) => o.value), value, nuevo, () => onChange(nuevo))}
         options={opciones}
         size={size}
         name={name}

@@ -40,6 +40,7 @@
   .theme-studio[data-v3] .s-fab:active,
   .theme-studio[data-v3] .s-abajo__item:active .s-abajo__pastilla,
   .theme-studio[data-v3] .s-video__play:active,
+  [data-vidrio-gpu="no"] .theme-studio[data-v3] .s-vidrio-boton:active:not([disabled]),
   .theme-studio[data-v3] .s-agenda-bloque:active {
     transform: none;
   }

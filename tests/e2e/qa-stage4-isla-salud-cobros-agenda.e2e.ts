@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { STUDIO_COACH_ID, construirFixturesStudio } from "./helpers/studio-fixtures";
+import { esperarPestanaElegida, pestana } from "./helpers/vidrio";
 
 /**
  * GOZS-391: QA Suite E2E de Auditoría del Stage 4
@@ -101,19 +102,19 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(alertSalud).toContainText("Pendiente");
 
     // Alternar a Atendida
-    const btnAtendida = islaSalud.getByRole("tab", { name: "Atendida" });
+    const btnAtendida = pestana(islaSalud, "Atendida");
     await expect(btnAtendida).toBeVisible();
     await btnAtendida.click();
     await expect(alertSalud).toContainText("Atendida");
 
     // Alternar a Resuelta
-    const btnResuelta = islaSalud.getByRole("tab", { name: "Resuelta" });
+    const btnResuelta = pestana(islaSalud, "Resuelta");
     await expect(btnResuelta).toBeVisible();
     await btnResuelta.click();
     await expect(alertSalud).toContainText("Resuelta");
 
     // Revertir a Pendiente para dejar el estado consistente
-    const btnPendiente = islaSalud.getByRole("tab", { name: "Pendiente" });
+    const btnPendiente = pestana(islaSalud, "Pendiente");
     await expect(btnPendiente).toBeVisible();
     await btnPendiente.click();
     await expect(alertSalud).toContainText("Pendiente");
@@ -210,7 +211,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     const islaSalud = page.getByTestId("isla-salud-anamnesis");
     await expect(islaSalud).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("alert-salud")).toBeVisible();
-    await expect(islaSalud.getByRole("tab", { name: "Atendida" })).toHaveAttribute("aria-selected", "true");
+    await esperarPestanaElegida(pestana(islaSalud, "Atendida"));
     await expect(islaSalud).not.toContainText("Press de banca plano, serie 2");
     await expect(islaSalud).not.toContainText("28 oct: agarre neutro");
 

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { abrirStudio, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
+import { esperarPestanaElegida, pestanaPorTestId, ROL_PESTANA } from "./helpers/vidrio";
 
 /**
  * GOZS-1492 · Jerarquía visual en Studio.
@@ -123,9 +124,9 @@ for (const tema of ["light", "dark"] as TemaStudio[]) {
 
     test("Rutinas: Plantillas primero y activa; la tarjeta responde a mouse y teclado", async ({ page }, info) => {
       await abrirStudio(page, "/studio/rutinas");
-      const pestanas = page.getByTestId("rutinas-sub-tabs").getByRole("tab");
-      await expect(pestanas.first()).toHaveAttribute("data-testid", "tab-plantillas-maestras");
-      await expect(pestanas.first()).toHaveAttribute("aria-selected", "true");
+      const pestanas = page.getByTestId("rutinas-sub-tabs").getByRole(ROL_PESTANA);
+      await expect(pestanas.first().and(pestanaPorTestId(page, "tab-plantillas-maestras"))).toBeVisible();
+      await esperarPestanaElegida(pestanas.first());
 
       const tarjeta = page.getByTestId("rutina-item").first();
       await expect(tarjeta).toBeVisible();

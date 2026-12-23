@@ -223,6 +223,9 @@ export interface StudioRailDestino {
   alerta?: boolean;
   /** Nombre accesible cuando hay que decir algo más que la etiqueta («Cobros, 3 cuotas vencidas»). */
   "aria-label"?: string;
+  /** Dirección del destino: con ella es un enlace de verdad (se abre en otra pestaña, se copia). */
+  href?: string;
+  /** Clic simple. Con `href`, no corre si el armazón ya resolvió el clic ni si el navegador abre otra pestaña. */
   onSelect: () => void;
   /** El entrenador señala, enfoca o presiona el destino: momento de adelantar lo que va a necesitar. */
   onIntencion?: (e?: React.SyntheticEvent) => void;

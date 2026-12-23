@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { abrirStudio, prepararStudio, type StudioFixturesBundle } from "./helpers/studio-v3";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 /**
  * GOZS-1297 · La ficha del alumno pasa a la URL (`/studio?alumno=<id>`) y entra con transición.
@@ -139,9 +140,9 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
 
   test("@safari-escritorio desde el buscador del encabezado: transición `ficha-entra` sin pedidos de red", async ({ page, browserName }) => {
     const { ids } = await abrirInicio(page);
-    const buscador = page.getByTestId("studio-quick-search-input");
+    const buscador = buscadorEncabezado(page);
     await buscador.fill("Cecilia");
-    const resultado = page.getByTestId(`search-result-${ids.ceciliaId}`).first();
+    const resultado = resultadoBuscador(page, { id: ids.ceciliaId, nombre: "Cecilia Godoy" });
     await expect(resultado).toBeVisible();
 
     const m = await medir(page, () => resultado.click());

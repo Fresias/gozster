@@ -42,6 +42,10 @@ export function precargarVidrio(): Promise<ModuloVidrio> {
   return promesa;
 }
 
+// Con el vidrio prendido el armazón no hidrata hasta tener el módulo: se pide apenas carga este archivo, no
+// recién cuando React llega al riel. Apagado, la condición es falsa al compilar y no queda nada.
+if (VIDRIO_POR_ENTORNO) void precargarVidrio();
+
 /**
  * Las piezas de vidrio, o `null` con el vidrio apagado. Con el vidrio prendido suspende hasta que
  * el módulo llega: en el servidor el HTML ya sale con vidrio y en el cliente no hay parpadeo.

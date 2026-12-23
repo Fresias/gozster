@@ -5,6 +5,7 @@ import {
   construirFixturesStudio,
   type StudioFixturesBundle,
 } from "./helpers/studio-fixtures";
+import { buscadorEncabezado, menuCuenta, resultadoBuscador, VIDRIO } from "./helpers/vidrio";
 
 /**
  * GOZS-390: Auditoría E2E de Shell, Inicio, Directorio Abierto y Layout Ficha (UX-S, UX-I, UX-D)
@@ -120,12 +121,14 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     // Studio v3 (K11, K0 i): «Cerrar sesión» es un ítem del menú de cuenta y el menú se dibuja en la capa
     // `#s-capas`, fuera de la barra lateral (así el riel no lo recorta).
     const logoutBtns = page.locator('[role="menuitem"][aria-label="Cerrar sesión"]');
-    await expect(logoutBtns).toHaveCount(1);
+    // Con vidrio el menú se monta recién al abrirse.
+    await expect(logoutBtns).toHaveCount(VIDRIO ? 0 : 1);
     const accountTrigger = accountMenu.getByRole("button", { name: /Menú de cuenta/i });
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "false");
     await accountTrigger.click();
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator("#s-capas").getByRole("menuitem", { name: /Cerrar sesión/i })).toBeVisible();
+    await expect(menuCuenta(page).getByRole("menuitem", { name: /Cerrar sesión/i })).toBeVisible();
+    await expect(logoutBtns).toHaveCount(1);
 
     // B. Sidebar agrupado en secciones lógicas
     await expect(page.getByTestId("sidebar-routine-builder-btn")).toBeVisible();
@@ -134,13 +137,13 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(page.getByTestId("sidebar-metricas-link")).toBeVisible();
 
     // C. Buscador rápido ⌘K: enfoca, filtra y navega al presionar Enter
-    const quickSearch = page.getByTestId("studio-quick-search-input");
+    const quickSearch = buscadorEncabezado(page);
     await expect(quickSearch).toBeVisible();
     await quickSearch.click();
     await quickSearch.fill("Lucas");
 
     // Aparece resultado de búsqueda rápida
-    const searchResult = page.getByTestId(`search-result-${bundle.ids.lucasId}`).first();
+    const searchResult = resultadoBuscador(page, { id: bundle.ids.lucasId, nombre: "Lucas Giménez" });
     await expect(searchResult).toBeVisible({ timeout: 5_000 });
 
     // Presionar Enter abre la ficha de Lucas Giménez
@@ -288,8 +291,19 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(btnEnviarMensaje).toBeVisible();
     await expect(btnEnviarMensaje).toContainText("Enviar mensaje");
     // Variante primaria: fondo primario
-    const className = await btnEnviarMensaje.getAttribute("class");
-    expect(className).toContain("bg-primary");
+    if (VIDRIO) {
+      const [fondo, primario] = await btnEnviarMensaje.evaluate((el) => {
+        const muestra = document.createElement("i");
+        muestra.style.background = "var(--s-primary)";
+        el.parentElement!.append(muestra);
+        const par = [getComputedStyle(el).backgroundColor, getComputedStyle(muestra).backgroundColor];
+        muestra.remove();
+        return par;
+      });
+      expect(fondo).toBe(primario);
+    } else {
+      expect(await btnEnviarMensaje.getAttribute("class")).toContain("bg-primary");
+    }
 
     // C. Acciones secundarias en outline
     await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" })).toBeVisible();

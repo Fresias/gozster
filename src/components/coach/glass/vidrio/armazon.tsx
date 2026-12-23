@@ -43,8 +43,25 @@ function Destino({
   onElegir: () => void;
 }) {
   const nombre = destino["aria-label"];
+  // El ítem de la librería pasa sus propiedades a la pieza de la barra, que dibuja lo que diga `render`:
+  // así es un enlace y conserva la palabra que aparece al señalarlo (con `asChild` se pierde).
+  const href = destino.href;
+  const enlace = href
+    ? {
+        render: ({ type: _tipo, ...props }: React.ComponentProps<"a">) => <Link {...props} href={href} prefetch={false} />,
+      }
+    : null;
+  const alClic = (e: React.MouseEvent) => {
+    if (href) {
+      // Ya resuelto por el armazón (cambio de sección en el cliente), o es del navegador (otra pestaña).
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+    }
+    onElegir();
+  };
   return (
     <GlassButtonGroupItem
+      {...enlace}
       reveal={destino.etiqueta}
       // La librería usa la palabra como nombre accesible; solo se pisa si hay algo más que decir.
       {...(nombre ? { "aria-label": nombre } : null)}
@@ -52,7 +69,7 @@ function Destino({
       aria-busy={espera || undefined}
       data-testid={destino["data-testid"]}
       data-intencion-propia={destino.onIntencion ? "" : undefined}
-      onClick={onElegir}
+      onClick={alClic}
       onMouseEnter={destino.onIntencion}
       onPointerEnter={destino.onIntencion}
       onPointerLeave={destino.onCancelarIntencion}
@@ -114,7 +131,6 @@ export function RielVidrio({
 
   return (
     <aside
-      aria-label="Navegación Coach Studio"
       data-fijo={abierto ? "true" : "false"}
       className={cn(AMBITO_VIDRIO, "s-lado s-rielv")}
       style={abierto ? ({ "--glass-open": 1 } as React.CSSProperties) : undefined}
@@ -124,26 +140,38 @@ export function RielVidrio({
         <span className="s-lado__logo">G</span>
       </Link>
 
-      {grupos.map((grupo) => (
-        <nav key={grupo.rotulo} aria-label={grupo.rotulo}>
-          <GlassButtonGroup orientation="vertical" size="lg" material="tinted" className={cn(CUERPO, abierto && ANCHO)}>
+      {/* Una sola navegación, como la barra de siempre: cada grupo es una barra de botones con su nombre. */}
+      <nav aria-label="Navegación Coach Studio" className="s-rielv__nav">
+        {grupos.map((grupo) => (
+          <GlassButtonGroup
+            key={grupo.rotulo}
+            aria-label={grupo.rotulo}
+            orientation="vertical"
+            size="lg"
+            material="tinted"
+            className={cn(CUERPO, abierto && ANCHO)}
+          >
             {grupo.destinos.map(dibujar)}
           </GlassButtonGroup>
-        </nav>
-      ))}
+        ))}
 
-      <div className="s-rielv__aire" />
+        <div className="s-rielv__aire" />
 
-      {pie && pie.length > 0 ? (
-        <nav aria-label="Otras vistas">
-          <GlassButtonGroup orientation="vertical" size="lg" material="tinted" className={cn(CUERPO, abierto && ANCHO)}>
+        {pie && pie.length > 0 ? (
+          <GlassButtonGroup
+            aria-label="Otras vistas"
+            orientation="vertical"
+            size="lg"
+            material="tinted"
+            className={cn(CUERPO, abierto && ANCHO)}
+          >
             {pie.map(dibujar)}
           </GlassButtonGroup>
-        </nav>
-      ) : null}
+        ) : null}
+      </nav>
 
       <div data-testid="studio-account-menu" className="s-rielv__cuenta">
-        <GlassDropdownMenu>
+        <GlassDropdownMenu modal={false}>
           <GlassButtonGroup orientation="vertical" size="lg" material="tinted" className={cn(CUERPO, abierto && ANCHO)}>
             <GlassDropdownMenuTrigger asChild>
               <GlassButtonGroupItem

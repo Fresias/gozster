@@ -125,6 +125,18 @@ export async function prepararStudio(
  */
 export async function esperarSeccionRevelada(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'));
+  await esperarHidratado(page);
+}
+
+/**
+ * El HTML prerenderizado se ve antes de que React lo tome: hasta entonces un clic en un botón se pierde y uno en
+ * un enlace recarga la página. Los tests miden la app ya lista (con vidrio tarda un poco más: baja su módulo).
+ */
+async function esperarHidratado(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const armazon = document.querySelector(".theme-studio .s-app");
+    return !armazon || Object.keys(armazon).some((k) => k.startsWith("__reactProps$"));
+  });
 }
 
 /** Abre una ruta de Studio y espera a que el armazón y las fuentes estén listos. */
@@ -132,6 +144,8 @@ export async function abrirStudio(page: Page, ruta: string): Promise<void> {
   await page.goto(`${APP_URL}${ruta}`);
   await page.locator(".theme-studio[data-v3]").first().waitFor({ state: "attached" });
   await page.locator("main").first().waitFor({ state: "visible" });
+  // Al hidratar, la sección puede volver un instante a su esqueleto: primero se hidrata y después se espera el contenido.
+  await esperarHidratado(page);
   await page.locator("main .s-carga").waitFor({ state: "detached" });
   await esperarSeccionRevelada(page);
   await page.evaluate(() => document.fonts.ready);

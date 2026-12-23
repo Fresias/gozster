@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { abrirStudio, prepararStudio, type StudioFixturesBundle } from "./helpers/studio-v3";
+import { esperarPestanaElegida, pestana, pestanaPorTestId, ROL_PESTANAS, VIDRIO } from "./helpers/vidrio";
 
 /**
  * GOZS-1376 (F3 de GOZS-1298, filas 13 y 17) · pestañas con dirección y control segmentado.
@@ -131,7 +132,15 @@ function conTiempo(m: Medida): Pieza[] {
   return m.piezas.filter((p) => p.duracion > 0 || p.retardo > 0);
 }
 
+/** Con vidrio no va el tipo `segmentado`: nombra las etiquetas para que queden sobre la pastilla, que ahí no existe. */
+const tiposSegmentado = (direccion: "adelante" | "atras") => (VIDRIO ? [direccion] : [direccion, "segmentado"]);
+
 function esperarPastilla(m: Medida): void {
+  if (VIDRIO) {
+    // Con vidrio la marca de la elegida es la lente de la librería: se mueve sola y no entra en la transición de vista.
+    expect(piezas(m, "group", { prefijo: "vt-pastilla-" })).toEqual([]);
+    return;
+  }
   const grupo = una(m, "group", { prefijo: "vt-pastilla-" });
   expect(grupo.duracion).toBe(350);
   expect(grupo.retardo).toBe(0);
@@ -152,7 +161,7 @@ async function abrirFichaDeCecilia(page: Page): Promise<void> {
   await transicionQuieta(page);
 }
 
-const pestanasFicha = (page: Page) => page.getByRole("tablist", { name: "Pestañas de la rutina del alumno" });
+const pestanasFicha = (page: Page) => page.getByRole(ROL_PESTANAS, { name: "Pestañas de la rutina del alumno" });
 
 test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () => {
   test("Rutinas (ficha 02): a una pestaña de la derecha es `adelante`, el panel sale 200 ms y entra 450 ms desde los 100 ms por X; la tinta viaja 350 ms", async ({ page }) => {
@@ -161,7 +170,7 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     await transicionQuieta(page);
 
     const ida = await medir(page, () => page.getByTestId("tab-constructor-visual").click());
-    await expect(page.getByTestId("tab-constructor-visual")).toHaveAttribute("aria-selected", "true");
+    await esperarPestanaElegida(pestanaPorTestId(page, "tab-constructor-visual"));
     expect(ida.tipos).toEqual(["adelante"]);
     expect(ida.dx).toEqual(["40px"]);
     const sale = una(ida, "old", { nombre: "s-vt-sale-x" });
@@ -184,15 +193,16 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     await expect(selector).toBeVisible({ timeout: 45_000 });
     await transicionQuieta(page);
 
-    const m = await medir(page, () => selector.getByRole("tab", { name: "Semana" }).click());
-    await expect(selector.getByRole("tab", { name: "Semana" })).toHaveAttribute("aria-selected", "true");
-    expect(m.tipos.sort()).toEqual(["atras", "segmentado"]);
+    const m = await medir(page, () => pestana(selector, "Semana").click());
+    await esperarPestanaElegida(pestana(selector, "Semana"));
+    // En Cobros lo único que animaba era la pastilla: con vidrio se mueve la lente y no hay transición de vista.
+    expect(m.tipos.sort()).toEqual(VIDRIO ? [] : ["atras", "segmentado"]);
     esperarPastilla(m);
-    expect(piezas(m, "group", { prefijo: "vt-etq-" }).length, "etiquetas del segmentado por encima de la pastilla").toBe(3);
+    expect(piezas(m, "group", { prefijo: "vt-etq-" }).length, "etiquetas del segmentado por encima de la pastilla").toBe(VIDRIO ? 0 : 3);
 
     await transicionQuieta(page);
-    const ida = await medir(page, () => selector.getByRole("tab", { name: "Trimestre" }).click());
-    expect(ida.tipos.sort()).toEqual(["adelante", "segmentado"]);
+    const ida = await medir(page, () => pestana(selector, "Trimestre").click());
+    expect(ida.tipos.sort()).toEqual(VIDRIO ? [] : ["adelante", "segmentado"]);
     await expect(page.getByTestId("cobros-kpis")).toContainText("en los últimos 3 meses");
   });
 
@@ -200,9 +210,9 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     await abrirFichaDeCecilia(page);
     const tabs = pestanasFicha(page);
 
-    const m = await medir(page, () => tabs.getByRole("tab", { name: /^Historial/ }).click());
+    const m = await medir(page, () => pestana(tabs, /^Historial/).click());
     await expect(page.getByTestId("workbench-historial-panel")).toBeVisible();
-    expect(m.tipos.sort()).toEqual(["adelante", "segmentado"]);
+    expect(m.tipos.sort()).toEqual(tiposSegmentado("adelante"));
     const sale = una(m, "old", { nombre: "s-vt-funde-sale" });
     expect([sale.duracion, sale.retardo, sale.easing]).toEqual([150, 0, "linear"]);
     const entra = una(m, "new", { nombre: "s-vt-entra-y-s" });
@@ -210,26 +220,26 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     esperarPastilla(m);
 
     await transicionQuieta(page);
-    const vuelta = await medir(page, () => tabs.getByRole("tab", { name: "Rutina actual" }).click());
+    const vuelta = await medir(page, () => pestana(tabs, "Rutina actual").click());
     await expect(page.getByTestId("workbench-actual-panel")).toBeVisible();
-    expect(vuelta.tipos.sort()).toEqual(["atras", "segmentado"]);
+    expect(vuelta.tipos.sort()).toEqual(tiposSegmentado("atras"));
   });
 
   test("con reducir movimiento no hay ninguna animación de `::view-transition-*` (pestaña, segmentado y ficha)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await abrirFichaDeCecilia(page);
 
-    const ficha = await medir(page, () => pestanasFicha(page).getByRole("tab", { name: /^Historial/ }).click());
+    const ficha = await medir(page, () => pestana(pestanasFicha(page), /^Historial/).click());
     await expect(page.getByTestId("workbench-historial-panel")).toBeVisible();
-    expect(ficha.tipos.sort(), "la transición se dispara igual (el contrato es cero animaciones)").toEqual(["adelante", "segmentado"]);
+    expect(ficha.tipos.sort(), "la transición se dispara igual (el contrato es cero animaciones)").toEqual(tiposSegmentado("adelante"));
     expect(conTiempo(ficha)).toEqual([]);
 
     await abrirStudio(page, "/studio/rutinas");
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await transicionQuieta(page);
-    const pestana = await medir(page, () => page.getByTestId("tab-constructor-visual").click());
-    await expect(page.getByTestId("tab-constructor-visual")).toHaveAttribute("aria-selected", "true");
-    expect(pestana.tipos).toEqual(["adelante"]);
-    expect(conTiempo(pestana)).toEqual([]);
+    const cambio = await medir(page, () => page.getByTestId("tab-constructor-visual").click());
+    await esperarPestanaElegida(pestanaPorTestId(page, "tab-constructor-visual"));
+    expect(cambio.tipos).toEqual(["adelante"]);
+    expect(conTiempo(cambio)).toEqual([]);
   });
 });
