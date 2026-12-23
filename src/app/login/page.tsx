@@ -19,49 +19,52 @@ import {
 } from "@/lib/auth-redirect";
 import { cerrarSesionAlumno } from "@/lib/session-scope";
 import { MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
+import {
+  MENSAJE_CAPTCHA_NO_CARGO,
+  captchaBloqueaEnvio,
+  cargarHCaptcha,
+  iniciarSesion,
+  pedirRecuperacion,
+} from "@/lib/hcaptcha";
 
 const HCAPTCHA_SITEKEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITEKEY;
-
-declare global {
-  interface Window {
-    hcaptcha?: {
-      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
-      reset: (id?: string) => void;
-      remove: (id: string) => void;
-    };
-  }
-}
-
-let hcaptchaPromesa: Promise<void> | null = null;
-function cargarHCaptcha(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.hcaptcha) return Promise.resolve();
-  if (hcaptchaPromesa) return hcaptchaPromesa;
-  hcaptchaPromesa = new Promise<void>((resolve) => {
-    const s = document.createElement("script");
-    s.src = "https://js.hcaptcha.com/1/api.js?render=explicit";
-    s.async = true;
-    s.defer = true;
-    s.onload = () => resolve();
-    document.head.appendChild(s);
-  });
-  return hcaptchaPromesa;
-}
 
 /**
  * CAPTCHA (hCaptcha) opt-in: solo se activa si NEXT_PUBLIC_HCAPTCHA_SITEKEY está seteada.
  * Con la variable ausente el login funciona igual que hoy (CAPTCHA apagado en Supabase).
  * Monta el widget por callback ref (sirve para el form de login y el de recuperación, que
  * se renderizan de forma excluyente) y expone el token para pasarlo a Supabase Auth.
+ * Si el script no carga, expone `errorCarga` y `reintentar` para no dejar el login mudo.
  */
 function useHCaptcha() {
   const activo = Boolean(HCAPTCHA_SITEKEY);
   const widgetIdRef = React.useRef<string | null>(null);
+  const nodoRef = React.useRef<HTMLDivElement | null>(null);
   const [token, setToken] = React.useState<string | null>(null);
+  const [errorCarga, setErrorCarga] = React.useState(false);
+
+  const montar = React.useCallback((node: HTMLDivElement) => {
+    setErrorCarga(false);
+    cargarHCaptcha().then(
+      () => {
+        if (!node.isConnected || widgetIdRef.current || !window.hcaptcha) return;
+        widgetIdRef.current = window.hcaptcha.render(node, {
+          sitekey: HCAPTCHA_SITEKEY as string,
+          callback: (t: string) => setToken(t),
+          "expired-callback": () => setToken(null),
+          "error-callback": () => setToken(null),
+        });
+      },
+      () => {
+        if (node.isConnected) setErrorCarga(true);
+      },
+    );
+  }, []);
 
   const setContainer = React.useCallback(
     (node: HTMLDivElement | null) => {
       if (!activo) return;
+      nodoRef.current = node;
       if (!node) {
         if (widgetIdRef.current && window.hcaptcha) {
           try {
@@ -72,25 +75,14 @@ function useHCaptcha() {
         setToken(null);
         return;
       }
-      void cargarHCaptcha().then(() => {
-        const intentar = () => {
-          if (!node.isConnected || widgetIdRef.current) return;
-          if (!window.hcaptcha) {
-            window.setTimeout(intentar, 50);
-            return;
-          }
-          widgetIdRef.current = window.hcaptcha.render(node, {
-            sitekey: HCAPTCHA_SITEKEY as string,
-            callback: (t: string) => setToken(t),
-            "expired-callback": () => setToken(null),
-            "error-callback": () => setToken(null),
-          });
-        };
-        intentar();
-      });
+      montar(node);
     },
-    [activo],
+    [activo, montar],
   );
+
+  const reintentar = React.useCallback(() => {
+    if (nodoRef.current) montar(nodoRef.current);
+  }, [montar]);
 
   const reset = React.useCallback(() => {
     setToken(null);
@@ -101,7 +93,39 @@ function useHCaptcha() {
     }
   }, []);
 
-  return { activo, token, reset, setContainer };
+  return { activo, token, errorCarga, reintentar, reset, setContainer };
+}
+
+function HCaptchaWidget({
+  hcaptcha,
+  testId,
+}: {
+  hcaptcha: ReturnType<typeof useHCaptcha>;
+  testId: string;
+}) {
+  if (!hcaptcha.activo) return null;
+  return (
+    <div className="space-y-2">
+      <div ref={hcaptcha.setContainer} className="flex justify-center" data-testid={testId} />
+      {hcaptcha.errorCarga && (
+        <div
+          role="alert"
+          data-testid="hcaptcha-error"
+          className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+        >
+          <p>{MENSAJE_CAPTCHA_NO_CARGO}</p>
+          <button
+            type="button"
+            onClick={hcaptcha.reintentar}
+            className="min-h-11 font-semibold underline underline-offset-4"
+            data-testid="hcaptcha-reintentar"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -184,12 +208,11 @@ function LoginForm() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+      const { error: resetError } = await pedirRecuperacion(
+        supabase.auth,
         email.trim().toLowerCase(),
-        {
-          redirectTo: `${window.location.origin}/auth/callback`,
-          captchaToken: hcaptcha.token ?? undefined,
-        },
+        `${window.location.origin}/auth/callback`,
+        hcaptcha.token,
       );
       if (resetError) {
         hcaptcha.reset();
@@ -211,11 +234,12 @@ function LoginForm() {
 
     try {
       const supabase = createClient();
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
+      const { data, error: signInError } = await iniciarSesion(
+        supabase.auth,
+        email.trim().toLowerCase(),
         password,
-        options: hcaptcha.token ? { captchaToken: hcaptcha.token } : undefined,
-      });
+        hcaptcha.token,
+      );
 
       if (signInError || !data.user) {
         hcaptcha.reset();
@@ -327,17 +351,11 @@ function LoginForm() {
                 {error}
               </div>
             )}
-            {hcaptcha.activo && (
-              <div
-                ref={hcaptcha.setContainer}
-                className="flex justify-center"
-                data-testid="hcaptcha-reset"
-              />
-            )}
+            <HCaptchaWidget hcaptcha={hcaptcha} testId="hcaptcha-reset" />
             <Button
               type="submit"
               size="lg"
-              disabled={loading || !email || (hcaptcha.activo && !hcaptcha.token)}
+              disabled={loading || !email || captchaBloqueaEnvio(hcaptcha.activo, hcaptcha.token)}
               className="w-full"
               data-testid="reset-submit"
             >
@@ -495,18 +513,12 @@ function LoginForm() {
         </div>
       )}
 
-      {hcaptcha.activo && (
-        <div
-          ref={hcaptcha.setContainer}
-          className="flex justify-center"
-          data-testid="hcaptcha-login"
-        />
-      )}
+      <HCaptchaWidget hcaptcha={hcaptcha} testId="hcaptcha-login" />
 
       <Button
         type="submit"
         size="lg"
-        disabled={loading || !email || !password || (hcaptcha.activo && !hcaptcha.token)}
+        disabled={loading || !email || !password || captchaBloqueaEnvio(hcaptcha.activo, hcaptcha.token)}
         className="w-full"
         data-testid="login-submit"
       >
