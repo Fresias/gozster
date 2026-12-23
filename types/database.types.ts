@@ -1429,7 +1429,7 @@ isOneToOne: false
 { Args: { "p_texto": string }; Returns: string
                            },
 "obtener_agenda_rango":
-{ Args: { "p_desde": string,"p_hasta": string }; Returns: Json
+{ Args: { "p_desde": string,"p_detalle"?: boolean,"p_hasta": string }; Returns: Json
                            },
 "obtener_alumnos_estancados":
 { Args: Record<PropertyKey, never>; Returns: {

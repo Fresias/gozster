@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { BailoutToCSRError } from "next/dist/shared/lib/lazy-dynamic/bailout-to-csr";
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { useDatosStudioSinSuspender, type DatosStudio } from "@/components/coach/studio-datos";
 import { datasetYaHidratado } from "@/lib/studio-hidratacion";
@@ -9,15 +10,30 @@ import { leerUsuarioIdDesdeCookieSupabase } from "@/lib/session-scope";
 import { supabase } from "@/lib/supabase/client";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
+const sinSuscripcion = () => () => {};
+const enNavegador = () => true;
+const enServidor = (): boolean => {
+  throw new BailoutToCSRError("Agenda");
+};
+
+/**
+ * GOZS-1598: la grilla lee la hora (`Date.now()`) y no puede salir en el HTML del build. Si el prerender se
+ * corta ahí, React ya empezó el tramo: manda un `<div hidden id="S:0">` vacío que después nadie retira. Con
+ * el error de Next para «solo navegador» (el de `next/dynamic` con `ssr: false`) el servidor deja el
+ * esqueleto del `<Suspense>` desde el principio, sin tramo, y el navegador pinta la agenda igual que antes.
+ * El navegador nunca hidrata esa frontera, así que ahí `enServidor` no se llama.
+ */
+function useSoloNavegador() {
+  React.useSyncExternalStore(sinSuscripcion, enNavegador, enServidor);
+}
+
 /**
  * GOZS-1403: Agenda desbloqueada de `<ConDatos>`. No suspende esperando el dataset completo del
  * layout (cobros, contrataciones, planes ni estancados): `ClassAgenda` arranca `cargarAgenda`
  * en paralelo al dataset del layout y recibe los alumnos apenas se hidratan en el store.
  */
-const sinSuscripcion = () => () => {};
-const SIN_ALUMNOS: never[] = [];
-
 export function AgendaStudio() {
+  useSoloNavegador();
   const { enProveedor, datos: datosSincronos, promesa } = useDatosStudioSinSuspender();
   if (!enProveedor) {
     throw new Error("Las secciones de Studio se renderizan dentro del layout de Studio.");
@@ -72,12 +88,6 @@ export function AgendaStudio() {
       : datosActuales.dataset.alumnos
     : alumnosStore;
   const initialError = datosActuales?.dataset.datasetError ?? storeDatasetError ?? null;
-
-  // GOZS-1567: la página va dentro de `<Activity>` (`SeccionCliente`), que se hidrata en un paso
-  // aparte, cuando los alumnos ya pudieron llegar al store. Al hidratar se pinta lo mismo que el
-  // servidor (sin alumnos ni error); llegan en el render siguiente.
-  const hidratando = React.useSyncExternalStore(sinSuscripcion, () => false, () => true);
-  if (hidratando) return <ClassAgenda isLiveMode={true} alumnosDisponibles={SIN_ALUMNOS} initialError={null} />;
 
   return <ClassAgenda isLiveMode={true} alumnosDisponibles={alumnos} initialError={initialError} />;
 }

@@ -95,6 +95,21 @@ interface AgendaRangoRpc {
   feedbacks: Array<{ reserva_id: string; sensacion: SensacionClase }>;
 }
 
+/**
+ * GOZS-1670: mes leído sin detalle (`p_detalle:false`). Vive aparte de `clases`/`agendaReservas`, que
+ * siempre tienen sus reservas: así Semana, Día, Inicio, el diálogo de cancelar y la copia sin conexión
+ * nunca toman «sin reservas leídas» por «sin inscriptos». En memoria: no se persiste.
+ */
+export interface AgendaMes {
+  rango: RangoAgenda;
+  userId: string;
+  ms: number;
+  clases: Clase[];
+}
+
+const cacheAgendaMes = new Map<string, AgendaMes>();
+const cargasAgendaMesEnCurso = new Map<string, Promise<void>>();
+
 const cacheAgendaLru = new Map<string, EntradaCacheAgenda>();
 const cargasAgendaEnCurso = new Map<string, Promise<void>>();
 let ultimaCargaAgenda: { clave: string; userId: string; ms: number; actualizadoAt: string } | null = null;
@@ -161,6 +176,7 @@ function invalidarCacheAgenda(soloClave?: string): void {
     if (ultimaCargaAgenda?.clave === soloClave) ultimaCargaAgenda = null;
   } else {
     cacheAgendaLru.clear();
+    cacheAgendaMes.clear();
     ultimaCargaAgenda = null;
     ultimoActualizadoAtAgenda = null;
   }
@@ -175,17 +191,18 @@ function invalidarCacheAgenda(soloClave?: string): void {
 function invalidarCacheAgendaPorIntervalos(intervalos: Array<[number, number]> | null): void {
   if (intervalos === null) {
     for (const [clave, entrada] of [...cacheAgendaLru]) cacheAgendaLru.set(clave, { ...entrada, ms: 0 });
+    cacheAgendaMes.clear();
     ultimaCargaClasesHoy = null;
     return;
   }
-  const afectadas = [...cacheAgendaLru.values()]
-    .filter((entrada) => {
-      const desde = Date.parse(entrada.rango.desde);
-      const hasta = Date.parse(entrada.rango.hasta);
-      return intervalos.some(([a, b]) => a <= hasta && b >= desde);
-    })
-    .map((entrada) => entrada.clave);
+  const seCruza = ({ rango }: { rango: RangoAgenda }) => {
+    const desde = Date.parse(rango.desde);
+    const hasta = Date.parse(rango.hasta);
+    return intervalos.some(([a, b]) => a <= hasta && b >= desde);
+  };
+  const afectadas = [...cacheAgendaLru.values()].filter(seCruza).map((entrada) => entrada.clave);
   for (const clave of afectadas) invalidarCacheAgenda(clave);
+  for (const [clave, mes] of [...cacheAgendaMes]) if (seCruza(mes)) cacheAgendaMes.delete(clave);
   ultimaCargaClasesHoy = null;
 }
 
@@ -216,6 +233,8 @@ export function resetCachesClasesStore(): void {
   cancelarRevalidacionAgenda();
   cacheAgendaLru.clear();
   cargasAgendaEnCurso.clear();
+  cacheAgendaMes.clear();
+  cargasAgendaMesEnCurso.clear();
   ultimaCargaAgenda = null;
   ultimoActualizadoAtAgenda = null;
   cacheClasesFijas = null;
@@ -402,6 +421,76 @@ function mergeClasesOrdenadas(existentes: Clase[], nuevas: Clase[]): Clase[] {
   );
 }
 
+/** GOZS-1670: las clases recién creadas se ven en el mes abierto sin releerlo. */
+function sumarAlMes(mes: AgendaMes | null, creadas: Clase[]): AgendaMes | null {
+  return mes && { ...mes, clases: mergeClasesOrdenadas(mes.clases, creadas.filter((c) => claseSolapaRango(c, mes.rango))) };
+}
+
+/**
+ * GOZS-1670: lee las clases del mes sin reservas ni feedbacks y las deja en `agendaMes`. No escribe
+ * `clases` ni `agendaReservas`. Reutiliza la lectura durante `AGENDA_FRESCURA_MS`, como los demás rangos.
+ */
+function cargarAgendaMes(rango: RangoAgenda, forzar: boolean): Promise<void> {
+  const { setState: set, getState: get } = useClasesStore;
+  const clave = claveRangoAgenda(rango);
+  const aLaVista = () => claveRangoAgenda(get().rangoMes) === clave && get().rangoMes !== null;
+  cancelarRevalidacionAgenda();
+  set({ rangoMes: rango });
+
+  const enCurso = cargasAgendaMesEnCurso.get(clave);
+  if (enCurso) {
+    // La lectura en curso escribe `agendaMes` al llegar si este mes sigue a la vista.
+    set({ cargando: true });
+    return enCurso;
+  }
+
+  const promesa = (async () => {
+    const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+    const isOnline = useOfflineQueueStore.getState().isOnline;
+    const userId = isOnline && typeof supabase?.rpc === "function" ? await getAuthenticatedUserId() : null;
+    if (!userId) {
+      if (aLaVista()) set({ cargando: false });
+      return;
+    }
+
+    const guardado = cacheAgendaMes.get(clave);
+    const edad = guardado ? Date.now() - guardado.ms : Number.NaN;
+    if (!forzar && guardado?.userId === userId && edad >= 0 && edad < AGENDA_FRESCURA_MS) {
+      if (!aLaVista()) return;
+      set({ agendaMes: guardado, cargando: false, error: null });
+      programarRevalidacionAgenda(AGENDA_FRESCURA_MS - edad, () => {
+        if (aLaVista()) void cargarAgendaMes(rango, true);
+      });
+      return;
+    }
+
+    if (aLaVista()) set({ cargando: true });
+    try {
+      const args = { p_desde: inicioMinimoConsultaAgenda(rango), p_hasta: rango.hasta };
+      let res = await supabase.rpc("obtener_agenda_rango", { ...args, p_detalle: false });
+      // Base todavía sin la migración: la versión de 2 argumentos; sus reservas se descartan.
+      if (res.error?.code === "PGRST202") res = await supabase.rpc("obtener_agenda_rango", args);
+      const filas = (res.data as unknown as { clases?: Clase[] } | null)?.clases;
+      if (res.error || !Array.isArray(filas)) throw new Error(res.error?.message || "No pudimos cargar la agenda.");
+      const mes: AgendaMes = { rango, userId, ms: Date.now(), clases: filas.filter((c) => claseSolapaRango(c, rango)) };
+      cacheAgendaMes.delete(clave);
+      if (cacheAgendaMes.size >= AGENDA_LRU_MAX) cacheAgendaMes.delete(cacheAgendaMes.keys().next().value!);
+      cacheAgendaMes.set(clave, mes);
+      if (aLaVista()) set({ agendaMes: mes, cargando: false, error: null });
+    } catch (err) {
+      if (aLaVista()) {
+        set({ cargando: false, error: (err instanceof Error && err.message) || "No pudimos cargar la agenda." });
+      }
+    }
+  })();
+
+  cargasAgendaMesEnCurso.set(clave, promesa);
+  void promesa.finally(() => {
+    if (cargasAgendaMesEnCurso.get(clave) === promesa) cargasAgendaMesEnCurso.delete(clave);
+  });
+  return promesa;
+}
+
 function resolverNombreAlumno(alumnoId: string, perfilJoin?: unknown): string {
   if (perfilJoin && typeof perfilJoin === "object") {
     const row = Array.isArray(perfilJoin) ? perfilJoin[0] : perfilJoin;
@@ -467,6 +556,9 @@ interface ClasesState {
   semanaInicio: string | null;
   /** Último rango visible pedido por la Agenda (GOZS-1256); lo reusan las recargas por Realtime. */
   rangoAgenda: RangoAgenda | null;
+  /** GOZS-1670: mes a la vista, leído sin detalle; `null` si se ve Semana o Día. */
+  rangoMes: RangoAgenda | null;
+  agendaMes: AgendaMes | null;
   clases: Clase[];
   profesoresPorClase: Record<string, ProfesorClaseInfo[]>;
   misReservas: Reserva[];
@@ -516,8 +608,12 @@ interface ClasesState {
    * Lee la agenda del rango. Con rango explícito reutiliza la caché multi-rango LRU
    * (`AGENDA_FRESCURA_MS`, últimas `AGENDA_LRU_MAX` semanas/meses); sin rango (Realtime) o con
    * `forzar` lee siempre. Con `prefetch: true` calienta la caché LRU sin mutar la grilla visible.
+   * Con `detalle: false` (vista Mes) lee solo las clases y las deja en `agendaMes`.
    */
-  cargarAgenda: (rango?: RangoAgenda, opciones?: { forzar?: boolean; prefetch?: boolean }) => Promise<void>;
+  cargarAgenda: (
+    rango?: RangoAgenda,
+    opciones?: { forzar?: boolean; prefetch?: boolean; detalle?: false },
+  ) => Promise<void>;
   /** Prefetch oportunista de un rango adyacente directo a la caché LRU sin alterar la vista actual. */
   prefetchAgendaRango: (rango: RangoAgenda) => Promise<void>;
   marcarAusente: (reservaId: string) => Promise<void>;
@@ -587,6 +683,8 @@ export const useClasesStore = create<ClasesState>()(
 
       semanaInicio: null,
       rangoAgenda: null,
+      rangoMes: null,
+      agendaMes: null,
       clases: [],
       profesoresPorClase: {},
       misReservas: [],
@@ -948,10 +1046,15 @@ export const useClasesStore = create<ClasesState>()(
             })()
           : [{ event: "*" as const, schema: "public", table: "clases" }];
 
+        // GOZS-1670: con el mes a la vista, sus clases no están en `clases` (no se leyeron sus reservas).
+        const claseConocida = (id: string) =>
+          get().clases.find((c) => c.id === id) ??
+          (!alumnoId && get().rangoMes ? get().agendaMes?.clases.find((c) => c.id === id) : undefined);
+
         // OPT-18 (Studio): invalidar la caché de agenda solo en los rangos de la clase afectada.
         const invalidarPorClaseId = (claseId: string | null | undefined) => {
           if (alumnoId) return;
-          const clase = claseId ? get().clases.find((c) => c.id === claseId) : undefined;
+          const clase = claseId ? claseConocida(claseId) : undefined;
           const intervalo = intervaloDeClase(clase);
           invalidarCacheAgendaPorIntervalos(intervalo ? [intervalo] : null);
         };
@@ -971,7 +1074,9 @@ export const useClasesStore = create<ClasesState>()(
           const lote = [...pendientesClases];
           pendientesClases.clear();
           if (!alumnoId) {
-            const enMemoria = new Map(get().clases.map((c) => [c.id, c] as const));
+            const enMemoria = new Map(
+              [...(get().agendaMes?.clases ?? []), ...get().clases].map((c) => [c.id, c] as const),
+            );
             const intervalos: Array<[number, number]> = [];
             let desconocida = false;
             for (const [id, cambio] of lote) {
@@ -998,8 +1103,22 @@ export const useClasesStore = create<ClasesState>()(
                 porId.delete(c.id);
               }
             }
-            clases.push(...porId.values());
-            return { clases };
+            // GOZS-1670: con el mes a la vista, una clase nueva entra solo al mes: en `clases` quedaría sin
+            // sus reservas, y Semana la mostraría vacía hasta releer.
+            if (alumnoId || !state.rangoMes) clases.push(...porId.values());
+            if (alumnoId || !state.agendaMes) return { clases };
+            const { agendaMes } = state;
+            const cambiadas = lote.flatMap(([, c]) =>
+              !c.borrar && claseSolapaRango(c.fila, agendaMes.rango) ? [c.fila] : [],
+            );
+            const idsLote = new Set(lote.map(([id]) => id));
+            return {
+              clases,
+              agendaMes: {
+                ...agendaMes,
+                clases: mergeClasesOrdenadas(agendaMes.clases.filter((c) => !idsLote.has(c.id)), cambiadas),
+              },
+            };
           });
         };
         const alEventoClase = (payload: any) => {
@@ -1060,6 +1179,10 @@ export const useClasesStore = create<ClasesState>()(
                       : [...state.misReservas, newRow]
                     : state.misReservas;
 
+                // GOZS-1670: con el mes a la vista, una reserva de una clase que no está en `clases` no se
+                // suma: quedaría como la única de esa clase. La semana la trae al leerse con detalle.
+                if (!alumnoId && state.rangoMes && !state.clases.some((c) => c.id === newRow.clase_id)) return { misReservas };
+
                 const existsAgenda = state.agendaReservas.some((r) => r.id === newRow.id);
                 const agendaReservas = existsAgenda
                   ? state.agendaReservas.map((r) =>
@@ -1072,12 +1195,15 @@ export const useClasesStore = create<ClasesState>()(
                 return { misReservas, agendaReservas };
               });
 
-              if (!get().clases.some((c) => c.id === newRow.clase_id)) {
+              if (!claseConocida(newRow.clase_id)) {
                 if (alumnoId) {
                   void get().cargarClasesAlumno({ forzar: true });
                 } else {
                   // OPT-18: con el rango visible (`obtener_agenda_rango`), no la lectura sin rango.
-                  void get().cargarAgenda(get().rangoAgenda ?? undefined);
+                  const { rangoMes, rangoAgenda } = get();
+                  void (rangoMes
+                    ? get().cargarAgenda(rangoMes, { detalle: false })
+                    : get().cargarAgenda(rangoAgenda ?? undefined));
                 }
               }
             },
@@ -1649,9 +1775,12 @@ export const useClasesStore = create<ClasesState>()(
         return get().cargarAgenda(rango, { prefetch: true });
       },
 
-      cargarAgenda: (rangoPedido?: RangoAgenda, opciones?: { forzar?: boolean; prefetch?: boolean }) => {
+      cargarAgenda: (rangoPedido, opciones) => {
+        if (rangoPedido && opciones?.detalle === false) {
+          return cargarAgendaMes(rangoPedido, opciones.forzar === true);
+        }
         const esPrefetch = opciones?.prefetch === true;
-        if (!esPrefetch && rangoPedido) set({ rangoAgenda: rangoPedido });
+        if (!esPrefetch && rangoPedido) set({ rangoAgenda: rangoPedido, rangoMes: null });
         const rango = rangoPedido ?? get().rangoAgenda;
         const clave = claveRangoAgenda(rango);
         const puedeReusar = Boolean(rangoPedido) && opciones?.forzar !== true;
@@ -1688,7 +1817,7 @@ export const useClasesStore = create<ClasesState>()(
           programarRevalidacionAgenda(
             AGENDA_FRESCURA_MS - (Date.now() - entrada.ms),
             () => {
-              if (claveRangoAgenda(get().rangoAgenda) === clave) {
+              if (!get().rangoMes && claveRangoAgenda(get().rangoAgenda) === clave) {
                 void get().cargarAgenda(rango ?? undefined, { forzar: true });
               }
             },
@@ -2274,6 +2403,7 @@ export const useClasesStore = create<ClasesState>()(
           invalidarCacheAgenda();
           set({
             clases: mergeClasesOrdenadas(get().clases, creadas),
+            agendaMes: sumarAlMes(get().agendaMes, creadas),
             aviso: "Clase creada.",
             error: null,
           });
@@ -2335,6 +2465,7 @@ export const useClasesStore = create<ClasesState>()(
           invalidarCacheAgenda();
           set({
             clases: mergeClasesOrdenadas(get().clases, creadas),
+            agendaMes: sumarAlMes(get().agendaMes, creadas),
             aviso:
               creadas.length > 0
                 ? `Se crearon ${creadas.length} ${creadas.length === 1 ? "clase" : "clases"} en la agenda.`

@@ -32,6 +32,30 @@ export function contenidoRealCompleto(main: HTMLElement): boolean {
 }
 
 /**
+ * GOZS-1608: guarda una sola vez por salida. En una recarga el navegador emite `pagehide` y enseguida
+ * `visibilitychange` (hidden): guardar en los dos repetía el clonado y la escritura en el documento que
+ * se va, y eso demora la carga siguiente. Una pestaña que solo se oculta también guarda.
+ */
+export function registrarGuardadoAlSalir(guardar: () => void): () => void {
+  let recienGuardado = false;
+  const alSalir = () => {
+    recienGuardado = true;
+    guardar();
+  };
+  const alCambiarVisibilidad = () => {
+    if (document.visibilityState === "hidden" && !recienGuardado) guardar();
+    // Si la página vuelve (bfcache), la próxima vez que se oculte guarda de nuevo.
+    recienGuardado = false;
+  };
+  window.addEventListener("pagehide", alSalir);
+  document.addEventListener("visibilitychange", alCambiarVisibilidad);
+  return () => {
+    window.removeEventListener("pagehide", alSalir);
+    document.removeEventListener("visibilitychange", alCambiarVisibilidad);
+  };
+}
+
+/**
  * ADR-007 T10b (GOZS-1560): ciclo de vida de la pintura previa a la hidratación del Inicio.
  * - Al hidratar: si el script inline pintó `#gozs-prepintado`, lo vacía en el mismo cuadro en que el
  *   contenido real ya no tiene esqueletos ni marcadores de carga (o al tope de seguridad).
@@ -67,14 +91,6 @@ export function usePrepintadoStudio(mainRef: React.RefObject<HTMLElement | null>
         search: window.location.search,
       });
     };
-    const alOcultar = () => {
-      if (document.visibilityState === "hidden") guardar();
-    };
-    window.addEventListener("pagehide", guardar);
-    document.addEventListener("visibilitychange", alOcultar);
-    return () => {
-      window.removeEventListener("pagehide", guardar);
-      document.removeEventListener("visibilitychange", alOcultar);
-    };
+    return registrarGuardadoAlSalir(guardar);
   }, [mainRef]);
 }
