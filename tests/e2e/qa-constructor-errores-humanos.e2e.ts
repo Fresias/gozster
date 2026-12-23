@@ -277,7 +277,7 @@ async function agregarEjercicio(page: Page, nombre: string, tap = false) {
   await (tap ? agregarBtn.tap() : agregarBtn.click());
   await expect(tarjetas(page).last()).toHaveText(nombre);
   // La ventana del catálogo se cierra con salida animada: hasta que se desmonta sigue siendo modal.
-  await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: /Catálogo de ejercicios/ })).toBeHidden();
 }
 
 async function cargar(page: Page, i: number, v: { series?: string; reps?: string; descanso?: string; rpe?: string; notas?: string }) {

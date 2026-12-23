@@ -23,7 +23,7 @@ test.describe("GOZS-1502 · Gestión de alumnos", () => {
     const filas = gestion.locator('[data-testid^="gestion-fila-"]');
     await expect(filas.first()).toBeVisible({ timeout: 30_000 });
     const n = await filas.count();
-    for (let i = 0; i < n; i++) await expect(filas.nth(i).getByTestId("gestion-cuota")).toHaveText("Debe");
+    for (let i = 0; i < n; i++) await expect(filas.nth(i).getByTestId("gestion-cuota")).toHaveText("Vencida");
 
     const nombre = (await filas.first().locator("p").first().textContent())?.trim() ?? "";
     await filas.first().click();
@@ -52,7 +52,7 @@ test.describe("GOZS-1502 · Gestión de alumnos", () => {
     const respuesta = page.waitForResponse((r) => r.url().includes("/rpc/vista_alumnos") && r.request().method() === "POST");
     await page.getByTestId("gestion-pago-debe").click();
     await respuesta;
-    await expect(gestion.getByTestId("gestion-cuota").first()).toHaveText("Debe");
+    await expect(gestion.getByTestId("gestion-cuota").first()).toHaveText("Vencida");
     expect(pedidos).toEqual(["vista_alumnos"]);
     expect(await pestanas.innerText()).toBe(antes);
   });

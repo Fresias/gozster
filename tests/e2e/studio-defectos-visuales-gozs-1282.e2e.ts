@@ -95,14 +95,14 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
     expect(tapadas).toEqual([]);
   });
 
-  test("Inicio: las letras B/F/P tienen leyenda visible", async ({ page }) => {
+  test("Inicio: la modalidad va escrita, sin letras sueltas ni leyenda", async ({ page }) => {
     await abrirInicio(page);
-    await expect(page.getByTestId("activity-label-P").first()).toBeVisible();
-    const leyenda = page.getByTestId("activity-labels-leyenda");
-    await expect(leyenda).toBeVisible();
-    await expect(leyenda).toHaveText(/B\s*Boxeo/);
-    await expect(leyenda).toHaveText(/F\s*Funcional/);
-    await expect(leyenda).toHaveText(/P\s*Rutina asignada/);
+    const rutina = page.getByTestId("activity-label-P").first();
+    await expect(rutina).toBeVisible();
+    await expect(rutina).toHaveText("Rutina online");
+    await expect(page.getByTestId("activity-label-F").first()).toHaveText("Funcional");
+    await expect(page.getByTestId("activity-label-B").first()).toHaveText("Boxeo");
+    await expect(page.getByTestId("activity-labels-leyenda")).toHaveCount(0);
   });
 
   test("Rutinas: todas las pestañas de filtro entran sin cortarse", async ({ page }) => {

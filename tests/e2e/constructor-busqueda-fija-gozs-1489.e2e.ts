@@ -68,7 +68,7 @@ test.describe("GOZS-1489 · búsqueda de ejercicios fija en el constructor", () 
 
     // Trampa 1: con la barra fija, el catálogo se abre encima y sus botones reciben el clic.
     await btn.click();
-    const catalogo = page.getByRole("dialog", { name: /Catálogo Maestro/ });
+    const catalogo = page.getByRole("dialog", { name: /Catálogo de ejercicios/ });
     await expect(catalogo).toBeVisible();
     await botonesDeVentanaLibres(catalogo);
     await page.keyboard.press("Escape");

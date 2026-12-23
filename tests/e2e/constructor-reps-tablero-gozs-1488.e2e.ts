@@ -95,7 +95,7 @@ test("GOZS-1488: el Tablero Semanal tiene las acciones de la vista diaria", asyn
   // "Añadir ejercicio" abre el mismo catálogo que la vista diaria y agrega al día
   const antes = await board.locator('[data-testid^="board-exercise-card-"]').count();
   await board.getByTestId("board-add-exercise-btn").click();
-  const catalogo = page.getByRole("dialog", { name: /Catálogo Maestro/ });
+  const catalogo = page.getByRole("dialog", { name: /Catálogo de ejercicios/ });
   await expect(catalogo).toBeVisible();
   await catalogo.getByTestId("catalog-search-input").fill("Curl de Bíceps");
   await catalogo.locator('[data-testid^="catalog-add-"]').first().click();
