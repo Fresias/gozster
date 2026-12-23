@@ -47,14 +47,11 @@ async function recorrido(page: Page, info: TestInfo) {
   // 4. Ronda B (rutina recién guardada, ids nuevos). Primero un descuido: cambia algo y toca "Cancelar".
   await irAlDia(page, d1);
   await tipear(m.getByTestId("exercise-series-input").nth(0), "9");
-  let pregunto = false;
-  page.once("dialog", (d) => {
-    pregunto = true;
-    void d.accept();
-  });
   await m.getByRole("button", { name: "Cancelar" }).click();
+  const descartar = page.getByTestId("constructor-descartar");
+  const pregunto = await descartar.waitFor({ state: "visible" }).then(() => true, () => false);
+  if (pregunto) await page.getByTestId("constructor-descartar-confirmar").click();
   await expect(m).toBeHidden();
-  pregunto ||= (await page.getByText(/sin guardar|descartar/i).count()) > 0;
   await chequeoBug(page, info, "bug-cancelar-descarta-sin-avisar", pregunto,
     "cerrar el constructor con cambios sin guardar debería pedir confirmación; hoy los descarta en silencio");
   await page.getByTestId("rutina-item").filter({ hasText: ALUMNA_NOMBRE }).getByTestId("rutina-acciones-btn").click();

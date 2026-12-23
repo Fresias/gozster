@@ -690,10 +690,27 @@ test.describe("GOZS-307: QA humano — errores humanos, inputs absurdos, red y m
     await abrirPlantilla(page, "Plantilla A");
     await cargar(page, 0, { series: "7" });
     const dialogosAtras: string[] = [];
-    page.once("dialog", (d) => { dialogosAtras.push(d.type()); void d.accept(); });
+    page.on("dialog", (d) => { dialogosAtras.push(d.type()); void d.accept(); });
     await page.goBack();
+    const confirmacion = page.getByTestId("constructor-descartar");
+    await expect(confirmacion, "atrás con cambios sin guardar pide exactamente una confirmación").toHaveCount(1);
+    await expect(confirmacion).toBeVisible();
+    // «Seguir editando» conserva lo editado; un segundo «atrás» vuelve a preguntar.
+    await page.getByTestId("constructor-descartar-cancelar").click();
+    await expect(confirmacion).toBeHidden();
+    await expect(campo(page, "exercise-series-input")).toHaveValue("7");
+    await page.goBack();
+    await expect(confirmacion).toBeVisible();
+    await page.getByTestId("constructor-descartar-confirmar").click();
+    await expect(builder(page), "descartar cierra el constructor").toBeHidden();
+    // La recarga de arriba dejó su propia entrada centinela: volver una sola entrada caería en ella.
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.history.state?.constructorSinGuardar)), {
+        message: "descartar retrocede la centinela y la página que pidió el coach",
+      })
+      .toBe(false);
     await page.goForward();
-    expect(dialogosAtras, "atrás con cambios sin guardar pide exactamente una confirmación").toEqual(["confirm"]);
+    expect(dialogosAtras, "ninguna ventana nativa del navegador").toEqual([]);
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await expect(builder(page), "tras atrás/adelante no queda modal fantasma").toBeHidden();
 

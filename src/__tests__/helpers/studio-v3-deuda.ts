@@ -123,6 +123,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/routine-builder/catalogo-ejercicios-lista.tsx": "L07",
   "src/components/coach/routine-builder/sustituir-ejercicio-modal.tsx": "L07",
   // L08 · Constructor
+  // Confirmación de borrar día, compartida por la vista diaria y el tablero.
+  "src/components/coach/routine-builder/confirmar-borrar-dia.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
   // L09 · Ranking, métricas, ingresos, documentación, auditoría

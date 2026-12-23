@@ -71,7 +71,9 @@ import {
   TEXTO_RUTINA_CON_ARCHIVADOS,
 } from "@/lib/catalogo-ejercicios-v12";
 import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
+import { ConfirmarBorrarDia } from "./confirmar-borrar-dia";
 import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
 import {
   coincideFiltrosPrincipales,
@@ -608,6 +610,13 @@ function RoutineBuilderEditor({
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
 
+  // Confirmaciones propias (`ConfirmDialog`), en lugar de las ventanas nativas del navegador.
+  const [confirmacion, setConfirmacion] = React.useState<
+    { tipo: "salir"; desdeAtras: boolean } | { tipo: "borrar-dia"; index: number } | null
+  >(null);
+  /** Salir por «atrás»: retira la entrada centinela y vuelve a la página anterior, la que pidió el coach. */
+  const salirPorAtrasRef = React.useRef<(() => void) | null>(null);
+
   // Con cambios sin guardar: aviso nativo al recargar/cerrar la pestaña y, al volver atrás, la misma
   // confirmación que "Cancelar". El modal no vive en la URL, así que se empuja una entrada centinela
   // (conservando el state de Next) para poder interceptar el "atrás" sin salir de la página.
@@ -621,21 +630,23 @@ function RoutineBuilderEditor({
       window.history.pushState({ ...window.history.state, constructorSinGuardar: true }, "");
     let centinela = true;
     empujarCentinela();
+    // `ConfirmDialog` no frena el código como la ventana nativa: la centinela se repone enseguida (un
+    // segundo «atrás» vuelve a caer acá) y, si el coach descarta, se retroceden las dos entradas juntas.
     const onPopState = () => {
+      empujarCentinela();
+      setConfirmacion({ tipo: "salir", desdeAtras: true });
+    };
+    salirPorAtrasRef.current = () => {
       centinela = false;
-      if (window.confirm("Tenés cambios sin guardar. ¿Descartarlos y salir?")) {
-        onCloseRef.current();
-        window.history.back(); // el "atrás" que el coach pidió: la centinela ya se consumió
-      } else {
-        empujarCentinela();
-        centinela = true;
-      }
+      onCloseRef.current();
+      window.history.go(-2);
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("popstate", onPopState);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("popstate", onPopState);
+      salirPorAtrasRef.current = null;
       if (centinela) window.history.back(); // se cerró por otra vía (guardar/cancelar): no dejar la entrada
     };
   }, [isDirty]);
@@ -665,7 +676,10 @@ function RoutineBuilderEditor({
 
   const handleClose = () => {
     const dirty = JSON.stringify([planName, comentarios, selectedTags, days]) !== baselineRef.current;
-    if (dirty && !window.confirm("Tenés cambios sin guardar. ¿Descartarlos y salir?")) return;
+    if (dirty) {
+      setConfirmacion({ tipo: "salir", desdeAtras: false });
+      return;
+    }
     onClose();
   };
 
@@ -696,13 +710,14 @@ function RoutineBuilderEditor({
   const handleRemoveDay = (index: number = selectedDayIdx) => {
     const dia = days[index];
     if (!dia || days.length <= 1) return;
-    if (
-      dia.ejercicios.length > 0 &&
-      !window.confirm(
-        `¿Borrar "${dia.nombre}" y sus ${dia.ejercicios.length} ejercicio(s)? Esta acción no se puede deshacer.`
-      )
-    )
+    if (dia.ejercicios.length > 0) {
+      setConfirmacion({ tipo: "borrar-dia", index });
       return;
+    }
+    borrarDia(index);
+  };
+
+  const borrarDia = (index: number) => {
     setOpenCircuit(null);
     setDays(days.filter((_, i) => i !== index).map((d, i) => ({ ...d, orden: i + 1 })));
     setSelectedDayIdx(Math.min(selectedDayIdx > index ? selectedDayIdx - 1 : selectedDayIdx, days.length - 2));
@@ -2333,6 +2348,36 @@ function RoutineBuilderEditor({
     </>
   );
 
+  const diaABorrar = confirmacion?.tipo === "borrar-dia" ? days[confirmacion.index] : undefined;
+  const confirmaciones = (
+    <>
+      <ConfirmDialog
+        open={confirmacion?.tipo === "salir"}
+        onOpenChange={(abierto) => !abierto && setConfirmacion(null)}
+        title="¿Descartar los cambios?"
+        description="Tenés cambios sin guardar en esta rutina. Si salís ahora, se pierden."
+        cancelLabel="Seguir editando"
+        confirmLabel="Descartar y salir"
+        destructive
+        onConfirm={() => {
+          const porAtras = confirmacion?.tipo === "salir" && confirmacion.desdeAtras;
+          setConfirmacion(null);
+          if (porAtras && salirPorAtrasRef.current) salirPorAtrasRef.current();
+          else onClose();
+        }}
+        data-testid="constructor-descartar"
+      />
+      <ConfirmarBorrarDia
+        dia={diaABorrar}
+        onCancelar={() => setConfirmacion(null)}
+        onConfirmar={() => {
+          if (confirmacion?.tipo === "borrar-dia") borrarDia(confirmacion.index);
+          setConfirmacion(null);
+        }}
+      />
+    </>
+  );
+
   if (viewMode === "tablero") {
     return (
       <RoutineBuilderWeeklyBoard
@@ -2384,7 +2429,12 @@ function RoutineBuilderEditor({
         onOpenCatalog={() => setShowCatalogModal(true)}
         extrasPlan={comentariosYEtiquetas}
         accionesDia={moverDia}
-        ventanas={ventanas}
+        ventanas={
+          <>
+            {ventanas}
+            {confirmaciones}
+          </>
+        }
       />
     );
   }
@@ -2395,6 +2445,7 @@ function RoutineBuilderEditor({
         <div className="border-b border-border p-4 lg:p-5">{cabecera}</div>
         <div className="p-4 lg:p-5">{cuerpo}</div>
         {ventanas}
+        {confirmaciones}
         {pie}
       </Card>
     );
@@ -2412,6 +2463,7 @@ function RoutineBuilderEditor({
         <DialogHeader>{cabecera}</DialogHeader>
         <DialogBody>{cuerpo}</DialogBody>
         {ventanas}
+        {confirmaciones}
         {pie}
       </DialogContent>
     </Dialog>

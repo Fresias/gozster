@@ -35,6 +35,7 @@ import {
   mapPlanToBuilderDays,
   DEFAULT_BUILDER_DAYS,
 } from "./routine-builder-modal";
+import { ConfirmarBorrarDia } from "./confirmar-borrar-dia";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import {
   EQUIPAMIENTO_TAGS_V12,
@@ -242,6 +243,7 @@ export function RoutineBuilderWeeklyBoard({
         ];
   });
   const [internalSelectedDayIdx, setInternalSelectedDayIdx] = React.useState(0);
+  const [diaABorrar, setDiaABorrar] = React.useState<number | null>(null);
   const [internalIsSaving, setInternalIsSaving] = React.useState(false);
   const [internalSaveSuccess, setInternalSaveSuccess] = React.useState(false);
   const [internalErrorMessage, setInternalErrorMessage] = React.useState<string | null>(null);
@@ -328,19 +330,15 @@ export function RoutineBuilderWeeklyBoard({
       controlledRemoveDay(idx);
     } else {
       if (days.length <= 1) return;
-      const dia = days[idx];
-      if (
-        dia &&
-        dia.ejercicios.length > 0 &&
-        typeof window !== "undefined" &&
-        !window.confirm(`¿Borrar "${dia.nombre}" y sus ejercicios?`)
-      ) {
-        return;
-      }
-      const updated = days.filter((_, i) => i !== idx).map((d, i) => ({ ...d, orden: i + 1 }));
-      setInternalDays(normalizarSuperseries(updated, null));
-      setSelectedDayIdx(Math.max(0, Math.min(idx, updated.length - 1)));
+      if ((days[idx]?.ejercicios.length ?? 0) > 0) setDiaABorrar(idx);
+      else borrarDia(idx);
     }
+  };
+
+  const borrarDia = (idx: number) => {
+    const updated = days.filter((_, i) => i !== idx).map((d, i) => ({ ...d, orden: i + 1 }));
+    setInternalDays(normalizarSuperseries(updated, null));
+    setSelectedDayIdx(Math.max(0, Math.min(idx, updated.length - 1)));
   };
 
   const handleAddExerciseToCurrentDay = (ej: Ejercicio) => {
@@ -1459,6 +1457,14 @@ export function RoutineBuilderWeeklyBoard({
           if (swapTarget) handleReplaceExerciseFromSwap(swapTarget.id, nuevo);
         }}
         onSwapSuccess={() => setSwapTarget(null)}
+      />
+      <ConfirmarBorrarDia
+        dia={diaABorrar === null ? undefined : days[diaABorrar]}
+        onCancelar={() => setDiaABorrar(null)}
+        onConfirmar={() => {
+          if (diaABorrar !== null) borrarDia(diaABorrar);
+          setDiaABorrar(null);
+        }}
       />
     </>
   );
