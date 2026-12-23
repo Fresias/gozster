@@ -338,6 +338,7 @@ export function CobrosPanel({
   // Modales de planes y diálogos K9 (estado controlado + retorno de foco)
   const [planesAbierto, setPlanesAbierto] = React.useState(false);
   const [planFormAbierto, setPlanFormAbierto] = React.useState(false);
+  const [guardandoPlan, setGuardandoPlan] = React.useState(false);
   const [eliminarPlanAbierto, setEliminarPlanAbierto] = React.useState(false);
   const [reciboAbierto, setReciboAbierto] = React.useState(false);
 
@@ -472,12 +473,14 @@ export function CobrosPanel({
 
   const handleGuardarPlan = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (guardandoPlan) return;
     const validacion = validarVigenciaFutura(planFechaVigencia, hoyIso);
     if (!validacion.valida) {
       setErrorFechaVigencia(validacion.error ?? "La fecha de vigencia debe ser posterior a hoy.");
       return;
     }
 
+    setGuardandoPlan(true);
     try {
       const limite = planActividad === "RUTINAS" ? null : planLimiteSemanal;
       if (planEnEdicion) {
@@ -506,6 +509,8 @@ export function CobrosPanel({
       if (err instanceof Error) {
         setErrorFechaVigencia(err.message);
       }
+    } finally {
+      setGuardandoPlan(false);
     }
   };
 
@@ -2001,7 +2006,7 @@ export function CobrosPanel({
       </Dialog>
 
       {/* DIÁLOGO: CREAR O MODIFICAR PLAN */}
-      <Dialog open={planFormAbierto} onOpenChange={cambiarPlanForm}>
+      <Dialog open={planFormAbierto} onOpenChange={(abierto) => !guardandoPlan && cambiarPlanForm(abierto)}>
         <DialogContent
           forceMount
           layout="sections"
@@ -2167,13 +2172,14 @@ export function CobrosPanel({
               <StudioButton
                 type="button"
                 variant="outline"
+                disabled={guardandoPlan}
                 onClick={() => cambiarPlanForm(false)}
                 data-testid="btn-cancelar-plan"
               >
                 Cancelar
               </StudioButton>
-              <StudioButton type="submit" data-testid="btn-guardar-plan">
-                Guardar Plan
+              <StudioButton type="submit" loading={guardandoPlan} data-testid="btn-guardar-plan">
+                {guardandoPlan ? "Guardando…" : "Guardar Plan"}
               </StudioButton>
             </DialogFooter>
           </form>

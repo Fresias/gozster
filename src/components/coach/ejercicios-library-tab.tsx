@@ -279,7 +279,9 @@ export function EjerciciosLibraryTab({
   const [deletingEjercicio, setDeletingEjercicio] = React.useState<Ejercicio | null>(null);
   const [usoAlBorrar, setUsoAlBorrar] = React.useState<{ id: string; cantidad: number } | null>(null);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [eliminando, setEliminando] = React.useState(false);
   const handleDeleteDialogOpenChange = (open: boolean) => {
+    if (eliminando) return;
     setDeleteError(null);
     setDeleteDialogOpen(open);
   };
@@ -522,10 +524,11 @@ export function EjerciciosLibraryTab({
     });
   };
 
-  const handleSaveEjercicio = async (e?: React.FormEvent) => {
+  const handleSaveEjercicio = async (e?: React.SyntheticEvent) => {
     if (e && typeof e.preventDefault === "function") {
       e.preventDefault();
     }
+    if (isSubmitting) return;
     const nombreTrim = nombre.trim();
     if (!nombreTrim) {
       setFormError("El nombre del ejercicio es obligatorio.");
@@ -630,13 +633,14 @@ export function EjerciciosLibraryTab({
   };
 
   const handleConfirmarEliminar = async () => {
-    if (!deletingEjercicio) return;
+    if (!deletingEjercicio || eliminando) return;
     if (deletingEnUsoCount > 0) {
       // Bloqueado: en uso
       return;
     }
 
     setDeleteError(null);
+    setEliminando(true);
     try {
       try {
         const supabase = createClient();
@@ -672,6 +676,8 @@ export function EjerciciosLibraryTab({
       }
     } catch (err: any) {
       console.error("Error al eliminar ejercicio:", err);
+    } finally {
+      setEliminando(false);
     }
   };
 
@@ -1297,10 +1303,10 @@ export function EjerciciosLibraryTab({
 
       {/* Diálogo Accesible para Crear o Editar ejercicio */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent layout="sections" data-testid="dialog-ejercicio">
+        <DialogContent layout="sections" aria-labelledby="dialog-ejercicio-titulo" data-testid="dialog-ejercicio">
           <form onSubmit={handleSaveEjercicio} className="contents">
             <DialogHeader>
-              <DialogTitle data-testid="dialog-ejercicio-title">
+              <DialogTitle id="dialog-ejercicio-titulo" data-testid="dialog-ejercicio-title">
                 {editingEjercicio ? "Editar ejercicio" : "Nuevo ejercicio"}
               </DialogTitle>
               <DialogDescription>
@@ -1469,7 +1475,8 @@ export function EjerciciosLibraryTab({
               </StudioButton>
               <StudioButton
                 type="submit"
-                onClick={() => handleSaveEjercicio()}
+                // `handleSaveEjercicio` cancela el evento: el clic guarda y no dispara además el envío del formulario.
+                onClick={handleSaveEjercicio}
                 disabled={!nombre.trim()}
                 loading={isSubmitting}
                 data-testid="btn-guardar-ejercicio"
@@ -1483,12 +1490,18 @@ export function EjerciciosLibraryTab({
 
       {/* Diálogo de Confirmación para Eliminar Ejercicio */}
       <Dialog open={deleteDialogOpen} onOpenChange={handleDeleteDialogOpenChange}>
-        <DialogContent layout="sections" size="sm" data-testid="modal-confirmar-eliminar-ejercicio">
+        <DialogContent
+          layout="sections"
+          size="sm"
+          aria-labelledby="dialog-eliminar-titulo"
+          aria-describedby="dialog-eliminar-detalle"
+          data-testid="modal-confirmar-eliminar-ejercicio"
+        >
           <DialogHeader>
-            <DialogTitle data-testid="dialog-eliminar-title">
+            <DialogTitle id="dialog-eliminar-titulo" data-testid="dialog-eliminar-title">
               ¿Eliminar ejercicio del catálogo?
             </DialogTitle>
-            <DialogDescription data-testid="dialog-eliminar-descripcion">
+            <DialogDescription id="dialog-eliminar-detalle" data-testid="dialog-eliminar-descripcion">
               ¿Estás seguro de que querés eliminar “{deletingEjercicio?.nombre}”?
             </DialogDescription>
           </DialogHeader>
@@ -1520,16 +1533,21 @@ export function EjerciciosLibraryTab({
           </DialogBody>
 
           <DialogFooter>
-            <StudioButton variant="secondary" onClick={() => handleDeleteDialogOpenChange(false)}>
+            <StudioButton
+              variant="secondary"
+              disabled={eliminando}
+              onClick={() => handleDeleteDialogOpenChange(false)}
+            >
               Cancelar
             </StudioButton>
             <StudioButton
               variant="destructive"
               disabled={deletingEnUsoCount > 0}
+              loading={eliminando}
               onClick={handleConfirmarEliminar}
               data-testid="btn-confirmar-eliminar"
             >
-              {deletingEnUsoCount > 0 ? "Eliminar bloqueado" : "Eliminar ejercicio"}
+              {deletingEnUsoCount > 0 ? "Eliminar bloqueado" : eliminando ? "Eliminando…" : "Eliminar ejercicio"}
             </StudioButton>
           </DialogFooter>
         </DialogContent>
@@ -1543,6 +1561,7 @@ export function EjerciciosLibraryTab({
         <DialogContent
           layout="sections"
           className="s-visor"
+          aria-labelledby="visor-tecnica-nombre"
           data-vt-visor={videoPreviewEjercicio ? "" : undefined}
           data-testid="modal-video-preview"
         >
@@ -1553,7 +1572,7 @@ export function EjerciciosLibraryTab({
                 share="s-vt-compartido"
                 default="none"
               >
-                <DialogTitle data-testid="visor-tecnica-titulo">{videoPreviewEjercicio.nombre}</DialogTitle>
+                <DialogTitle id="visor-tecnica-nombre" data-testid="visor-tecnica-titulo">{videoPreviewEjercicio.nombre}</DialogTitle>
               </ViewTransition>
             ) : (
               <DialogTitle />

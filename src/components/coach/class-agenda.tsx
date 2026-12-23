@@ -503,6 +503,8 @@ export function ClassAgenda({
   // Estados de modales y formularios
   const [motivo, setMotivo] = React.useState("");
   const [pushearAvisoInicio, setPushearAvisoInicio] = React.useState(true);
+  const [cancelandoClase, setCancelandoClase] = React.useState(false);
+  const [anotando, setAnotando] = React.useState(false);
   const [cancelDialogAbierto, setCancelDialogAbierto] = React.useState<boolean>(
     initialCancelDialogOpen ?? false
   );
@@ -975,7 +977,7 @@ export function ClassAgenda({
   }, []);
 
   const confirmarCancelacion = async () => {
-    if (!seleccionada) return;
+    if (!seleccionada || cancelandoClase) return;
     const motivoLimpio = motivo.trim();
     const afectadosMap = new Map<
       string,
@@ -1000,21 +1002,26 @@ export function ClassAgenda({
       motivo: motivoLimpio,
     });
 
-    if (await cancelarClase(seleccionada.id, motivoLimpio, pushearAvisoInicio)) {
-      if (afectados.length > 0) {
-        setCancelacionResultado({
-          claseId: seleccionada.id,
-          mensajeAviso,
-          alumnos: afectados,
-        });
-        setAvisoCopiado(false);
-        setSheetDetalleAbierto(true);
-      } else {
-        setCancelacionResultado(null);
+    setCancelandoClase(true);
+    try {
+      if (await cancelarClase(seleccionada.id, motivoLimpio, pushearAvisoInicio)) {
+        if (afectados.length > 0) {
+          setCancelacionResultado({
+            claseId: seleccionada.id,
+            mensajeAviso,
+            alumnos: afectados,
+          });
+          setAvisoCopiado(false);
+          setSheetDetalleAbierto(true);
+        } else {
+          setCancelacionResultado(null);
+        }
+        setMotivo("");
+        setCancelDialogAbierto(false);
+        cancelDialogRef.current?.close();
       }
-      setMotivo("");
-      setCancelDialogAbierto(false);
-      cancelDialogRef.current?.close();
+    } finally {
+      setCancelandoClase(false);
     }
   };
 
@@ -1087,15 +1094,20 @@ export function ClassAgenda({
   };
 
   const handleVerificarAnotar = async (forzar = false) => {
-    if (!seleccionada || !alumnoSeleccionado) return;
-    const res = await anotarAlumnoCoach(seleccionada.id, alumnoSeleccionado, forzar);
-    if (!res.ok) {
-      setAdvertenciaAnotacion(res.advertencia ?? "Advertencia al anotar alumno.");
-      setRequiereConfirmacion(Boolean(res.requiereConfirmacion));
-    } else {
-      setAdvertenciaAnotacion(null);
-      setRequiereConfirmacion(false);
-      enrollDialogRef.current?.close();
+    if (!seleccionada || !alumnoSeleccionado || anotando) return;
+    setAnotando(true);
+    try {
+      const res = await anotarAlumnoCoach(seleccionada.id, alumnoSeleccionado, forzar);
+      if (!res.ok) {
+        setAdvertenciaAnotacion(res.advertencia ?? "Advertencia al anotar alumno.");
+        setRequiereConfirmacion(Boolean(res.requiereConfirmacion));
+      } else {
+        setAdvertenciaAnotacion(null);
+        setRequiereConfirmacion(false);
+        enrollDialogRef.current?.close();
+      }
+    } finally {
+      setAnotando(false);
     }
   };
 
@@ -2185,6 +2197,9 @@ export function ClassAgenda({
         ref={enrollDialogRef}
         className="s-dialogo s-dialogo--chico s-dialogo--completa m-auto w-full max-w-md bg-card text-foreground"
         aria-labelledby="anotar-alumno-titulo"
+        onCancel={(e) => {
+          if (anotando) e.preventDefault();
+        }}
         data-testid="enroll-student-dialog"
       >
         <VidrioAlAbrir abierto={anotarVisto}>
@@ -2235,6 +2250,7 @@ export function ClassAgenda({
           <StudioButton
             type="button"
             variant="outline"
+            disabled={anotando}
             onClick={() => enrollDialogRef.current?.close()}
           >
             Cancelar
@@ -2243,18 +2259,20 @@ export function ClassAgenda({
             <StudioButton
               type="button"
               variant="destructive"
+              loading={anotando}
               onClick={() => void handleVerificarAnotar(true)}
               data-testid="confirm-enroll-student-btn"
             >
-              Forzar anotación
+              {anotando ? "Anotando…" : "Forzar anotación"}
             </StudioButton>
           ) : (
             <StudioButton
               type="button"
+              loading={anotando}
               onClick={() => void handleVerificarAnotar(false)}
               data-testid="confirm-enroll-student-btn"
             >
-              Confirmar
+              {anotando ? "Anotando…" : "Confirmar"}
             </StudioButton>
           )}
         </div>
@@ -2433,7 +2451,7 @@ export function ClassAgenda({
       </Sheet>
 
       {/* DIÁLOGO MODAL ACCESIBLE: CANCELAR CLASE (GOZS-399) */}
-      <Dialog open={cancelDialogAbierto} onOpenChange={setCancelDialogAbierto}>
+      <Dialog open={cancelDialogAbierto} onOpenChange={(abierto) => !cancelandoClase && setCancelDialogAbierto(abierto)}>
         <DialogContent
           forceMount
           ref={cancelDialogRef}
@@ -2510,6 +2528,7 @@ export function ClassAgenda({
             <StudioButton
               type="button"
               variant="outline"
+              disabled={cancelandoClase}
               onClick={() => {
                 setCancelDialogAbierto(false);
                 cancelDialogRef.current?.close();
@@ -2521,10 +2540,11 @@ export function ClassAgenda({
               type="button"
               variant="destructive"
               disabled={inscriptosClase.length > 0 && motivo.trim().length < MOTIVO_MINIMO}
+              loading={cancelandoClase}
               onClick={() => void confirmarCancelacion()}
               data-testid="confirm-cancel-class-btn"
             >
-              Confirmar cancelación
+              {cancelandoClase ? "Cancelando…" : "Confirmar cancelación"}
             </StudioButton>
           </DialogFooter>
         </DialogContent>
