@@ -424,6 +424,7 @@ export function ClassAgenda({
     testAhora: testAhoraStore,
     cargando,
     rangoAgenda,
+    agendaMes,
     actualizadoAt,
     accionEnCurso,
     error,
@@ -453,7 +454,8 @@ export function ClassAgenda({
   };
   const reintentarCarga = () => {
     cerrarError();
-    void cargarAgenda(useClasesStore.getState().rangoAgenda ?? undefined);
+    const { rangoMes, rangoAgenda: rangoDetalle } = useClasesStore.getState();
+    void (rangoMes ? cargarAgenda(rangoMes, { detalle: false }) : cargarAgenda(rangoDetalle ?? undefined));
   };
 
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
@@ -658,7 +660,8 @@ export function ClassAgenda({
 
   // GOZS-1256: la lectura se acota al rango visible (mes o semana) y se repite al navegar. Es la
   // única lectura de clases/reservas: el servidor ya no las pide.
-  const diasVisibles = vista === "mes" ? diasMes : diasSemana;
+  const esMes = vista === "mes";
+  const diasVisibles = esMes ? diasMes : diasSemana;
   const claveDesde = diasVisibles[0]?.clave;
   const claveHasta = diasVisibles.at(-1)?.clave;
   React.useEffect(() => {
@@ -667,8 +670,13 @@ export function ClassAgenda({
       return;
     }
     // Mismo rango que pide el riel al señalar Agenda (`pedirEnLaIntencion`): la lectura se comparte.
-    void cargarAgenda(rangoDeClavesAgenda(claveDesde, claveHasta));
-  }, [cargarAgenda, claveDesde, claveHasta]);
+    const rango = rangoDeClavesAgenda(claveDesde, claveHasta);
+    // GOZS-1670: Mes no muestra ocupación; pide las clases sin reservas y no toca las de Semana y Día.
+    void (esMes ? cargarAgenda(rango, { detalle: false }) : cargarAgenda(rango));
+  }, [cargarAgenda, claveDesde, claveHasta, esMes]);
+  // Hasta que llega el mes (o sin conexión) se muestran las clases que ya están en memoria.
+  const mesLeido = claveDesde && claveHasta && agendaMes?.rango.desde === rangoDeClavesAgenda(claveDesde, claveHasta).desde;
+  const clasesMes = !clasesProp && agendaMes && mesLeido ? agendaMes.clases : clases;
 
   // Prefetch oportunista de la semana siguiente una vez estabilizada la semana visible:
   // si el coach cambia de semana enseguida o sale de Agenda, el timer se cancela sin pedir nada.
@@ -1413,7 +1421,7 @@ export function ClassAgenda({
               </span>
             ))}
             {diasMes.map((d) => {
-              const clasesDia = clases.filter((c) => claveDia(c.inicio) === d.clave);
+              const clasesDia = clasesMes.filter((c) => claveDia(c.inicio) === d.clave);
               const esSeleccionado = dia === d.clave;
               const feriado = feriados[d.clave];
               return (
