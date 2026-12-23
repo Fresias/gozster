@@ -1271,9 +1271,10 @@ http
           pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
           debe: financiero ? conPestana.filter((a) => cuotaDe(a) === "VENCIDA").length : 0,
           nuevos: conPestana.filter(nuevo).length,
-          activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
-          inactivos: base.filter((a) => enCuota(a) && inactivo(a)).length,
-          baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
+          // GOZS-1672: las pestañas cuentan el total, sin el chip de cuota.
+          activos: base.filter((a) => !deBaja(a)).length,
+          inactivos: base.filter(inactivo).length,
+          baja: base.filter(deBaja).length,
         };
 
         const baja = filtro.pestana === "baja";

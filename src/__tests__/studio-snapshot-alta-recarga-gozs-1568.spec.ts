@@ -29,7 +29,7 @@ import {
   type StudioSnapshotGuardado,
 } from "@/lib/studio-snapshot-cache";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
+import { claveConteoAlumnos, claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import type { SemillaDirectorio } from "@/services/vista-alumnos-service";
 
 const COACH = "00000000-0000-4000-8000-0000000c1568";
@@ -204,6 +204,6 @@ describe("GOZS-1568 · semilla del directorio al recargar", () => {
     useVistaAlumnos.getState().sembrar(semilla([ANA, BRUNO, CAMILA]));
     const lista = useVistaAlumnos.getState().porClave[clave]!;
     expect(lista.filas.map((f) => f.id)).toEqual(["a-1", "a-2", "a-3"]);
-    expect(lista.conteo?.todos).toBe(3);
+    expect(useVistaAlumnos.getState().conteos[claveConteoAlumnos(COACH, filtro)]?.todos).toBe(3);
   });
 });
