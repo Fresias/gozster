@@ -160,23 +160,46 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
       );
 
     // El residual solo aparece después de una transición de vista: se cuentan las que arranca la página y se
-    // fuerza una con un cambio de sección (barra lateral) antes de medir, para que la regresión se vea siempre.
+    // fuerza una antes de medir, para que la regresión se vea siempre. GOZS-1596: el cambio de sección no
+    // anima (es síncrono, para pintar en < 30 ms); lo que anima es esqueleto → contenido (`s-vt-revela`). Se
+    // retiene `sync_studio` para que el Inicio muestre su esqueleto, sin depender de quién gana la carrera.
+    let soltarSync: () => void = () => {};
+    const syncRetenido = new Promise<void>((r) => (soltarSync = r));
+    await page.route("**/rest/v1/rpc/sync_studio*", async (route) => {
+      await syncRetenido;
+      await route.fallback();
+    });
     await page.addInitScript(() => {
       const proto = Document.prototype as unknown as { startViewTransition?: (...a: unknown[]) => unknown };
       const original = proto.startViewTransition;
-      const w = window as unknown as { __vt1380: number };
+      const w = window as unknown as { __vt1380: number; __vtRevela: number };
       w.__vt1380 = 0;
+      w.__vtRevela = 0;
       if (typeof original !== "function") return;
       proto.startViewTransition = function (this: Document, ...args: unknown[]) {
         w.__vt1380++;
+        // React ya le puso su clase a lo que sale (el esqueleto) cuando llama a `startViewTransition`.
+        if (document.querySelector('main [style*="s-vt-revela"]')) w.__vtRevela++;
         return original.apply(this, args);
       };
     });
-    await abrirStudio(page, "/studio/rutinas");
+    const esqueleto = page.locator("main .s-carga").locator("visible=true");
+    // `abrirStudio` espera a que no haya esqueleto; acá tiene que haberlo (y prueba que la página ya hidrató).
+    await page.goto(`${APP_URL}/studio/rutinas`);
+    await expect(esqueleto).toBeVisible({ timeout: 45_000 });
+    // Desde acá: no cuentan las transiciones de la carga inicial.
+    await page.evaluate(() => Object.assign(window, { __vt1380: 0, __vtRevela: 0 }));
     await cambiarDeSeccion(page, "/studio");
+    await expect(page).toHaveURL(`${APP_URL}/studio`);
+    await expect(esqueleto).toBeVisible();
+    soltarSync();
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
-    // La guarda `__vt1380 > 0` (que el cambio de sección arrancó una transición de vista) vive en el test.fixme
-    // de abajo hasta GOZS-1596 (T10h). OK escrito del PM en el PR #1120.
+    const transiciones = await page.evaluate(() => {
+      const w = window as unknown as { __vt1380: number; __vtRevela: number };
+      return { todas: w.__vt1380, revela: w.__vtRevela };
+    });
+    expect(transiciones.todas, "el paso esqueleto → Inicio arrancó una transición de vista").toBeGreaterThan(0);
+    expect(transiciones.revela, "la transición es `s-vt-revela`").toBeGreaterThan(0);
     // La limpieza corre cuando la transición termina; sin el arreglo el residual no se va nunca.
     await expect.poll(vivas, { message: "/studio en reposo, después de un cambio de sección" }).toEqual([]);
 
@@ -189,46 +212,5 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
       await abrirStudio(page, ruta);
       expect.soft(await vivas(), ruta).toEqual([]);
     }
-  });
-
-  // GOZS-1596 (T10h): el cambio de sección es síncrono (h1 < 30 ms) y nunca animó. Lo que contaba esta guarda era
-  // otra cosa: el clic caía durante la hidratación, lo resolvía el router de Next y `<Activity>` hacía de entrada.
-  // El esqueleto → contenido no anima porque los dos <ViewTransition> de `ConDatosStudio` comparten posición sin
-  // `key` y los datos no entran en una transición. Arreglarlo pierde los clics sobre el directorio mientras dura
-  // (~0,6 s: Chrome se los da a <html>), así que sigue en fixme hasta que se decida. Pasa con ese arreglo aplicado.
-  test.fixme("GOZS-1596 · esqueleto → Inicio después de un cambio de sección arranca `s-vt-revela`", async ({ page }) => { // harness-allow: GOZS-1596 — fixme autorizado por PM en el PR #1120 (transición s-vt-revela)
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await prepararStudio(page, "light");
-    // `sync_studio` retenido: el Inicio muestra su esqueleto sin depender de quién gana la carrera.
-    let soltarSync: () => void = () => {};
-    const syncRetenido = new Promise<void>((r) => (soltarSync = r));
-    await page.route("**/rest/v1/rpc/sync_studio*", async (route) => {
-      await syncRetenido;
-      await route.fallback();
-    });
-    await page.addInitScript(() => {
-      const proto = Document.prototype as unknown as { startViewTransition?: (...a: unknown[]) => unknown };
-      const original = proto.startViewTransition;
-      const w = window as unknown as { __vt1380: number };
-      w.__vt1380 = 0;
-      if (typeof original !== "function") return;
-      proto.startViewTransition = function (this: Document, ...args: unknown[]) {
-        // Solo `s-vt-revela`: React ya le puso la clase al esqueleto que sale. Otras transiciones no cuentan.
-        if (document.querySelector('main [style*="s-vt-revela"]')) w.__vt1380++;
-        return original.apply(this, args);
-      };
-    });
-    const esqueleto = page.locator("main .s-carga").locator("visible=true");
-    // `abrirStudio` espera a que no haya esqueleto; acá tiene que haberlo (y prueba que la página ya hidrató).
-    await page.goto(`${APP_URL}/studio/rutinas`);
-    await expect(esqueleto).toBeVisible({ timeout: 45_000 });
-    await page.evaluate(() => Object.assign(window, { __vt1380: 0 }));
-    await cambiarDeSeccion(page, "/studio");
-    await expect(page).toHaveURL(`${APP_URL}/studio`);
-    await expect(esqueleto).toBeVisible();
-    soltarSync();
-    await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
-    expect(await page.evaluate(() => (window as unknown as { __vt1380: number }).__vt1380)).toBeGreaterThan(0);
-    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 });
