@@ -4,6 +4,7 @@ import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StudioButton } from "@/components/coach/glass";
+import { frecuenciaSemanal, ordenarSesiones } from "@/components/coach/student-detail/calculos-ficha";
 import { fechaCorta } from "@/lib/fechas-ar";
 import { formatearNumero } from "@/lib/formato";
 
@@ -68,25 +69,11 @@ export function IslaTimelineRibbon({
   canMoveLeft,
   canMoveRight,
 }: IslaTimelineRibbonProps) {
-  const sortedSessions = React.useMemo(() => {
-    return [...historialCargas].sort(
-      (a, b) => new Date(a.sesion.fecha).getTime() - new Date(b.sesion.fecha).getTime()
-    );
-  }, [historialCargas]);
+  const sortedSessions = React.useMemo(() => ordenarSesiones(historialCargas), [historialCargas]);
 
   // OPT-03: con el total del servidor, "N en total" y la frecuencia salen de todo el historial.
   const totalReal = totalSesiones ?? sortedSessions.length;
-  const frecuenciaSemanal = React.useMemo(() => {
-    if (totalReal < 2) return null;
-    const first = sortedSessions[0];
-    const last = sortedSessions[sortedSessions.length - 1];
-    if (!first || !last) return null;
-    const desde = totalSesiones !== undefined && primeraSesionFecha ? primeraSesionFecha : first.sesion.fecha;
-    const primera = new Date(desde).getTime();
-    const ultima = new Date(last.sesion.fecha).getTime();
-    const semanas = Math.max(1, (ultima - primera) / (1000 * 60 * 60 * 24 * 7));
-    return (totalReal / semanas).toFixed(1).replace(".", ",");
-  }, [sortedSessions, totalReal, totalSesiones, primeraSesionFecha]);
+  const frecuencia = frecuenciaSemanal(sortedSessions, totalSesiones, primeraSesionFecha);
 
   // Detección biomecánica de récord personal (PR) por ejercicio en orden cronológico
   const prSessionMap = React.useMemo(() => {
@@ -166,7 +153,7 @@ export function IslaTimelineRibbon({
       meta={
         <>
           {totalReal} en total
-          {frecuenciaSemanal ? ` · ${frecuenciaSemanal} por semana` : ""}
+          {frecuencia ? ` · ${frecuencia} por semana` : ""}
         </>
       }
       isCollapsed={isCollapsed}
@@ -212,7 +199,7 @@ export function IslaTimelineRibbon({
         </div>
       }
     >
-      <div className="p-4">
+      <div className="s-isla-cuerpo">
         {/* Franja horizontal, la sesión más reciente primero (objetivo Ficha.html) */}
         <div className="flex items-stretch gap-3 overflow-x-auto pb-1">
           {sortedSessions.length === 0 ? (

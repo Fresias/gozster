@@ -49,48 +49,8 @@ export interface IslaActivityFeedProps {
   canMoveRight?: boolean;
 }
 
-const DEFAULT_FEED_ITEMS: ActivityFeedItem[] = [
-  {
-    id: "act-1",
-    tipo: "sesion",
-    titulo: "Sesión registrada",
-    detalle: "Día 2 · sentadilla 120 kg × 3 (4 series)",
-    fechaGrupo: "HOY",
-    horaOFecha: "Hoy 10:30",
-  },
-  {
-    id: "act-2",
-    tipo: "chat",
-    titulo: "Mensaje",
-    detalle: "Preguntó por el descanso en sentadilla",
-    fechaGrupo: "HOY",
-    horaOFecha: "Hoy 09:15",
-  },
-  {
-    id: "act-3",
-    tipo: "pago",
-    titulo: "Pago acreditado",
-    detalle: "Cuota de noviembre · transferencia",
-    fechaGrupo: "AYER",
-    horaOFecha: "Ayer",
-  },
-  {
-    id: "act-4",
-    tipo: "sustitucion",
-    titulo: "Ejercicio cambiado",
-    detalle: "Press militar 2192 elevaciones laterales",
-    fechaGrupo: "ESTA SEMANA",
-    horaOFecha: "Lun",
-  },
-  {
-    id: "act-5",
-    tipo: "molestia",
-    titulo: "Reportó dolor",
-    detalle: "Hombro anterior · EVA 5",
-    fechaGrupo: "ESTA SEMANA",
-    horaOFecha: "Dom",
-  },
-];
+/** Eventos a la vista antes de «Ver toda la actividad». */
+const EVENTOS_VISIBLES = 4;
 
 export function IslaActivityFeed({
   isCollapsed,
@@ -120,14 +80,8 @@ export function IslaActivityFeed({
   canMoveLeft,
   canMoveRight,
 }: IslaActivityFeedProps) {
-  const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({});
-
-  const toggleGroup = (grupo: string) => {
-    setCollapsedGroups((prev) => ({
-      ...prev,
-      [grupo]: !prev[grupo],
-    }));
-  };
+  const [verTodo, setVerTodo] = React.useState(false);
+  const visibles = React.useMemo(() => (verTodo ? items : items.slice(0, EVENTOS_VISIBLES)), [items, verTodo]);
 
   const groups = React.useMemo(() => {
     const ordenGrupos: ("HOY" | "AYER" | "ESTA SEMANA" | "ANTERIORES")[] = [
@@ -139,10 +93,10 @@ export function IslaActivityFeed({
     return ordenGrupos
       .map((g) => ({
         nombre: g,
-        items: items.filter((item) => item.fechaGrupo === g),
+        items: visibles.filter((item) => item.fechaGrupo === g),
       }))
       .filter((g) => g.items.length > 0);
-  }, [items]);
+  }, [visibles]);
 
   const getTipoIcon = (tipo: ActivityFeedItem["tipo"]) => {
     switch (tipo) {
@@ -267,7 +221,7 @@ export function IslaActivityFeed({
         </div>
       }
     >
-      <div className="p-4 space-y-4">
+      <div className="s-isla-cuerpo space-y-3">
         {items.length === 0 ? (
           <EmptyState size="compact" bordered={false} title="Todavía no hay actividad registrada." />
         ) : (
@@ -301,16 +255,33 @@ export function IslaActivityFeed({
           </div>
         )}
 
-        {/* Repliegue a riel de 56 px */}
-        <StudioButton
-          variant="link"
-          size="sm"
-          onClick={onToggleRail}
-          data-testid="toggle-collapse-feed"
-          aria-label="Colapsar"
-        >
-          Plegar al costado
-        </StudioButton>
+        {(items.length > EVENTOS_VISIBLES || isCanvasMode) && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {items.length > EVENTOS_VISIBLES && (
+              <StudioButton
+                variant="link"
+                size="sm"
+                onClick={() => setVerTodo((v) => !v)}
+                aria-expanded={verTodo}
+                data-testid="activity-feed-ver-todo"
+              >
+                {verTodo ? "Ver menos" : "Ver toda la actividad"}
+              </StudioButton>
+            )}
+            {/* Repliegue a riel de 56 px: es parte de la disposición, así que vive en Personalizar. */}
+            {isCanvasMode && (
+              <StudioButton
+                variant="link"
+                size="sm"
+                onClick={onToggleRail}
+                data-testid="toggle-collapse-feed"
+                aria-label="Colapsar: plegar al costado"
+              >
+                Plegar al costado
+              </StudioButton>
+            )}
+          </div>
+        )}
 
         {/* Historial de pagos embebido para preservar compatibilidad */}
         {historialPagosNode}
