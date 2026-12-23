@@ -1,4 +1,5 @@
 // Slice del store del alumno — partido de use-athlete-store.ts (GOZS-1128). API pública: "@/store/use-athlete-store".
+import { diasDeSecuencia } from "@/lib/athlete-dias";
 import { derivarEstadoSesionLocal, esEstadoSesionRetomable } from "@/lib/athlete/sesion-vigencia";
 import { nuevoUuid } from "@/lib/athlete/uuid";
 import { claveDia } from "@/lib/clases";
@@ -261,13 +262,14 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           if (forzar && cambioPlanPendientePara === alumnoId) cambioPlanPendientePara = null;
           const onboardingServidor = perfilAlumno?.onboarding_completado;
           const diasDelPlan = (planNormalizado ?? plan).dias;
+          // GOZS-1711: un día que pasó a repetible ya no puede ser el elegido ni el sugerido de un cambio de día.
           const diaSugeridoActual = get().diaSugeridoId;
           const diaSugeridoObsoleto = Boolean(
-            diaSugeridoActual && !diasDelPlan.some((d) => d.id === diaSugeridoActual),
+            diaSugeridoActual && !diasDelPlan.some((d) => d.id === diaSugeridoActual && !d.repetible),
           );
           const diaElegidoActual = get().diaElegidoHoyId;
           const diaElegidoObsoleto = Boolean(
-            diaElegidoActual && !diasDelPlan.some((d) => d.id === diaElegidoActual),
+            diaElegidoActual && !diasDelPlan.some((d) => d.id === diaElegidoActual && !d.repetible),
           );
           set({
             planAlumno: planNormalizado,
@@ -479,7 +481,8 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
       const dias = data.dias.filter((d) => d.plan_id === plan.id).sort((a, b) => a.orden - b.orden);
       if (dias.length === 0) return false;
 
-      const selectedDia = (diaId ? dias.find((d) => d.id === diaId) : undefined) ?? dias[0];
+      const selectedDia =
+        (diaId ? dias.find((d) => d.id === diaId) : undefined) ?? diasDeSecuencia(dias)[0] ?? dias[0];
       if (!selectedDia) return false;
 
       const ejRutinaList = data.ejerciciosEnRutina.filter((er) => er.dia_id === selectedDia.id).sort(

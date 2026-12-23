@@ -635,9 +635,12 @@ export function StudentDetail({
   } | null>(null);
   const [estadoAdherencia, setEstadoAdherencia] =
     React.useState<EstadoAdherencia>("cargando");
-  const objetivoAdherencia = rutinaActiva
-    ? dias.filter((d) => d.plan_id === rutinaActiva.id).length
-    : null;
+  // GOZS-1711: el objetivo semanal son los días de la secuencia; con todos repetibles no hay objetivo.
+  const diasRutinaActiva = rutinaActiva ? dias.filter((d) => d.plan_id === rutinaActiva.id) : [];
+  const objetivoAdherencia =
+    !rutinaActiva || (diasRutinaActiva.length > 0 && diasRutinaActiva.every((d) => d.repetible))
+      ? null
+      : diasRutinaActiva.filter((d) => !d.repetible).length;
   const adherencia = React.useMemo<Adherencia | null>(
     () =>
       fuenteAdherencia

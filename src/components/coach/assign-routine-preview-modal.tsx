@@ -384,6 +384,7 @@ export function AssignRoutinePreviewModal({
                           <h4 className="s-t-strong flex items-center gap-1.5 text-foreground">
                             <span className="s-dot" aria-hidden="true" />
                             {dia.nombre}
+                            {dia.repetible && <Chip>Repetible</Chip>}
                           </h4>
                           <span className="s-t-sec text-subtle-foreground">
                             {dia.ejercicios.length} ejercicios

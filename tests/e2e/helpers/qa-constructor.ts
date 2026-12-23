@@ -154,7 +154,7 @@ export function siguienteTimestamp(): string {
 
 export function insertarDias(db: Db, planId: string, dias: any[]) {
   dias.forEach((d, i) => {
-    const dia = { id: randomUUID(), plan_id: planId, nombre: String(d.nombre ?? "").trim() || `Día ${i + 1}`, orden: i + 1, created_at: AHORA, updated_at: AHORA } as DiaRutina;
+    const dia = { id: randomUUID(), plan_id: planId, nombre: String(d.nombre ?? "").trim() || `Día ${i + 1}`, orden: i + 1, repetible: d.repetible ?? false, created_at: AHORA, updated_at: AHORA } as DiaRutina;
     db.dias_rutina.push(dia);
     const ejs = d.ejercicios ?? [];
     const conteoGrupos = new Map<number, number>();

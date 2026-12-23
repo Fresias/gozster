@@ -341,7 +341,8 @@ INSERT INTO rr_reporte SELECT 61, 'filas insertadas', format('planes_entrenamien
 
 WITH ins AS (
   INSERT INTO public.dias_rutina
-  SELECT (jsonb_populate_record(NULL::public.dias_rutina, d.fila || jsonb_build_object(
+  -- GOZS-1711: un respaldo anterior a la columna no trae `repetible` (NOT NULL).
+  SELECT (jsonb_populate_record(NULL::public.dias_rutina, '{"repetible": false}'::jsonb || d.fila || jsonb_build_object(
             'id', d.new_id,
             'plan_id', d.plan_new,
             'updated_at', now()))).*

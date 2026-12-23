@@ -2135,12 +2135,14 @@ http
           };
         };
         const reemplazarDias = (planId, dias) => {
-          const viejos = new Set(fixtures.dias_rutina.filter((d) => d.plan_id === planId).map((d) => d.id));
+          // GOZS-1711: sin la clave `repetible` se conserva la marca del día existente (igual que guardar_rutina).
+          const marcas = new Map(fixtures.dias_rutina.filter((d) => d.plan_id === planId).map((d) => [d.id, d.repetible]));
+          const viejos = new Set(marcas.keys());
           fixtures.dias_rutina = fixtures.dias_rutina.filter((d) => !viejos.has(d.id));
           fixtures.ejercicios_en_rutina = fixtures.ejercicios_en_rutina.filter((e) => !viejos.has(e.dia_id));
           (Array.isArray(dias) ? dias : []).forEach((d, i) => {
             const diaId = crypto.randomUUID();
-            fixtures.dias_rutina.push({ id: diaId, plan_id: planId, nombre: d.nombre, orden: i + 1 });
+            fixtures.dias_rutina.push({ id: diaId, plan_id: planId, nombre: d.nombre, orden: i + 1, repetible: d.repetible ?? marcas.get(d.id) ?? false });
             (Array.isArray(d.ejercicios) ? d.ejercicios : []).forEach((e, j) => {
               const { id: _id, dia_id: _dia, nombre: _nombre, ...resto } = e;
               fixtures.ejercicios_en_rutina.push({ ...resto, id: crypto.randomUUID(), dia_id: diaId, orden: j + 1 });
@@ -2180,6 +2182,7 @@ http
           const actual = planConArbol(plan.id);
           const dias = actual.dias.map((d) => ({
             nombre: d.nombre,
+            repetible: d.repetible,
             ejercicios: actual.ejercicios_en_rutina.filter((e) => e.dia_id === d.id).sort((a, b) => a.orden - b.orden),
           }));
           reemplazarDias(plan.id, [...dias, body?.p_dia ?? { nombre: "Día", ejercicios: [] }]);
@@ -2224,6 +2227,7 @@ http
             const arbol = planConArbol(origen.id);
             reemplazarDias(plan.id, arbol.dias.map((d) => ({
               nombre: d.nombre,
+              repetible: d.repetible,
               ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
             })));
           } else {
@@ -2249,6 +2253,7 @@ http
             });
             reemplazarDias(clon.id, arbol.dias.map((d) => ({
               nombre: d.nombre,
+              repetible: d.repetible,
               ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
             })));
             respuesta.plantilla = planConArbol(clon.id);

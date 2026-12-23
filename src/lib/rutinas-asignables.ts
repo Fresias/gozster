@@ -70,6 +70,7 @@ export function construirRutinasAsignables(
         id: d.id,
         nombre: d.nombre,
         orden: d.orden,
+        repetible: d.repetible,
         ejercicios: fuente.ejerciciosEnRutina
           .filter((e) => e.dia_id === d.id)
           .sort((a, b) => a.orden - b.orden)

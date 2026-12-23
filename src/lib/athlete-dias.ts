@@ -5,6 +5,8 @@ export interface DiaRutinaItem {
   nombre: string;
   orden: number;
   plan_id?: string;
+  /** GOZS-1711: se hace cuando el alumno quiere; no forma parte de la secuencia semanal. */
+  repetible?: boolean;
   ejerciciosCount?: number;
   duracionMinutos?: number;
 }
@@ -39,7 +41,7 @@ export function estimarDuracionDiaMinutos(
   return redondear(segundos / 60);
 }
 
-export type EstadoDiaRutina = "DONE" | "TODAY" | "NEXT" | "PENDING_SKIPPED" | "PENDING";
+export type EstadoDiaRutina = "DONE" | "TODAY" | "NEXT" | "PENDING_SKIPPED" | "PENDING" | "REPEATABLE";
 
 export function formatearConteoEjercicios(cantidad: number): string {
   return `${cantidad} ${cantidad === 1 ? "ejercicio" : "ejercicios"}`;
@@ -56,6 +58,8 @@ export interface DiaConEstado extends DiaRutinaItem {
   ejerciciosCount: number;
   duracionMinutos: number;
   hechoHoy?: boolean;
+  /** Solo en repetibles: sesiones de este día en la semana en curso. */
+  vecesSemana?: number;
 }
 
 export interface RegistroSesionSimple {
@@ -92,9 +96,90 @@ export function esMismoDiaLocal(
   return claveDia(f) === claveDia(fechaReferencia);
 }
 
+/** Secuencia semanal: los días NO repetibles, por `orden` (GOZS-1711). */
+export function diasDeSecuencia<T extends Pick<DiaRutinaItem, "orden" | "repetible">>(dias: readonly T[]): T[] {
+  return dias.filter((d) => !d.repetible).sort((a, b) => a.orden - b.orden);
+}
+
+/** Sesiones de la semana en curso, una por `id` (la misma sesión puede llegar del teléfono y del servidor). */
+function sesionesUnicasDeLaSemana(
+  sesiones: readonly RegistroSesionSimple[],
+  fechaReferencia: Date,
+): RegistroSesionSimple[] {
+  const ids = new Set<string>();
+  return sesiones.filter((s) => {
+    if (!esFechaEnSemanaActual(s.fecha, fechaReferencia)) return false;
+    if (!s.id) return true;
+    if (ids.has(s.id)) return false;
+    ids.add(s.id);
+    return true;
+  });
+}
+
+export interface ProgresoSemana {
+  /** X: días del plan hechos esta semana, repetibles incluidos (cada día cuenta una vez, aunque se repita). */
+  hechos: number;
+  /** N: todos los días del plan. */
+  total: number;
+  /** Todos los días NO repetibles hechos: puede ser true con hechos < total si falta un repetible. */
+  completa: boolean;
+  /** Todos los días del plan son repetibles: no se muestra X/N. */
+  soloRepetibles: boolean;
+  /** Sesiones de días repetibles esta semana, contando cada repetición. */
+  sesionesRepetibles: number;
+}
+
+/**
+ * GOZS-1711: ÚNICO lugar donde se decide qué cuenta como progreso semanal (Inicio y cierre del día).
+ * Decisión de Gabriel: en X/N cada repetible es un día más y cuenta una sola vez; «Semana completa» sigue
+ * dependiendo solo de los días NO repetibles.
+ */
+export function calcularProgresoSemana(
+  dias: readonly DiaRutinaItem[],
+  sesiones: readonly RegistroSesionSimple[],
+  fechaReferencia: Date = new Date(),
+): ProgresoSemana {
+  const semana = sesionesUnicasDeLaSemana(sesiones, fechaReferencia);
+  const hechosSet = new Set(semana.map((s) => s.dia_id));
+  const repetibles = new Set(dias.filter((d) => d.repetible).map((d) => d.id));
+  const secuencia = diasDeSecuencia(dias);
+  return {
+    hechos: dias.filter((d) => hechosSet.has(d.id)).length,
+    total: dias.length,
+    completa: secuencia.length > 0 && secuencia.every((d) => hechosSet.has(d.id)),
+    soloRepetibles: dias.length > 0 && secuencia.length === 0,
+    sesionesRepetibles: semana.filter((s) => repetibles.has(s.dia_id)).length,
+  };
+}
+
+/** «2/3». */
+export function formatearProgresoSemana({ hechos, total }: ProgresoSemana): string {
+  return `${hechos}/${total}`;
+}
+
+/** Progreso para el cierre del día: incluye la sesión que se cierra aunque todavía no esté en la lista. */
+export function calcularProgresoAlCerrar(
+  dias: readonly DiaRutinaItem[] | null | undefined,
+  sesiones: readonly RegistroSesionSimple[] | null | undefined,
+  sesionActual: { id: string; dia_id?: string | null },
+  fechaReferencia: Date = new Date(),
+): ProgresoSemana | undefined {
+  if (!dias || dias.length === 0) return undefined;
+  const lista = [...(sesiones ?? [])];
+  if (sesionActual.dia_id && !lista.some((s) => s.id === sesionActual.id)) {
+    lista.push({ id: sesionActual.id, dia_id: sesionActual.dia_id, fecha: fechaReferencia.toISOString() });
+  }
+  return calcularProgresoSemana(dias, lista, fechaReferencia);
+}
+
+/** «Repetible · cuando quieras» o «Repetible · 2× esta semana». */
+export function subtituloRepetible(vecesSemana: number): string {
+  return `Repetible · ${vecesSemana > 0 ? `${vecesSemana}× esta semana` : "cuando quieras"}`;
+}
+
 /**
  * Función pura: determina el día natural que "Te toca hoy".
- * Es el primer día en orden ascendente que no registra ninguna sesión esta semana.
+ * Es el primer día de la secuencia (sin repetibles) que no registra ninguna sesión esta semana.
  */
 export function calcularTeTocaHoy(
   dias: DiaRutinaItem[],
@@ -104,8 +189,7 @@ export function calcularTeTocaHoy(
     ? diaIdsHechosEstaSemana
     : new Set(diaIdsHechosEstaSemana);
 
-  const ordenados = [...dias].sort((a, b) => a.orden - b.orden);
-  return ordenados.find((d) => !hechosSet.has(d.id)) ?? null;
+  return diasDeSecuencia(dias).find((d) => !hechosSet.has(d.id)) ?? null;
 }
 
 export interface CalcularEstadosDiasParams {
@@ -128,6 +212,10 @@ export interface CalcularEstadosDiasResult {
   semanaCompleta: boolean;
   diaHechoHoy: DiaRutinaItem | null;
   diaProximo: DiaRutinaItem | null;
+  /** X, N y repetibles de la semana (`diasHechosCount`, `totalDias` y `semanaCompleta` salen de acá). */
+  progreso: ProgresoSemana;
+  /** Todos los días del plan son repetibles: no hay «te toca», el alumno elige. */
+  soloRepetibles: boolean;
 }
 
 /**
@@ -137,6 +225,7 @@ export interface CalcularEstadosDiasResult {
  * - NEXT: día natural siguiente cuando el alumno ya entrenó hoy ("Próximo día").
  * - PENDING_SKIPPED: el día natural que tocaba y fue salteado temporalmente ("Pendiente · te toca el próximo").
  * - PENDING: pendiente normal.
+ * - REPEATABLE: día repetible (GOZS-1711); nunca queda DONE, ni es "te toca", ni cambia el estado de los demás.
  */
 export function calcularEstadosDias({
   dias,
@@ -157,11 +246,20 @@ export function calcularEstadosDias({
       semanaCompleta: false,
       diaHechoHoy: null,
       diaProximo: null,
+      progreso: calcularProgresoSemana([], []),
+      soloRepetibles: false,
     };
   }
 
-  const sesionesValidas = sesionesSemana.filter((s) =>
-    esFechaEnSemanaActual(s.fecha, fechaReferencia)
+  const progreso = calcularProgresoSemana(dias, sesionesSemana, fechaReferencia);
+  const repetibles = new Set(dias.filter((d) => d.repetible).map((d) => d.id));
+  const vecesPorRepetible = new Map<string, number>();
+  for (const s of sesionesUnicasDeLaSemana(sesionesSemana, fechaReferencia)) {
+    if (repetibles.has(s.dia_id)) vecesPorRepetible.set(s.dia_id, (vecesPorRepetible.get(s.dia_id) ?? 0) + 1);
+  }
+  // Los repetibles no participan de la secuencia: hacer uno hoy no convierte «Te toca hoy» en «Próximo».
+  const sesionesValidas = sesionesSemana.filter(
+    (s) => esFechaEnSemanaActual(s.fecha, fechaReferencia) && !repetibles.has(s.dia_id),
   );
 
   const hechosSet = new Set<string>(sesionesValidas.map((s) => s.dia_id));
@@ -176,7 +274,7 @@ export function calcularEstadosDias({
   // Determinar si hay un cambio manual válido (el día elegido existe y no está hecho)
   const eleccionVigente = !diaElegidoFecha || diaElegidoFecha === claveDia(fechaReferencia);
   const diaElegido = diaElegidoHoyId && eleccionVigente
-    ? ordenados.find((d) => d.id === diaElegidoHoyId)
+    ? ordenados.find((d) => d.id === diaElegidoHoyId && !d.repetible)
     : null;
 
   const cambioValido = Boolean(
@@ -192,6 +290,19 @@ export function calcularEstadosDias({
     const isDone = hechosSet.has(dia.id);
     const ejerciciosCount = dia.ejerciciosCount ?? 6;
     const duracionMinutos = dia.duracionMinutos ?? estimarDuracionDiaMinutos(null, ejerciciosCount);
+
+    if (dia.repetible) {
+      const vecesSemana = vecesPorRepetible.get(dia.id) ?? 0;
+      return {
+        ...dia,
+        ejerciciosCount,
+        duracionMinutos,
+        estado: "REPEATABLE" as const,
+        subtitulo: subtituloRepetible(vecesSemana),
+        esSiguiente: false,
+        vecesSemana,
+      };
+    }
 
     if (isDone) {
       return {
@@ -242,8 +353,6 @@ export function calcularEstadosDias({
     };
   });
 
-  const diasHechosCount = diasConEstado.filter((d) => d.estado === "DONE").length;
-  const semanaCompleta = ordenados.length > 0 && diasHechosCount === ordenados.length;
   const tiempo = (s: RegistroSesionSimple) => new Date(s.fecha ?? 0).getTime();
   const ultimaSesionHoy = sesionesHoy.reduce<RegistroSesionSimple | null>(
     (ult, s) => (!ult || tiempo(s) >= tiempo(ult) ? s : ult),
@@ -252,19 +361,21 @@ export function calcularEstadosDias({
   const diaHechoHoy = ultimaSesionHoy
     ? (ordenados.find((d) => d.id === ultimaSesionHoy.dia_id) ?? null)
     : null;
-  const diaProximo = diaTeTocaHoy ?? (semanaCompleta ? (ordenados[0] ?? null) : null);
+  const diaProximo = diaTeTocaHoy ?? (progreso.completa ? (diasDeSecuencia(ordenados)[0] ?? null) : null);
 
   return {
     diasConEstado,
     diaTeTocaHoy,
     diaActivoHoy,
     cambioDeDia: cambioValido,
-    diasHechosCount,
-    totalDias: ordenados.length,
+    diasHechosCount: progreso.hechos,
+    totalDias: progreso.total,
     yaEntrenoHoy,
-    semanaCompleta,
+    semanaCompleta: progreso.completa,
     diaHechoHoy,
     diaProximo,
+    progreso,
+    soloRepetibles: progreso.soloRepetibles,
   };
 }
 

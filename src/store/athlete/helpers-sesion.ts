@@ -337,20 +337,17 @@ export function construirOpcionesSubidaVideo(
   };
 }
 
+/** Suma las sesiones remotas de la semana que faltan. Se comparan por `id`: el mismo día puede tener varias (GOZS-1711). */
 export function fusionarSesionesSemanaDesdeServidor(
   locales: AthleteStoreState["sesionesCompletadas"],
   remotas: SesionFechaResumen[],
 ): AthleteStoreState["sesionesCompletadas"] {
   const resultado = [...locales];
   const idsPresentes = new Set(locales.map((s) => s.id));
-  const diasSemanaPresentes = new Set(
-    locales.filter((s) => esFechaEnSemanaActual(s.fecha)).map((s) => s.dia_id),
-  );
   for (const r of remotas) {
     if (!r.dia_id || !esFechaEnSemanaActual(r.fecha)) continue;
-    if (idsPresentes.has(r.id) || diasSemanaPresentes.has(r.dia_id)) continue;
+    if (idsPresentes.has(r.id)) continue;
     idsPresentes.add(r.id);
-    diasSemanaPresentes.add(r.dia_id);
     resultado.push({
       id: r.id,
       dia_id: r.dia_id,

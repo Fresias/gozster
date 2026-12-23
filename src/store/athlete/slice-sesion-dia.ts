@@ -1,4 +1,5 @@
 // Slice del store del alumno — partido de use-athlete-store.ts (GOZS-1128). API pública: "@/store/use-athlete-store".
+import { esFechaEnSemanaActual } from "@/lib/athlete-dias";
 import { NOMBRE_PREFERIDO_MAX_LEN, normalizarNombrePreferido } from "@/lib/athlete/nombre";
 import { normalizarRpeReal } from "@/lib/athlete/registro-series-mapper";
 import { calcularDuracionMinutos, datosCierreAutomatico, derivarEstadoSesionLocal } from "@/lib/athlete/sesion-vigencia";
@@ -154,8 +155,11 @@ export const crearSliceSesionDia = (set: AthleteSet, get: AthleteGet) =>
           state.currentSession.dia_id === diaId &&
           !state.sesionesCompletadas.some((s) => s.id === state.currentSession.id) &&
           state.diaSugeridoId !== diaId);
-      const motivo = esCambioParaEsteDia ? state.motivoCambioDia : null;
-      const diaSugeridoId = esCambioParaEsteDia ? state.diaSugeridoId : null;
+      // GOZS-1711: un repetible se hace cuando se quiere; nunca es un «cambio de día».
+      const esRepetible = Boolean(state.planAlumno?.dias.find((d) => d.id === diaId)?.repetible);
+      const conservaCambio = esCambioParaEsteDia && !esRepetible;
+      const motivo = conservaCambio ? state.motivoCambioDia : null;
+      const diaSugeridoId = conservaCambio ? state.diaSugeridoId : null;
 
       get().loadStudentSession(studentId, diaId, motivo, diaSugeridoId);
       const tieneSeriesCompletadas = get().currentSession.ejercicios.some((ej) =>
@@ -167,7 +171,7 @@ export const crearSliceSesionDia = (set: AthleteSet, get: AthleteGet) =>
         ejercicioAbiertoId: null,
         cierreAbierto: false,
         cuestionarioAbierto: false,
-        ...(!esCambioParaEsteDia ? { diaSugeridoId: null, motivoCambioDia: null } : {}),
+        ...(!conservaCambio ? { diaSugeridoId: null, motivoCambioDia: null } : {}),
       });
       // dia_sugerido_id y motivo_cambio_dia se conservan en currentSession y en el store
       // persistido; solo se escriben en registro_sesiones al completar series o finalizar la sesión.
@@ -270,7 +274,11 @@ export const crearSliceSesionDia = (set: AthleteSet, get: AthleteGet) =>
         const fechaIso = cierreAutomatico?.finalizadaAt ?? new Date().toISOString();
 
         const nuevasSesiones = [
-          ...state.sesionesCompletadas.filter((s) => s.dia_id !== diaId),
+          // GOZS-1711: se conservan las otras sesiones de la semana del mismo día (un repetible se hace
+          // varias veces, y un día puede pasar a repetible después de hecho); las viejas se podan.
+          ...state.sesionesCompletadas.filter(
+            (s) => s.dia_id !== diaId || (s.id !== sessionId && esFechaEnSemanaActual(s.fecha)),
+          ),
           {
             id: sessionId,
             dia_id: diaId,
