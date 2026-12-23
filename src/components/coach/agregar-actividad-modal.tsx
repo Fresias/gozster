@@ -6,6 +6,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -149,7 +150,7 @@ export function AgregarActividadModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="contents">
+        <DialogForm onSubmit={handleSubmit}>
           <DialogBody className="space-y-4">
             {todasContratadas ? (
               <p className="s-t-sec m-0 text-muted-foreground" data-testid="agregar-actividad-sin-opciones">
@@ -214,10 +215,10 @@ export function AgregarActividadModal({
               disabled={guardando || !puedeConfirmar}
               data-testid="btn-confirmar-agregar-actividad"
             >
-              {guardando ? "Agregando..." : "Agregar actividad"}
+              {guardando ? "Agregando…" : "Agregar actividad"}
             </StudioButton>
           </DialogFooter>
-        </form>
+        </DialogForm>
       </DialogContent>
     </Dialog>
   );

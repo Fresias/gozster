@@ -69,6 +69,8 @@ import {
   StudioMenuTrigger,
   StudioTabs,
 } from "@/components/coach/glass";
+import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registrar-pago-hoja";
+import { Alert } from "@/components/ui/alert";
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
 import { AvisoBaja, DarDeBajaDialog } from "@/components/coach/student-detail/dar-de-baja";
 import { estaDeBaja } from "@/lib/baja-alumno";
@@ -134,6 +136,15 @@ import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 import { resumenCuestionario } from "@/lib/cuestionario-inicial";
 import { diasCalendarioAr } from "@/lib/fechas-ar";
 import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
+
+const TEST_IDS_PAGO = {
+  monto: "input-monto-pago",
+  transferencia: "btn-medio-transferencia",
+  efectivo: "btn-medio-efectivo",
+  nota: "input-nota-pago",
+  cancelar: "btn-cancelar-pago",
+  confirmar: "btn-confirmar-pago",
+} as const;
 
 export interface StudentDetailProps {
   alumno: Perfil;
@@ -1025,29 +1036,18 @@ export function StudentDetail({
     });
   }, [cobroItem, contratacion]);
 
-  const dialogoPagoRef = React.useRef<HTMLDialogElement>(null);
-  const [modalMonto, setModalMonto] = React.useState<number>(montoSuscripcion.monto);
-  const [modalMedio, setModalMedio] = React.useState<MedioPago>("TRANSFERENCIA");
-  const [modalNota, setModalNota] = React.useState<string>("");
-
-  React.useEffect(() => {
-    setModalMonto(montoSuscripcion.monto);
-  }, [montoSuscripcion.monto]);
+  const [pagoAbierto, setPagoAbierto] = React.useState(false);
+  const [errorPago, setErrorPago] = React.useState<string | null>(null);
 
   const handleAbrirDialogoPago = () => {
     if (!puedeVerFinanzas) return;
-    setModalMonto(montoSuscripcion.monto);
-    setModalMedio("TRANSFERENCIA");
-    setModalNota("");
-    dialogoPagoRef.current?.showModal();
+    setErrorPago(null);
+    setPagoAbierto(true);
   };
 
-  const handleCerrarDialogoPago = () => {
-    dialogoPagoRef.current?.close();
-  };
-
-  const handleConfirmarRegistroPago = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const handleConfirmarRegistroPago = async ({ monto, medio, nota }: ValoresPago) => {
+    if (isRegistrandoPago) return;
+    setErrorPago(null);
     setIsRegistrandoPago(true);
     setAvisoPago(null);
     try {
@@ -1055,24 +1055,24 @@ export function StudentDetail({
         // La RPC renovar_contratacion crea la cuota, registra el pago y extiende, todo en una transacción.
         await onRegistrarRenovacion({
           contratacion,
-          monto: modalMonto,
-          medioPago: modalMedio,
+          monto,
+          medioPago: medio,
         });
       } else if (cobroItem) {
         await registrarPagoStore({
           contratacionId: cobroItem.contratacionId,
-          monto: modalMonto,
+          monto,
           montoLista: cobroItem.montoLista,
-          medioPago: modalMedio === "EFECTIVO" ? "EFECTIVO" : "TRANSFERENCIA",
-          notas: modalNota.trim() || undefined,
+          medioPago: medio,
+          notas: nota,
         });
       }
 
       setPagoRegistradoEnSesion(true);
-      setAvisoPago(`Pago de ${formatearDinero(modalMonto)} registrado con éxito.`);
-      dialogoPagoRef.current?.close();
+      setAvisoPago(`Registraste el pago de ${formatearDinero(monto)}.`);
+      setPagoAbierto(false);
     } catch {
-      setAvisoPago("No se pudo registrar el pago. Intentá nuevamente.");
+      setErrorPago("No pudimos registrar el pago. Revisá tu conexión e intentá de nuevo.");
     } finally {
       setIsRegistrandoPago(false);
     }
@@ -2193,7 +2193,7 @@ export function StudentDetail({
                 className="flex-1 sm:flex-none"
                 aria-label="Clonar última rutina"
               >
-                {isCloning ? "Clonando..." : "Clonar última rutina"}
+                {isCloning ? "Clonando…" : "Clonar última rutina"}
               </StudioButton>
             </div>
           </div>
@@ -2504,12 +2504,15 @@ export function StudentDetail({
           </div>
 
           {avisoPago && (
-            <div
-              className="mt-3 rounded-lg border border-success-soft-border bg-success-soft p-2.5 text-xs text-success-soft-foreground font-medium"
+            <Alert
+              variant="success"
+              role="status"
+              icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}
+              className="mt-3"
               data-testid="aviso-pago-exitoso"
             >
-              <Check className="s-ic s-ic-16" aria-hidden="true" /> {avisoPago}
-            </div>
+              {avisoPago}
+            </Alert>
           )}
         </CardContent>
       </Card>
@@ -3670,104 +3673,28 @@ export function StudentDetail({
 
       {/* DIÁLOGO ACCESIBLE PARA REGISTRAR PAGO (GOZS-247) */}
       {puedeVerFinanzas && (
-      <dialog
-        ref={dialogoPagoRef}
-        className="s-dialogo s-dialogo--chico"
-        aria-labelledby="dialog-registrar-pago-titulo"
+      <RegistrarPagoHoja
+        open={pagoAbierto}
+        onOpenChange={setPagoAbierto}
+        forceMount
+        pago={{
+          alumnoNombre: alumno.nombre_completo,
+          concepto: actividadFrecuencia.etiqueta,
+          diaVencimiento: contratacion.dia_vencimiento,
+          monto: montoSuscripcion.monto,
+          montoLista: cobroItem?.montoLista,
+        }}
+        guardando={isRegistrandoPago}
+        error={errorPago}
+        onConfirmar={(valores) => void handleConfirmarRegistroPago(valores)}
+        formatearDinero={formatearDinero}
+        // La renovación (RPC `renovar_contratacion`) no guarda nota: el campo va solo donde se registra.
+        conNota={!onRegistrarRenovacion}
+        permiteCero
+        tituloId="dialog-registrar-pago-titulo"
+        testIds={TEST_IDS_PAGO}
         data-testid="dialog-registrar-pago"
-      >
-        <form onSubmit={handleConfirmarRegistroPago} className="s-dialogo__form">
-          <div className="s-dialogo__cab">
-            <h3 id="dialog-registrar-pago-titulo" className="s-dialogo__titulo">
-              Registrar Pago de Cuota
-            </h3>
-            <IconButton
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleCerrarDialogoPago}
-              aria-label="Cerrar diálogo"
-            >
-              <X className="s-ic s-ic-16" aria-hidden="true" />
-            </IconButton>
-          </div>
-
-          <div className="s-dialogo__cuerpo space-y-4">
-            <div className="s-bloque space-y-1">
-              <p>
-                <span className="s-t-strong">Alumno:</span> {alumno.nombre_completo}
-              </p>
-              <p>
-                <span className="s-t-strong">Actividad:</span> {actividadFrecuencia.etiqueta}
-              </p>
-              <p className="s-t-sec">
-                Ciclo anclado al día {contratacion.dia_vencimiento} de cada mes.
-              </p>
-            </div>
-
-            <Field label="Monto a abonar ($ ARS)">
-              <Input
-                type="number"
-                inputMode="decimal"
-                required
-                min="0"
-                step="100"
-                value={modalMonto}
-                onChange={(e) => setModalMonto(Number(e.target.value) || 0)}
-                data-testid="input-monto-pago"
-              />
-            </Field>
-
-            <OptionCardGroup type="radio" columns={2} aria-label="Medio de Pago">
-              <OptionCard
-                name="medio-pago"
-                title="Transferencia"
-                description="CBU / MP"
-                checked={modalMedio === "TRANSFERENCIA"}
-                onChange={() => setModalMedio("TRANSFERENCIA")}
-                data-testid="btn-medio-transferencia"
-              />
-              <OptionCard
-                name="medio-pago"
-                title="Efectivo"
-                description="En gimnasio"
-                checked={modalMedio === "EFECTIVO"}
-                onChange={() => setModalMedio("EFECTIVO")}
-                data-testid="btn-medio-efectivo"
-              />
-            </OptionCardGroup>
-
-            <Field label="Nota de pago o descuento" optional>
-              <Input
-                type="text"
-                value={modalNota}
-                onChange={(e) => setModalNota(e.target.value)}
-                placeholder="Ej: Descuento 20% acordado"
-                data-testid="input-nota-pago"
-              />
-            </Field>
-          </div>
-
-          <div className="s-dialogo__pie">
-            <StudioButton
-              type="button"
-              variant="outline"
-              onClick={handleCerrarDialogoPago}
-              data-testid="btn-cancelar-pago"
-            >
-              Cancelar
-            </StudioButton>
-            <StudioButton
-              type="submit"
-              variant="default"
-              disabled={isRegistrandoPago}
-              data-testid="btn-confirmar-pago"
-            >
-              {isRegistrandoPago ? "Guardando…" : "Confirmar pago"}
-            </StudioButton>
-          </div>
-        </form>
-      </dialog>
+      />
       )}
 
       {/* Modal Asignar / Cambiar Plan de Membresía (Multiactividad GOZS-362 / GOZS-642) */}

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 
 /** Confirmación para borrar un día con ejercicios. La comparten la vista diaria y el tablero semanal. */
 export function ConfirmarBorrarDia({
@@ -19,7 +19,7 @@ export function ConfirmarBorrarDia({
   if (dia && dia !== ultimo) setUltimo(dia);
   const cantidad = ultimo?.ejercicios.length ?? 0;
   return (
-    <ConfirmDialog
+    <ConfirmacionStudio
       open={dia !== undefined}
       onOpenChange={(abierto) => !abierto && onCancelar()}
       title={`¿Borrar «${ultimo?.nombre ?? ""}»?`}

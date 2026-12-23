@@ -31,7 +31,6 @@ import {
 } from "@/lib/catalogo-ejercicios-v12";
 import { getYouTubeEmbedUrl, getYouTubeSearchUrl, getYouTubeThumbnailUrl } from "@/lib/youtube";
 import type { Ejercicio } from "@/types/database.types";
-import { useVolverFoco } from "../use-volver-foco";
 
 export interface ExercisePreviewData {
   id?: string;
@@ -79,7 +78,6 @@ export function ExercisePreviewModal({
   onQuickSwap,
 }: ExercisePreviewModalProps) {
   const abierto = isOpen && exercise !== null;
-  useVolverFoco(abierto);
 
   // Pila interna de navegación por regresiones/progresiones
   const [navStack, setNavStack] = React.useState<ExercisePreviewData[]>([]);
@@ -400,7 +398,7 @@ export function ExercisePreviewModal({
 
         <DialogFooter>
           <StudioButton
-            variant="secondary"
+            variant="outline"
             onClick={onClose}
             data-testid="close-exercise-preview-btn"
           >

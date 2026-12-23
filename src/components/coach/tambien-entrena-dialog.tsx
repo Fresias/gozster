@@ -213,7 +213,7 @@ export function TambienEntrenaDialog({
           )}
         </DialogBody>
         <DialogFooter>
-          <StudioButton variant="secondary" onClick={() => onOpenChange(false)} disabled={isSaving}>
+          <StudioButton variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
             Cerrar
           </StudioButton>
           <StudioButton

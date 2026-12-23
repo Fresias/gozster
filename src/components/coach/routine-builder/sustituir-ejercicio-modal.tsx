@@ -18,7 +18,6 @@ import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { StudioButton } from "@/components/coach/glass";
 import { afinidadSustituto, sugerirSustitutos } from "@/lib/sugerir-sustitutos";
-import { useVolverFoco } from "../use-volver-foco";
 
 const MAX_RESULTADOS = 30;
 const ETIQUETA_AFINIDAD = ["Mismo patrón y enfoque", "Mismo patrón", "Mismo grupo muscular", null] as const;
@@ -43,7 +42,6 @@ export function SustituirEjercicioModal({
   onSustituir,
 }: SustituirEjercicioModalProps) {
   const [busqueda, setBusqueda] = React.useState("");
-  useVolverFoco(isOpen);
 
   React.useEffect(() => {
     if (isOpen) setBusqueda("");
@@ -131,7 +129,7 @@ export function SustituirEjercicioModal({
         </DialogBody>
 
         <DialogFooter>
-          <StudioButton variant="secondary" onClick={onClose}>
+          <StudioButton variant="outline" onClick={onClose}>
             Cancelar
           </StudioButton>
         </DialogFooter>

@@ -32,7 +32,6 @@ import {
   type FiltrosRutinasAsignables,
   type RutinaAsignable,
 } from "@/lib/rutinas-asignables";
-import { useVolverFoco } from "./use-volver-foco";
 import { crearCacheFresca } from "@/lib/frescura";
 import { getStorageUser } from "@/lib/user-storage";
 
@@ -157,7 +156,6 @@ export function AssignRoutinePreviewModal({
   );
 
   const abierto = isOpen && alumno !== null;
-  useVolverFoco(abierto);
   // Durante la salida (M3) el padre ya pudo soltar al alumno: se dibuja el último.
   const ultimoAlumno = React.useRef<Perfil | null>(alumno);
   if (alumno) ultimoAlumno.current = alumno;
@@ -471,7 +469,7 @@ export function AssignRoutinePreviewModal({
           {!showConfirmation ? (
             <>
               <StudioButton
-                variant="secondary"
+                variant="outline"
                 onClick={onClose}
                 data-testid="btn-cancelar-preview"
               >
@@ -500,13 +498,13 @@ export function AssignRoutinePreviewModal({
           ) : (
             <>
               <StudioButton
-                variant="secondary"
+                variant="outline"
                 disabled={isSubmitting}
                 onClick={handleVolverAlPreview}
                 data-testid="btn-volver-preview"
               >
                 <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
-                Volver al Preview
+                Volver a la vista previa
               </StudioButton>
               <StudioButton
                 variant="default"
@@ -514,7 +512,7 @@ export function AssignRoutinePreviewModal({
                 onClick={handleEjecutarAsignacion}
                 data-testid="btn-confirmar-asignacion"
               >
-                {isSubmitting ? "Asignando rutina..." : "Confirmar y Asignar"}
+                {isSubmitting ? "Asignando…" : "Asignar rutina"}
               </StudioButton>
             </>
           )}

@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -224,7 +225,7 @@ export function ModalAsignarPlan({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="contents">
+        <DialogForm onSubmit={handleSubmit}>
           <DialogBody className="space-y-4">
             {/* Selector de Plan o Actividad adicional */}
             <Field label="Seleccionar Plan o Actividad">
@@ -425,10 +426,10 @@ export function ModalAsignarPlan({
               disabled={guardando || !montoValido}
               data-testid="btn-confirmar-asignar-plan"
             >
-              {guardando ? "Vinculando..." : esAdicional ? "Vincular Plan Adicional" : "Guardar Cambio de Plan"}
+              {guardando ? "Vinculando…" : esAdicional ? "Sumar plan" : "Guardar plan"}
             </StudioButton>
           </DialogFooter>
-        </form>
+        </DialogForm>
       </DialogContent>
     </Dialog>
   );

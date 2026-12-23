@@ -24,8 +24,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
-import { useVolverFoco } from "@/components/coach/use-volver-foco";
 import {
   clasificarRutinas,
   entrenadoresCompartidosDePlan,
@@ -94,6 +94,9 @@ export function RutinasLibrary({
   const [asignando, setAsignando] = React.useState<PlanEntrenamiento | null>(null);
   const [compartiendo, setCompartiendo] = React.useState<PlanEntrenamiento | null>(null);
   const [eliminando, setEliminando] = React.useState<PlanEntrenamiento | null>(null);
+  /** Queda guardada para que el título no se vacíe durante la animación de salida. */
+  const [ultimaEliminada, setUltimaEliminada] = React.useState<PlanEntrenamiento | null>(null);
+  if (eliminando && eliminando !== ultimaEliminada) setUltimaEliminada(eliminando);
   const [alumnoElegido, setAlumnoElegido] = React.useState("");
   const [enCurso, setEnCurso] = React.useState(false);
   const [mutatingCoachId, setMutatingCoachId] = React.useState<string | null>(null);
@@ -105,10 +108,6 @@ export function RutinasLibrary({
   const [aviso, setAviso] = React.useState<string | null>(null);
   const [selectedTag, setSelectedTag] = React.useState<string>("Todos");
   const [busqueda, setBusqueda] = React.useState<string>("");
-  // Studio v3 (K9): las tres ventanas son `Dialog` del sistema; el foco vuelve al disparador.
-  useVolverFoco(asignando !== null);
-  useVolverFoco(compartiendo !== null);
-  useVolverFoco(eliminando !== null);
 
   /** Cambia de sección; al entrar al constructor sin rutina abierta arranca una en blanco. */
   const elegirPestanaPrincipal = (val: PestanaPrincipal) => {
@@ -1278,7 +1277,7 @@ export function RutinasLibrary({
             {error && <Alert variant="destructive">{error}</Alert>}
           </DialogBody>
           <DialogFooter>
-            <StudioButton variant="secondary" onClick={cerrarAsignacion}>
+            <StudioButton variant="outline" onClick={cerrarAsignacion}>
               Cancelar
             </StudioButton>
             <StudioButton disabled={!alumnoElegido} loading={enCurso} onClick={confirmarAsignacion}>
@@ -1366,7 +1365,7 @@ export function RutinasLibrary({
               </DialogBody>
 
               <DialogFooter>
-                <StudioButton variant="secondary" data-testid="btn-cerrar-compartir" onClick={cerrarCompartir}>
+                <StudioButton variant="outline" data-testid="btn-cerrar-compartir" onClick={cerrarCompartir}>
                   Cerrar
                 </StudioButton>
               </DialogFooter>
@@ -1375,42 +1374,20 @@ export function RutinasLibrary({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={eliminando !== null} onOpenChange={(o) => !o && setEliminando(null)}>
-        <DialogContent
-          layout="sections"
-          size="sm"
-          aria-labelledby="rutinas-eliminar-titulo"
-          data-testid="dialog-eliminar-plantilla"
-        >
-          {eliminando && (
-            <>
-              <DialogHeader>
-                <DialogTitle id="rutinas-eliminar-titulo">Eliminar “{eliminando.nombre}”</DialogTitle>
-                <DialogDescription>
-                  Esta acción elimina tu plantilla y revoca el acceso a los entrenadores con quienes estaba compartida.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <StudioButton
-                  variant="secondary"
-                  disabled={eliminandoEnCurso}
-                  onClick={() => setEliminando(null)}
-                >
-                  Cancelar
-                </StudioButton>
-                <StudioButton
-                  variant="destructive"
-                  loading={eliminandoEnCurso}
-                  data-testid="btn-confirmar-eliminar-plantilla"
-                  onClick={() => void confirmarEliminacion()}
-                >
-                  {eliminandoEnCurso ? "Eliminando…" : "Eliminar"}
-                </StudioButton>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ConfirmacionStudio
+        open={eliminando !== null}
+        onOpenChange={(o) => !o && setEliminando(null)}
+        title={`¿Eliminar «${ultimaEliminada?.nombre ?? ""}»?`}
+        titleId="rutinas-eliminar-titulo"
+        description="Se borra tu plantilla y la dejan de ver los entrenadores con quienes la compartiste."
+        confirmLabel="Eliminar plantilla"
+        busyLabel="Eliminando…"
+        destructive
+        busy={eliminandoEnCurso}
+        onConfirm={() => void confirmarEliminacion()}
+        testIds={{ confirm: "btn-confirmar-eliminar-plantilla" }}
+        data-testid="dialog-eliminar-plantilla"
+      />
     </section>
   );
 }

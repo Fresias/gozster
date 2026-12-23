@@ -110,8 +110,9 @@ describe("ResetPasswordPanel (estados visuales)", () => {
 
   it("cargando: deshabilita confirmar/cancelar para evitar doble reset", () => {
     const html = render({ fase: "cargando" });
-    expect(html).toContain("Reseteando...");
-    expect(html.match(/disabled=""/g)?.length).toBe(2);
+    expect(html).toContain("Reseteando…");
+    // Cancelar, confirmar y la X de la ventana.
+    expect(html.match(/disabled=""/g)?.length).toBe(3);
   });
 
   it("éxito: muestra la clave temporal una vez, botón copiar y aviso de cambio obligatorio", () => {

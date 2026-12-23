@@ -130,7 +130,7 @@ export function AssignPlanModal({
                     onClick={() => handleAssign(alumno)}
                     className="flex-1 sm:flex-none"
                   >
-                    {loadingId === alumno.id ? "Asignando..." : "Asignar Rutina"}
+                    {loadingId === alumno.id ? "Asignando…" : "Asignar rutina"}
                   </Button>
                   <Button
                     type="button"

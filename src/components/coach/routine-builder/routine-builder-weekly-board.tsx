@@ -74,7 +74,6 @@ import {
   X,
 } from "@/components/ui/icons";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
-import { useVolverFoco } from "../use-volver-foco";
 
 /** K11 · Ayuda de un control: reemplaza al `title` nativo. Sin texto, deja pasar el hijo tal cual. */
 function Ayuda({ texto, children }: { texto?: string; children: React.ReactElement }) {
@@ -289,7 +288,6 @@ export function RoutineBuilderWeeklyBoard({
   const [tempDayName, setTempDayName] = React.useState("");
   const [previewEjercicio, setPreviewEjercicio] = React.useState<ExercisePreviewData | null>(null);
   const [draggedExerciseId, setDraggedExerciseId] = React.useState<string | null>(null);
-  useVolverFoco(isOpen && !embedded);
 
   // Candado para guardado interno
   const lockRef = React.useRef(false);

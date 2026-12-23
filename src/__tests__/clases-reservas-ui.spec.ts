@@ -221,7 +221,10 @@ describe("Vistas y detalles de alumnos (#113 / GH #122)", () => {
     expect(agenda).toContain("s-asist");
     expect(agenda).toContain("cupos");
     expect(agenda).toContain("minLength={MOTIVO_MINIMO}");
-    expect(agenda).toContain("<dialog");
+    // Etapa 4: las ventanas de la Agenda son `Dialog` (ui/), que dibuja el <dialog> nativo.
+    expect(agenda).toContain('data-testid="create-class-dialog"');
+    expect(agenda).toContain('data-testid="cancel-class-dialog"');
+    expect(agenda).not.toContain("<dialog");
   });
 
   it("Student Detail: muestra Plan de Membresía y Actividad de la contratación", () => {

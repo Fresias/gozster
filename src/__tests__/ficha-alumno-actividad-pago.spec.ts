@@ -241,10 +241,12 @@ describe("FE Studio: Ficha del alumno con actividad, frecuencia, estado de pago 
 
     it("provee diálogo accesible para registrar el pago con monto, medio (Transferencia/Efectivo) y confirmación", () => {
       expect(code).toContain('data-testid="dialog-registrar-pago"');
-      expect(code).toContain('data-testid="input-monto-pago"');
-      expect(code).toContain('data-testid="btn-medio-transferencia"');
-      expect(code).toContain('data-testid="btn-medio-efectivo"');
-      expect(code).toContain('data-testid="btn-confirmar-pago"');
+      // Etapa 4: el formulario es `RegistrarPagoHoja`, el mismo de Cobros; la ficha le pasa sus data-testid.
+      expect(code).toContain("<RegistrarPagoHoja");
+      expect(code).toContain('monto: "input-monto-pago"');
+      expect(code).toContain('transferencia: "btn-medio-transferencia"');
+      expect(code).toContain('efectivo: "btn-medio-efectivo"');
+      expect(code).toContain('confirmar: "btn-confirmar-pago"');
     });
 
     it("al registrar el pago desde la ficha, actualiza el estado a 'Pagó' en useCobrosStore", async () => {

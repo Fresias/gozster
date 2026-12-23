@@ -34,7 +34,6 @@ import type {
 import { fetchSustitutosYAvisosMolestia } from "@/services/alumnos-service";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
-import { useVolverFoco } from "./use-volver-foco";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
 import { crearCacheFresca } from "@/lib/frescura";
 import { getStorageUser } from "@/lib/user-storage";
@@ -274,7 +273,6 @@ export function QuickSwapModal({
     };
   }, [isOpen, propReglas]);
 
-  useVolverFoco(isOpen);
 
   const ejActualObj = React.useMemo(
     () =>
@@ -611,7 +609,7 @@ export function QuickSwapModal({
                   data-testid={`confirm-swap-btn-${alt.nombre.toLowerCase().replace(/\s+/g, "-")}`}
                 >
                   {isSubmitting ? (
-                    "Sustituyendo..."
+                    "Sustituyendo…"
                   ) : (
                     <>
                       <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
@@ -676,7 +674,7 @@ export function QuickSwapModal({
               previamente no serán alteradas.
             </span>
           </p>
-          <StudioButton variant="secondary" onClick={onClose}>
+          <StudioButton variant="outline" onClick={onClose}>
             Cancelar
           </StudioButton>
         </DialogFooter>
