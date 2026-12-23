@@ -2,7 +2,7 @@ import { Field } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
-import { Toolbar, ToolbarFilters } from "@/components/ui/toolbar";
+import { Toolbar } from "@/components/ui/toolbar";
 import { StudioButton } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { AuditoriaHistorial } from "@/components/coach/auditoria-historial";
@@ -62,7 +62,7 @@ export function AuditoriaCambiosPanel({
           </>
         }
       >
-        <ToolbarFilters aria-label="Filtros del historial" className="flex-wrap">
+        <div role="group" aria-label="Filtros del historial" className="grid w-full grid-cols-2 gap-3 sm:w-auto">
           <Field label="Entidad">
             <Select name="entidad" defaultValue={filtro.entidad ?? ""}>
               <option value="">Todas</option>
@@ -83,7 +83,7 @@ export function AuditoriaCambiosPanel({
               ))}
             </Select>
           </Field>
-        </ToolbarFilters>
+        </div>
       </Toolbar>
       </form>
       </Card>

@@ -1829,6 +1829,7 @@ function CoachStudioViewContenido({
                 {/* Alta de alumno (P02). El período pasó a Cobros (GOZS-1496). */}
                 <StudioButton
                   variant="default"
+                  size="sm"
                   onClick={() => setIsInviteModalOpen(true)}
                   data-testid="open-invite-student-btn"
                   title="Dar de alta a un nuevo alumno al instante"
