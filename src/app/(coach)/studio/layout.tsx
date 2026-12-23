@@ -42,6 +42,13 @@ const geistMono = localFont({
   display: "swap",
 });
 
+/**
+ * GOZS-1596: la marca de Studio en <html> (13-transiciones-vista.css) desde el HTML. `StudioShell` la pone al
+ * hidratar, pero la sección que llega por streaming (Ranking) se revela antes, con su propia transición de
+ * vista: sin la marca se veía el fundido del navegador, también con «reducir movimiento».
+ */
+const SCRIPT_MARCA_STUDIO = 'document.documentElement.setAttribute("data-studio-v3","");';
+
 export default function CoachStudioLayout({
   children,
 }: Readonly<{
@@ -62,7 +69,7 @@ export default function CoachStudioLayout({
       </StudioLocalFirstProvider>
       {/* GOZS-1560 (T10b): corre al parsear el HTML, antes del JS: pinta en `#gozs-prepintado` la
           última vista del Inicio de esta cuenta (si la cookie y el día coinciden). */}
-      <script dangerouslySetInnerHTML={{ __html: SCRIPT_PREPINTADO_STUDIO }} />
+      <script dangerouslySetInnerHTML={{ __html: SCRIPT_MARCA_STUDIO + SCRIPT_PREPINTADO_STUDIO }} />
       <StudioSwShell />
     </div>
   );

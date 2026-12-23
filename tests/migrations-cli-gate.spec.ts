@@ -274,4 +274,126 @@ describe("GOZS-688 (E-3/E-4): Supabase CLI config, check de migraciones y docume
       expect(doc).toContain("ALTER TYPE public.estado_membresia ADD VALUE IF NOT EXISTS");
     });
   });
+
+  describe("El error del CLI no expone credenciales", () => {
+    /** Corre el check real contra un `supabase` falso: una copia de Node que ejecuta `migration.js` del cwd. */
+    function correrConCliFalso(cuerpoCli: string, args: string[], env: Record<string, string> = {}) {
+      const dir = mkdtempSync(path.join(tmpdir(), "gozs-mig-cli-"));
+      tempDirs.push(dir);
+      const cli = path.join(dir, process.platform === "win32" ? "supabase.exe" : "supabase");
+      writeFileSync(cli, readFileSync(process.execPath), { mode: 0o755 });
+      writeFileSync(path.join(dir, "migration.js"), cuerpoCli, "utf8");
+      try {
+        const stdout = execFileSync(process.execPath, [checkScriptPath, ...args], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+          env: { HARNESS_TELEMETRY: "0", NODE_ENV: "test", PATH: dir, SystemRoot: process.env.SystemRoot, ...env },
+        });
+        return { status: 0, salida: stdout };
+      } catch (err: unknown) {
+        const e = err as { status: number | null; stdout: string; stderr: string };
+        return { status: e.status, salida: `${e.stdout}${e.stderr}` };
+      }
+    }
+
+    /** Mensaje del check cuando el CLI falla con `stderr`, sin levantar procesos. */
+    function mensajeCon(stderr: string, argv: string[]) {
+      try {
+        ejecutarCheckMigraciones(argv, {
+          obtenerSalida: () => {
+            throw Object.assign(new Error(`Command failed: supabase ${argv.join(" ")}\n${stderr}`), {
+              status: 1,
+              stderr,
+            });
+          },
+        });
+      } catch (err: unknown) {
+        expect((err as Error).cause).toBeUndefined();
+        return (err as Error).message;
+      }
+      throw new Error("Se esperaba que el check fallara");
+    }
+
+    const url = "postgresql://usuario:cl%40ve%2Ffict%C3%ADcia@db.ejemplo.test:5432/postgres";
+
+    it("GIVEN un CLI que falla y repite sus argumentos WHEN corre el check THEN sale con 1, conserva el motivo y oculta URL y contraseñas", () => {
+      const { status, salida } = correrConCliFalso(
+        `const url = process.argv.find((a) => a.startsWith("--remote=")).slice(9);
+         console.error("args: " + process.argv.slice(2).join(" "));
+         console.error("url decodificada: " + decodeURIComponent(url));
+         console.error("entorno: " + process.env.SUPABASE_DB_PASSWORD);
+         console.error("FATAL: password authentication failed (SQLSTATE 28P01)");
+         process.exit(7);`,
+        ["--remote", url, "--password", "otra-clave"],
+        { SUPABASE_DB_PASSWORD: "clave-entorno" }
+      );
+
+      expect(status).toBe(1);
+      expect(salida).toContain("DEPLOY BLOQUEADO");
+      expect(salida).toContain("código 7");
+      expect(salida).toContain("FATAL: password authentication failed (SQLSTATE 28P01)");
+      expect(salida).not.toMatch(/cl%40ve|cl@ve|fict|otra-clave|clave-entorno|postgresql:|db\.ejemplo\.test/);
+    });
+
+    it("GIVEN un CLI que informa el motivo solo por stdout THEN lo conserva saneado", () => {
+      const { status, salida } = correrConCliFalso(
+        `console.log(JSON.stringify({ error: "sin red hacia " + process.argv.at(-1) })); process.exit(1);`,
+        [`--remote=${url}`]
+      );
+      expect(status).toBe(1);
+      expect(salida).toContain("sin red hacia");
+      expect(salida).not.toMatch(/cl%40ve|postgresql:|db\.ejemplo\.test/);
+    });
+
+    it.each([
+      ["codificada", "cl%40ve%2Ffict%C3%ADcia"],
+      ["codificada en minúsculas", "cl%40ve%2ffict%c3%adcia"],
+      ["decodificada", "cl@ve/fictícia"],
+      ["codificada dos veces", "cl%2540ve%252Ffict%25C3%25ADcia"],
+      ["escapada en JSON", "cl\\u0040ve\\/fict\\u00edcia"],
+    ])("oculta la contraseña de la URL %s", (_forma, valor) => {
+      const mensaje = mensajeCon(`dial error: clave=${valor}; host=db.ejemplo.test: timeout`, [`--remote=${url}`]);
+      expect(mensaje).toContain("dial error: clave=[oculto]; host=db.ejemplo.test: timeout");
+    });
+
+    it("oculta la contraseña codificada que llegó en claro por --password", () => {
+      const mensaje = mensajeCon('fallo con p%26%22%20x y p\\u0026\\" x', ["--remote=ref-prueba", "--password", 'p&" x']);
+      expect(mensaje).toContain("fallo con [oculto] y [oculto]");
+    });
+
+    it("oculta contraseñas con cualquier símbolo ASCII, en claro y codificadas", () => {
+      const simbolos = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => /\W|_/.test(c));
+      for (const clave of [...simbolos.map((c) => `a${c}z`), `a${simbolos.join("")}z`]) {
+        const mensaje = mensajeCon(`claro <${clave}> codificada <${encodeURIComponent(clave)}> fin`, [
+          "--remote=ref-prueba",
+          "--password",
+          clave,
+        ]);
+        expect(mensaje).toContain("claro <[oculto]> codificada <[oculto]> fin");
+      }
+    });
+
+    it("oculta la URL reescrita por el CLI con otro host y otros parámetros", () => {
+      const mensaje = mensajeCon(
+        'cannot parse "postgres://usuario:xxxxx@pooler.ejemplo.test/postgres?sslmode=require": timeout',
+        [`--remote=${url}`]
+      );
+      expect(mensaje).toContain('cannot parse "[oculto]": timeout');
+    });
+
+    it.each([
+      ["invalid URL escape", "postgresql://u:abc%zzfin@h.test/db", 'invalid URL escape "%zz"', /%zz|abc|fin/],
+      ["invalid port", "postgresql://u:abc/fin@h.test/db", 'invalid port ":abc" after host', /abc|\/fin/],
+    ])("oculta el fragmento de contraseña que cita «%s»", (motivo, remota, error, prohibido) => {
+      const mensaje = mensajeCon(`parse "${remota}": ${error}`, [`--remote=${remota}`]);
+      expect(mensaje).toContain(motivo);
+      expect(mensaje).not.toMatch(prohibido);
+    });
+
+    it("conserva intacto el motivo cuando --remote es un ref de proyecto", () => {
+      const motivo = "Access token not provided for ref-prueba. See https://supabase.com/docs";
+      expect(mensajeCon(motivo, ["--remote", "ref-prueba"])).toContain(motivo);
+    });
+  });
 });

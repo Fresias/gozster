@@ -316,8 +316,14 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       expect(r.rows.length).toBeGreaterThan(0);
       for (const p of r.rows) expect(p.texto, p.tabla).not.toMatch(/es_entrenador_financiero_de\(/);
       expect(r.rows.filter((p) => p.texto.includes("mis_alumnos_finanzas()")).map((p) => p.tabla).sort()).toEqual(
-        ["auditoria_cambios", "cobros", "cobros", "contrataciones", "contrataciones", "contrataciones", "pagos"],
+        ["cobros", "cobros", "contrataciones", "contrataciones", "contrataciones", "pagos"],
       );
+      // GOZS-1673: la auditoría llega al mismo conjunto a través de `private.mis_contrataciones()`.
+      expect(r.rows.filter((p) => p.texto.includes("mis_contrataciones()")).map((p) => p.tabla)).toEqual(["auditoria_cambios"]);
+      const helper = await db.query<{ prosrc: string }>(
+        `SELECT prosrc FROM pg_proc WHERE oid = 'private.mis_contrataciones()'::regprocedure`,
+      );
+      expect(helper.rows[0]!.prosrc).toMatch(/alumno_id IN \(SELECT private\.mis_alumnos_finanzas\(\)\)/);
     });
 
     it("trampa: sin acceso_financiero el auxiliar no ve ningún cobro; con el permiso, solo los de los alumnos del ADMIN que lo tiene asignado", async () => {
