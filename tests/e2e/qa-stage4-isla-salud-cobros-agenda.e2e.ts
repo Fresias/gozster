@@ -296,11 +296,11 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     // Seleccionar medio de pago (Transferencia ya viene seleccionada por defecto; alternar a Efectivo y volver a Transferencia)
     const btnEfectivo = page.getByTestId("medio-efectivo-btn");
     const btnMedio = page.getByTestId("medio-transferencia-btn");
-    await expect(btnMedio).toHaveAttribute("aria-checked", "true");
+    await expect(btnMedio).toBeChecked();
     await btnEfectivo.click();
-    await expect(btnEfectivo).toHaveAttribute("aria-checked", "true");
+    await expect(btnEfectivo).toBeChecked();
     await btnMedio.click();
-    await expect(btnMedio).toHaveAttribute("aria-checked", "true");
+    await expect(btnMedio).toBeChecked();
 
     // Confirmar pago
     await btnSubmit.click();
@@ -363,7 +363,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     // El diálogo de cancelación se despliega con advertencia de alumnos inscriptos
     const tituloCancelar = page.locator("#cancelar-clase-titulo");
     await expect(tituloCancelar).toBeVisible();
-    await expect(tituloCancelar).toHaveText("Cancelar clase");
+    await expect(tituloCancelar).toHaveText("¿Cancelar la clase?");
 
     // Verificación de validación de motivo mínimo (5 caracteres)
     const textareaMotivo = page.getByTestId("cancel-class-reason");
