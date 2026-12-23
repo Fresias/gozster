@@ -113,7 +113,7 @@ export function getReactiveAlertsForStudent(alumnoIdOrName: string): AlumnoPainB
   return matching.map((a) => ({
     type: "pain" as const,
     label: `🚨 ${a.zona || "Articular"}`,
-    title: `Molestia articular en ${a.zona || "Articular"} - Tocar para Sustituir Ejercicio`,
+    title: `Molestia articular en ${a.zona || "Articular"}. Tocá para sustituir el ejercicio`,
     zona: a.zona || "Articular",
     ejercicio: a.ejercicioNombre || "Ejercicio",
     detalle: a.detalle || "Molestia articular informada",

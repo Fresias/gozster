@@ -18,6 +18,8 @@ import {
   type CupoClasesAlumno,
   type HorarioFijo,
 } from "@/services/clases-fijas-service";
+import { fechaCorta, fechaDiaMes } from "@/lib/fechas-ar";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const etiqueta = (h: { actividad: string; dia_semana: number; hora_inicio: string }) =>
@@ -46,7 +48,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
       setHorarios(h);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos cargar las clases fijas.");
+      setError(mensajeDeError(e, "No pudimos cargar las clases fijas.", "coach.ficha.clases_fijas"));
     } finally {
       setCargando(false);
     }
@@ -63,7 +65,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
       setElegido("");
       await recargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos completar la acción.");
+      setError(mensajeDeError(e, "No pudimos completar la acción.", "coach.ficha.clases_fijas"));
     } finally {
       setOcupado(false);
     }
@@ -130,10 +132,6 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
 }
 
 const NOMBRE_ACTIVIDAD: Record<CupoClasesAlumno["actividad"], string> = { FUNCIONAL: "Funcional", BOXEO: "Boxeo" };
-const fechaCorta = (iso: string) => {
-  const [, m, d] = iso.split("-");
-  return `${d}/${m}`;
-};
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /**
@@ -152,7 +150,7 @@ export function CupoClasesPanel({ filas }: { filas: CupoClasesAlumno[] | null })
       </CardHeader>
       <CardContent className="space-y-3">
         {filas.map((f) => {
-          const ciclo = `Ciclo ${fechaCorta(f.ciclo_inicio)} al ${fechaCorta(f.ciclo_fin)}`;
+          const ciclo = `Ciclo del ${fechaDiaMes(f.ciclo_inicio)} al ${fechaCorta(f.ciclo_fin)}`;
           if (f.cupo_mensual === null || f.clases_restantes === null) {
             return (
               <div key={f.actividad} data-testid={`cupo-clases-${f.actividad}`} className="space-y-1">

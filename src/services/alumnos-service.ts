@@ -355,7 +355,7 @@ export async function fetchAlumnosParaAgenda(
       console.warn("Aviso cargando alumnos para agenda:", alumnosRes.error.message);
       return {
         alumnos: [],
-        datasetError: "No se pudieron cargar los alumnos.",
+        datasetError: "No pudimos cargar los alumnos.",
       };
     }
 
@@ -367,7 +367,7 @@ export async function fetchAlumnosParaAgenda(
     console.warn("Excepción al cargar alumnos para agenda:", err?.message || err);
     return {
       alumnos: [],
-      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
+      datasetError: "No pudimos cargar los alumnos. Revisá tu conexión.",
     };
   }
 }
@@ -402,16 +402,16 @@ export async function fetchAlumnosYEjerciciosParaRanking(
     return {
       alumnos: alumnosFallo ? [] : ((alumnosRes.data as Perfil[]) || []),
       ejercicios: ejerciciosFallo ? [] : ((ejerciciosRes.data as Ejercicio[]) || []),
-      datasetError: alumnosFallo ? "No se pudieron cargar los alumnos." : null,
-      ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
+      datasetError: alumnosFallo ? "No pudimos cargar los alumnos." : null,
+      ejerciciosError: ejerciciosFallo ? "No pudimos cargar la biblioteca de ejercicios." : null,
     };
   } catch (err: any) {
     console.warn("Excepción al cargar alumnos y ejercicios para ranking:", err?.message || err);
     return {
       alumnos: [],
       ejercicios: [],
-      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
-      ejerciciosError: "No se pudo cargar la biblioteca de ejercicios: error de conexión.",
+      datasetError: "No pudimos cargar los alumnos. Revisá tu conexión.",
+      ejerciciosError: "No pudimos cargar la biblioteca de ejercicios. Revisá tu conexión.",
     };
   }
 }
@@ -490,7 +490,7 @@ export function mapearSyncStudioRpc(
         ...emptyDataset(),
         currentUserId: fallbackUserId,
         currentUserRol: fallbackRole,
-        datasetError: "No se pudieron cargar los alumnos.",
+        datasetError: "No pudimos cargar los alumnos.",
         planesError: null,
         arbolRutinasPendiente: true,
         planesPendientes: true,
@@ -585,7 +585,7 @@ export async function syncStudioDesdeSupabase(
   } catch (err: unknown) {
     console.warn("sync_studio:", err);
     const res = mapearSyncStudioRpc(null, usuario);
-    res.dataset.datasetError = "No se pudieron cargar los alumnos: error de conexión.";
+    res.dataset.datasetError = "No pudimos cargar los alumnos. Revisá tu conexión.";
     return res;
   }
 }
@@ -642,7 +642,7 @@ export async function fetchPlanesYCompartidosLazy(
       return {
         planes: [],
         planesCompartidos: [],
-        planesError: "No se pudieron cargar las rutinas.",
+        planesError: "No pudimos cargar las rutinas.",
       };
     }
     return {
@@ -657,7 +657,7 @@ export async function fetchPlanesYCompartidosLazy(
     return {
       planes: [],
       planesCompartidos: [],
-      planesError: "No se pudieron cargar las rutinas: error de conexión.",
+      planesError: "No pudimos cargar las rutinas. Revisá tu conexión.",
     };
   }
 }
@@ -829,7 +829,7 @@ export async function fetchEstadosAlumno(
   }
 }
 
-const ERROR_CATALOGO = "No se pudo cargar la biblioteca de ejercicios.";
+const ERROR_CATALOGO = "No pudimos cargar la biblioteca de ejercicios.";
 
 /** Ruta que sirve la biblioteca global desde la caché remota (ADR-007 T07, GOZS-1545). */
 export const RUTA_CATALOGO_GLOBAL = "/api/catalogo-ejercicios";
@@ -884,7 +884,7 @@ export async function fetchCatalogoEjercicios(
     if (res.error || !Array.isArray(res.data)) return { ejercicios: [], error: ERROR_CATALOGO };
     return { ejercicios: res.data, error: null };
   } catch {
-    return { ejercicios: [], error: `${ERROR_CATALOGO.slice(0, -1)}: error de conexión.` };
+    return { ejercicios: [], error: `${ERROR_CATALOGO.slice(0, -1)}. Revisá tu conexión.` };
   }
 }
 
@@ -892,7 +892,7 @@ export async function fetchCatalogoEjercicios(
  * Versión del catálogo visible para el usuario (GOZS-1565 / OPT-10): `version_catalogo_ejercicios`
  * la lee de una fila que mantienen triggers, sin contar la tabla; respeta la RLS de cada usuario.
  * Lleva delante la cantidad de columnas que lee la app, para invalidar copias de otro formato.
- * Sirve para saber si una copia guardada del catálogo sigue vigente. null si no se pudo leer.
+ * Sirve para saber si una copia guardada del catálogo sigue vigente. null si no pudimos leer.
  */
 export async function fetchVersionCatalogoEjercicios(
   clientParam?: SupabaseClient<Database>,
@@ -972,7 +972,7 @@ export async function fetchPlanesYArbolAfectado(
         planes: [],
         arbolAfectado,
         planIdsAfectados,
-        planesError: "No se pudieron cargar las rutinas.",
+        planesError: "No pudimos cargar las rutinas.",
       };
     }
 

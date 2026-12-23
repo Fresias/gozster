@@ -55,6 +55,7 @@ import {
   publicarBloquesInicio,
 } from "@/store/use-inicio-studio-sync";
 import { abrirArranqueStudio, armarArranqueStudio } from "@/lib/arranque-studio";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export type { SyncStudioRespuesta };
 
@@ -208,13 +209,13 @@ export function StudioLocalFirstProvider({
           return;
         }
         if (rpcError || !data) {
-          const msg = rpcError?.message ?? "No se pudo sincronizar Studio";
+          const msg = mensajeDeError(rpcError, "No pudimos sincronizar Studio.", "coach.studio.sync");
           setError(msg);
           if (!base) {
             entregarDatos(
               construirDatosStudioDesdeSnapshot(null, {
                 userId,
-                errorMensaje: "No se pudieron cargar los alumnos.",
+                errorMensaje: "No pudimos cargar los alumnos.",
               }),
             );
           }
@@ -249,13 +250,13 @@ export function StudioLocalFirstProvider({
         if (gen !== obtenerGeneracionSnapshotStudio()) {
           return;
         }
-        const msg = e instanceof Error ? e.message : "Error de red al sincronizar Studio";
+        const msg = mensajeDeError(e, "No pudimos sincronizar Studio.", "coach.studio.sync");
         setError(msg);
         if (!base) {
           entregarDatos(
             construirDatosStudioDesdeSnapshot(null, {
               userId,
-              errorMensaje: "No se pudieron cargar los alumnos: error de conexión.",
+              errorMensaje: "No pudimos cargar los alumnos. Revisá tu conexión.",
             }),
           );
         }

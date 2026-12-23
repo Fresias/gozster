@@ -16,6 +16,7 @@ import {
 } from "@/lib/registro-agrupado";
 import { cn } from "@/lib/utils";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { diaSemanaCorto, fechaCorta } from "@/lib/fechas-ar";
 
 /**
  * GOZS-1698 · Registro de la ficha agrupado (diseño B de GOZS-1697, acordeón por ejercicio).
@@ -38,9 +39,6 @@ const SESIONES_MOVIL = 3;
 /** Con 30 ejercicios o más se muestran los 10 primeros y «Ver todos». */
 const UMBRAL_EJERCICIOS = 30;
 const EJERCICIOS_INICIALES = 10;
-
-const fechaCorta = (fecha: string) =>
-  new Date(fecha).toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "2-digit" });
 
 const kg = (n: number) => `${n} kg`;
 
@@ -194,19 +192,14 @@ function PorSesion({ entries }: { entries: HistoricalLoadEntry[] }) {
   return (
     <div className="space-y-3">
       {entries.map((entry, idx) => {
-        const fechaStr = new Date(entry.sesion.fecha).toLocaleDateString("es-AR", {
-          weekday: "short",
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        });
+        const fechaStr = `${diaSemanaCorto(entry.sesion.fecha)} ${fechaCorta(entry.sesion.fecha)}`;
         const filas = agruparSeriesDeSesion(entry.series);
         return (
           <Card key={entry.sesion.id || `ses-${idx}`} className="border-border" data-testid="registro-sesion-tarjeta">
             <CardHeader className="py-3 px-4 border-b border-border bg-muted">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-sm text-foreground capitalize">{fechaStr}</span>
+                  <span className="font-bold text-sm text-foreground">{fechaStr}</span>
                   {entry.plan?.nombre && (
                     <Badge variant="outline" className="text-xs font-normal">
                       {entry.plan.nombre}

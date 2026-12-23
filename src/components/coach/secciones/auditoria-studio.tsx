@@ -8,6 +8,7 @@ import { normalizarFiltroAuditoria, pedirPaginaAuditoria, type PaginaAuditoria }
 import { ArmazonCargando } from "./armazon-cargando";
 import { ConDatos, useDatos } from "./base";
 import { useSeccionCacheada, vencerSeccionCacheada } from "./use-seccion-cacheada";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 interface DatosAuditoria {
   pagina: PaginaAuditoria;
@@ -35,7 +36,7 @@ const AuditoriaFiltrada = React.memo(function AuditoriaFiltrada({ entidad, accio
     } catch (e) {
       return {
         pagina: { filas: [], siguiente: null },
-        error: e instanceof Error ? e.message : "No pudimos cargar el historial de cambios.",
+        error: mensajeDeError(e, "No pudimos cargar el historial de cambios.", "coach.auditoria.leer"),
       };
     }
     // `intento`: «Reintentar» vence la lectura guardada y vuelve a pedirla.

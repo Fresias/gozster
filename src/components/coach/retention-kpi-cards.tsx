@@ -68,7 +68,7 @@ export function RetentionKpiCards({
             variant="outline"
             size="sm"
             onClick={onAssignPlanClick}
-            aria-label="Asignar rutina a alumnos sin plan"
+            aria-label="Asignar rutina a alumnos sin rutina"
           >
             Asignar rutina
             <ChevronRight className="s-ic s-ic-16" aria-hidden="true" />

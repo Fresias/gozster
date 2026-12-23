@@ -212,8 +212,8 @@ export function IslaActivityFeed({
           size="sm"
           onClick={onToggleRail}
           data-testid="toggle-collapse-feed"
-          aria-label="Expandir Feed de Actividad"
-          title="Expandir feed de actividad"
+          aria-label="Expandir la actividad"
+          title="Expandir la actividad"
         >
           <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
         </StudioIconButton>
@@ -307,7 +307,7 @@ export function IslaActivityFeed({
           size="sm"
           onClick={onToggleRail}
           data-testid="toggle-collapse-feed"
-          aria-label="Colapsar Feed"
+          aria-label="Colapsar"
         >
           Plegar al costado
         </StudioButton>

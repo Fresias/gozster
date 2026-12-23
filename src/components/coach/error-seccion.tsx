@@ -5,7 +5,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { StudioButton } from "@/components/coach/glass";
 
 export interface ErrorSeccionProps {
-  /** Qué no se pudo cargar: «No pudimos cargar las rutinas.» */
+  /** Qué no pudimos cargar: «No pudimos cargar las rutinas.» */
   titulo: React.ReactNode;
   /** Qué puede hacer la persona. Con `null` no se muestra. */
   detalle?: React.ReactNode;

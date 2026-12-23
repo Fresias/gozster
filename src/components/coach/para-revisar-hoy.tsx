@@ -103,7 +103,7 @@ export function ParaRevisarHoy({
           return {
             id: m.id || `molestia-${m.alumnoId || m.alumno_id}`,
             alumnoId: m.alumnoId || m.alumno_id || "demo-alumno",
-            alumnoNombre: m.alumnoNombre || m.alumno_nombre || "Atleta",
+            alumnoNombre: m.alumnoNombre || m.alumno_nombre || "Alumno",
             zonaArticular: m.zonaArticular || m.zona_articular || m.zona || "Articular",
             ejercicioNombre: m.ejercicioNombre || m.ejercicio_nombre || "Ejercicio general",
             eva,

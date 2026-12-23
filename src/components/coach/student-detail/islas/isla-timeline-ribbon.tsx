@@ -4,6 +4,8 @@ import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StudioButton } from "@/components/coach/glass";
+import { fechaCorta } from "@/lib/fechas-ar";
+import { formatearNumero } from "@/lib/formato";
 
 export interface IslaTimelineRibbonProps {
   historialCargas?: HistoricalLoadEntry[];
@@ -192,12 +194,9 @@ export function IslaTimelineRibbon({
         <div className="flex items-center justify-between gap-2">
           <span>
             {sortedSessions.length > 0 && ultimaSesion
-              ? `Última sesión: ${new Date(ultimaSesion.sesion.fecha).toLocaleDateString("es-AR", {
-                  day: "2-digit",
-                  month: "short",
-                })}${
+              ? `Última sesión: ${fechaCorta(ultimaSesion.sesion.fecha)}${
                   ultimaSeriePico
-                    ? ` · ${ultimaSeriePico.ejercicioNombre} ${ultimaSeriePico.peso_kg} kg × ${ultimaSeriePico.reps_hechas} (${ultimaSesion.series.length} series)`
+                    ? ` · ${ultimaSeriePico.ejercicioNombre} ${formatearNumero(ultimaSeriePico.peso_kg)} kg × ${ultimaSeriePico.reps_hechas} (${ultimaSesion.series.length} series)`
                     : ` · ${ultimaSesion.series.length} series registradas`
                 }`
               : "Sin sesiones previas registradas"}
@@ -223,10 +222,6 @@ export function IslaTimelineRibbon({
               .map((entry, index) => ({ entry, index }))
               .reverse()
               .map(({ entry, index }) => {
-                const fecha = new Date(entry.sesion.fecha);
-                const fechaCorta = `${String(fecha.getDate()).padStart(2, "0")} ${fecha
-                  .toLocaleDateString("es-AR", { month: "short" })
-                  .replace(".", "")}`;
                 const seriePico = entry.series?.length
                   ? [...entry.series].sort((a, b) => b.peso_kg - a.peso_kg)[0]
                   : null;
@@ -244,7 +239,7 @@ export function IslaTimelineRibbon({
                     className="s-bloque flex min-w-[168px] shrink-0 flex-col gap-1"
                   >
                     <div className="s-t-sec flex items-center justify-between gap-2">
-                      <span className="tabular-nums text-subtle-foreground">{fechaCorta}</span>
+                      <span className="tabular-nums text-subtle-foreground">{fechaCorta(entry.sesion.fecha)}</span>
                       {esPR && (
                         <Badge
                           variant="success"

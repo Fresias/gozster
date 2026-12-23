@@ -27,7 +27,7 @@ export function formatearActividadPlan(actividad?: ActividadPlanOpcion): string 
     case "BOXEO":
       return "Boxeo";
     case "RUTINAS":
-      return "Rutinas Online";
+      return "Rutina online";
     case "FUNCIONAL_BOXEO":
       return "Funcional + Boxeo";
     default:

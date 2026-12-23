@@ -1,4 +1,5 @@
 import * as React from "react";
+import { formatearNumero } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import { ArrowDown, ArrowUp } from "./icons";
 
@@ -23,8 +24,6 @@ export interface DeltaProps extends React.HTMLAttributes<HTMLSpanElement> {
   children?: React.ReactNode;
 }
 
-const FORMATO = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
-
 const ETIQUETAS: DeltaLabels = { up: "sube", down: "baja", flat: "sin cambios" };
 
 const toneClasses: Record<DeltaDirection, string> = {
@@ -45,7 +44,7 @@ export const Delta = React.forwardRef<HTMLSpanElement, DeltaProps>(
     const texts = { ...ETIQUETAS, ...labels };
     const tone: DeltaDirection =
       invertTone && direction !== "flat" ? (direction === "up" ? "down" : "up") : direction;
-    const figure = children ?? FORMATO.format(Number.isFinite(value) ? Math.abs(value) : 0);
+    const figure = children ?? formatearNumero(Number.isFinite(value) ? Math.abs(value) : 0);
 
     return (
       <span

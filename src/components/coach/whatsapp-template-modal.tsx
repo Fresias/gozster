@@ -45,9 +45,9 @@ const TEMPLATES: {
   Icon: (props: IconProps) => React.JSX.Element;
   badge: string;
 }[] = [
-  { type: "cuota", label: "Aviso de Cuota por Vencer", Icon: CreditCard, badge: "Cuota" },
-  { type: "inactividad", label: "Reactivación por Inactividad", Icon: Timer, badge: "Inactividad" },
-  { type: "record", label: "Felicitación por Récord de Fuerza (PR)", Icon: Trophy, badge: "Récord" },
+  { type: "cuota", label: "Aviso de cuota por vencer", Icon: CreditCard, badge: "Cuota" },
+  { type: "inactividad", label: "Reactivación por inactividad", Icon: Timer, badge: "Inactividad" },
+  { type: "record", label: "Felicitación por récord de fuerza (PR)", Icon: Trophy, badge: "Récord" },
 ];
 
 const SEND_TEST_ID: Record<WhatsAppTemplateType, string> = {
@@ -121,7 +121,7 @@ export function WhatsAppTemplateModal({
             <MessageSquare className="s-ic s-ic-24 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0">
               <DialogTitle id="whatsapp-template-title">
-                Templates WhatsApp (Coach Argentino)
+                Mensajes de WhatsApp
               </DialogTitle>
               <DialogDescription className="s-t-sec">
                 Para: <strong className="text-foreground">{alumnoNombre}</strong>

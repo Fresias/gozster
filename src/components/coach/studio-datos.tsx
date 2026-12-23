@@ -19,7 +19,7 @@ export interface DatosStudio {
   userRole: string;
   userId: string | null;
   dataset: LiveSupabaseDataset;
-  /** GOZS-1445: primera página del directorio de Alumnos y sus contadores (null si no se pudo leer). */
+  /** GOZS-1445: primera página del directorio de Alumnos y sus contadores (null si no pudimos leer). */
   semillaDirectorio?: SemillaDirectorio | null;
 }
 

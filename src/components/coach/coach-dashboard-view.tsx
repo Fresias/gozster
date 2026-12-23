@@ -288,14 +288,14 @@ export function CoachDashboardView({
           icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
         >
           <span className="s-t-body">
-            <strong className="s-t-strong">Modo Offline Activo:</strong> Las métricas y alertas se calculan en local. (<span className="tabular-nums">{pendingEvents.length}</span> eventos en cola).
+            <strong className="s-t-strong">Sin conexión.</strong> Las métricas se calculan con lo guardado en este dispositivo (<span className="tabular-nums">{pendingEvents.length}</span> cambios pendientes).
           </span>
         </Alert>
       )}
 
       {/* Header & Quick Navigation */}
       <PageHeader
-        title={<>Métricas &amp; Retención</>}
+        title="Métricas"
         description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
       />
 

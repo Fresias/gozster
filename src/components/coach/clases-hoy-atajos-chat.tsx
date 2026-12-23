@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Calendar } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
 
 /**
  * GOZS-1560 (OPT-02): el bloque `clases_hoy` de `sync_studio` (y del snapshot local) entra al store
@@ -65,18 +66,9 @@ export interface ClasesHoyAtajosChatProps {
 const NOMBRES_DISCIPLINA: Record<string, string> = {
   FUNCIONAL: "Funcional",
   BOXEO: "Boxeo",
-  FUERZA: "Fuerza y Acondicionamiento",
-  RUTINAS: "Rutinas",
+  FUERZA: "Fuerza y acondicionamiento",
+  RUTINAS: "Rutina online",
 };
-
-const getInitials = (nombre: string) =>
-  nombre
-    .split(" ")
-    .filter(Boolean)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
 /**
  * Clases del día (no canceladas) ordenadas por hora. Fuente única para el bloque
@@ -262,13 +254,7 @@ export function ClasesHoyAtajosChat({
         >
           <div className="s-avatares flex">
             {listaAlumnosSinEntrenar.slice(0, 3).map((a) => (
-              <span
-                key={a.id}
-                title={a.nombreCompleto}
-                className="s-avatar s-avatar--sm inline-flex items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
-              >
-                {getInitials(a.nombreCompleto)}
-              </span>
+              <PersonaAvatar key={a.id} nombre={a.nombreCompleto} size="sm" title={a.nombreCompleto} />
             ))}
           </div>
           <span className="s-t-body min-w-0 text-sm text-muted-foreground truncate">

@@ -81,6 +81,7 @@ import {
 } from "@/lib/filtros-ejercicios";
 import type { FiltrosBiblioteca, PaginaBiblioteca } from "@/services/biblioteca-ejercicios-service";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface EjerciciosLibraryTabProps {
   ejercicios: Ejercicio[];
@@ -106,7 +107,7 @@ export interface EjerciciosLibraryTabProps {
   puedeEditar?: (ej: Ejercicio) => boolean;
 }
 
-const MSG_ERROR_PAGINA = "No se pudo cargar la biblioteca de ejercicios.";
+const MSG_ERROR_PAGINA = "No pudimos cargar la biblioteca de ejercicios.";
 
 const MSG_ERROR_GUARDAR =
   "No pudimos guardar el ejercicio. Revisá tu conexión e intentá de nuevo.";
@@ -628,7 +629,7 @@ export function EjerciciosLibraryTab({
         void onRecargar();
       }
     } catch (err: any) {
-      setFormError(err?.message || "Ocurrió un error al guardar el ejercicio.");
+      setFormError(mensajeDeError(err, "No pudimos guardar el ejercicio.", "coach.ejercicios.guardar"));
     } finally {
       setIsSubmitting(false);
     }
@@ -751,7 +752,7 @@ export function EjerciciosLibraryTab({
               className="w-full sm:w-64"
               value={busqueda}
               onValueChange={handleBusquedaChange}
-              placeholder="Buscar por nombre, alias o código..."
+              placeholder="Buscar por nombre, alias o código…"
               aria-label="Buscar ejercicios"
               data-testid="search-ejercicios-input"
             />
@@ -1046,7 +1047,7 @@ export function EjerciciosLibraryTab({
                             data-testid={`btn-preview-video-${ej.id}`}
                           >
                             <Video className="s-ic s-ic-16" aria-hidden="true" />
-                            Video YouTube
+                            Video de YouTube
                           </Button>
                         ) : (
                           <span className="s-t-sec text-subtle-foreground">Sin video</span>
@@ -1252,8 +1253,8 @@ export function EjerciciosLibraryTab({
                   size="compact"
                   bordered={false}
                   icon={<Video className="s-ic s-ic-24" aria-hidden="true" />}
-                  title="Explorador de Video"
-                  description="Pasa el cursor sobre cualquier ejercicio con video para ver su portada en HD y biomecánica sin salir del catálogo."
+                  title="Explorador de video"
+                  description="Pasá el cursor sobre un ejercicio con video para ver su portada y su biomecánica sin salir del catálogo."
                   data-testid="video-preview-empty-state"
                 />
               </Card>
@@ -1283,7 +1284,7 @@ export function EjerciciosLibraryTab({
                   required
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Ej. Press Banca Plano, Sentadilla con Barra..."
+                  placeholder="Ej.: Press banca plano, Sentadilla con barra…"
                   data-testid="input-ejercicio-nombre"
                 />
               </Field>
@@ -1368,13 +1369,13 @@ export function EjerciciosLibraryTab({
                   type="text"
                   value={musculosSecundarios}
                   onChange={(e) => setMusculosSecundarios(e.target.value)}
-                  placeholder="Ej. Core, Serrato anterior"
+                  placeholder="Ej.: Core, Serrato anterior"
                   data-testid="input-ejercicio-musculos-secundarios"
                 />
               </Field>
 
               <Field
-                label="URL de Video (YouTube)"
+                label="URL del video (YouTube)"
                 htmlFor="ejercicio-video"
                 success={
                   urlVideo && extractYouTubeVideoId(urlVideo)
@@ -1393,7 +1394,7 @@ export function EjerciciosLibraryTab({
               </Field>
 
               <Field
-                label="URL de Video 2 alternativo (opcional)"
+                label="URL de un segundo video (opcional)"
                 htmlFor="ejercicio-video-2"
                 success={
                   urlVideo2 && extractYouTubeVideoId(urlVideo2)
@@ -1417,7 +1418,7 @@ export function EjerciciosLibraryTab({
                   rows={3}
                   value={comentario}
                   onChange={(e) => setComentario(e.target.value)}
-                  placeholder="Recomendaciones de ejecución, rango de movimiento, postura..."
+                  placeholder="Recomendaciones de ejecución, rango de movimiento, postura…"
                   data-testid="input-ejercicio-comentarios"
                 />
               </Field>
@@ -1482,7 +1483,7 @@ export function EjerciciosLibraryTab({
         ) : null}
       </ConfirmacionStudio>
 
-      {/* Modal Preview de Video YouTube */}
+      {/* Modal Preview de Video de YouTube */}
       <Dialog
         open={Boolean(videoPreviewEjercicio)}
         onOpenChange={(open) => !open && cerrarVisor()}

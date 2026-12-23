@@ -6,7 +6,6 @@ import { Card } from "@/components/ui/card";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
-import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { CargarMas } from "@/components/coach/cargar-mas";
@@ -26,6 +25,9 @@ import {
 import { createClient } from "@/lib/supabase/browser";
 import { claveConteoAlumnos, claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import type { AlumnoVista } from "@/services/vista-alumnos-service";
+import { CUOTA, estadoCuotaDe } from "@/lib/estado-cuota";
+import { PersonaFila } from "@/components/coach/persona-fila";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
 
 /**
  * GOZS-1502 · Gestión de alumnos (`/studio/alumnos`, botón «Alumnos» de Studio). Listado completo con
@@ -39,22 +41,15 @@ export const DESCRIPCION_ALUMNOS = "Buscá y filtrá a tus alumnos; tocá uno pa
 const MODALIDADES: ReadonlyArray<{ id: ModalidadGestion; label: string }> = [
   { id: "FUNCIONAL", label: "Funcional" },
   { id: "BOXEO", label: "Boxeo" },
-  { id: "RUTINAS", label: "Rutinas" },
+  { id: "RUTINAS", label: "Rutina online" },
 ];
 
 const PAGOS: ReadonlyArray<{ id: PagoGestion; label: string }> = [
-  { id: "al_dia", label: "Al día" },
-  { id: "pendiente", label: "Pendiente" },
-  { id: "debe", label: "Debe" },
+  { id: "al_dia", label: CUOTA.AL_DIA.rotulo },
+  // Por vencer y vencidas juntas (`vista_alumnos`).
+  { id: "pendiente", label: "Sin pagar" },
+  { id: "debe", label: CUOTA.VENCIDA.rotulo },
 ];
-
-const CUOTA: Record<string, { label: string; variant: StatusBadgeVariant }> = {
-  AL_DIA: { label: "Al día", variant: "success" },
-  PENDIENTE: { label: "Pendiente", variant: "warning" },
-  VENCIDA: { label: "Debe", variant: "destructive" },
-  EN_PAUSA: { label: "En pausa", variant: "neutral" },
-  SIN_PLAN: { label: "Sin plan", variant: "neutral" },
-};
 
 const nombreModalidad = (a: string) => MODALIDADES.find((m) => m.id === a)?.label ?? a;
 
@@ -138,10 +133,7 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
       header: "Alumno",
       mobile: "title",
       cell: ({ row }) => (
-        <div className="min-w-0">
-          <p className="truncate font-medium text-foreground">{row.nombre_completo}</p>
-          {row.email && <p className="truncate text-xs text-muted-foreground">{row.email}</p>}
-        </div>
+        <PersonaFila nombre={row.nombre_completo} subtitulo={row.email} />
       ),
     },
     {
@@ -159,11 +151,8 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
       header: "Cuota",
       mobile: "meta",
       cell: ({ row }) => {
-        const c = row.cuota ? CUOTA[row.cuota] : null;
-        return c ? (
-          <StatusBadge variant={c.variant} size="sm" data-testid="gestion-cuota">
-            {c.label}
-          </StatusBadge>
+        return row.cuota ? (
+          <CuotaBadge estado={estadoCuotaDe(row.cuota)} data-testid="gestion-cuota" />
         ) : (
           <span className="text-muted-foreground">—</span>
         );
@@ -236,7 +225,7 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
           onCambio={(pago) => aplicar({ pago })}
         />
         {filtro.estado === "inactivos" && (
-          <p className="text-xs text-muted-foreground">Sin entrenar hace 7 días o más, o con la membresía no activa.</p>
+          <p className="text-xs text-muted-foreground">Sin entrenar hace 7 días o más, o sin membresía activa.</p>
         )}
       </Toolbar>
 

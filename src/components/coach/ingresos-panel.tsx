@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
@@ -22,7 +21,9 @@ import {
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { MontoOculto } from "@/components/coach/monto-oculto";
-import { diasRelativosAr, esCobroPorVencer, FORMATO_MONTO, formatearMesAnioAr } from "@/lib/cobros-formato";
+import { esCobroPorVencer } from "@/lib/cobros-formato";
+import { diasRelativosAr, mesAnio } from "@/lib/fechas-ar";
+import { capitalizar, formatearDinero as dinero, formatearPorcentaje } from "@/lib/formato";
 import { claveDia } from "@/lib/hora-gimnasio";
 import {
   cobradoPorActividad,
@@ -35,6 +36,7 @@ import {
 import { MESES_CALENDARIO, type IngresosMensuales, type PagoMensualInput } from "@/lib/kpi-anual";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { esCobroVencido, type CobroItem } from "@/store/use-cobros-store";
+import { PersonaFila } from "@/components/coach/persona-fila";
 
 /** Lo que Cobros ya lee además de los KPIs: cobrado por mes y actividad, y las cuotas impagas. */
 export interface DetalleIngresos {
@@ -65,27 +67,17 @@ export interface IngresosPanelProps {
 
 type Estado = keyof MontosPorEstado;
 const ESTADOS: readonly Estado[] = ["cobrado", "porCobrar", "vencido"];
-const NOMBRE_ESTADO: Record<Estado, string> = { cobrado: "Cobrado", porCobrar: "Por cobrar", vencido: "Vencido" };
+const NOMBRE_ESTADO: Record<Estado, string> = { cobrado: "Cobrado", porCobrar: "Por cobrar", vencido: "Cuotas vencidas" };
 const ICONO_ESTADO: Record<Estado, typeof Check> = { cobrado: Check, porCobrar: Timer, vencido: AlertTriangle };
 const NOMBRE_ACTIVIDAD = { FUNCIONAL: "Funcional", BOXEO: "Boxeo", RUTINAS: "Rutina online" } as const;
 const VENCIDAS_A_LA_VISTA = 5;
 /** Con menos lugar que esto, el porcentaje no entra dentro de su parte de la barra. */
 const PARTE_CON_TEXTO = 7;
 
-const PCT = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-const PCT_DETALLE = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const parte = (n: number, total: number) => (total > 0 ? (n / total) * 100 : 0);
-const pct = (n: number, total: number) => `${PCT.format(parte(n, total))} %`;
-const pctDetalle = (n: number, total: number) => `${PCT_DETALLE.format(parte(n, total))} %`;
-const dinero = (n: number) => `$${FORMATO_MONTO.format(Math.round(n))}`;
+const pct = (n: number, total: number) => formatearPorcentaje(parte(n, total), 0);
+const pctDetalle = (n: number, total: number) => formatearPorcentaje(parte(n, total));
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
-const iniciales = (nombre: string) =>
-  nombre
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p.charAt(0))
-    .join("")
-    .toUpperCase();
 
 /** Barra de un total partida por estado; el nombre y el monto de cada parte van en la leyenda. */
 function Reparto({ montos, alto = false, etiqueta }: { montos: MontosPorEstado; alto?: boolean; etiqueta: string }) {
@@ -280,7 +272,7 @@ export function IngresosPanel({
     <section className="space-y-6" aria-labelledby="cobros-titulo" data-testid="ingresos-panel">
       <PageHeader
         title={<span id="cobros-titulo">Cobros</span>}
-        description={`${formatearMesAnioAr(fecha)} · recibos internos, no fiscales.`}
+        description={`${mesAnio(fecha)} · recibos internos, no fiscales.`}
         actions={
           <>
             {!sinPermiso && onPlanes ? (
@@ -459,15 +451,11 @@ export function IngresosPanel({
                   <ul className="m-0 mt-2 list-none divide-y divide-border p-0">
                     {vencidas.slice(0, VENCIDAS_A_LA_VISTA).map((c) => (
                       <li key={c.id} className="flex items-center gap-3 py-2.5" data-testid="ingresos-vencida">
-                        <Avatar size="md" className="shrink-0" aria-hidden="true">
-                          <AvatarFallback>{iniciales(c.alumnoNombre)}</AvatarFallback>
-                        </Avatar>
-                        <span className="min-w-0 flex-1">
-                          <span className="s-t-strong block truncate text-foreground">{c.alumnoNombre}</span>
-                          <span className="s-t-sec block text-muted-foreground">
-                            {c.servicioNombre} · {diasRelativosAr(c.fechaVencimiento, hoyIso)}
-                          </span>
-                        </span>
+                        <PersonaFila
+                          nombre={c.alumnoNombre}
+                          subtitulo={`${capitalizar(diasRelativosAr(c.fechaVencimiento, hoyIso))} · ${c.servicioNombre}`}
+                          className="flex-1"
+                        />
                         <span className="s-t-num text-foreground">{dinero(c.monto)}</span>
                         {onRenovar ? (
                           <Button
@@ -529,7 +517,7 @@ export function IngresosPanel({
                     monto: totales.cobrado,
                   },
                   { testId: "sankey-row-por-cobrar", concepto: "Por cobrar", incluye: "Cuotas que todavía no vencieron", monto: totales.porCobrar },
-                  { testId: "sankey-row-vencido", concepto: "Vencido", incluye: "Cuotas con fecha pasada", monto: totales.vencido },
+                  { testId: "sankey-row-vencido", concepto: "Cuotas vencidas", incluye: "Con la fecha de pago pasada", monto: totales.vencido },
                 ]}
               />
             </div>

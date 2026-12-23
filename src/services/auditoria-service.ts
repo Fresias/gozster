@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AuditoriaCambio, Database, Json } from "@/types/database.types";
+import { fechaHora } from "@/lib/fechas-ar";
 
 /**
  * Lectura de `public.auditoria_cambios` (GOZS-723 / PL-11).
@@ -71,7 +72,7 @@ export async function pedirPaginaAuditoria(
 export const ENTIDADES_AUDITADAS: Record<string, string> = {
   contrataciones: "Contratación",
   conversaciones: "Conversación",
-  planes_entrenamiento: "Plan de entrenamiento",
+  planes_entrenamiento: "Rutina",
   dias_rutina: "Día de rutina",
   ejercicios_en_rutina: "Ejercicio en rutina",
 };
@@ -97,6 +98,7 @@ const MAX_LARGO_VALOR = 60;
 
 function comoTexto(valor: Json | undefined): string {
   if (valor === undefined || valor === null) return "—";
+  if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2}))?$/.test(valor)) return fechaHora(valor);
   const texto = typeof valor === "string" ? valor : JSON.stringify(valor);
   return texto.length > MAX_LARGO_VALOR ? `${texto.slice(0, MAX_LARGO_VALOR - 1)}…` : texto;
 }

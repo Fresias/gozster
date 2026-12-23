@@ -122,7 +122,6 @@ import {
   derivarActividadFrecuencia,
   derivarEstadoPagoAlumno,
   derivarMontoSuscripcion,
-  formatearDinero,
 } from "@/lib/alumno-ficha";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
 import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
@@ -132,10 +131,14 @@ import {
   puedeGestionarPermisoFinanciero,
   puedeVerFinanzas as calcularPuedeVerFinanzas,
 } from "@/lib/entrenador-apoyo";
-import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { claveDia, horaLocal } from "@/lib/clases";
 import { resumenCuestionario } from "@/lib/cuestionario-inicial";
-import { diasCalendarioAr } from "@/lib/fechas-ar";
+import { diaSemanaCorto, diasCalendarioAr, fechaCorta, fechaHora, mesAnioCorto } from "@/lib/fechas-ar";
+import { CUOTA, estadoCuotaDe } from "@/lib/estado-cuota";
+import { formatearDinero, iniciales } from "@/lib/formato";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
 import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 const TEST_IDS_PAGO = {
   monto: "input-monto-pago",
@@ -473,7 +476,7 @@ export function StudentDetail({
     const targetCoach = availableTransferCoaches.find(
       (c) => c.id === transferTargetCoachId,
     );
-    const targetNombre = targetCoach?.nombre || "Coach Asignado";
+    const targetNombre = targetCoach?.nombre || "Profesor asignado";
 
     try {
       const res = await transferirConversacion({
@@ -493,7 +496,7 @@ export function StudentDetail({
         }, 3000);
       }
     } catch (err: any) {
-      setTransferError(err?.message || "Error al transferir");
+      setTransferError(mensajeDeError(err, "No pudimos transferir la conversación.", "coach.ficha.accion"));
     } finally {
       setIsTransferring(false);
     }
@@ -512,32 +515,10 @@ export function StudentDetail({
     const ahora = new Date();
     const etiqueta = (d: Date): Pick<ActivityFeedItem, "fechaGrupo" | "horaOFecha"> => {
       const dias = diasCalendarioAr(d, ahora) ?? 0;
-      const hora = new Intl.DateTimeFormat("es-AR", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-        timeZone: ZONA_GIMNASIO,
-      }).format(d);
-      if (dias <= 0) return { fechaGrupo: "HOY", horaOFecha: `Hoy ${hora}` };
+      if (dias <= 0) return { fechaGrupo: "HOY", horaOFecha: `Hoy, ${horaLocal(d)}` };
       if (dias === 1) return { fechaGrupo: "AYER", horaOFecha: "Ayer" };
-      const dia = new Intl.DateTimeFormat("es-AR", {
-        weekday: "short",
-        timeZone: ZONA_GIMNASIO,
-      })
-        .format(d)
-        .replace(".", "");
-      if (dias < 7) return { fechaGrupo: "ESTA SEMANA", horaOFecha: dia.charAt(0).toUpperCase() + dia.slice(1) };
-      const partes = new Intl.DateTimeFormat("es-AR", {
-        day: "2-digit",
-        month: "short",
-        timeZone: ZONA_GIMNASIO,
-      }).formatToParts(d);
-      const dd = partes.find((p) => p.type === "day")?.value ?? "";
-      const mmm = (partes.find((p) => p.type === "month")?.value ?? "").replace(".", "");
-      return {
-        fechaGrupo: "ANTERIORES",
-        horaOFecha: `${dd} ${mmm}`.trim(),
-      };
+      if (dias < 7) return { fechaGrupo: "ESTA SEMANA", horaOFecha: diaSemanaCorto(d) };
+      return { fechaGrupo: "ANTERIORES", horaOFecha: fechaCorta(d) };
     };
     const eventos: Array<ActivityFeedItem & { ts: number }> = [];
     (effectiveHistorialCargas ?? []).forEach((entry, idx) => {
@@ -718,7 +699,7 @@ export function StudentDetail({
       if (onActualizarNivelVista) {
         const ok = await onActualizarNivelVista(alumno.id, nuevoNivel);
         if (ok === false) {
-          throw new Error("No se pudo guardar, intentá de nuevo");
+          throw new Error("No pudimos guardar, intentá de nuevo");
         }
       } else if (supabase) {
         const { error } = await supabase
@@ -731,24 +712,9 @@ export function StudentDetail({
       }
     } catch {
       setNivelVista(nivelAnterior);
-      setErrorNivelVista("No se pudo guardar, intentá de nuevo");
+      setErrorNivelVista("No pudimos guardar, intentá de nuevo");
     } finally {
       setIsUpdatingNivel(false);
-    }
-  };
-
-  const getPaymentBadge = (estado: Perfil["estado_membresia"]) => {
-    switch (estado) {
-      case "ACTIVA":
-        return <Badge variant="success">Al día</Badge>;
-      case "PENDIENTE":
-        return <Badge variant="warning">Pago pendiente</Badge>;
-      case "INACTIVA":
-        return <Badge variant="secondary">Inactivo</Badge>;
-      case "BAJA":
-        return <Badge variant="destructive">Baja</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
     }
   };
 
@@ -757,15 +723,15 @@ export function StudentDetail({
     fechaFin?: string | null,
   ) => {
     if (fechaFin && new Date(fechaFin).getTime() < Date.now()) {
-      return <Badge variant="destructive">VENCIDO</Badge>;
+      return <Badge variant="destructive">Vencida</Badge>;
     }
     switch (estado) {
       case "ACTIVO":
-        return <Badge variant="success">ACTIVO</Badge>;
+        return <Badge variant="success">Activa</Badge>;
       case "INACTIVO":
-        return <Badge variant="secondary">INACTIVO</Badge>;
+        return <Badge variant="secondary">Inactiva</Badge>;
       case "BORRADOR":
-        return <Badge variant="warning">BORRADOR</Badge>;
+        return <Badge variant="warning">Borrador</Badge>;
       default:
         return <Badge variant="outline">{estado}</Badge>;
     }
@@ -969,7 +935,7 @@ export function StudentDetail({
         pago: false,
         estado: "VENCIDO" as const,
         etiquetaPrincipal: "No pagó",
-        etiquetaDetalle: "Vencido",
+        etiquetaDetalle: "Vencida",
       };
     }
     if (estadoAlumnoVista.estado === "PENDIENTE") {
@@ -977,7 +943,7 @@ export function StudentDetail({
         pago: false,
         estado: "PENDIENTE" as const,
         etiquetaPrincipal: "No pagó",
-        etiquetaDetalle: "Pendiente de pago",
+        etiquetaDetalle: "Por vencer",
       };
     }
     return base;
@@ -985,13 +951,13 @@ export function StudentDetail({
 
   const headerPaymentBadge = React.useMemo(() => {
     if (sinPlanComercialReal) {
-      return <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>;
+      return <CuotaBadge estado="SIN_PLAN" data-testid="badge-sin-plan" />;
     }
     if (alumno.estado_membresia === "BAJA" || alumno.estado_membresia === "INACTIVA") {
-      return getPaymentBadge(alumno.estado_membresia);
+      return <CuotaBadge estado={estadoCuotaDe(alumno.estado_membresia)} />;
     }
     if (pagoRegistradoEnSesion) {
-      return <Badge variant="success">Al día</Badge>;
+      return <CuotaBadge estado="AL_DIA" />;
     }
     if (cobroItem) {
       const esVenc =
@@ -1000,33 +966,33 @@ export function StudentDetail({
           cobroItem.fechaVencimiento.slice(0, 10) < hoyIsoAr &&
           cobroItem.estado !== "PAGADO");
       if (esVenc) {
-        return <Badge variant="destructive">Vencida</Badge>;
+        return <CuotaBadge estado="VENCIDA" />;
       }
       if (cobroItem.estado === "PENDIENTE") {
-        return <Badge variant="warning">Pago pendiente</Badge>;
+        return <CuotaBadge estado="POR_VENCER" />;
       }
     }
     if (estadoAlumnoVista) {
       if (estadoAlumnoVista.estado === "VENCIDA") {
-        return <Badge variant="destructive">Vencida</Badge>;
+        return <CuotaBadge estado="VENCIDA" />;
       }
       if (estadoAlumnoVista.estado === "PENDIENTE") {
-        return <Badge variant="warning">Pago pendiente</Badge>;
+        return <CuotaBadge estado="POR_VENCER" />;
       }
       if (estadoAlumnoVista.estado === "EN_PAUSA") {
-        return <Badge variant="warning">En pausa</Badge>;
+        return <CuotaBadge estado="EN_PAUSA" />;
       }
       if (estadoAlumnoVista.estado === "SIN_CONTRATACION") {
-        return <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>;
+        return <CuotaBadge estado="SIN_PLAN" data-testid="badge-sin-plan" />;
       }
       if (estadoAlumnoVista.al_dia === true) {
-        return <Badge variant="success">Al día</Badge>;
+        return <CuotaBadge estado="AL_DIA" />;
       }
     }
     if (cobroItem?.estado === "PAGADO") {
-      return <Badge variant="success">Al día</Badge>;
+      return <CuotaBadge estado="AL_DIA" />;
     }
-    return getPaymentBadge(alumno.estado_membresia);
+    return <CuotaBadge estado={estadoCuotaDe(alumno.estado_membresia)} />;
   }, [sinPlanComercialReal, alumno.estado_membresia, pagoRegistradoEnSesion, cobroItem, hoyIsoAr, estadoAlumnoVista]);
 
   const montoSuscripcion = React.useMemo(() => {
@@ -1078,17 +1044,6 @@ export function StudentDetail({
     }
   };
 
-  const formatFecha = (iso: string) => {
-    const parsed = new Date(iso);
-    if (Number.isNaN(parsed.getTime())) return iso;
-    return parsed.toLocaleDateString("es-AR", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-  };
-
   const handleRegistrarRenovacion = async () => {
     if (!onRegistrarRenovacion) return;
     setIsRenovando(true);
@@ -1102,7 +1057,7 @@ export function StudentDetail({
       });
       setRenovMonto("");
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo completar la acción. Intenta de nuevo.");
+      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
     } finally {
       setIsRenovando(false);
     }
@@ -1122,7 +1077,7 @@ export function StudentDetail({
       setExtFecha("");
       setExtMotivo("");
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo completar la acción. Intenta de nuevo.");
+      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
     } finally {
       setIsExtendiendoExc(false);
     }
@@ -1134,7 +1089,7 @@ export function StudentDetail({
     try {
       await onClonarUltimaRutina(alumno.id);
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo completar la acción. Intenta de nuevo.");
+      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
     } finally {
       setIsCloning(false);
     }
@@ -1491,7 +1446,7 @@ export function StudentDetail({
           nextLeft[idx] = temp;
           const next = { ...prev, left: nextLeft };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Isla ${id} movida hacia arriba`);
+          announce(`Panel ${id} movido hacia arriba`);
           return next;
         }
         return prev;
@@ -1505,7 +1460,7 @@ export function StudentDetail({
           nextRight[idx] = temp;
           const next = { ...prev, right: nextRight };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Isla ${id} movida hacia arriba`);
+          announce(`Panel ${id} movido hacia arriba`);
           return next;
         }
         return prev;
@@ -1525,7 +1480,7 @@ export function StudentDetail({
           nextLeft[idx] = temp;
           const next = { ...prev, left: nextLeft };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Isla ${id} movida hacia abajo`);
+          announce(`Panel ${id} movido hacia abajo`);
           return next;
         }
         return prev;
@@ -1539,7 +1494,7 @@ export function StudentDetail({
           nextRight[idx] = temp;
           const next = { ...prev, right: nextRight };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Isla ${id} movida hacia abajo`);
+          announce(`Panel ${id} movido hacia abajo`);
           return next;
         }
         return prev;
@@ -1555,7 +1510,7 @@ export function StudentDetail({
         const nextLeft = [...prev.left, id];
         const next = { left: nextLeft, right: nextRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Isla ${id} movida a la columna izquierda`);
+        announce(`Panel ${id} movido a la columna izquierda`);
         return next;
       }
       return prev;
@@ -1569,7 +1524,7 @@ export function StudentDetail({
         const nextRight = [...prev.right, id];
         const next = { left: nextLeft, right: nextRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Isla ${id} movida a la columna derecha`);
+        announce(`Panel ${id} movido a la columna derecha`);
         return next;
       }
       return prev;
@@ -1577,7 +1532,7 @@ export function StudentDetail({
   };
 
   const separateIslandToOwnRow = (id: string) => {
-    announce(`Isla ${id} expandida a ancho completo`);
+    announce(`Panel ${id} expandido a ancho completo`);
   };
 
   const resizeIslandWidth = (id: string, delta: number) => {
@@ -1588,7 +1543,7 @@ export function StudentDetail({
     setVisibleIslands((prev) => {
       const next = { ...prev, [id]: !prev[id] };
       saveLayoutToStorage(layoutColumns, collapsedIslands, isFeedRailCollapsed, next);
-      announce(`Isla ${id} ${next[id] ? "visible" : "oculta"}`);
+      announce(`Panel ${id} ${next[id] ? "visible" : "oculto"}`);
       return next;
     });
   };
@@ -1597,7 +1552,7 @@ export function StudentDetail({
     setCollapsedIslands((prev) => {
       const next = { ...prev, [id]: !prev[id] };
       saveLayoutToStorage(layoutColumns, next, isFeedRailCollapsed);
-      announce(`Isla ${id} ${next[id] ? "colapsada" : "expandida"}`);
+      announce(`Panel ${id} ${next[id] ? "colapsado" : "expandido"}`);
       return next;
     });
   };
@@ -1650,7 +1605,7 @@ export function StudentDetail({
         nextLeft.splice(tIdx + 1, 0, sourceId);
         const next = { left: nextLeft, right: cleanRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Isla ${sourceId} reubicada en columna izquierda`);
+        announce(`Panel ${sourceId} movido en columna izquierda`);
         return next;
       }
 
@@ -1660,7 +1615,7 @@ export function StudentDetail({
         nextRight.splice(tIdx + 1, 0, sourceId);
         const next = { left: cleanLeft, right: nextRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Isla ${sourceId} reubicada en columna derecha`);
+        announce(`Panel ${sourceId} movido en columna derecha`);
         return next;
       }
 
@@ -1689,11 +1644,10 @@ export function StudentDetail({
                   data-testid="historial-pago-item"
                 >
                   <span className="font-semibold">
-                    {c.servicioNombre} · vence {formatFecha(c.fechaVencimiento)}
+                    {c.servicioNombre} · vence {fechaCorta(c.fechaVencimiento)}
                   </span>
                   <span className="tabular-nums">
-                    ${(c.ultimoPago?.monto ?? c.monto).toLocaleString("es-AR")} ·{" "}
-                    {c.estado === "PAGADO" ? "Pagado" : c.estado === "VENCIDO" ? "Vencido" : "Pendiente"}
+                    {formatearDinero(c.ultimoPago?.monto ?? c.monto)} · {CUOTA[estadoCuotaDe(c.estado)].rotulo}
                   </span>
                 </li>
               ))}
@@ -1721,7 +1675,7 @@ export function StudentDetail({
             <div className="flex items-center gap-2">
               <ClipboardList className="s-ic s-ic-16" aria-hidden="true" />
               <CardTitle>
-                Cuestionario Inicial del Alumno
+                Cuestionario inicial del alumno
               </CardTitle>
             </div>
             {cuestionarioError ? null : cuestionario?.completado_at ? (
@@ -1730,7 +1684,7 @@ export function StudentDetail({
                 className="text-xs font-bold inline-flex items-center gap-1"
                 data-testid="coach-cuestionario-badge-completado"
               >
-                <Check className="s-ic s-ic-16" aria-hidden="true" /> Completado ({formatFecha(cuestionario.completado_at)})
+                <Check className="s-ic s-ic-16" aria-hidden="true" /> Completado ({fechaCorta(cuestionario.completado_at)})
               </Badge>
             ) : (
               <Badge
@@ -1738,17 +1692,17 @@ export function StudentDetail({
                 className="text-xs font-bold text-muted-foreground"
                 data-testid="coach-cuestionario-badge-pendiente"
               >
-                {cuestionarioRequerido ? "Pendiente (pedido en el alta)" : "Pendiente (Opcional)"}
+                {cuestionarioRequerido ? "Pendiente (pedido en el alta)" : "Pendiente (opcional)"}
               </Badge>
             )}
           </div>
           <CardDescription className="text-xs">
             {cuestionarioError
-              ? "No se pudo verificar el estado del cuestionario."
+              ? "No pudimos verificar el estado del cuestionario."
               : cuestionario?.completado_at
-                ? "Respuestas registradas por el alumno en su Athlete App."
+                ? "Respuestas registradas por el alumno en su app."
                 : cuestionarioRequerido
-                  ? "Lo pediste en el alta: el alumno lo completa al entrar a su Athlete App."
+                  ? "Lo pediste en el alta: el alumno lo completa al entrar a su app."
                   : "El alumno aún no ha completado el cuestionario inicial opcional."}
           </CardDescription>
         </CardHeader>
@@ -1829,8 +1783,8 @@ export function StudentDetail({
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="flex items-center gap-2">
-              <span>Atención y Chat GOZS (Equipo)</span>
-              <Badge variant="neutral">Canal Institucional</Badge>
+              <span>Atención y chat GOZS</span>
+              <Badge variant="neutral">Canal institucional</Badge>
             </CardTitle>
             <div className="flex items-center gap-2">
               {chatActivePainAlert && (
@@ -1849,13 +1803,13 @@ export function StudentDetail({
           <div className="s-mosaico s-mosaico--3">
             <div className="s-bloque">
               <p className="s-t-label">
-                Profesor Responsable
+                Profesor responsable
               </p>
               <p
                 className="mt-1 text-sm font-bold text-foreground flex items-center gap-1.5"
                 data-testid="student-chat-responsable"
               >
-                <span>{chatConv.responsable_nombre || "Coach Principal"}</span>
+                <span>{chatConv.responsable_nombre || "Profesor principal"}</span>
               </p>
               <p className="text-xs text-muted-foreground mt-0.5" data-testid="student-vinculo-rls">
                 {alumnoConApoyo.profesor_apoyo_id
@@ -1866,7 +1820,7 @@ export function StudentDetail({
 
             <div className="s-bloque">
               <p className="s-t-label">
-                Mensajes en Hilo
+                Mensajes
               </p>
               <p className="mt-1 text-sm font-bold text-foreground">
                 {chatConv.unreadCount > 0
@@ -1876,7 +1830,7 @@ export function StudentDetail({
               <p className="text-xs text-muted-foreground mt-0.5">
                 {chatConv.unreadCount > 0 ? (
                   <span className="text-warning-soft-foreground font-bold">
-                    {chatConv.unreadCount} no leídos por el staff
+                    {chatConv.unreadCount} no leídos por el equipo
                   </span>
                 ) : (
                   "Hilo al día"
@@ -1887,7 +1841,7 @@ export function StudentDetail({
             <div className="s-bloque flex flex-col justify-between">
               <div>
                 <p className="s-t-label">
-                  Acceso a Chat
+                  Acceso al chat
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Interactuar en tiempo real con {alumno.nombre_completo}
@@ -1903,7 +1857,7 @@ export function StudentDetail({
                 }}
                 data-testid="open-student-chat-btn"
               >
-                Abrir Chat en Vivo
+                Abrir chat
               </StudioButton>
             </div>
           </div>
@@ -1919,13 +1873,13 @@ export function StudentDetail({
                   Transferir responsable de conversación
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  Reasigna el caso a otro profesor del staff y deja registrado el cambio en el historial.
+                  Pasá el caso a otro profesor del equipo y dejá el cambio registrado en el historial.
                 </p>
               </div>
             </div>
 
             <div className="s-form s-form--2">
-              <Field label="Nuevo Responsable">
+              <Field label="Nuevo responsable">
                 <Select
                   value={transferTargetCoachId}
                   onChange={(e) => setTransferTargetCoachId(e.target.value)}
@@ -1962,7 +1916,7 @@ export function StudentDetail({
                 disabled={isTransferring}
                 data-testid="student-transfer-confirm-btn"
               >
-                {isTransferring ? "Transfiriendo…" : "Transferir Responsable"}
+                {isTransferring ? "Transfiriendo…" : "Transferir responsable"}
               </StudioButton>
 
               {transferSuccess && (
@@ -1992,10 +1946,10 @@ export function StudentDetail({
       <StudioTabs
         value={activeTab}
         onChange={(value) => onTabChange(value as CoachStudioTab)}
-        aria-label="Pestañas de la Ficha del Alumno"
+        aria-label="Pestañas de la ficha del alumno"
         options={[
-          { value: "rutina_actual", label: "Rutina Actual" },
-          { value: "historial_rutinas", label: `Historial de Rutinas (${historialPlanes.length})` },
+          { value: "rutina_actual", label: "Rutina actual" },
+          { value: "historial_rutinas", label: `Historial de rutinas (${historialPlanes.length})` },
           {
             value: "registros_sesiones",
             label: `Registros (${totalSesionesFicha ?? effectiveHistorialCargas.length})`,
@@ -2004,7 +1958,7 @@ export function StudentDetail({
         ]}
       />
 
-      {/* TAB 1: Rutina Actual */}
+      {/* TAB 1: Rutina actual */}
       {activeTab === "rutina_actual" && (
         <div className="space-y-4">
           {rutinaActiva ? (
@@ -2019,14 +1973,7 @@ export function StudentDetail({
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Creado el{" "}
-                    {new Date(rutinaActiva.created_at).toLocaleDateString(
-                      "es-AR",
-                      {
-                        day: "numeric",
-                        month: "long",
-                        year: "numeric",
-                      },
-                    )}
+                    {fechaCorta(rutinaActiva.created_at)}
                   </p>
                 </div>
 
@@ -2037,7 +1984,7 @@ export function StudentDetail({
                     onClick={onOpenHistoricalLoads}
                     
                   >
-                    Ver Cargas &amp; RPE
+                    Ver cargas y RPE
                   </StudioButton>
                 </div>
               </CardHeader>
@@ -2046,7 +1993,7 @@ export function StudentDetail({
                 {rutinaActiva.comentarios && (
                   <div className="rounded-md border border-border bg-muted p-3 text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">
-                      Notas del Entrenador:{" "}
+                      Notas del entrenador:{" "}
                     </span>
                     {rutinaActiva.comentarios}
                   </div>
@@ -2055,12 +2002,12 @@ export function StudentDetail({
                 {/* Días y ejercicios */}
                 <div className="space-y-3">
                   <h4 className="s-t-label">
-                    Estructura del Plan ({currentPlanDias.length} Días)
+                    Estructura de la rutina ({currentPlanDias.length} Días)
                   </h4>
 
                   {currentPlanDias.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
-                      Sin días cargados en este plan.
+                      Sin días cargados en esta rutina.
                     </p>
                   ) : (
                     currentPlanDias.map((dia) => {
@@ -2115,7 +2062,7 @@ export function StudentDetail({
                                           variant="outline"
                                           className="border-warning-soft-border text-warning-soft-foreground text-xs"
                                         >
-                                          RPE Obligatorio
+                                          RPE obligatorio
                                         </Badge>
                                       )}
                                     </div>
@@ -2154,7 +2101,7 @@ export function StudentDetail({
             <Card>
               <CardContent className="p-8 text-center">
                 <p className="text-sm text-muted-foreground">
-                  El alumno no tiene una rutina activa actualmente.
+                  El alumno no tiene una rutina activa.
                 </p>
                 <div className="mt-4">
                   <StudioButton
@@ -2172,7 +2119,7 @@ export function StudentDetail({
         </div>
       )}
 
-      {/* TAB 2: Historial de Rutinas */}
+      {/* TAB 2: Historial de rutinas */}
       {activeTab === "historial_rutinas" && (
         <div className="space-y-4">
           {/* Quick Action Bar for Cloning and Extending */}
@@ -2182,7 +2129,7 @@ export function StudentDetail({
                 Acciones rápidas de planificación
               </h3>
               <p className="text-xs text-muted-foreground">
-                Se guarda en el plan del alumno.
+                Se guarda en la rutina del alumno.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -2208,24 +2155,24 @@ export function StudentDetail({
               <div className="flex items-center gap-2">
                 <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
                 <h3 className="text-sm font-bold text-foreground">
-                  Registro de Sustituciones Trazables
+                  Sustituciones de ejercicios
                 </h3>
                 <Badge variant="outline" className="text-xs border-success-soft-border text-success-soft-foreground font-bold">
-                  Inmutabilidad Garantizada
+                  No se modifica
                 </Badge>
               </div>
               <p
                 className="text-xs text-muted-foreground"
                 data-testid="aviso-inmutabilidad-sustituciones"
               >
-                Sesiones y series completadas previamente permanecen 100% inmutables.
+                Las sesiones y series ya completadas no cambian.
               </p>
             </div>
 
             {alumnoSustituciones.length === 0 ? (
               <Card>
                 <CardContent className="p-4 text-center text-xs text-muted-foreground">
-                  No se registran sustituciones de ejercicios en la rutina vigente. Las adaptaciones biomecánicas del profesor quedarán registradas aquí.
+                  No se registran sustituciones de ejercicios en la rutina vigente. Las adaptaciones biomecánicas del profesor van a quedar registradas acá.
                 </CardContent>
               </Card>
             ) : (
@@ -2234,18 +2181,12 @@ export function StudentDetail({
                   const ejOrigen =
                     ejerciciosCatalogo.find((e) => e.id === sust.ejercicio_original_id)?.nombre ||
                     catalogoCompleto.find((e) => e.id === sust.ejercicio_original_id)?.nombre ||
-                    "Ejercicio Original";
+                    "Ejercicio original";
                   const ejSustituto =
                     ejerciciosCatalogo.find((e) => e.id === sust.ejercicio_sustituto_id)?.nombre ||
                     catalogoCompleto.find((e) => e.id === sust.ejercicio_sustituto_id)?.nombre ||
-                    "Ejercicio Sustituto";
-                  const fechaSust = new Date(sust.created_at).toLocaleDateString("es-AR", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  });
+                    "Ejercicio sustituto";
+                  const fechaSust = fechaHora(sust.created_at);
 
                   return (
                     <Card
@@ -2262,7 +2203,7 @@ export function StudentDetail({
                               {ejSustituto}
                             </span>
                             <Badge variant="outline">
-                              Toda la Rutina Vigente
+                              Toda la rutina vigente
                             </Badge>
                           </div>
                           <span className="text-xs font-mono text-muted-foreground">
@@ -2276,8 +2217,8 @@ export function StudentDetail({
                             {sust.motivo || "Sustitución biomecánica por molestia"}
                           </div>
                           <div className="text-muted-foreground font-medium">
-                            <strong className="text-foreground">Profesor Responsable:</strong>{" "}
-                            Coach Principal (Asignado)
+                            <strong className="text-foreground">Profesor responsable:</strong>{" "}
+                            Profesor principal (asignado)
                           </div>
                         </div>
                       </CardContent>
@@ -2293,20 +2234,13 @@ export function StudentDetail({
             {historialPlanes.length === 0 ? (
               <Card>
                 <CardContent className="p-6 text-center text-sm text-muted-foreground">
-                  No se encontraron planes anteriores registrados.
+                  No hay rutinas anteriores.
                 </CardContent>
               </Card>
             ) : (
               historialPlanes.map((plan, index) => {
                 const planDias = dias.filter((d) => d.plan_id === plan.id);
-                const fechaCreacion = new Date(plan.created_at).toLocaleDateString(
-                  "es-AR",
-                  {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  },
-                );
+                const fechaCreacion = fechaCorta(plan.created_at);
 
                 return (
                   <Card
@@ -2323,7 +2257,7 @@ export function StudentDetail({
                             {getPlanBadge(plan.estado, plan.fecha_fin)}
                             {index === 0 && (
                               <Badge variant="outline" className="text-xs">
-                                Más Reciente
+                                Más reciente
                               </Badge>
                             )}
                           </div>
@@ -2334,7 +2268,7 @@ export function StudentDetail({
                         </div>
 
                         <div className="text-xs font-mono text-muted-foreground">
-                          Plan #{plan.id.slice(0, 8)}
+                          Rutina #{plan.id.slice(0, 8)}
                         </div>
                       </div>
 
@@ -2357,7 +2291,7 @@ export function StudentDetail({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="s-t-label text-sm">
-                Registros de Entrenamiento & Cargas
+                Registros de entrenamiento y cargas
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Sesiones registradas y series ejecutadas con pesos y reps reales (sin sumatorias de tonelaje)
@@ -2372,7 +2306,7 @@ export function StudentDetail({
                 className="gap-1.5"
               >
                 <TrendingUp className="s-ic s-ic-16" />
-                <span>Ver Gráficos 1RM</span>
+                <span>Ver gráficos de 1RM</span>
               </StudioButton>
             </div>
           </div>
@@ -2380,7 +2314,7 @@ export function StudentDetail({
           {/* Filtro de Rutina para explorar sesiones de la rutina actual o pasadas */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
             <span className="s-t-label">
-              Filtro de Rutina:
+              Filtro de rutina:
             </span>
             <StudioTabs
               value={filtroRutinaRegistros}
@@ -2388,8 +2322,8 @@ export function StudentDetail({
               aria-label="Filtro de rutina"
               options={[
                 { value: "TODAS", label: `Todas (${effectiveHistorialCargas.length})` },
-                { value: "ACTUAL", label: "Rutina Activa" },
-                { value: "PASADAS", label: "Rutinas Pasadas" },
+                { value: "ACTUAL", label: "Rutina activa" },
+                { value: "PASADAS", label: "Rutinas pasadas" },
               ]}
             />
           </div>
@@ -2406,7 +2340,7 @@ export function StudentDetail({
   );
 
   const suscripcionNode = (
-    /* Resumen Comercial y Estado de Pago (GOZS-247) */
+    /* Resumen Comercial y Estado de la cuota (GOZS-247) */
     <Card data-testid="ficha-suscripcion-resumen" className="border-primary bg-card ">
         <CardContent className="p-4 sm:p-5">
           <div className="s-cuota">
@@ -2414,7 +2348,7 @@ export function StudentDetail({
               {/* 1. Actividad y frecuencia */}
               <div className="s-bloque.5 space-y-1">
                 <p className="s-t-label">
-                  Actividad y Frecuencia
+                  Actividad y frecuencia
                 </p>
                 <div className="flex items-center gap-2">
                   <span
@@ -2432,44 +2366,23 @@ export function StudentDetail({
               {/* 2. Estado de pago (si pagó o no) */}
               <div className="s-bloque.5 space-y-1">
                 <p className="s-t-label">
-                  Estado de Pago
+                  Estado de la cuota
                 </p>
                 <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold border ${
-                      estadoPagoInfo.pago
-                        ? "bg-success-soft text-success-soft-foreground border-success-soft-border"
-                        : estadoPagoInfo.estado === "VENCIDO"
-                        ? "bg-danger-soft text-danger-soft-foreground border-danger-soft-border"
-                        : "bg-warning-soft text-warning-soft-foreground border-warning-soft-border"
-                    }`}
+                  <CuotaBadge
+                    estado={estadoPagoInfo.pago ? "AL_DIA" : estadoCuotaDe(estadoPagoInfo.estado)}
                     data-testid="ficha-estado-pago"
-                  >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        estadoPagoInfo.pago
-                          ? "bg-success"
-                          : estadoPagoInfo.estado === "VENCIDO"
-                          ? "bg-destructive"
-                          : "bg-warning"
-                      }`}
-                    />
-                    {estadoPagoInfo.etiquetaPrincipal} • {estadoPagoInfo.etiquetaDetalle}
-                  </span>
+                  />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {estadoPagoInfo.pago
-                    ? "Cuota vigente al día"
-                    : estadoPagoInfo.estado === "VENCIDO"
-                    ? "Cuota vencida impaga"
-                    : "Esperando confirmación de cobro"}
+                  {estadoPagoInfo.etiquetaPrincipal}
                 </p>
               </div>
 
               {/* 3. Monto de la suscripción */}
               <div className="s-bloque.5 space-y-1">
                 <p className="s-t-label">
-                  Monto de la Suscripción
+                  Monto de la suscripción
                 </p>
                 <div className="flex items-baseline gap-1.5">
                   <span
@@ -2481,7 +2394,7 @@ export function StudentDetail({
                   <span className="text-xs text-muted-foreground font-semibold">/mes</span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Día {contratacion.dia_vencimiento} anclado • Vence {formatFecha(contratacion.fecha_fin)}
+                  Día {contratacion.dia_vencimiento} anclado • Vence {fechaCorta(contratacion.fecha_fin)}
                 </p>
               </div>
             </div>
@@ -2536,8 +2449,8 @@ export function StudentDetail({
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {nivelVista === "SIMPLE"
-                  ? "Vista minimalista: El alumno visualiza únicamente Series × Reps × Peso + Video + Descanso (sin RPE ni 1RM)."
-                  : "Vista técnica completa: Expone RPE objetivo/real, %1RM y fórmulas para atletas avanzados."}
+                  ? "Vista simple: el alumno ve solo Series × Reps × Peso + Video + Descanso (sin RPE ni 1RM)."
+                  : "Vista técnica: muestra RPE objetivo y real, %1RM y fórmulas, para alumnos avanzados."}
               </p>
               {errorNivelVista && (
                 <p
@@ -2563,7 +2476,7 @@ export function StudentDetail({
                 disabled={isUpdatingNivel}
                 data-testid="coach-toggle-vista-simple"
               >
-                Vista Simple (Minimalista)
+                Vista simple
               </StudioButton>
               <StudioButton
                 variant={nivelVista === "TECNICA" ? "default" : "outline"}
@@ -2573,7 +2486,7 @@ export function StudentDetail({
                 disabled={isUpdatingNivel}
                 data-testid="coach-toggle-vista-tecnica"
               >
-                Vista Técnica Avanzada
+                Vista técnica
               </StudioButton>
             </div>
           </div>
@@ -2582,18 +2495,18 @@ export function StudentDetail({
   );
 
   const contratacionNode = (
-    /* Estado Comercial y Contratación (ADR-001: entidades/estados separados) */
+    /* Estado comercial y contratación (ADR-001: entidades/estados separados) */
     <Card data-testid="contratacion-panel">
         <CardHeader className="pb-3">
           <CardTitle>
-            Estado Comercial y Contratación
+            Estado comercial y contratación
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5 p-4 pt-0 sm:p-6 sm:pt-0">
           <div className="s-mosaico s-mosaico--4">
             <div className="s-bloque">
               <p className="s-t-label">
-                Estado de Cuenta
+                Estado de la cuenta
               </p>
               <div className="mt-1.5" data-testid="estado-cuenta">
                 {getCuentaBadge(estadoCuenta)}
@@ -2601,7 +2514,7 @@ export function StudentDetail({
             </div>
             <div className="s-bloque">
               <p className="s-t-label">
-                Estado de Contratación
+                Estado de la contratación
               </p>
               <div className="mt-1.5" data-testid="estado-contratacion">
                 {getContratacionBadge(contratacion.estado)}
@@ -2615,7 +2528,7 @@ export function StudentDetail({
                 className="mt-1 text-sm font-bold text-foreground"
                 data-testid="fecha-vencimiento"
               >
-                {formatFecha(contratacion.fecha_fin)}
+                {fechaCorta(contratacion.fecha_fin)}
               </p>
               <p className="text-xs text-muted-foreground">
                 Día {contratacion.dia_vencimiento} anclado
@@ -2623,7 +2536,7 @@ export function StudentDetail({
             </div>
             <div className="s-bloque">
               <p className="s-t-label">
-                Estado de Rutina
+                Estado de la rutina
               </p>
               <div className="mt-1.5" data-testid="estado-rutina">
                 {rutinaActiva ? (
@@ -2639,15 +2552,15 @@ export function StudentDetail({
           <div className="flex items-center justify-between pt-2">
             <div>
               <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-                Planes de Membresía & Multiactividad
+                Planes de membresía
                 {todasContratacionesAlumno.length > 1 && (
                   <Badge variant="outline">
-                    Multiactividad ({todasContratacionesAlumno.length} planes)
+                    Varias actividades ({todasContratacionesAlumno.length} planes)
                   </Badge>
                 )}
               </h4>
               <p className="text-xs text-muted-foreground">
-                Membresías activas vinculadas al atleta.
+                Membresías activas del alumno.
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -2659,7 +2572,7 @@ export function StudentDetail({
                 
               >
                 <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                Asignar / Cambiar Plan
+                Asignar o cambiar plan
               </StudioButton>
               <StudioButton
                 size="sm"
@@ -2712,8 +2625,8 @@ export function StudentDetail({
                   : c.actividad === "FUNCIONAL"
                   ? "Funcional"
                   : c.tipo_servicio === "ASESORIA_ONLINE"
-                  ? "Rutinas Online"
-                  : c.plan_membresia_id ?? "Plan Presencial");
+                  ? "Rutina online"
+                  : c.plan_membresia_id ?? "Plan presencial");
 
               const esGratis = c.precio_pactado === 0 || plan?.precio === 0;
 
@@ -2726,7 +2639,7 @@ export function StudentDetail({
                   <div className="s-bloque">
                     <div className="flex items-center justify-between">
                       <p className="s-t-label">
-                        Plan {todasContratacionesAlumno.length > 1 ? `#${idx + 1}` : "de Membresía"}
+                        Plan {todasContratacionesAlumno.length > 1 ? `#${idx + 1}` : "de membresía"}
                       </p>
                       {esGratis ? (
                         <Badge
@@ -2747,13 +2660,13 @@ export function StudentDetail({
                     </p>
                     <p className="text-xs text-muted-foreground" data-testid="plan-membresia-detalle">
                       {c.tipo_servicio === "ASESORIA_ONLINE" || plan?.actividad_tipo === "RUTINAS"
-                        ? "Asesoría Online · Sin límite de clases"
+                        ? "Asesoría online · Sin límite de clases"
                         : !isLiveStudent && c.plan_membresia_id === "demo-plan-funcional-2x"
                         ? "Límite: 2 clases por semana · $25.000/mes"
                         : !isLiveStudent && c.plan_membresia_id === "demo-plan-pase-libre"
                         ? "Pase libre sin límite semanal · $40.000/mes"
                         : plan?.limite_semanal
-                        ? `Límite: ${plan.limite_semanal} clases/sem`
+                        ? `Límite: ${plan.limite_semanal} clases por semana`
                         : "Pase libre sin límite semanal"}
                     </p>
                     {plan?.notas && (
@@ -2765,7 +2678,7 @@ export function StudentDetail({
 
                   <div className="s-bloque">
                     <p className="s-t-label">
-                      Actividad de la Contratación
+                      Actividad de la contratación
                     </p>
                     <p className="mt-1 text-sm font-bold text-foreground" data-testid="actividad-contratacion">
                       {c.actividad
@@ -2775,13 +2688,13 @@ export function StudentDetail({
                           ? "Boxeo"
                           : c.actividad
                         : c.tipo_servicio === "ASESORIA_ONLINE" || plan?.actividad_tipo === "RUTINAS"
-                        ? "Rutinas Online (Asesoría)"
+                        ? "Rutina online (Asesoría)"
                         : "Funcional + Boxeo (Pase libre)"}
                     </p>
                     <p className="text-xs text-muted-foreground" data-testid="tipo-servicio-contratacion">
                       {c.tipo_servicio === "ASESORIA_ONLINE" || plan?.actividad_tipo === "RUTINAS"
-                        ? "Modalidad Online"
-                        : "Modalidad Presencial"}
+                        ? "Modalidad online"
+                        : "Modalidad presencial"}
                     </p>
                   </div>
                 </div>
@@ -2802,7 +2715,7 @@ export function StudentDetail({
                 <p className="text-xs text-muted-foreground">
                   No se corre la fecha: el próximo corte queda el{" "}
                   <strong className="text-foreground">
-                    {formatFecha(proximaFechaAnclada)}
+                    {fechaCorta(proximaFechaAnclada)}
                   </strong>{" "}
                   (día {contratacion.dia_vencimiento}).
                 </p>
@@ -3135,7 +3048,7 @@ export function StudentDetail({
             : primeraContratacion?.actividad === "FUNCIONAL"
             ? "Funcional"
             : primeraContratacion?.tipo_servicio === "ASESORIA_ONLINE"
-            ? "Rutinas Online"
+            ? "Rutina online"
             : undefined);
         // GOZS-1423: una cuota pagada vence cuando termina la vigencia persistida de su contratación.
         const fechaFinReal = (cobroItem ? vencimientoVisible(cobroItem) : null) ?? primeraContratacion?.fecha_fin ?? null;
@@ -3210,7 +3123,7 @@ export function StudentDetail({
             }
             planActivo={puedeVerFinanzas && tienePlanComercialReal ? nombrePlanReal : undefined}
             monto={puedeVerFinanzas && tienePlanComercialReal ? montoReal : undefined}
-            fechaVencimiento={puedeVerFinanzas && fechaFinReal ? formatFecha(fechaFinReal) : undefined}
+            fechaVencimiento={puedeVerFinanzas && fechaFinReal ? fechaCorta(fechaFinReal) : undefined}
             estadoCobro={puedeVerFinanzas && tienePlanComercialReal ? estadoPagoInfo.estado : undefined}
             detalleCobro={
               !puedeVerFinanzas
@@ -3219,15 +3132,15 @@ export function StudentDetail({
                 ? "Sin cobros ni suscripción activa"
                 : estadoPagoInfo.pago
                 ? fechaFinReal
-                  ? `Pagado · vence ${formatFecha(fechaFinReal)}`
-                  : "Pagado"
+                  ? `Pagada · vence ${fechaCorta(fechaFinReal)}`
+                  : "Pagada"
                 : estadoPagoInfo.estado === "VENCIDO"
                 ? fechaFinReal
-                  ? `Cuota vencida · venció ${formatFecha(fechaFinReal)}`
+                  ? `Cuota vencida · venció ${fechaCorta(fechaFinReal)}`
                   : "Cuota vencida"
                 : fechaFinReal
-                ? `Pendiente de cobro · vence ${formatFecha(fechaFinReal)}`
-                : "Pendiente de cobro"
+                ? `Por vencer · vence ${fechaCorta(fechaFinReal)}`
+                : "Por vencer"
             }
             onRegistrarPago={puedeVerFinanzas ? handleAbrirDialogoPago : undefined}
             onAsignarPlan={puedeVerFinanzas ? () => setModalAsignarPlanAbierto(true) : undefined}
@@ -3237,7 +3150,7 @@ export function StudentDetail({
                     id: m.id,
                     actividad: m.actividad,
                     nombre: m.nombre,
-                    vencimiento: m.vencimientoIso ? formatFecha(m.vencimientoIso) : null,
+                    vencimiento: m.vencimientoIso ? fechaCorta(m.vencimientoIso) : null,
                   }))
                 : undefined
             }
@@ -3293,11 +3206,7 @@ export function StudentDetail({
                 className="bg-muted text-foreground font-semibold text-sm"
                 aria-label={alumno.nombre_completo}
               >
-                {alumno.nombre_completo
-                  .split(" ")
-                  .map((p) => p[0])
-                  .slice(0, 2)
-                  .join("")}
+                {iniciales(alumno.nombre_completo)}
               </AvatarFallback>
             </Avatar>
           </ViewTransition>
@@ -3323,15 +3232,11 @@ export function StudentDetail({
               {chatActivePainAlert && (
                 <Badge variant="warning">Dolor en {(chatActivePainAlert.zona || "articulación").toLowerCase()}</Badge>
               )}
-              {isOffline && <Badge variant="warning">Offline</Badge>}
+              {isOffline && <Badge variant="warning">Sin conexión</Badge>}
               <span className="truncate">
                 {alumno.email ?? "Sin email"}
                 {alumno.telefono && <span data-testid="ficha-telefono"> · {alumno.telefono}</span>} · alumno desde{" "}
-                {new Date(alumno.created_at).toLocaleDateString("es-AR", {
-                  month: "short",
-                  year: "numeric",
-                  timeZone: ZONA_GIMNASIO,
-                })}
+                {mesAnioCorto(alumno.created_at)}
               </span>
             </div>
           </div>
@@ -3346,7 +3251,7 @@ export function StudentDetail({
             onClick={() => {
               const next = !isPersonalizing;
               setIsPersonalizing(next);
-              announce(next ? "Modo Personalizar activado" : "Modo Personalizar desactivado");
+              announce(next ? "Personalización activada" : "Personalización desactivada");
             }}
             className={`h-9 w-9 ${isPersonalizing ? "bg-muted" : ""}`}
             data-testid="btn-modo-canvas"
@@ -3525,7 +3430,7 @@ export function StudentDetail({
           <div className="flex items-center gap-2">
             <Settings className="s-ic s-ic-16" aria-hidden="true" />
             <span>
-              <strong>Modo Personalizar Activo:</strong> Arrastrá los paneles desde su asa para reordenarlos o usá [-] para colapsarlos. La disposición se guarda automáticamente en este dispositivo.
+              <strong>Estás personalizando la ficha.</strong> Arrastrá los paneles desde su asa para reordenarlos o usá el botón de colapsar para achicarlos. La disposición se guarda automáticamente en este dispositivo.
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -3544,7 +3449,7 @@ export function StudentDetail({
               size="sm"
               onClick={() => {
                 setIsPersonalizing(false);
-                announce("Modo Personalizar desactivado");
+                announce("Personalización desactivada");
               }}
               
             >
@@ -3613,7 +3518,7 @@ export function StudentDetail({
           <DialogHeader>
             <DialogTitle id="dialog-configurar-islas-titulo" className="inline-flex items-center gap-2">
               <Settings className="s-ic s-ic-20" aria-hidden="true" />
-              Personalizar Islas del Canvas
+              Personalizar paneles
             </DialogTitle>
             <DialogDescription>
               Elegí qué componentes ver u ocultar en la vista del alumno.
@@ -3623,11 +3528,11 @@ export function StudentDetail({
           <DialogBody>
             {[
               { id: "timeline", title: "Sesiones", desc: "Cronología de sesiones y cargas pico", icon: Timer },
-              { id: "activity_feed", title: "Bitácora Omnicanal (Feed)", desc: "Eventos, cobros y mensajes en vivo", icon: ClipboardList },
-              { id: "routine_workbench", title: "Workbench de Rutinas", desc: "Rutina activa, pasadas y registros", icon: Dumbbell },
-              { id: "metricas_1rm", title: "Telemetría de Cargas & 1RM", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },
-              { id: "salud_anamnesis", title: "Clínica & Dolor", desc: "Anamnesis, molestias y bitácora del coach", icon: Activity },
-              { id: "administracion", title: "Gestión Administrativa", desc: "Cuotas, historial de pagos y staff", icon: CreditCard },
+              { id: "activity_feed", title: "Actividad", desc: "Eventos, cobros y mensajes en vivo", icon: ClipboardList },
+              { id: "routine_workbench", title: "Rutina", desc: "Rutina activa, pasadas y registros", icon: Dumbbell },
+              { id: "metricas_1rm", title: "Cargas y 1RM", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },
+              { id: "salud_anamnesis", title: "Salud y molestias", desc: "Anamnesis, molestias y bitácora del coach", icon: Activity },
+              { id: "administracion", title: "Gestión administrativa", desc: "Cuotas, historial de pagos y equipo", icon: CreditCard },
             ].map((item) => (
               <SettingRow
                 key={item.id}
@@ -3658,7 +3563,7 @@ export function StudentDetail({
                 saveLayoutToStorage(canvasRows, collapsedIslands, isFeedRailCollapsed, allVisible);
               }}
             >
-              Mostrar Todas
+              Mostrar todos
             </StudioButton>
             <StudioButton type="button" variant="default" onClick={() => setIsConfigModalOpen(false)}>
               Listo
@@ -3693,7 +3598,7 @@ export function StudentDetail({
       />
       )}
 
-      {/* Modal Asignar / Cambiar Plan de Membresía (Multiactividad GOZS-362 / GOZS-642) */}
+      {/* Modal Asignar o cambiar plan de Membresía (Multiactividad GOZS-362 / GOZS-642) */}
       {puedeVerFinanzas && (
       <ModalAsignarPlan
         abierto={modalAsignarPlanAbierto}

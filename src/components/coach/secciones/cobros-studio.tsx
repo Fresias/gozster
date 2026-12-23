@@ -33,6 +33,7 @@ import type { IngresosMensuales } from "@/lib/kpi-anual";
 import { ConDatos, useDatos } from "./base";
 import { CobrosPrevia } from "./cobros-previa";
 import { useSeccionCacheada } from "./use-seccion-cacheada";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 interface Props {
   pagos: Pago[];
@@ -111,8 +112,6 @@ interface DatosCobros {
   initialError: string | null;
 }
 
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : "error de red");
-
 /**
  * GOZS-1609: KPIs del mes que Studio ya leyó en esta sesión (los trae `sync_studio`; Inicio los guarda con esta
  * clave), o null si hay que pedirlos. Un cobro los da por viejos (`vigilarCambiosDeKpis`). Mientras `sync_studio`
@@ -156,18 +155,18 @@ export async function cargarDatosCobros(
   cuotas?.catch(() => {});
   const [pagosRes, kpis, ingresos] = await Promise.all([
     fetchPaginaPagos(supabase, periodoPagos).catch((e: unknown) => {
-      errores.push(`No se pudieron cargar los pagos: ${mensaje(e)}`);
+      errores.push(mensajeDeError(e, "No pudimos cargar los pagos.", "coach.cobros.pagos"));
       return { filas: [] as Pago[], cursor: null };
     }),
     kpisLeidos ?? obtenerKpisNegocio(supabase, { rol: userRole }).then((leidos) => {
       useKpisNegocioCache.getState().guardar(claveKpis, leidos);
       return leidos;
     }).catch((e: unknown) => {
-      errores.push(`No se pudieron cargar los indicadores: ${mensaje(e)}`);
+      errores.push(mensajeDeError(e, "No pudimos cargar los indicadores.", "coach.cobros.kpis"));
       return crearKpisNegocioVacios(userRole);
     }),
     fetchIngresosMensuales(supabase, periodoIngresos).catch((e: unknown) => {
-      errores.push(`No se pudieron cargar los ingresos del año: ${mensaje(e)}`);
+      errores.push(mensajeDeError(e, "No pudimos cargar los ingresos del año.", "coach.cobros.ingresos"));
       return null;
     }),
   ]);
@@ -185,7 +184,7 @@ export async function cargarDatosCobros(
     periodoPagos,
     ingresosMensuales,
     kpis,
-    initialError: errores.length > 0 ? `${errores.join(". ")}.` : null,
+    initialError: errores.length > 0 ? errores.join(" ") : null,
   };
 }
 

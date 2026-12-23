@@ -63,6 +63,8 @@ import type { PlanMembresiaConVigencia } from "@/lib/planes";
 import { calculateBrzycki1RM, calculateEpley1RM } from "@/lib/formulas-1rm";
 import { esAlumno } from "@/lib/es-alumno";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
+import { mensajeDeError } from "@/lib/mensaje-error";
+import { fechaCorta } from "@/lib/fechas-ar";
 
 export type CoachStudioTab = "rutina_actual" | "historial_rutinas" | "registros_sesiones";
 
@@ -612,7 +614,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         set({
           isLoading: false,
           isLiveDatabase: true,
-          datasetError: res.dataset.datasetError ?? "No se pudieron cargar los alumnos.",
+          datasetError: res.dataset.datasetError ?? "No pudimos cargar los alumnos.",
         });
         return;
       }
@@ -1115,10 +1117,10 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `swap-${Date.now()}`,
             type: "success",
-            title: "Sustitución confirmada (ADR-002)",
+            title: "Sustitución confirmada",
             message: `Reemplazado "${input.originalNombre || "Ejercicio"}" por "${
               input.nuevoNombre || "Alternativa"
-            }" para toda la rutina vigente. Sesiones finalizadas inmutables.`,
+            }" para toda la rutina vigente. Las sesiones terminadas no cambian.`,
           },
         };
       });
@@ -1226,8 +1228,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             ? "Funcional (adicional)"
             : "Funcional"
           : actividadFinal === "RUTINAS"
-          ? "Rutinas Online"
-          : "Plan Membresía");
+          ? "Rutina online"
+          : "Plan de membresía");
 
       const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
@@ -1402,7 +1404,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           id: `toast-${Date.now()}`,
           type: "success",
           title: "Renovación confirmada",
-          message: `Pago por ${medioPago === "TRANSFERENCIA" ? "transferencia" : "efectivo"} registrado. Próximo vencimiento: ${fechaFin}.`,
+          message: `Pago por ${medioPago === "TRANSFERENCIA" ? "transferencia" : "efectivo"} registrado. Próximo vencimiento: ${fechaCorta(fechaFin)}.`,
         },
       }));
 
@@ -1458,7 +1460,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           id: `toast-${Date.now()}`,
           type: "info",
           title: "Extensión excepcional aplicada",
-          message: `Vencimiento extendido a ${nuevaFechaFin}. Motivo registrado en auditoría.`,
+          message: `Vencimiento extendido al ${fechaCorta(nuevaFechaFin)}. Motivo registrado en auditoría.`,
         },
       }));
 
@@ -1482,7 +1484,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           type: "success",
           title: "Nivel de vista actualizado",
           message: `El alumno ${target.nombre_completo.split(" ")[0]} ahora usa ${
-            nivel === "SIMPLE" ? "Vista Simple (Minimalista)" : "Vista Técnica Avanzada"
+            nivel === "SIMPLE" ? "la vista simple" : "la vista técnica"
           }.`,
         },
       });
@@ -1511,8 +1513,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar nivel de vista",
-                message: "No se pudo guardar, intentá de nuevo",
+                title: "No pudimos cambiar el nivel de vista",
+                message: "Intentá de nuevo.",
               },
             });
             return false;
@@ -1526,8 +1528,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "Error al actualizar nivel de vista",
-            message: "No se pudo guardar, intentá de nuevo",
+            title: "No pudimos cambiar el nivel de vista",
+            message: "Intentá de nuevo.",
           },
         });
         return false;
@@ -1564,12 +1566,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
           if (error) {
             if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
-            const msg = error.message || "No se pudo actualizar el entrenador de apoyo.";
+            const msg = mensajeDeError(error, "No pudimos actualizar el entrenador de apoyo.", "coach.ficha.permisos");
             set({
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar entrenador de apoyo",
+                title: "No pudimos cambiar el entrenador de apoyo",
                 message: msg,
               },
             });
@@ -1578,12 +1580,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         } catch (err: unknown) {
           if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
-            err instanceof Error ? err.message : "No se pudo actualizar el entrenador de apoyo.";
+            mensajeDeError(err, "No pudimos actualizar el entrenador de apoyo.", "coach.ficha.permisos");
           set({
             toast: {
               id: `toast-${Date.now()}`,
               type: "warning",
-              title: "Error al actualizar entrenador de apoyo",
+              title: "No pudimos cambiar el entrenador de apoyo",
               message: msg,
             },
           });
@@ -1597,7 +1599,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           type: "success",
           title: profesorApoyoId ? "Entrenador de apoyo asignado" : "Entrenador de apoyo dado de baja",
           message: profesorApoyoId
-            ? "Quedó habilitado para entrenamiento sin acceso financiero ($)."
+            ? "Quedó habilitado para entrenamiento sin ver montos."
             : "Se quitó el acceso del entrenador de apoyo sobre este alumno.",
         },
       });
@@ -1628,12 +1630,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
           if (error) {
             if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
-            const msg = error.message || "No se pudo actualizar el permiso para ver montos ($).";
+            const msg = mensajeDeError(error, "No pudimos actualizar el permiso para ver montos.", "coach.ficha.permisos");
             set({
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar permiso para ver montos ($)",
+                title: "No pudimos cambiar el permiso para ver montos",
                 message: msg,
               },
             });
@@ -1642,12 +1644,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         } catch (err: unknown) {
           if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
-            err instanceof Error ? err.message : "No se pudo actualizar el permiso para ver montos ($).";
+            mensajeDeError(err, "No pudimos actualizar el permiso para ver montos.", "coach.ficha.permisos");
           set({
             toast: {
               id: `toast-${Date.now()}`,
               type: "warning",
-              title: "Error al actualizar permiso para ver montos ($)",
+              title: "No pudimos cambiar el permiso para ver montos",
               message: msg,
             },
           });
@@ -1660,8 +1662,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           id: `toast-${Date.now()}`,
           type: "success",
           title: accesoFinanciero
-            ? "Permiso para ver montos ($) habilitado"
-            : "Permiso para ver montos ($) revocado",
+            ? "Permiso para ver montos habilitado"
+            : "Permiso para ver montos revocado",
           message: accesoFinanciero
             ? "Ahora ve cobros, cuotas, pagos y totales del negocio."
             : "Los montos vuelven a mostrarse como ***.",
@@ -1740,11 +1742,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "No se pudieron guardar los cambios",
+            title: "No pudimos guardar los cambios",
             message:
               !res.ok && res.error === "permiso"
                 ? "No tenés permiso para editar a este alumno. Se revirtieron los cambios."
-                : "Error de red al actualizar el alumno. Se revirtieron los cambios.",
+                : "No pudimos guardar los datos del alumno. Se revirtieron los cambios.",
           },
         });
         return res;
@@ -1857,11 +1859,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "No se pudo actualizar el estado",
+            title: "No pudimos actualizar el estado",
             message:
               !res.ok && res.error === "permiso"
                 ? "No tenés permiso para cambiar el estado de este alumno."
-                : "Error de red al cambiar el estado del alumno. Se revirtió el cambio.",
+                : "Revisá tu conexión. Se revirtió el cambio.",
           },
         });
         return res;
@@ -1954,11 +1956,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "No se pudo actualizar la serie",
+            title: "No pudimos actualizar la serie",
             message:
               !res.ok && res.error === "permiso"
                 ? "No tenés permiso para editar esta serie. Se revirtió el cambio."
-                : "Error de red al guardar la serie. Se revirtió el cambio.",
+                : "Revisá tu conexión. Se revirtió el cambio.",
           },
         });
         return res;
@@ -2017,11 +2019,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "No se pudo actualizar el plan",
+            title: "No pudimos actualizar la rutina",
             message:
               !res.ok && res.error === "permiso"
-                ? "No tenés permiso para editar este plan. Se revirtió el cambio."
-                : "Error de red al guardar el plan. Se revirtió el cambio.",
+                ? "No tenés permiso para editar esta rutina. Se revirtió el cambio."
+                : "Revisá tu conexión. Se revirtió el cambio.",
           },
         });
         return res;
@@ -2054,8 +2056,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",
-          title: "Plan actualizado",
-          message: "Los cambios del plan ya se reflejan en Studio.",
+          title: "Rutina actualizada",
+          message: "Los cambios ya se ven en Studio.",
         },
       });
       const userId = get().currentUserId;
@@ -2082,7 +2084,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const alumno = get().alumnos.find((a) => a.id === alumnoId);
       const nombreFinal =
         nombrePlan ||
-        `Plan de Fuerza & Sobrecarga (${alumno?.nombre_completo.split(" ")[0] ?? "Atleta"})`;
+        `Fuerza y sobrecarga (${alumno?.nombre_completo.split(" ")[0] ?? "Alumno"})`;
 
       const nuevoPlan: PlanEntrenamiento = {
         id: planId,
@@ -2090,7 +2092,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         alumno_id: alumnoId,
         nombre: nombreFinal,
         estado: "ACTIVO",
-        comentarios: "Plan asignado con urgencia desde el Dashboard de Retención.",
+        comentarios: "Rutina asignada con urgencia desde Métricas.",
         fecha_inicio: nowIso,
         fecha_fin: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         tags: ["Fuerza"],
@@ -2102,7 +2104,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const nuevoDia: DiaRutina = {
         id: diaId,
         plan_id: planId,
-        nombre: "Día 1: Fuerza Básica & Sobrecarga",
+        nombre: "Día 1: Fuerza básica y sobrecarga",
         orden: 1,
         created_at: nowIso,
         updated_at: nowIso,
@@ -2147,7 +2149,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",
-          title: "¡Plan Asignado con Éxito!",
+          title: "Rutina asignada",
           message: `Se asignó "${nuevoPlan.nombre}" a ${alumno?.nombre_completo ?? "alumno"}.`,
         },
       }));
@@ -2194,8 +2196,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "success",
-            title: "¡Rutina Asignada con Éxito!",
-            message: `Se asignó la rutina a ${nombreAlumno}. Recarga la página para verla.`,
+            title: "Rutina asignada",
+            message: `Se asignó la rutina a ${nombreAlumno}. Recargá la página para verla.`,
           },
         });
         return null;
@@ -2215,7 +2217,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",
-          title: "¡Rutina Asignada con Éxito!",
+          title: "Rutina asignada",
           message: `Se asignó "${nuevoPlan.nombre}" a ${nombreAlumno}.`,
         },
       });

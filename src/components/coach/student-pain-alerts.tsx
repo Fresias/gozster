@@ -48,7 +48,7 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
     const res = await persistAlertEstado(alertId, nuevoEstado);
     if (res && !res.ok) {
       setEstado(alertId, prevEstado);
-      setErrorMsg("No se pudo guardar. Reintentá.");
+      setErrorMsg("No pudimos guardar. Reintentá.");
     }
   };
 
@@ -98,7 +98,7 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
               {alert.sintomasAlarma && alert.sintomasAlarma.length > 0 && (
                 <div className="s-t-sec flex flex-wrap items-center gap-2 s-bloque bg-danger-soft text-danger-soft-foreground">
                   <Flag className="s-ic s-ic-16" aria-hidden="true" />
-                  <span className="s-t-strong">Síntomas de Alarma:</span>
+                  <span className="s-t-strong">Síntomas de alarma:</span>
                   <span>{alert.sintomasAlarma.join(", ")}</span>
                 </div>
               )}
@@ -111,7 +111,7 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
                     data-testid={`student-quick-swap-btn-${alert.id}`}
                   >
                     <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
-                    Sustituir Ejercicio
+                    Sustituir ejercicio
                   </Button>
                 )}
                 <Segmented<AlertaEstado>

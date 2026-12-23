@@ -71,7 +71,9 @@ import {
 } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
-import { diasRelativosAr, esCobroPorVencer, FORMATO_MONTO, formatearMesAnioAr } from "@/lib/cobros-formato";
+import { esCobroPorVencer } from "@/lib/cobros-formato";
+import { diasRelativosAr, fechaCorta, fechaHora, mesAnio } from "@/lib/fechas-ar";
+import { formatearDinero as dinero, formatearPorcentaje } from "@/lib/formato";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { Progress } from "@/components/ui/progress";
@@ -97,7 +99,10 @@ import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { useAvisoPasajero } from "@/components/coach/avisos-studio";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { MONTO_OCULTO, MontoOculto } from "@/components/coach/monto-oculto";
-import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { claveDia } from "@/lib/clases";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
+import { estadoDeCobro } from "@/lib/estado-cuota";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 const TEST_IDS_PAGO = {
   monto: "input-pago-monto",
@@ -109,7 +114,6 @@ const TEST_IDS_PAGO = {
 } as const;
 
 export { esCobroVencido };
-export { diasRelativosAr, esCobroPorVencer, FORMATO_MONTO, formatearMesAnioAr };
 
 function tieneDescuentoCobro(c: CobroItem): boolean {
   return Boolean(
@@ -124,48 +128,6 @@ export function sumarUnDiaIso(fechaIso: string): string {
   const [anio = 2026, mes = 1, dia = 1] = fechaIso.slice(0, 10).split("-").map(Number);
   const next = new Date(Date.UTC(anio, mes - 1, dia + 1));
   return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
-}
-
-// GOZS-1581: formateadores creados una vez, al cargar el módulo (en ocio, con la precarga de las secciones).
-// Crear un `Intl.DateTimeFormat` por celda o por render salía en el perfil de Cobros con la CPU a un cuarto.
-const FORMATO_DIA_MES = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: ZONA_GIMNASIO });
-const FORMATO_FECHA = new Intl.DateTimeFormat("es-AR", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  timeZone: ZONA_GIMNASIO,
-});
-const FORMATO_FECHA_HORA = new Intl.DateTimeFormat("es-AR", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-  timeZone: ZONA_GIMNASIO,
-});
-export function formatearFechaCortaPagoAr(iso: string): string {
-  const valor = iso.trim();
-  if (!valor) return iso;
-  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(valor)
-    ? new Date(`${valor}T12:00:00Z`)
-    : new Date(valor);
-  if (Number.isNaN(fecha.getTime())) return iso;
-  const partes = FORMATO_DIA_MES.formatToParts(fecha);
-  const dia = partes.find((p) => p.type === "day")?.value ?? "";
-  const mes = (partes.find((p) => p.type === "month")?.value ?? "").replace(/\./g, "");
-  return `${dia} ${mes}`.trim();
-}
-
-export function formatearFechaHoraPagoAr(iso: string): string {
-  const valor = iso.trim();
-  if (!valor) return iso;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
-    return FORMATO_FECHA.format(new Date(`${valor}T12:00:00Z`));
-  }
-  const f = new Date(valor);
-  if (Number.isNaN(f.getTime())) return iso;
-  return FORMATO_FECHA_HORA.format(f);
 }
 
 export interface CobrosPanelProps {
@@ -350,7 +312,7 @@ export function CobrosPanel({
       cerrarModalEliminarPlan();
     } catch (err: unknown) {
       if (err instanceof Error) {
-        setErrorEliminarPlan(err.message);
+        setErrorEliminarPlan(mensajeDeError(err, "No pudimos eliminar el plan.", "coach.cobros.eliminar_plan"));
       } else {
         setErrorEliminarPlan("No pudimos eliminar el plan. Intentá de nuevo.");
       }
@@ -452,7 +414,7 @@ export function CobrosPanel({
       setPlanFormAbierto(false);
     } catch (err: unknown) {
       if (err instanceof Error) {
-        setErrorFechaVigencia(err.message);
+        setErrorFechaVigencia(mensajeDeError(err, "No pudimos guardar el plan.", "coach.cobros.guardar_plan"));
       }
     } finally {
       setGuardandoPlan(false);
@@ -873,17 +835,9 @@ export function CobrosPanel({
 
   // GOZS-1412: sin permiso financiero ningún monto de esta pantalla se pinta (***).
   const formatearDinero = (monto: number) =>
-    ocultarMontos ? MONTO_OCULTO : `$${FORMATO_MONTO.format(monto)}`;
-
-  const formatearFecha = (fechaStr: string) => {
-    if (!fechaStr) return "—";
-    const [anio, mes, dia] = fechaStr.split("-");
-    return `${dia}/${mes}/${anio}`;
-  };
+    ocultarMontos ? MONTO_OCULTO : dinero(monto);
 
   const diasRelativos = (fechaStr: string) => diasRelativosAr(fechaStr, hoyIso);
-
-  const fechaCortaPago = (iso: string) => formatearFechaCortaPagoAr(iso);
 
   // Columnas del objetivo Cobros.html: Alumno · Plan · Vence · Monto · Estado · Último pago · acciones
   const columns: ColumnDef<CobroItem>[] = React.useMemo(
@@ -917,7 +871,7 @@ export function CobrosPanel({
           return (
             <span className="s-t-body text-foreground" title={nota ? `Nota: ${nota}` : undefined}>
               {row.servicioNombre}
-              {pctDescuento > 0 && <span className="text-muted-foreground tabular-nums"> −{pctDescuento}%</span>}
+              {pctDescuento > 0 && <span className="text-muted-foreground tabular-nums"> −{formatearPorcentaje(pctDescuento, 0)}</span>}
               {nota && (
                 <span className="sr-only" data-testid="cobro-nota-texto">
                   Nota: {nota}
@@ -935,7 +889,7 @@ export function CobrosPanel({
         mobile: "meta",
         cell: ({ row }) => (
           <div title={`Día ${row.diaVencimiento} anclado`}>
-            <span className="block s-t-num text-foreground">{formatearFecha(vencimientoVisible(row))}</span>
+            <span className="block s-t-num text-foreground">{fechaCorta(vencimientoVisible(row))}</span>
             <span className="block s-t-sec text-muted-foreground">{diasRelativos(vencimientoVisible(row))}</span>
           </div>
         ),
@@ -964,9 +918,8 @@ export function CobrosPanel({
           const esPagado = row.estado === "PAGADO";
           const esVencido = esCobroVencido(row, hoyIso);
           return (
-            <StatusBadge
-              variant={esPagado ? "success" : esVencido ? "destructive" : "warning"}
-              size="sm"
+            <CuotaBadge
+              estado={estadoDeCobro(esPagado, esVencido)}
               icon={
                 esPagado ? (
                   <Check className="s-ic s-ic-16" />
@@ -977,9 +930,7 @@ export function CobrosPanel({
                 )
               }
               data-testid="estado-cobro-badge"
-            >
-              {esPagado ? "Pagado" : esVencido ? "Vencido" : "Pendiente"}
-            </StatusBadge>
+            />
           );
         },
       },
@@ -991,7 +942,7 @@ export function CobrosPanel({
           row.ultimoPago ? (
             <span className="s-t-body text-foreground">
               {row.ultimoPago.medioPago === "TRANSFERENCIA" ? "Transferencia" : "Efectivo"} ·{" "}
-              {fechaCortaPago(row.ultimoPago.fechaPago)}
+              {fechaCorta(row.ultimoPago.fechaPago)}
             </span>
           ) : (
             <span className="s-t-body text-subtle-foreground">Sin pagos</span>
@@ -1135,7 +1086,7 @@ export function CobrosPanel({
         title={<span id="cobros-titulo">Cobros</span>}
         description={
           <span suppressHydrationWarning>
-            {formatearMesAnioAr()}{" "}
+            {mesAnio()}{" "}
             · recibos internos, no fiscales.
           </span>
         }
@@ -1250,7 +1201,7 @@ export function CobrosPanel({
         />
 
         <StudioKpi
-          label="Vencido"
+          label="Cuotas vencidas"
           tone="danger"
           valueTestId="kpi-vencido"
           value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-vencido-oculto" /> : formatearDinero(vencidoValor)}</span>}
@@ -1264,7 +1215,7 @@ export function CobrosPanel({
         <StudioKpi
           label="Tasa de cobro"
           valueTestId="kpi-tasa-cobranza"
-          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-tasa-oculta" /> : `${tasaCobroPctValor}%`}</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-tasa-oculta" /> : formatearPorcentaje(tasaCobroPctValor)}</span>}
           subtitle={
             <span suppressHydrationWarning>
               {formatearDinero(cobradoMesValor)} de {formatearDinero(facturadoValor)} facturado ·{" "}
@@ -1282,7 +1233,7 @@ export function CobrosPanel({
               <Tag className="s-ic s-ic-20 text-muted-foreground shrink-0" />
               <div className="min-w-0">
                 <h2 className="s-t-bs text-foreground">
-                  Descuentos y Montos Menores a la Suscripción
+                  Descuentos y montos menores a la suscripción
                 </h2>
                 <p className="s-t-sec text-muted-foreground">
                   Consulta de cuotas con monto menor a la suscripción con opción para recuperar el valor de lista.
@@ -1413,7 +1364,7 @@ export function CobrosPanel({
                 { value: "TODOS", label: "Todos", count: filasBuscadas.length, "data-testid": "filtro-todos-btn" },
                 {
                   value: "VENCIDOS",
-                  label: "Vencidos",
+                  label: "Vencidas",
                   count: filasBuscadas.filter((c) => esCobroVencido(c, hoyIso)).length,
                   "data-testid": "filtro-vencidos-btn",
                 },
@@ -1425,7 +1376,7 @@ export function CobrosPanel({
                 },
                 {
                   value: "PAGADOS",
-                  label: "Pagados",
+                  label: "Pagadas",
                   count: filasBuscadas.filter((c) => c.estado === "PAGADO").length,
                   "data-testid": "filtro-pagados-btn",
                 },
@@ -1526,7 +1477,7 @@ export function CobrosPanel({
               <DialogHeader>
                 <span className="s-t-label text-subtle-foreground">GOZSter Studio</span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <DialogTitle id="recibo-titulo">Recibo Interno de Pago</DialogTitle>
+                  <DialogTitle id="recibo-titulo">Recibo interno de pago</DialogTitle>
                   <StatusBadge variant="success" size="sm" icon={<Check className="s-ic s-ic-16" />}>
                     Confirmado
                   </StatusBadge>
@@ -1541,13 +1492,13 @@ export function CobrosPanel({
                     </DescriptionItem>
                     <DescriptionItem label="Alumno:">{comprobanteActivo.alumnoNombre}</DescriptionItem>
                     <DescriptionItem label="Servicio / Membresía:">{comprobanteActivo.servicio}</DescriptionItem>
-                    <DescriptionItem label="Medio de Pago:">{comprobanteActivo.medioPago}</DescriptionItem>
-                    <DescriptionItem label="Fecha y Hora:" numeric>
-                      {formatearFechaHoraPagoAr(comprobanteActivo.fechaPago)}
+                    <DescriptionItem label="Medio de pago:">{comprobanteActivo.medioPago}</DescriptionItem>
+                    <DescriptionItem label="Fecha y hora:" numeric>
+                      {fechaHora(comprobanteActivo.fechaPago)}
                     </DescriptionItem>
                     <DescriptionItem label="Confirmado por:">{comprobanteActivo.confirmadoPor}</DescriptionItem>
-                    <DescriptionItem label="Próximo Vencimiento:" numeric>
-                      {formatearFecha(comprobanteActivo.proximoVencimiento)}
+                    <DescriptionItem label="Próximo vencimiento:" numeric>
+                      {fechaCorta(comprobanteActivo.proximoVencimiento)}
                     </DescriptionItem>
                     {reciboTieneDescuento && (
                       <DescriptionItem label="Precio de lista:" numeric struck>
@@ -1565,7 +1516,7 @@ export function CobrosPanel({
                   </DescriptionList>
                 </div>
 
-                <DescriptionTotal label="Total Abonado:">
+                <DescriptionTotal label="Total abonado:">
                   {formatearDinero(comprobanteActivo.monto)}
                 </DescriptionTotal>
 
@@ -1603,7 +1554,7 @@ export function CobrosPanel({
           data-testid="gestion-planes-dialog"
         >
           <DialogHeader>
-            <DialogTitle id="gestion-planes-titulo">Planes de Membresía &amp; Precios</DialogTitle>
+            <DialogTitle id="gestion-planes-titulo">Planes de membresía y precios</DialogTitle>
             <DialogDescription className="s-t-sec">
               Configuración de aranceles por actividad (Funcional, Boxeo, Rutinas) y períodos (Mensual, Trimestral, Semestral, Anual).
             </DialogDescription>
@@ -1613,7 +1564,7 @@ export function CobrosPanel({
             <div className="flex justify-end">
               <StudioButton type="button" onClick={abrirModalCrearPlan} data-testid="btn-crear-plan">
                 <Plus className="s-ic s-ic-16" />
-                Crear Nuevo Plan
+                Crear plan
               </StudioButton>
             </div>
 
@@ -1637,7 +1588,7 @@ export function CobrosPanel({
                     <TableHead>Actividad</TableHead>
                     <TableHead>Duración</TableHead>
                     <TableHead>Límite</TableHead>
-                    <TableHead>Precio Vigente</TableHead>
+                    <TableHead>Precio vigente</TableHead>
                     <TableHead>Vigencia</TableHead>
                     <TableHead className="text-right">Acción</TableHead>
                   </TableRow>
@@ -1661,13 +1612,13 @@ export function CobrosPanel({
                         <Badge variant="outline">{formatearDuracionPlan(p.duracion_meses)}</Badge>
                       </TableCell>
                       <TableCell data-rot="Límite" className="s-t-body text-muted-foreground">
-                        {p.limite_semanal ? `${p.limite_semanal}x/sem` : "Pase Libre"}
+                        {p.limite_semanal ? `${p.limite_semanal}x/sem` : "Pase libre"}
                       </TableCell>
-                      <TableCell data-rot="Precio Vigente" className="s-t-num text-foreground">
+                      <TableCell data-rot="Precio vigente" className="s-t-num text-foreground">
                         {formatearDinero(p.precio)}
                       </TableCell>
                       <TableCell data-rot="Vigencia" className="s-t-body text-muted-foreground">
-                        {p.vigente_desde ? `Desde ${formatearFecha(p.vigente_desde)}` : "Actual"}
+                        {p.vigente_desde ? `Desde ${fechaCorta(p.vigente_desde)}` : "Actual"}
                       </TableCell>
                       {/* Acciones con ícono (mismas variantes de botón): con nombres o vigencias largas la tabla
                           no entraba en el diálogo y «Eliminar» quedaba fuera de la tarjeta. */}
@@ -1726,7 +1677,7 @@ export function CobrosPanel({
         >
           <DialogHeader>
             <DialogTitle id="plan-form-titulo">
-              {planEnEdicion ? `Modificar Plan: ${planEnEdicion.nombre}` : "Crear Nuevo Plan de Membresía"}
+              {planEnEdicion ? `Modificar plan: ${planEnEdicion.nombre}` : "Crear plan de membresía"}
             </DialogTitle>
           </DialogHeader>
 
@@ -1746,13 +1697,13 @@ export function CobrosPanel({
               </Alert>
 
               {/* Nombre */}
-              <Field label="Nombre del Plan">
+              <Field label="Nombre del plan">
                 <Input
                   type="text"
                   required
                   value={planNombre}
                   onChange={(e) => setPlanNombre(e.target.value)}
-                  placeholder="Ej: Funcional Trimestral, Boxeo 3x, Rutinas Anual"
+                  placeholder="Ej.: Funcional Trimestral, Boxeo 3x, Rutinas Anual"
                   data-testid="input-plan-nombre"
                 />
               </Field>
@@ -1772,14 +1723,14 @@ export function CobrosPanel({
                   options={[
                     { value: "FUNCIONAL", label: "Funcional" },
                     { value: "BOXEO", label: "Boxeo" },
-                    { value: "RUTINAS", label: "Rutinas Online (Asesoría)" },
-                    { value: "FUNCIONAL_BOXEO", label: "Funcional + Boxeo (Pase Libre 2 actividades)" },
+                    { value: "RUTINAS", label: "Rutina online (Asesoría)" },
+                    { value: "FUNCIONAL_BOXEO", label: "Funcional + Boxeo (Pase libre 2 actividades)" },
                   ]}
                 />
               </Field>
 
               {/* Duración (Mensual, Trimestral, Semestral, Anual) */}
-              <Field label="Duración del Plan">
+              <Field label="Duración del plan">
                 <Select
                   value={String(planDuracion)}
                   onChange={(e) => setPlanDuracion(Number(e.target.value) as 1 | 3 | 6 | 12)}
@@ -1796,20 +1747,20 @@ export function CobrosPanel({
               {/* Límite semanal de clases */}
               {planActividad === "RUTINAS" ? (
                 <div className="s-field" data-testid="limite-semanal-no-aplica">
-                  <span className="s-field__rotulo">Límite Semanal de Clases</span>
+                  <span className="s-field__rotulo">Límite semanal de clases</span>
                   <div className="s-bloque flex items-center justify-between gap-2">
-                    <span className="s-t-body text-muted-foreground">No aplica (Rutinas Online / Asesoría)</span>
-                    <Badge variant="neutral">100% Online</Badge>
+                    <span className="s-t-body text-muted-foreground">No aplica (Rutina online / Asesoría)</span>
+                    <Badge variant="neutral">Solo online</Badge>
                   </div>
                 </div>
               ) : (
-                <Field label="Límite Semanal de Clases">
+                <Field label="Límite semanal de clases">
                   <Select
                     value={planLimiteSemanal === null ? "LIBRE" : String(planLimiteSemanal)}
                     onChange={(e) => setPlanLimiteSemanal(e.target.value === "LIBRE" ? null : Number(e.target.value))}
                     data-testid="select-plan-limite"
                     options={[
-                      { value: "LIBRE", label: "Pase Libre (sin límite semanal)" },
+                      { value: "LIBRE", label: "Pase libre (sin límite semanal)" },
                       { value: "1", label: "1 vez por semana" },
                       { value: "2", label: "2 veces por semana" },
                       { value: "3", label: "3 veces por semana" },
@@ -1822,7 +1773,7 @@ export function CobrosPanel({
 
               {/* Precio */}
               <Field
-                label="Precio de Lista ($ ARS)"
+                label="Precio de lista ($)"
                 help="Permite $0 para planes corporativos CORPO, becas o convenios."
               >
                 <Input
@@ -1843,15 +1794,15 @@ export function CobrosPanel({
                   rows={2}
                   value={planNotas}
                   onChange={(e) => setPlanNotas(e.target.value)}
-                  placeholder="Ej: Convenio empresa Tech Corp, beca deportiva, acuerdo $0"
+                  placeholder="Ej.: Convenio empresa Tech Corp, beca deportiva, acuerdo $0"
                   data-testid="input-plan-notas"
                 />
               </Field>
 
               {/* Fecha de vigencia futura */}
               <Field
-                label="Fecha de Vigencia Futura"
-                help={`Solo se aceptan fechas posteriores a hoy (mínimo: ${formatearFecha(fechaMinimaManana)}).`}
+                label="Vigente desde"
+                help={`Solo se aceptan fechas posteriores a hoy (mínimo: ${fechaCorta(fechaMinimaManana)}).`}
               >
                 <Input
                   type="date"
@@ -1923,7 +1874,7 @@ export function CobrosPanel({
       >
         {planTieneAlumnosActivos ? (
           <Alert variant="warning" data-testid="alerta-plan-con-contrataciones">
-            No se puede eliminar: hay alumnos con este plan activo.
+            No podés eliminarlo: hay alumnos con este plan.
           </Alert>
         ) : null}
       </ConfirmacionStudio>
@@ -1945,7 +1896,7 @@ export function CobrosPanel({
                 <div className="flex items-center gap-2">
                   <DollarSign className="s-ic s-ic-24 text-muted-foreground shrink-0" />
                   <DialogTitle id="kpi-anual-titulo" data-testid="kpi-anual-titulo">
-                    KPI Ingresos Anuales ({kpiAnualResultado.anio})
+                    Ingresos del año ({kpiAnualResultado.anio})
                   </DialogTitle>
                 </div>
                 <DialogDescription className="s-t-sec">
@@ -1963,7 +1914,7 @@ export function CobrosPanel({
               ) : (
               <DialogBody className="space-y-6" data-testid="kpi-anual-contenedor">
                 <div>
-                  <span className="s-t-label text-muted-foreground block">Total Facturado</span>
+                  <span className="s-t-label text-muted-foreground block">Total facturado</span>
                   <span className="s-t-metric text-foreground" data-testid="kpi-anual-total">
                     {formatearDinero(kpiAnualResultado.totalAnual)}
                   </span>
@@ -2027,7 +1978,7 @@ export function CobrosPanel({
                         { value: "TODAS", label: "Todas las actividades" },
                         { value: "FUNCIONAL", label: "Funcional" },
                         { value: "BOXEO", label: "Boxeo" },
-                        { value: "RUTINAS", label: "Rutinas online" },
+                        { value: "RUTINAS", label: "Rutina online" },
                       ]}
                     />
                   </div>
@@ -2091,7 +2042,7 @@ export function CobrosPanel({
                           {/* Mini barra de progreso relativa */}
                           <Progress
                             value={porcentaje}
-                            aria-label={`${mes.mesNombre}: ${porcentaje}% del mes de mayor ingreso`}
+                            aria-label={`${mes.mesNombre}: ${formatearPorcentaje(porcentaje)} del mes de mayor ingreso`}
                           />
                         </div>
                       </Card>
@@ -2105,7 +2056,7 @@ export function CobrosPanel({
                     <div>
                       <span className="s-t-strong text-foreground flex items-center gap-2">
                         <span className="s-dot s-dot--funcional" aria-hidden="true" />
-                        Total Funcional
+                        Total de Funcional
                       </span>
                       <span className="s-t-sec text-muted-foreground">Clases presenciales</span>
                     </div>
@@ -2118,7 +2069,7 @@ export function CobrosPanel({
                     <div>
                       <span className="s-t-strong text-foreground flex items-center gap-2">
                         <span className="s-dot s-dot--boxeo" aria-hidden="true" />
-                        Total Boxeo
+                        Total de Boxeo
                       </span>
                       <span className="s-t-sec text-muted-foreground">Clases presenciales</span>
                     </div>
@@ -2132,7 +2083,7 @@ export function CobrosPanel({
                     <div>
                       <span className="s-t-strong text-foreground flex items-center gap-2">
                         <span className="s-dot s-dot--rutinas" aria-hidden="true" />
-                        Total Rutinas
+                        Total de Rutina online
                       </span>
                       <span className="s-t-sec text-muted-foreground">Asesoría y entrenamiento online</span>
                     </div>

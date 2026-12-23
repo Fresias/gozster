@@ -18,6 +18,7 @@ import {
 } from "@/lib/dolor";
 import { cn } from "@/lib/utils";
 import { tiempoRelativoAr } from "@/lib/fechas-ar";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface AnamnesisData {
   objetivo?: string;
@@ -285,12 +286,12 @@ export function IslaSaludAnamnesis({
       });
       if (!res.ok) {
         success = false;
-        errMessage = res.error || "No se pudo guardar. Reintentá.";
+        errMessage = res.error || "No pudimos guardar. Reintentá.";
       } else if (onEstadoChange) {
         const cbRes = await onEstadoChange(nextVal);
         if (cbRes === false) {
           success = false;
-          errMessage = "Error de red al actualizar estado";
+          errMessage = "No pudimos actualizar el estado. Revisá tu conexión.";
         }
       }
 
@@ -300,7 +301,7 @@ export function IslaSaludAnamnesis({
         if (hasNewUnsavedNota) {
           lastSavedNotaRef.current = prevSavedNota;
         }
-        setErrorMsg(errMessage || "Error de red al actualizar el estado de molestia.");
+        setErrorMsg(errMessage || "No pudimos actualizar la molestia. Revisá tu conexión.");
       } else {
         if (typeof window !== "undefined" && window.localStorage) {
           try {
@@ -318,7 +319,7 @@ export function IslaSaludAnamnesis({
       if (hasNewUnsavedNota) {
         lastSavedNotaRef.current = prevSavedNota;
       }
-      setErrorMsg(err?.message || "Error inesperado de red al conectar con el servidor.");
+      setErrorMsg(mensajeDeError(err, "No pudimos actualizar la molestia. Revisá tu conexión.", "coach.ficha.molestia"));
     } finally {
       setIsUpdating(false);
     }
@@ -352,7 +353,7 @@ export function IslaSaludAnamnesis({
         });
         if (!res.ok) {
           lastSavedNotaRef.current = prevSavedNota;
-          setErrorMsg(res.error || "No se pudo guardar. Reintentá.");
+          setErrorMsg(res.error || "No pudimos guardar. Reintentá.");
           return;
         }
       }
@@ -366,7 +367,7 @@ export function IslaSaludAnamnesis({
       }, 2000);
     } catch (err: any) {
       lastSavedNotaRef.current = prevSavedNota;
-      setErrorMsg(err?.message || "No se pudo guardar. Reintentá.");
+      setErrorMsg(mensajeDeError(err, "No pudimos guardar. Reintentá.", "coach.ficha.molestia"));
     }
   };
 

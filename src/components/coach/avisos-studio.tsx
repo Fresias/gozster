@@ -8,7 +8,7 @@ import { useCoachStudioStore, type ToastNotification } from "@/store/use-coach-s
 const VARIANTE: Record<ToastNotification["type"], ToastVariant> = {
   success: "success",
   info: "neutral",
-  // En el store, `warning` es siempre algo que no se pudo guardar.
+  // En el store, `warning` es siempre algo que no pudimos guardar.
   warning: "error",
 };
 

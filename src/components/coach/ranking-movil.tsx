@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton, StudioIconButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
-import { claveDia, horaLocal } from "@/lib/clases";
+import { horaLocal } from "@/lib/clases";
 import { PASO_PESO_PREDETERMINADO } from "@/lib/paso-peso";
 import { cn } from "@/lib/utils";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -27,6 +27,9 @@ import {
 import { SESSION_ACTIONS, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useSesionSincronizando } from "@/store/athlete/sesion-sincronizando";
 import type { Clase, Ejercicio, Perfil } from "@/types/database.types";
+import { formatearNumero, formatearRatio } from "@/lib/formato";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
+import { fechaConDia } from "@/lib/fechas-ar";
 
 /**
  * GOZS-1588: Ranking de Studio en el celular (mockup aprobado en GOZS-1587). El entrenador carga récords en
@@ -65,21 +68,8 @@ function aNumero(texto: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const fmtKg = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
-const fmtRatio = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const iniciales = (nombre: string) =>
-  nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p.charAt(0).toUpperCase())
-    .join("");
-
 function etiquetaClase(c: Clase): string {
-  const d = new Date(`${claveDia(c.inicio)}T12:00:00`);
-  const dia = d.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
-  const mes = d.toLocaleDateString("es-AR", { month: "short" }).replace(".", "");
-  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getDate()} ${mes} · ${horaLocal(c.inicio)}`;
+  return `${fechaConDia(c.inicio)} · ${horaLocal(c.inicio)}`;
 }
 
 function ajustar(texto: string, delta: number, min: number): string {
@@ -106,7 +96,7 @@ function Stepper({
   testId: string;
   decimal: boolean;
 }) {
-  const pasoTxt = fmtKg.format(delta);
+  const pasoTxt = formatearNumero(delta);
   const botonCls =
     "grid h-14 size-14 shrink-0 place-items-center rounded-2xl border-[1.5px] border-border bg-background font-mono text-base font-bold [touch-action:manipulation] select-none active:bg-muted";
   return (
@@ -347,7 +337,7 @@ export function RankingMovil({
     });
     setGuardando(false);
     if (!res.ok) {
-      setErrorCarga(res.error ?? "No se pudo guardar el récord.");
+      setErrorCarga(res.error ?? "No pudimos guardar el récord.");
       return;
     }
     const nombre = alumnoElegido?.nombre_completo ?? "El alumno";
@@ -411,17 +401,17 @@ export function RankingMovil({
                 : item.motivo_exclusion === "SIN_SEXO"
                   ? "Falta la categoría"
                   : "Faltan peso y categoría"
-              : `${fmtKg.format(item.peso_corporal_kg ?? 0)} kg corp.`}
+              : `${formatearNumero(item.peso_corporal_kg ?? 0)} kg corp.`}
           </span>
         </span>
         <span className="shrink-0 text-right">
           <span className="block tabular-nums">
-            <span className="text-lg font-bold text-foreground">{fmtKg.format(item.peso_kg)} kg</span>
+            <span className="text-lg font-bold text-foreground">{formatearNumero(item.peso_kg)} kg</span>
             <span className="text-sm text-muted-foreground"> × {item.reps}</span>
           </span>
           {item.ratio !== null && (
             <span className="mt-0.5 inline-block rounded-full border border-border px-2 text-xs font-semibold tabular-nums">
-              {fmtRatio.format(item.ratio)}×
+              {formatearRatio(item.ratio)}×
             </span>
           )}
         </span>
@@ -638,9 +628,7 @@ export function RankingMovil({
                           onClick={() => elegirAlumno(a.id)}
                           className="flex h-auto min-h-16 w-full items-center justify-start gap-3 rounded-none border-b border-border py-2 text-left [touch-action:manipulation] select-none active:bg-muted"
                         >
-                          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold">
-                            {iniciales(a.nombre_completo)}
-                          </span>
+                          <PersonaAvatar nombre={a.nombre_completo} className="size-10" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium text-foreground">{a.nombre_completo}</span>
                             <span className="block truncate text-sm text-muted-foreground">
@@ -666,9 +654,7 @@ export function RankingMovil({
             <>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4">
                 <div className="flex items-center gap-3">
-                  <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-muted font-semibold">
-                    {iniciales(alumnoElegido?.nombre_completo ?? "")}
-                  </span>
+                  <PersonaAvatar nombre={alumnoElegido?.nombre_completo ?? ""} size="lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-lg font-semibold text-foreground" data-testid="ranking-movil-alumno-elegido">
                       {alumnoElegido?.nombre_completo}
@@ -717,7 +703,7 @@ export function RankingMovil({
                     size="lg"
                     aria-label="Peso corporal"
                     data-testid="ranking-movil-peso-corporal"
-                    placeholder="Ej: 72,5"
+                    placeholder="Ej.: 72,5"
                     value={pesoCorporal}
                     onChange={(e) => setPesoCorporal(e.target.value)}
                     className="text-base"

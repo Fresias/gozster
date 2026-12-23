@@ -63,6 +63,8 @@ import {
   type RutinaGuardada,
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
+import { mensajeDeError } from "@/lib/mensaje-error";
+import { textoHaceDias } from "@/lib/fechas-ar";
 
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
 // chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
@@ -312,7 +314,7 @@ export function RutinasLibrary({
         ],
       }));
     } catch (e) {
-      setShareError(e instanceof Error ? e.message : "No pudimos compartir la plantilla. Intenta de nuevo.");
+      setShareError(mensajeDeError(e, "No pudimos compartir la plantilla. Intentá de nuevo.", "coach.rutinas.biblioteca"));
     } finally {
       setMutatingCoachId(null);
     }
@@ -331,7 +333,7 @@ export function RutinasLibrary({
         ),
       }));
     } catch (e) {
-      setShareError(e instanceof Error ? e.message : "No pudimos revocar el acceso. Intenta de nuevo.");
+      setShareError(mensajeDeError(e, "No pudimos revocar el acceso. Intentá de nuevo.", "coach.rutinas.biblioteca"));
     } finally {
       setMutatingCoachId(null);
     }
@@ -350,7 +352,7 @@ export function RutinasLibrary({
       setSubTab("plantillas");
       toast.success(`Duplicaste “${plan.nombre}” como “${nuevoNombre}” en Mis plantillas.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos duplicar la plantilla. Intenta de nuevo.");
+      setError(mensajeDeError(e, "No pudimos duplicar la plantilla. Intentá de nuevo.", "coach.rutinas.biblioteca"));
     } finally {
       setDuplicandoId(null);
     }
@@ -364,11 +366,11 @@ export function RutinasLibrary({
       const nuevoNombre = nombreUnico(plan.nombre, nombresExistentes);
       const nuevoId = await guardarRutinaComoPlantilla(plan.id, nuevoNombre);
       await recargarRutinas(nuevoId ? [nuevoId] : []);
-      // GOZS-1408: igual que «Duplicar», se pasa a «Mis Plantillas» para que la copia quede a la vista.
+      // GOZS-1408: igual que «Duplicar», se pasa a «Mis plantillas» para que la copia quede a la vista.
       setSubTab("plantillas");
       toast.success(`Guardaste “${plan.nombre}” como plantilla “${nuevoNombre}” en Mis plantillas. La rutina del alumno no cambió.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos guardar la rutina como plantilla. Intenta de nuevo.");
+      setError(mensajeDeError(e, "No pudimos guardar la rutina como plantilla. Intentá de nuevo.", "coach.rutinas.biblioteca"));
     } finally {
       setGuardandoPlantillaId(null);
     }
@@ -389,7 +391,7 @@ export function RutinasLibrary({
       setEliminando(null);
       toast.success(`Eliminaste la plantilla “${planEliminado.nombre}”.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos eliminar la plantilla. Intenta de nuevo.");
+      setError(mensajeDeError(e, "No pudimos eliminar la plantilla. Intentá de nuevo.", "coach.rutinas.biblioteca"));
       setEliminando(null);
     } finally {
       setEliminandoEnCurso(false);
@@ -423,7 +425,7 @@ export function RutinasLibrary({
       }
       else toast("La rutina se asignó, pero no pudimos cargarla. Recargá la página para verla.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos asignar la rutina. Intenta de nuevo.");
+      setError(mensajeDeError(e, "No pudimos asignar la rutina. Intentá de nuevo.", "coach.rutinas.biblioteca"));
     } finally {
       setEnCurso(false);
     }
@@ -436,7 +438,7 @@ export function RutinasLibrary({
       await accion();
       if (planId) await recargarRutinas([planId]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos cambiar el estado. Intenta de nuevo.");
+      setError(mensajeDeError(e, "No pudimos cambiar el estado. Intentá de nuevo.", "coach.rutinas.biblioteca"));
     }
   };
 
@@ -642,7 +644,7 @@ export function RutinasLibrary({
             {cantEjercicios} {cantEjercicios === 1 ? "ejercicio" : "ejercicios"}
           </span>
           {diasDesdeInicio !== null && (
-            <span className="ml-auto">{diasDesdeInicio === 0 ? "hoy" : `hace ${diasDesdeInicio} días`}</span>
+            <span className="ml-auto">{textoHaceDias(diasDesdeInicio)}</span>
           )}
         </div>
 
@@ -787,7 +789,7 @@ export function RutinasLibrary({
             data-testid="empty-state-compartidas-filtradas"
             icon={<Users className="s-ic s-ic-24" aria-hidden="true" />}
             title="No se encontraron plantillas compartidas"
-            description="No hay plantillas compartidas contigo que coincidan con los filtros seleccionados."
+            description="No hay plantillas compartidas con vos que coincidan con los filtros seleccionados."
             action={
               <StudioButton
                 variant="outline"
@@ -807,8 +809,8 @@ export function RutinasLibrary({
         <EmptyState
           data-testid="empty-state-compartidas"
           icon={<Users className="s-ic s-ic-24" aria-hidden="true" />}
-          title="Todavía no hay plantillas compartidas contigo."
-          description="Cuando otro entrenador te comparta una plantilla, la verás aquí en modo solo lectura para duplicarla o asignarla."
+          title="Todavía no hay plantillas compartidas con vos."
+          description="Cuando otro entrenador te comparta una plantilla, la vas a ver acá, en modo solo lectura, para duplicarla o asignarla."
         />
       );
     }
@@ -877,7 +879,7 @@ export function RutinasLibrary({
           description={
             tieneFiltros
               ? "No hay borradores que coincidan con los filtros seleccionados."
-              : "Las rutinas en edición o pendientes de asignación aparecerán aquí."
+              : "Las rutinas en edición o pendientes de asignación aparecen acá."
           }
           action={
             tieneFiltros ? (
@@ -904,7 +906,7 @@ export function RutinasLibrary({
         description={
           tieneFiltros
             ? "No hay rutinas archivadas que coincidan con los filtros seleccionados."
-            : "Las rutinas dadas de baja o reemplazadas se guardan aquí para consulta histórica."
+            : "Las rutinas dadas de baja o reemplazadas se guardan acá para consulta histórica."
         }
         action={
           tieneFiltros ? (
@@ -985,7 +987,7 @@ export function RutinasLibrary({
         }
       />
 
-      {/* Tabs principales: Rutinas y Plantillas y Constructor visual. GOZS-1591: el catálogo de ejercicios vive en la sección Ejercicios. */}
+      {/* Tabs principales: Rutinas y plantillas y Constructor visual. GOZS-1591: el catálogo de ejercicios vive en la sección Ejercicios. */}
       <Tabs
         value={activeMainTab}
         onValueChange={(val) => elegirPestanaPrincipal(val as PestanaPrincipal)}
@@ -997,10 +999,10 @@ export function RutinasLibrary({
           value={activeMainTab}
           onChange={elegirPestanaPrincipal}
           size="lg"
-          aria-label="Secciones de Rutinas"
+          aria-label="Secciones de rutinas"
           data-testid="rutinas-main-nav-tabs"
           options={[
-            { value: "biblioteca", label: "Rutinas y Plantillas", testId: "tab-biblioteca-plantillas" },
+            { value: "biblioteca", label: "Rutinas y plantillas", testId: "tab-biblioteca-plantillas" },
             { value: "constructor", label: "Constructor visual", testId: "tab-constructor-visual" },
           ]}
         >
@@ -1009,7 +1011,7 @@ export function RutinasLibrary({
             value="biblioteca"
             data-testid="tab-biblioteca-plantillas"
           >
-            Rutinas y Plantillas
+            Rutinas y plantillas
             <span className="sr-only"> (Biblioteca &amp; Plantillas)</span>
           </TabsTrigger>
           <TabsTrigger
@@ -1039,7 +1041,7 @@ export function RutinasLibrary({
                     aria-label="Vistas de rutinas"
                     data-testid="rutinas-sub-tabs"
                     options={[
-                      { value: "plantillas", label: "Mis Plantillas", badge: misPlantillasFiltradas.length, testId: "tab-plantillas-maestras" },
+                      { value: "plantillas", label: "Mis plantillas", badge: misPlantillasFiltradas.length, testId: "tab-plantillas-maestras" },
                       { value: "alumnos", label: "De alumnos", badge: vigentesFiltradas.length, testId: "tab-de-alumnos" },
                       { value: "compartidas", label: "Compartidas conmigo", badge: compartidasFiltradas.length, testId: "tab-compartidas-conmigo" },
                       { value: "borradores", label: "Borradores", badge: borradoresFiltrados.length, testId: "tab-borradores" },
@@ -1052,7 +1054,7 @@ export function RutinasLibrary({
                       data-testid="tab-plantillas-maestras"
                       aria-label="Mis plantillas"
                               >
-                      Mis Plantillas <span className="s-contador">{misPlantillasFiltradas.length}</span>
+                      Mis plantillas <span className="s-contador">{misPlantillasFiltradas.length}</span>
                     </TabsTrigger>
                     <TabsTrigger
                       value="alumnos"
@@ -1205,7 +1207,7 @@ export function RutinasLibrary({
                   ? nombreAlumno(builder.alumnoId)
                   : builderEsCompartida && builderAutorNombre
                   ? `Plantilla compartida · Autor: ${builderAutorNombre}`
-                  : "Plantilla Maestra"
+                  : "Plantilla maestra"
               }
               planInicial={builder?.plan ?? null}
               nombresExistentes={nombresExistentes}
@@ -1266,7 +1268,7 @@ export function RutinasLibrary({
               <DialogHeader>
                 <DialogTitle id="rutinas-compartir-titulo">Compartir “{compartiendo.nombre}”</DialogTitle>
                 <DialogDescription>
-                  Seleccioná los entrenadores que podrán ver esta plantilla en modo solo lectura para duplicarla o asignarla.
+                  Seleccioná los entrenadores que van a poder ver esta plantilla en modo solo lectura para duplicarla o asignarla.
                 </DialogDescription>
               </DialogHeader>
 

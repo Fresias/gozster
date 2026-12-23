@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { Perfil } from "@/types/database.types";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
 
 /**
  * Buscador de alumnos del celular: hoja inferior con la búsqueda y los resultados del armazón.
@@ -57,9 +57,7 @@ export function HojaBuscarStudio({
                     onClick={() => onElegir(alumno)}
                     data-testid={`mobile-search-result-${alumno.id}`}
                     leading={
-                      <Avatar size="sm" className="shrink-0">
-                        <AvatarFallback>{alumno.nombre_completo.slice(0, 2).toUpperCase()}</AvatarFallback>
-                      </Avatar>
+                      <PersonaAvatar nombre={alumno.nombre_completo} size="sm" />
                     }
                     title={alumno.nombre_completo}
                     detail={alumno.email || "Alumno"}

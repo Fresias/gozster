@@ -44,6 +44,8 @@ import { SESSION_ACTIONS, useOfflineQueueStore } from "@/store/use-offline-queue
 import { useSesionSincronizando } from "@/store/athlete/sesion-sincronizando";
 import type { Clase, Ejercicio, Perfil, RankingPR } from "@/types/database.types";
 import type { ReservaAgenda } from "@/store/use-clases-store";
+import { capitalizar, formatearNumero, formatearRatio } from "@/lib/formato";
+import { fechaConDia } from "@/lib/fechas-ar";
 
 /**
  * Chip semántico neutro de categoría (Masculino / Femenino).
@@ -619,20 +621,14 @@ export function RankingFuncional({
             value={activeClaseId ?? ""}
             onChange={(e) => setClaseId(e.target.value || null)}
           >
-            <option value="">-- Seleccionar una clase --</option>
+            <option value="">Elegí una clase</option>
             {listaClases.map((c) => {
               const fecha = claveDia(c.inicio);
               const hora = horaLocal(c.inicio);
               const insc = reservasClase.filter((r) => r.clase_id === c.id && r.estado === "ANOTADO").length;
               return (
                 <option key={c.id} value={c.id}>
-                  {(() => {
-                    const d = new Date(`${fecha}T12:00:00`);
-                    const dia = d.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
-                    const mes = d.toLocaleDateString("es-AR", { month: "short" }).replace(".", "");
-                    const act = c.actividad.charAt(0) + c.actividad.slice(1).toLowerCase();
-                    return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getDate()} ${mes} · ${hora} · ${act} (${insc})`;
-                  })()}
+                  {`${fechaConDia(c.inicio)} · ${hora} · ${capitalizar(c.actividad.toLowerCase())} (${insc})`}
                 </option>
               );
             })}
@@ -653,7 +649,7 @@ export function RankingFuncional({
               open={comboboxAbierto}
               onOpenChange={setComboboxAbierto}
               placeholder="-- Seleccionar ejercicio --"
-              searchPlaceholder="Buscar ejercicio..."
+              searchPlaceholder="Buscar ejercicio…"
               searchLabel="Buscar ejercicio"
               emptyText="No se encontraron ejercicios"
               allowNone
@@ -911,7 +907,7 @@ export function RankingFuncional({
                             onClick={() => handleGuardarFila(part.alumno_id)}
                           >
                             <Check className="s-ic s-ic-16" aria-hidden="true" />
-                            {isSaving ? "Guardando..." : "Guardado"}
+                            {isSaving ? "Guardando…" : "Guardado"}
                           </Button>
                         ) : (
                           <Button
@@ -922,7 +918,7 @@ export function RankingFuncional({
                             data-testid={`save-pr-btn-${part.alumno_id}`}
                             data-state="guardar"
                           >
-                            {isSaving ? "Guardando..." : "Guardar"}
+                            {isSaving ? "Guardando…" : "Guardar"}
                           </Button>
                         )}
                       </TableCell>
@@ -995,7 +991,7 @@ export function RankingFuncional({
                 <AlertTriangle className="s-ic s-ic-20" aria-hidden="true" />
                 <div>
                   <CardTitle className="s-t-bs text-warning-soft-foreground">
-                    Alumnos con PR registrado pero pendientes de clasificación ({ranking.sinClasificar.length})
+                    Alumnos con PR registrado pero sin clasificar ({ranking.sinClasificar.length})
                   </CardTitle>
                   <p className="s-t-sec text-muted-foreground">
                     Tienen marca, pero les falta cargar sexo y/o peso corporal: el ranking se calcula como carga ÷
@@ -1010,7 +1006,7 @@ export function RankingFuncional({
                     <TableHead>Alumno</TableHead>
                     <TableHead className="text-right">PR (kg)</TableHead>
                     <TableHead>Motivo</TableHead>
-                    <TableHead>Cargar Datos</TableHead>
+                    <TableHead>Cargar datos</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1024,7 +1020,7 @@ export function RankingFuncional({
                       <TableRow key={sc.alumno_id}>
                         <TableCell className="s-tabla__principal s-t-strong">{sc.nombre_completo}</TableCell>
                         <TableCell data-rot="PR (kg)" className="s-t-num text-right">
-                          {sc.peso_kg} kg
+                          {formatearNumero(sc.peso_kg ?? 0)} kg
                         </TableCell>
                         <TableCell data-rot="Motivo">
                           <StatusBadge variant="warning">
@@ -1035,7 +1031,7 @@ export function RankingFuncional({
                               : "Faltan peso y sexo"}
                           </StatusBadge>
                         </TableCell>
-                        <TableCell data-rot="Cargar Datos">
+                        <TableCell data-rot="Cargar datos">
                           <div className="flex flex-wrap items-center gap-2">
                             <NumberField
                               align="end"
@@ -1106,7 +1102,7 @@ type FilaRanking = ResultadoRanking["hombres"][number];
 
 const ETIQUETA_ORDEN: Record<SortCol, string> = {
   posicion: "Ordenar por posición",
-  atleta: "Ordenar por nombre de atleta",
+  atleta: "Ordenar por nombre de alumno",
   carga: "Ordenar por carga levantada",
   peso_corporal: "Ordenar por peso corporal",
   ratio: "Ordenar por ratio de fuerza relativa",
@@ -1217,16 +1213,16 @@ function TablaRanking({
                 #
               </EncabezadoOrden>
               <EncabezadoOrden col="atleta" {...orden}>
-                Atleta
+                Alumno
               </EncabezadoOrden>
               <EncabezadoOrden col="carga" align="end" {...orden}>
                 PR (kg)
               </EncabezadoOrden>
               <EncabezadoOrden col="peso_corporal" align="end" {...orden}>
-                Peso Corp.
+                Peso corp.
               </EncabezadoOrden>
               <EncabezadoOrden col="ratio" align="end" {...orden}>
-                Ratio Relativo
+                Ratio relativo
               </EncabezadoOrden>
             </TableRow>
           </TableHeader>
@@ -1244,15 +1240,15 @@ function TablaRanking({
                   {item.nombre_completo}
                 </TableCell>
                 <TableCell data-rot="PR (kg)" className="text-right">
-                  <span className="s-t-num text-foreground">{item.peso_kg} kg</span>
+                  <span className="s-t-num text-foreground">{formatearNumero(item.peso_kg ?? 0)} kg</span>
                   <span className="s-t-sec block text-subtle-foreground">× {item.reps}</span>
                 </TableCell>
-                <TableCell data-rot="Peso Corp." className="s-t-num text-right text-muted-foreground">
-                  {item.peso_corporal_kg} kg
+                <TableCell data-rot="Peso corp." className="s-t-num text-right text-muted-foreground">
+                  {formatearNumero(item.peso_corporal_kg ?? 0)} kg
                 </TableCell>
-                <TableCell data-rot="Ratio Relativo" className="text-right">
+                <TableCell data-rot="Ratio relativo" className="text-right">
                   <Badge variant="neutral" className="s-t-num">
-                    {`${item.ratio?.toFixed(2).replace(".", ",")}×`}
+                    {`${formatearRatio(item.ratio ?? 0)}×`}
                   </Badge>
                 </TableCell>
               </TableRow>

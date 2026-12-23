@@ -1,6 +1,7 @@
 import * as React from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { ChevronDown, GripVertical, Maximize2, Minus, Plus } from "@/components/ui/icons";
+import { formatearPorcentaje } from "@/lib/formato";
 
 export interface IslaCardShellProps {
   id: string;
@@ -148,7 +149,7 @@ export function IslaCardShell({
               >
                 <Minus className="s-ic s-ic-16" aria-hidden="true" />
               </IconButton>
-              <span className="s-t-num select-none px-1 text-foreground">{currentWidth ?? 50}%</span>
+              <span className="s-t-num select-none px-1 text-foreground">{formatearPorcentaje(currentWidth ?? 50, 0)}</span>
               <IconButton
                 variant="ghost"
                 size="sm"
@@ -166,8 +167,8 @@ export function IslaCardShell({
                   size="sm"
                   onClick={onSeparateRow}
                   data-testid={`separate-row-${id}`}
-                  aria-label="Expandir a fila propia completa (100%)"
-                  title="Expandir a fila propia completa (100%)"
+                  aria-label="Expandir a todo el ancho"
+                  title="Expandir a todo el ancho"
                 >
                   <Maximize2 className="s-ic s-ic-16" aria-hidden="true" />
                 </IconButton>
@@ -197,7 +198,7 @@ export function IslaCardShell({
         className={`s-t-sec bg-muted px-4 py-2 text-muted-foreground ${isCollapsed ? "block" : "hidden"}`}
         data-testid={`isla-collapsed-summary-${id}`}
       >
-        {compactSummary || <span>Isla colapsada — hacé clic para ver detalles.</span>}
+        {compactSummary || <span>Panel colapsado. Hacé clic para ver los detalles.</span>}
       </div>
 
       {/* Cuerpo principal: queda montado al plegar */}

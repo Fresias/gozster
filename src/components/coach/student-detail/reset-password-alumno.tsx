@@ -36,7 +36,7 @@ export function mensajeErrorReset(status: number): string {
     case 404:
       return "No encontramos a este alumno. Recargá la ficha e intentá de nuevo.";
     default:
-      return "No se pudo resetear la contraseña. Intentá de nuevo en unos minutos.";
+      return "No pudimos restablecer la contraseña. Intentá de nuevo en unos minutos.";
   }
 }
 

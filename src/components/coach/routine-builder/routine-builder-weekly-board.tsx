@@ -162,7 +162,7 @@ export function RoutineBuilderWeeklyBoard({
   onClose,
   catalogoEjercicios,
   alumnoId,
-  alumnoNombre = "Plantilla Maestra",
+  alumnoNombre = "Plantilla maestra",
   planInicial,
   diasIniciales,
   ejerciciosEnRutinaIniciales,
@@ -638,12 +638,12 @@ export function RoutineBuilderWeeklyBoard({
         {/* Título de rutina y metadata */}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="s-t-label text-subtle-foreground">Tablero Semanal · Planner</span>
+            <span className="s-t-label text-subtle-foreground">Tablero semanal</span>
             <span className="h-4 border-l border-border" aria-hidden="true" />
             {esEdicionAlumno ? (
               <span className="s-t-sec text-muted-foreground" data-testid="board-scope-alumno">
                 Editando la rutina de <strong className="text-foreground">{alumnoNombre}</strong>
-                {" · "}los cambios aplican solo a este plan asignado
+                {" · "}los cambios se aplican solo a esta rutina asignada
               </span>
             ) : (
               <span className="s-t-sec text-muted-foreground">
@@ -656,10 +656,10 @@ export function RoutineBuilderWeeklyBoard({
               type="text"
               variant="title"
               size="lg"
-              aria-label="Nombre del plan"
+              aria-label="Nombre de la rutina"
               value={planName}
               onChange={(e) => setPlanName(e.target.value)}
-              placeholder="Ej. Fuerza · Tren inferior o Hipertrofia A"
+              placeholder="Ej.: Fuerza · Tren inferior o Hipertrofia A"
               data-testid="board-plan-name-input"
               disabled={soloLectura}
             />
@@ -680,7 +680,7 @@ export function RoutineBuilderWeeklyBoard({
                 data-testid="board-switch-to-classic"
               >
                 <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
-                Vista Clásica
+                Vista clásica
               </StudioButton>
             </Ayuda>
           )}
@@ -787,10 +787,10 @@ export function RoutineBuilderWeeklyBoard({
         >
           <AlertDescription>
             {plantillaGuardada
-              ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. La rutina del alumno no cambió.`
               : copiaPlantilla
-              ? `Plan guardado. También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
-              : "Plan guardado con éxito."}
+              ? `Rutina guardada. También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
+              : "Rutina guardada."}
           </AlertDescription>
         </Alert>
       )}
@@ -799,7 +799,7 @@ export function RoutineBuilderWeeklyBoard({
 
   const diasDelPlan = (
     <nav
-      aria-label="Días del plan de entrenamiento"
+      aria-label="Días de la rutina"
       className="s-desplaza border-b border-border pb-3"
       data-testid="board-days-chips-container"
     >
@@ -925,7 +925,7 @@ export function RoutineBuilderWeeklyBoard({
           data-testid="board-empty-day-state"
           action={
             <StudioButton className="lg:hidden" onClick={() => setIsCatalogDrawerOpen(true)}>
-              Abrir Biblioteca
+              Abrir biblioteca
             </StudioButton>
           }
         />
@@ -1169,12 +1169,12 @@ export function RoutineBuilderWeeklyBoard({
                     </Field>
 
                     {/* RPE opcional: visible también en celular, en la fila de abajo */}
-                    <Field label="RPE Obj">
+                    <Field label="RPE obj.">
                       <Input
                         type="text"
                         className="s-t-num"
                         value={ex.rpe_objetivo ?? ""}
-                        placeholder="Ej. 8 o 7.5"
+                        placeholder="Ej.: 8 o 7.5"
                         onChange={(e) => handleUpdateExercise(ex.id, "rpe_objetivo", e.target.value)}
                         data-testid={`board-exercise-rpe-input-${ex.id}`}
                       />
@@ -1214,8 +1214,8 @@ export function RoutineBuilderWeeklyBoard({
       {/* Encabezado del catálogo */}
       <div className="flex items-center justify-between gap-2">
         <div>
-          <div className="s-t-label text-subtle-foreground">Catálogo Maestro</div>
-          <h4 className="s-t-bs text-foreground">Tu Biblioteca</h4>
+          <div className="s-t-label text-subtle-foreground">Catálogo</div>
+          <h4 className="s-t-bs text-foreground">Tu biblioteca</h4>
         </div>
         <IconButton
           size="sm"

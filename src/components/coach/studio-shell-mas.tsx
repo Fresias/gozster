@@ -110,7 +110,7 @@ export function HojaMasStudio({
               aria-label="Cerrar sesión"
             >
               <LogOut className="s-ic s-ic-16" aria-hidden="true" />
-              <span>Cerrar Sesión</span>
+              <span>Cerrar sesión</span>
             </Button>
           </div>
         </div>

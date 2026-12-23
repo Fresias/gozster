@@ -104,7 +104,7 @@ export function DataTable<TData>({
   pageSize = 15,
   showPagination = true,
   searchKey,
-  searchPlaceholder = "Buscar...",
+  searchPlaceholder = "Buscar…",
   emptyTitle = "Sin resultados",
   emptyDescription = "No se encontraron elementos que coincidan con la búsqueda.",
   emptyAction,

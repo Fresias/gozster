@@ -39,6 +39,9 @@ import {
   calcularKpiAnualIngresos,
   gruposIngresoComoPagos,
 } from "@/lib/kpi-anual";
+import { formatearDinero } from "@/lib/formato";
+import { mensajeDeError } from "@/lib/mensaje-error";
+import { fechaCorta } from "@/lib/fechas-ar";
 
 /** GOZS-1559: hora de la última lectura completa de Cobros, por usuario (solo en memoria). */
 const lecturasCobros = crearCacheFresca<true>(SECCION_STUDIO_FRESCURA_MS);
@@ -279,7 +282,7 @@ export function mapearCobrosDataset(
         : actividad === "BOXEO"
         ? "Boxeo"
         : actividad === "RUTINAS" || contratacion?.tipo_servicio === "ASESORIA_ONLINE"
-        ? "Rutinas Online"
+        ? "Rutina online"
         : "Membresía");
 
     const monto = Number(c.monto);
@@ -736,12 +739,12 @@ export const useCobrosStore = create<CobrosState>()(
               cargando: false,
               isLiveMode: true,
               cuotasFrescas: true,
-              error: ingresos instanceof Error ? `No se pudieron cargar los ingresos del año: ${ingresos.message}` : null,
+              error: ingresos instanceof Error ? mensajeDeError(ingresos, "No pudimos cargar los ingresos del año.", "coach.cobros.ingresos") : null,
             }));
           });
           lecturasCobros.guardar(userId, true);
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "No se pudieron cargar los cobros desde Supabase.";
+          const msg = mensajeDeError(err, "No pudimos cargar los cobros.", "coach.cobros.leer");
           set({ cargando: false, error: msg, isLiveMode: true });
         }
       },
@@ -782,8 +785,10 @@ export const useCobrosStore = create<CobrosState>()(
             });
           });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "error de red";
-          set({ cargandoMasCuotas: false, error: `No se pudieron cargar más cuotas pagadas: ${msg}` });
+          set({
+            cargandoMasCuotas: false,
+            error: mensajeDeError(err, "No pudimos cargar más cuotas pagadas.", "coach.cobros.mas_cuotas"),
+          });
         }
       },
 
@@ -885,7 +890,7 @@ export const useCobrosStore = create<CobrosState>()(
               supabase,
             );
           } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : "No se pudo registrar el pago en Supabase.";
+            const msg = mensajeDeError(err, "No pudimos registrar el pago.", "coach.cobros.registrar_pago");
             // Rollback determinista al estado exacto previo al click + aviso claro.
             // Solo se revierten las filas que tocó este pago, contra el estado vigente: un cobro
             // concurrente de otra fila (o un cambio de Realtime) no se pisa.
@@ -940,7 +945,7 @@ export const useCobrosStore = create<CobrosState>()(
             : [...(s.pagosHistorial ?? []), nuevoPagoRegistro],
           accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
           comprobanteActivo: comprobante,
-          aviso: `Pago de $${monto.toLocaleString("es-AR")} (${medioPago}) confirmado exitosamente.`,
+          aviso: `Registramos el pago de ${formatearDinero(monto)} (${medioPago}).`,
         }));
 
         // ADR-007 T06: actualiza el snapshot local en `gozs-studio-snapshot-v1` tras confirmar el cobro.
@@ -1042,7 +1047,7 @@ export const useCobrosStore = create<CobrosState>()(
           pagosHistorial: nuevoPago
             ? [...(state.pagosHistorial ?? []), nuevoPago]
             : state.pagosHistorial,
-          aviso: `Cobro inicial de $${monto.toLocaleString("es-AR")} (${pagado ? "Liquidado" : "Pendiente"}) registrado para ${alumnoNombre}.`,
+          aviso: `Registramos la primera cuota de ${alumnoNombre}: ${formatearDinero(monto)} (${pagado ? "pagada" : "por vencer"}).`,
         }));
 
         return nuevoItem;
@@ -1074,7 +1079,7 @@ export const useCobrosStore = create<CobrosState>()(
 
         set({
           cobros: cobrosActualizados,
-          aviso: `Monto de suscripción ($${precioLista.toLocaleString("es-AR")}) recuperado para ${item.alumnoNombre}.`,
+          aviso: `Monto de suscripción (${formatearDinero(precioLista)}) recuperado para ${item.alumnoNombre}.`,
         });
       },
 
@@ -1308,14 +1313,14 @@ export const useCobrosStore = create<CobrosState>()(
             });
             nuevoPlan = { ...nuevoPlan, ...data, actividad_tipo: actividad, vigente_desde: fechaVigencia };
           } catch (e) {
-            const errorMsg = `No pudimos guardar el plan: ${(e as Error).message}`;
+            const errorMsg = mensajeDeError(e, "No pudimos guardar el plan.", "coach.cobros.guardar_plan");
             set({ error: errorMsg });
             throw new Error(errorMsg);
           }
         }
 
 
-        const aviso = `Plan '${nuevoPlan.nombre}' creado con éxito con vigencia desde ${fechaVigencia}. No altera cobros realizados ni cuotas vencidas.`;
+        const aviso = `Creaste el plan «${nuevoPlan.nombre}». Rige desde el ${fechaCorta(fechaVigencia)}; no cambia los cobros hechos ni las cuotas vencidas.`;
         set((state) => ({
           planes: [nuevoPlan, ...state.planes],
           aviso,
@@ -1336,7 +1341,7 @@ export const useCobrosStore = create<CobrosState>()(
 
         const planExistente = get().planes.find((p) => p.id === planId);
         if (!planExistente) {
-          const errorMsg = `Plan con id ${planId} no encontrado`;
+          const errorMsg = "No encontramos ese plan. Recargá la página.";
           set({ error: errorMsg });
           throw new Error(errorMsg);
         }
@@ -1379,13 +1384,13 @@ export const useCobrosStore = create<CobrosState>()(
               precio !== precioAnterior ? { precio, vigente_desde: fechaVigencia } : null,
             );
           } catch (e) {
-            const errorMsg = `No pudimos guardar el plan: ${(e as Error).message}`;
+            const errorMsg = mensajeDeError(e, "No pudimos guardar el plan.", "coach.cobros.guardar_plan");
             set({ error: errorMsg });
             throw new Error(errorMsg);
           }
         }
 
-        const aviso = `Plan '${planActualizado.nombre}' modificado ($${precio.toLocaleString("es-AR")}) con vigencia desde ${fechaVigencia}. Los cobros anteriores y cuotas vencidas no se modifican.`;
+        const aviso = `Cambiaste el plan «${planActualizado.nombre}» a ${formatearDinero(precio)}. Rige desde el ${fechaCorta(fechaVigencia)}; no cambia los cobros hechos ni las cuotas vencidas.`;
         set((state) => ({
           planes: state.planes.map((p) => (p.id === planId ? planActualizado : p)),
           aviso,
@@ -1442,13 +1447,13 @@ export const useCobrosStore = create<CobrosState>()(
       eliminarPlan: async (planId: string) => {
         const planExistente = get().planes.find((p) => p.id === planId);
         if (!planExistente) {
-          const errorMsg = `Plan con id ${planId} no encontrado`;
+          const errorMsg = "No encontramos ese plan. Recargá la página.";
           set({ error: errorMsg });
           throw new Error(errorMsg);
         }
 
         if (get().tieneContratacionesActivas(planId)) {
-          const errorMsg = `No se puede eliminar el plan '${planExistente.nombre}' porque tiene alumnos con contrataciones activas.`;
+          const errorMsg = `No podés eliminar el plan «${planExistente.nombre}»: hay alumnos que lo tienen contratado.`;
           set({ error: errorMsg });
           throw new Error(errorMsg);
         }

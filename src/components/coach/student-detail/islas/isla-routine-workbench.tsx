@@ -18,6 +18,7 @@ import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { isWorkingSet } from "@/lib/serie-tipo";
 import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
+import { fechaCorta } from "@/lib/fechas-ar";
 
 export interface IslaRoutineWorkbenchProps {
   /** OPT-03: total real de sesiones (`ficha_alumno.total_sesiones`); sin él se cuentan las cargadas. */
@@ -250,7 +251,7 @@ export function IslaRoutineWorkbench({
             id: `alert-${item.id}`,
             ejercicioNombre: ejercicioInfo?.nombre || "Ejercicio",
             zona: "Hombro",
-            detalle: "Dolor activo reportado por el atleta",
+            detalle: "Dolor activo reportado por el alumno",
           }
         );
       }
@@ -311,7 +312,7 @@ export function IslaRoutineWorkbench({
       ejercicioEnRutinaId: item.id,
       alertaId: painAlert?.id,
       reporteDolorId: painAlert?.reporteDolorId || painAlert?.id,
-      dolorDetalle: painAlert?.detalle || (painAlert ? "Molestia reportada por el atleta" : undefined),
+      dolorDetalle: painAlert?.detalle || (painAlert ? "Molestia reportada por el alumno" : undefined),
       zona: painAlert?.zona || painAlert?.zona_articular || "Hombro",
     });
     onQuickSwap?.(painAlert, item);
@@ -390,12 +391,12 @@ export function IslaRoutineWorkbench({
                 {/* Chips de selección rápida de días */}
                 {currentPlanDias.length === 0 ? (
                   <p className="s-t-sec py-2 text-muted-foreground">
-                    Sin días configurados en este plan.
+                    Sin días configurados en esta rutina.
                   </p>
                 ) : (
                   <div
                     role="tablist"
-                    aria-label="Días del plan de entrenamiento"
+                    aria-label="Días de la rutina"
                     className="flex items-center gap-2 overflow-x-auto pb-1"
                   >
                     {currentPlanDias.map((dia) => {
@@ -520,7 +521,7 @@ export function IslaRoutineWorkbench({
                 )}
               </>
             ) : (
-              <EmptyState size="compact" bordered={false} title="El alumno no cuenta con una rutina activa actualmente." />
+              <EmptyState size="compact" bordered={false} title="El alumno no tiene una rutina activa." />
             )}
           </div>
           </ViewTransition>
@@ -545,16 +546,16 @@ export function IslaRoutineWorkbench({
                       <div>
                         <span className="s-t-strong text-foreground">{plan.nombre}</span>
                         <p className="s-t-sec text-subtle-foreground">
-                          Creado el {new Date(plan.created_at).toLocaleDateString("es-AR")}
+                          Creada el {fechaCorta(plan.created_at)}
                         </p>
                       </div>
                       <Badge variant="outline">
-                        {plan.estado}
+                        {plan.estado === "ACTIVO" ? "Activa" : plan.estado === "BORRADOR" ? "Borrador" : "Inactiva"}
                       </Badge>
                     </div>
                   ))
                 ) : (
-                  <EmptyState size="compact" bordered={false} title="Sin historial de planes previos." />
+                  <EmptyState size="compact" bordered={false} title="Sin rutinas anteriores." />
                 )}
               </div>
             )}
@@ -591,7 +592,7 @@ export function IslaRoutineWorkbench({
                           size="sm"
                           onClick={onOpenHistoricalLoads}
                         >
-                          Ver Cargas
+                          Ver cargas
                         </Button>
                       )}
                     </div>
