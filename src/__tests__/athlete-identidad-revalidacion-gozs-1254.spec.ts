@@ -218,6 +218,29 @@ describe("GOZS-1254 · clases filtradas por rango y columnas", () => {
     expect(deClases.find((l: Llamada) => l.metodo === "lt")?.args).toEqual(["inicio", hasta.toISOString()]);
   });
 
+  it("GOZS-1671: la lectura de respaldo acota las reservas desde el inicio del rango y no guarda el embed", async () => {
+    useClasesStore.setState({ testAhora: "2026-12-07T12:00:00-03:00" });
+    const reserva = { id: "00000000-0000-4000-8000-0000000012d1", clase_id: "00000000-0000-4000-8000-0000000012c1", alumno_id: ALUMNO_ID, estado: "ANOTADO" };
+    const from = mocks.cliente.client.from.bind(mocks.cliente.client);
+    mocks.cliente.client.from = (tabla: string) => {
+      const builder = from(tabla);
+      if (tabla === "reservas") {
+        const res = Promise.resolve({ data: [{ ...reserva, clases: { inicio: "2026-12-08T22:00:00+00:00" } }], error: null });
+        builder.then = res.then.bind(res);
+      }
+      return builder;
+    };
+    await useClasesStore.getState().cargarClasesAlumno();
+
+    const deReservas = mocks.cliente.llamadas.filter((l: Llamada) => l.tabla === "reservas");
+    const { desde } = rangoClasesAlumno(new Date("2026-12-07T12:00:00-03:00"));
+    expect(deReservas.find((l: Llamada) => l.metodo === "select")?.args[0]).toContain("clases!inner(inicio)");
+    expect(deReservas.find((l: Llamada) => l.metodo === "gte")?.args).toEqual(["clases.inicio", desde.toISOString()]);
+    // Sin tope superior, igual que la RPC.
+    expect(deReservas.some((l: Llamada) => l.metodo === "lt")).toBe(false);
+    expect(useClasesStore.getState().misReservas).toEqual([reserva]);
+  });
+
   it("rangoClasesAlumno cubre semana en curso, mes y semana próxima (hora del gimnasio)", () => {
     // Lunes 7/12/2026: mes 1/12 → 1/1; semana próxima termina el domingo 20/12.
     const r = rangoClasesAlumno(new Date("2026-12-07T12:00:00-03:00"));

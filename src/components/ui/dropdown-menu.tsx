@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Check } from "./icons";
+import { Check } from "./icons-iniciales";
 import { usePresencia } from "./use-presencia";
 import { useAlCambiarVisibilidad } from "@/lib/seccion-visible";
 
