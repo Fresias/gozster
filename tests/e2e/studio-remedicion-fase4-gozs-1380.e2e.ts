@@ -210,7 +210,9 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
 
     for (const ruta of ["/studio/ranking-funcional", "/studio/dashboard"]) {
       await abrirStudio(page, ruta);
-      expect.soft(await vivas(), ruta).toEqual([]);
+      // GOZS-1596: al cargar también hay una transición (esqueleto → contenido). Hasta que cierra, Chrome lista su
+      // grupo raíz ya terminado y de 0 ms; el residual que busca esta prueba no se va nunca.
+      await expect.configure({ soft: true }).poll(vivas, { message: ruta }).toEqual([]);
     }
   });
 });
