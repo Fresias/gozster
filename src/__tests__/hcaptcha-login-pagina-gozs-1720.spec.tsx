@@ -50,15 +50,21 @@ afterEach(() => {
 });
 
 /** hCaptcha falso: con `token`, resuelve el desafío apenas se renderiza el widget. */
+const renderWidget = vi.fn();
+
 function instalarHCaptchaFalso(token: string | null) {
-  window.hcaptcha = {
-    render: (_el, opts) => {
-      if (token) (opts.callback as (t: string) => void)(token);
-      return "widget-1";
-    },
-    reset: vi.fn(),
-    remove: vi.fn(),
-  };
+  renderWidget.mockReset().mockImplementation((_el: HTMLElement, opts: Record<string, unknown>) => {
+    if (token) (opts.callback as (t: string) => void)(token);
+    return "widget-1";
+  });
+  window.hcaptcha = { render: renderWidget, reset: vi.fn(), remove: vi.fn() };
+}
+
+/** Espera a que la página monte el widget n veces (la carga del script es asíncrona). */
+async function esperarWidget(veces: number) {
+  await act(async () => {
+    await vi.waitFor(() => expect(renderWidget).toHaveBeenCalledTimes(veces));
+  });
 }
 
 async function montarLogin() {
@@ -71,10 +77,7 @@ async function montarLogin() {
   await act(async () => {
     root!.render(React.createElement(LoginPage));
   });
-  // Deja correr la promesa de carga del script y el render del widget.
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
-  });
+  await esperarWidget(1);
 }
 
 function porTestId<T extends HTMLElement>(id: string): T {
@@ -133,9 +136,7 @@ describe("GOZS-1720 · /login montado con sitekey", () => {
     await montarLogin();
     await clic(porTestId("olvide-password"));
     // El widget del form de recuperación se monta de nuevo y resuelve otra vez.
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await esperarWidget(2);
     escribir(document.querySelector<HTMLInputElement>("#reset-email")!, "a@b.com");
 
     const boton = porTestId<HTMLButtonElement>("reset-submit");
@@ -153,6 +154,7 @@ describe("GOZS-1720 · /login montado con sitekey", () => {
     instalarHCaptchaFalso(null);
     await montarLogin();
     await clic(porTestId("olvide-password"));
+    await esperarWidget(2);
     escribir(document.querySelector<HTMLInputElement>("#reset-email")!, "a@b.com");
 
     const boton = porTestId<HTMLButtonElement>("reset-submit");
