@@ -154,7 +154,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // «Vista del alumno» (K57) queda fuera de fase (L10 §9): sigue con su deuda hasta que se decida.
   "src/components/coach/athlete-preview-modal.tsx": "L10-VISTA-ALUMNO",
   // L11 · vidrio (Liquid Glass): los envoltorios de Studio. La librería (src/components/liquid-glass) queda
-  // fuera de estas raíces: es una copia sin cambios y no se edita.
+  // fuera de estas raíces: es una copia podada, sin cambios en lo que quedó, y no se edita.
   "src/components/coach/glass/*": "L11",
   "src/components/coach/glass/vidrio/*": "L11",
 };

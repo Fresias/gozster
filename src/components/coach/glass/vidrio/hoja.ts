@@ -8,7 +8,6 @@ export const HOJA_VIDRIO = String.raw`
   --color-sky-500: oklch(68.5% 0.169 237.323);
   --color-blue-500: oklch(62.3% 0.214 259.815);
   --color-blue-600: oklch(54.6% 0.245 262.881);
-  --color-neutral-200: oklch(92.2% 0 none);
   --color-neutral-300: oklch(87% 0 none);
   --color-neutral-400: oklch(70.8% 0 none);
   --color-neutral-500: oklch(55.6% 0 none);
@@ -19,7 +18,6 @@ export const HOJA_VIDRIO = String.raw`
   --color-black: #000;
   --color-white: #fff;
   --spacing: 0.25rem;
-  --container-md: 28rem;
   --container-xl: 36rem;
   --text-xs: 0.75rem;
   --text-xs--line-height: calc(1 / 0.75);
@@ -32,12 +30,10 @@ export const HOJA_VIDRIO = String.raw`
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --tracking-tight: -0.025em;
   --tracking-wide: 0.025em;
   --leading-snug: 1.375;
   --leading-relaxed: 1.625;
   --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
   --radius-2xl: 1rem;
   --radius-3xl: 1.5rem;
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
@@ -49,17 +45,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.\@container):where(.s-vidrio, .s-vidrio *) {
   container-type: inline-size;
 }
-:is(.\[container-type\:size\]):where(.s-vidrio, .s-vidrio *) {
-  container-type: size;
-}
-:is(.pointer-events-auto):where(.s-vidrio, .s-vidrio *) {
-  pointer-events: auto;
-}
 :is(.pointer-events-none):where(.s-vidrio, .s-vidrio *) {
   pointer-events: none;
-}
-:is(.collapse):where(.s-vidrio, .s-vidrio *) {
-  visibility: collapse;
 }
 :is(.invisible):where(.s-vidrio, .s-vidrio *) {
   visibility: hidden;
@@ -87,9 +74,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.relative):where(.s-vidrio, .s-vidrio *) {
   position: relative;
 }
-:is(.static):where(.s-vidrio, .s-vidrio *) {
-  position: static;
-}
 :is(.sticky):where(.s-vidrio, .s-vidrio *) {
   position: sticky;
 }
@@ -99,29 +83,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.inset-x-0):where(.s-vidrio, .s-vidrio *) {
   inset-inline: 0px;
 }
-:is(.inset-x-2):where(.s-vidrio, .s-vidrio *) {
-  inset-inline: calc(var(--spacing) * 2);
-}
-:is(.-inset-y-2):where(.s-vidrio, .s-vidrio *) {
-  inset-block: calc(var(--spacing) * -2);
-}
-:is(.inset-y-0):where(.s-vidrio, .s-vidrio *) {
-  inset-block: 0px;
-}
-:is(.inset-y-2):where(.s-vidrio, .s-vidrio *) {
-  inset-block: calc(var(--spacing) * 2);
-}
 :is(.start-0):where(.s-vidrio, .s-vidrio *) {
   inset-inline-start: calc(var(--spacing) * 0);
 }
-:is(.-top-1):where(.s-vidrio, .s-vidrio *) {
-  top: calc(var(--spacing) * -1);
-}
 :is(.-top-1\.5):where(.s-vidrio, .s-vidrio *) {
   top: calc(var(--spacing) * -1.5);
-}
-:is(.-top-2):where(.s-vidrio, .s-vidrio *) {
-  top: calc(var(--spacing) * -2);
 }
 :is(.top-0):where(.s-vidrio, .s-vidrio *) {
   top: 0px;
@@ -132,17 +98,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.top-1\/2):where(.s-vidrio, .s-vidrio *) {
   top: calc(1 / 2 * 100%);
 }
-:is(.-right-2):where(.s-vidrio, .s-vidrio *) {
-  right: calc(var(--spacing) * -2);
-}
 :is(.-right-px):where(.s-vidrio, .s-vidrio *) {
   right: -1px;
 }
 :is(.right-0):where(.s-vidrio, .s-vidrio *) {
   right: 0px;
-}
-:is(.right-full):where(.s-vidrio, .s-vidrio *) {
-  right: 100%;
 }
 :is(.bottom-0):where(.s-vidrio, .s-vidrio *) {
   bottom: 0px;
@@ -150,47 +110,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.-left-1\.5):where(.s-vidrio, .s-vidrio *) {
   left: calc(var(--spacing) * -1.5);
 }
-:is(.left-0):where(.s-vidrio, .s-vidrio *) {
-  left: 0px;
-}
-:is(.left-1):where(.s-vidrio, .s-vidrio *) {
-  left: var(--spacing);
-}
-:is(.left-9):where(.s-vidrio, .s-vidrio *) {
-  left: calc(var(--spacing) * 9);
-}
-:is(.left-10):where(.s-vidrio, .s-vidrio *) {
-  left: calc(var(--spacing) * 10);
-}
-:is(.left-11):where(.s-vidrio, .s-vidrio *) {
-  left: calc(var(--spacing) * 11);
-}
-:is(.left-12):where(.s-vidrio, .s-vidrio *) {
-  left: calc(var(--spacing) * 12);
-}
-:is(.left-14):where(.s-vidrio, .s-vidrio *) {
-  left: calc(var(--spacing) * 14);
-}
-:is(.left-24):where(.s-vidrio, .s-vidrio *) {
-  left: calc(var(--spacing) * 24);
-}
-:is(.left-\[52px\]):where(.s-vidrio, .s-vidrio *) {
-  left: 52px;
-}
-:is(.left-\[92px\]):where(.s-vidrio, .s-vidrio *) {
-  left: 92px;
-}
 :is(.isolate):where(.s-vidrio, .s-vidrio *) {
   isolation: isolate;
 }
 :is(.-z-10):where(.s-vidrio, .s-vidrio *) {
   z-index: calc(10 * -1);
-}
-:is(.-z-\[3\]):where(.s-vidrio, .s-vidrio *) {
-  z-index: calc(3 * -1);
-}
-:is(.z-0):where(.s-vidrio, .s-vidrio *) {
-  z-index: 0;
 }
 :is(.z-10):where(.s-vidrio, .s-vidrio *) {
   z-index: 10;
@@ -198,26 +122,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.z-20):where(.s-vidrio, .s-vidrio *) {
   z-index: 20;
 }
-:is(.z-40):where(.s-vidrio, .s-vidrio *) {
-  z-index: 40;
-}
-:is(.z-50):where(.s-vidrio, .s-vidrio *) {
-  z-index: 50;
-}
 :is(.z-\[1\]):where(.s-vidrio, .s-vidrio *) {
   z-index: 1;
 }
-:is(.z-\[2\]):where(.s-vidrio, .s-vidrio *) {
-  z-index: 2;
-}
-:is(.z-\[3\]):where(.s-vidrio, .s-vidrio *) {
-  z-index: 3;
-}
 :is(.z-\[calc\(100-var\(--glass-toast-index\,var\(--toast-index\)\)\)\]):where(.s-vidrio, .s-vidrio *) {
   z-index: calc(100 - var(--glass-toast-index,var(--toast-index)));
-}
-:is(.-order-1):where(.s-vidrio, .s-vidrio *) {
-  order: calc(1 * -1);
 }
 :is(.col-start-1):where(.s-vidrio, .s-vidrio *) {
   grid-column-start: 1;
@@ -243,20 +152,11 @@ export const HOJA_VIDRIO = String.raw`
     max-width: 96rem;
   }
 }
-:is(.-m-4):where(.s-vidrio, .s-vidrio *) {
-  margin: calc(var(--spacing) * -4);
-}
 :is(.m-0):where(.s-vidrio, .s-vidrio *) {
   margin: 0px;
 }
-:is(.m-auto):where(.s-vidrio, .s-vidrio *) {
-  margin: auto;
-}
 :is(.-mx-1\.5):where(.s-vidrio, .s-vidrio *) {
   margin-inline: calc(var(--spacing) * -1.5);
-}
-:is(.-mx-2):where(.s-vidrio, .s-vidrio *) {
-  margin-inline: calc(var(--spacing) * -2);
 }
 :is(.mx-0\.5):where(.s-vidrio, .s-vidrio *) {
   margin-inline: calc(var(--spacing) * 0.5);
@@ -270,23 +170,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.mx-4):where(.s-vidrio, .s-vidrio *) {
   margin-inline: calc(var(--spacing) * 4);
 }
-:is(.mx-auto):where(.s-vidrio, .s-vidrio *) {
-  margin-inline: auto;
-}
 :is(.my-0\.5):where(.s-vidrio, .s-vidrio *) {
   margin-block: calc(var(--spacing) * 0.5);
 }
 :is(.my-1):where(.s-vidrio, .s-vidrio *) {
   margin-block: var(--spacing);
-}
-:is(.ms-auto):where(.s-vidrio, .s-vidrio *) {
-  margin-inline-start: auto;
-}
-:is(.-mt-2):where(.s-vidrio, .s-vidrio *) {
-  margin-top: calc(var(--spacing) * -2);
-}
-:is(.-mt-2\.5):where(.s-vidrio, .s-vidrio *) {
-  margin-top: calc(var(--spacing) * -2.5);
 }
 :is(.mt-1):where(.s-vidrio, .s-vidrio *) {
   margin-top: var(--spacing);
@@ -294,23 +182,14 @@ export const HOJA_VIDRIO = String.raw`
 :is(.mt-2):where(.s-vidrio, .s-vidrio *) {
   margin-top: calc(var(--spacing) * 2);
 }
-:is(.mt-2\.5):where(.s-vidrio, .s-vidrio *) {
-  margin-top: calc(var(--spacing) * 2.5);
-}
 :is(.mt-3):where(.s-vidrio, .s-vidrio *) {
   margin-top: calc(var(--spacing) * 3);
-}
-:is(.-mb-1):where(.s-vidrio, .s-vidrio *) {
-  margin-bottom: calc(var(--spacing) * -1);
 }
 :is(.-ml-2):where(.s-vidrio, .s-vidrio *) {
   margin-left: calc(var(--spacing) * -2);
 }
 :is(.ml-auto):where(.s-vidrio, .s-vidrio *) {
   margin-left: auto;
-}
-:is(.box-content):where(.s-vidrio, .s-vidrio *) {
-  box-sizing: content-box;
 }
 :is(.block):where(.s-vidrio, .s-vidrio *) {
   display: block;
@@ -335,10 +214,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.inline-flex):where(.s-vidrio, .s-vidrio *) {
   display: inline-flex;
-}
-:is(.size-1):where(.s-vidrio, .s-vidrio *) {
-  width: var(--spacing);
-  height: var(--spacing);
 }
 :is(.size-2):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 2);
@@ -372,25 +247,13 @@ export const HOJA_VIDRIO = String.raw`
   width: calc(var(--spacing) * 7);
   height: calc(var(--spacing) * 7);
 }
-:is(.size-8):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 8);
-  height: calc(var(--spacing) * 8);
-}
 :is(.size-9\!):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 9) !important;
   height: calc(var(--spacing) * 9) !important;
 }
-:is(.size-10):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 10);
-  height: calc(var(--spacing) * 10);
-}
 :is(.size-12):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 12);
   height: calc(var(--spacing) * 12);
-}
-:is(.size-12\!):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 12) !important;
-  height: calc(var(--spacing) * 12) !important;
 }
 :is(.size-44):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 44);
@@ -400,33 +263,15 @@ export const HOJA_VIDRIO = String.raw`
   width: 18px;
   height: 18px;
 }
-:is(.size-\[88px\]):where(.s-vidrio, .s-vidrio *) {
-  width: 88px;
-  height: 88px;
-}
-:is(.size-auto):where(.s-vidrio, .s-vidrio *) {
-  width: auto;
-  height: auto;
-}
 :is(.size-full):where(.s-vidrio, .s-vidrio *) {
   width: 100%;
   height: 100%;
-}
-:is(.size-px):where(.s-vidrio, .s-vidrio *) {
-  width: 1px;
-  height: 1px;
-}
-:is(.h-\(--glass-carousel-slide\)):where(.s-vidrio, .s-vidrio *) {
-  height: var(--glass-carousel-slide);
 }
 :is(.h-\(--toast-front-height\)):where(.s-vidrio, .s-vidrio *) {
   height: var(--toast-front-height);
 }
 :is(.h-0):where(.s-vidrio, .s-vidrio *) {
   height: 0px;
-}
-:is(.h-2):where(.s-vidrio, .s-vidrio *) {
-  height: calc(var(--spacing) * 2);
 }
 :is(.h-3\.5):where(.s-vidrio, .s-vidrio *) {
   height: calc(var(--spacing) * 3.5);
@@ -464,20 +309,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.h-16):where(.s-vidrio, .s-vidrio *) {
   height: calc(var(--spacing) * 16);
 }
-:is(.h-24):where(.s-vidrio, .s-vidrio *) {
-  height: calc(var(--spacing) * 24);
-}
-:is(.h-\[22px\]):where(.s-vidrio, .s-vidrio *) {
-  height: 22px;
-}
-:is(.h-\[104px\]):where(.s-vidrio, .s-vidrio *) {
-  height: 104px;
-}
 :is(.h-\[calc\(var\(--glass-toast-open\)\*var\(--toast-height\)\+\(1-var\(--glass-toast-open\)\)\*var\(--toast-front-height\)\)\]):where(.s-vidrio, .s-vidrio *) {
   height: calc(var(--glass-toast-open) * var(--toast-height) + (1 - var(--glass-toast-open)) * var(--toast-front-height));
-}
-:is(.h-fit):where(.s-vidrio, .s-vidrio *) {
-  height: fit-content;
 }
 :is(.h-full):where(.s-vidrio, .s-vidrio *) {
   height: 100%;
@@ -488,17 +321,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.max-h-72):where(.s-vidrio, .s-vidrio *) {
   max-height: calc(var(--spacing) * 72);
 }
-:is(.max-h-\[calc\(100\%-2rem\)\]):where(.s-vidrio, .s-vidrio *) {
-  max-height: calc(100% - 2rem);
-}
-:is(.max-h-\[calc\(100dvh-2rem\)\]):where(.s-vidrio, .s-vidrio *) {
-  max-height: calc(100dvh - 2rem);
-}
 :is(.max-h-\[min\(20rem\,60vh\)\]):where(.s-vidrio, .s-vidrio *) {
   max-height: min(20rem, 60vh);
-}
-:is(.min-h-0):where(.s-vidrio, .s-vidrio *) {
-  min-height: 0px;
 }
 :is(.min-h-11):where(.s-vidrio, .s-vidrio *) {
   min-height: calc(var(--spacing) * 11);
@@ -508,9 +332,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.min-h-14):where(.s-vidrio, .s-vidrio *) {
   min-height: calc(var(--spacing) * 14);
-}
-:is(.w-\(--glass-carousel-slide\)):where(.s-vidrio, .s-vidrio *) {
-  width: var(--glass-carousel-slide);
 }
 :is(.w-0):where(.s-vidrio, .s-vidrio *) {
   width: 0px;
@@ -523,9 +344,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.w-12):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 12);
-}
-:is(.w-16):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 16);
 }
 :is(.w-56):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 56);
@@ -542,17 +360,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.w-96):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 96);
 }
-:is(.w-\[88px\]):where(.s-vidrio, .s-vidrio *) {
-  width: 88px;
-}
-:is(.w-\[min\(20rem\,calc\(100\%-2rem\)\)\]):where(.s-vidrio, .s-vidrio *) {
-  width: min(20rem, calc(100% - 2rem));
-}
 :is(.w-\[min\(22\.5rem\,calc\(100vw-2rem\)\)\]):where(.s-vidrio, .s-vidrio *) {
   width: min(22.5rem, calc(100vw - 2rem));
-}
-:is(.w-\[min\(28rem\,calc\(100\%-2rem\)\)\]):where(.s-vidrio, .s-vidrio *) {
-  width: min(28rem, calc(100% - 2rem));
 }
 :is(.w-fit):where(.s-vidrio, .s-vidrio *) {
   width: fit-content;
@@ -566,17 +375,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.w-px):where(.s-vidrio, .s-vidrio *) {
   width: 1px;
 }
-:is(.max-w-\[calc\(100vw-1rem\)\]):where(.s-vidrio, .s-vidrio *) {
-  max-width: calc(100vw - 1rem);
-}
 :is(.max-w-\[min\(25rem\,100cqw-5rem\)\]):where(.s-vidrio, .s-vidrio *) {
   max-width: min(25rem, 100cqw - 5rem);
 }
 :is(.max-w-full):where(.s-vidrio, .s-vidrio *) {
   max-width: 100%;
-}
-:is(.max-w-md):where(.s-vidrio, .s-vidrio *) {
-  max-width: var(--container-md);
 }
 :is(.max-w-xl):where(.s-vidrio, .s-vidrio *) {
   max-width: var(--container-xl);
@@ -605,9 +408,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.min-w-56):where(.s-vidrio, .s-vidrio *) {
   min-width: calc(var(--spacing) * 56);
 }
-:is(.min-w-\[var\(--glass-carousel-slide\)\]):where(.s-vidrio, .s-vidrio *) {
-  min-width: var(--glass-carousel-slide);
-}
 :is(.flex-1):where(.s-vidrio, .s-vidrio *) {
   flex: 1;
 }
@@ -619,12 +419,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.grow):where(.s-vidrio, .s-vidrio *) {
   flex-grow: 1;
-}
-:is(.grow-0):where(.s-vidrio, .s-vidrio *) {
-  flex-grow: 0;
-}
-:is(.basis-\(--glass-carousel-slide\)):where(.s-vidrio, .s-vidrio *) {
-  flex-basis: var(--glass-carousel-slide);
 }
 :is(.origin-\(--transform-origin\)):where(.s-vidrio, .s-vidrio *) {
   transform-origin: var(--transform-origin);
@@ -664,20 +458,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.scale-\[\.4\]):where(.s-vidrio, .s-vidrio *) {
   scale: .4;
 }
-:is(.\[transform\:translateX\(-75\%\)\]):where(.s-vidrio, .s-vidrio *) {
-  transform: translateX(-75%);
-}
-:is(.\[transform\:translateX\(75\%\)\]):where(.s-vidrio, .s-vidrio *) {
-  transform: translateX(75%);
-}
 :is(.transform):where(.s-vidrio, .s-vidrio *) {
   transform: var(--tw-rotate-x, ) var(--tw-rotate-y, ) var(--tw-rotate-z, ) var(--tw-skew-x, ) var(--tw-skew-y, );
-}
-:is(.cursor-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
-  cursor: inherit;
-}
-:is(.cursor-grab):where(.s-vidrio, .s-vidrio *) {
-  cursor: grab;
 }
 :is(.cursor-pointer):where(.s-vidrio, .s-vidrio *) {
   cursor: pointer;
@@ -685,18 +467,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.cursor-text):where(.s-vidrio, .s-vidrio *) {
   cursor: text;
 }
-:is(.touch-pan-y):where(.s-vidrio, .s-vidrio *) {
-  --tw-pan-y: pan-y;
-  touch-action: var(--tw-pan-x, ) var(--tw-pan-y, ) var(--tw-pinch-zoom, );
-}
 :is(.\[touch-action\:manipulation\]):where(.s-vidrio, .s-vidrio *) {
   touch-action: manipulation;
 }
 :is(.touch-manipulation):where(.s-vidrio, .s-vidrio *) {
   touch-action: manipulation;
-}
-:is(.touch-none):where(.s-vidrio, .s-vidrio *) {
-  touch-action: none;
 }
 :is(.resize):where(.s-vidrio, .s-vidrio *) {
   resize: both;
@@ -704,26 +479,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.\[scrollbar-width\:none\]):where(.s-vidrio, .s-vidrio *) {
   scrollbar-width: none;
 }
-:is(.appearance-none):where(.s-vidrio, .s-vidrio *) {
-  appearance: none;
-}
-:is(.grid-cols-\[minmax\(0\,1fr\)\]):where(.s-vidrio, .s-vidrio *) {
-  grid-template-columns: minmax(0,1fr);
-}
 :is(.flex-col):where(.s-vidrio, .s-vidrio *) {
   flex-direction: column;
 }
-:is(.flex-col-reverse):where(.s-vidrio, .s-vidrio *) {
-  flex-direction: column-reverse;
-}
-:is(.flex-row-reverse):where(.s-vidrio, .s-vidrio *) {
-  flex-direction: row-reverse;
-}
 :is(.flex-wrap):where(.s-vidrio, .s-vidrio *) {
   flex-wrap: wrap;
-}
-:is(.flex-wrap-reverse):where(.s-vidrio, .s-vidrio *) {
-  flex-wrap: wrap-reverse;
 }
 :is(.place-items-center):where(.s-vidrio, .s-vidrio *) {
   place-items: center;
@@ -775,11 +535,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.gap-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   gap: inherit;
-}
-:is(:where(.space-y-2 > :not(:last-child))):where(.s-vidrio, .s-vidrio *) {
-  --tw-space-y-reverse: 0;
-  margin-block-start: calc(calc(var(--spacing) * 2) * var(--tw-space-y-reverse));
-  margin-block-end: calc(calc(var(--spacing) * 2) * calc(1 - var(--tw-space-y-reverse)));
 }
 :is(.gap-x-2):where(.s-vidrio, .s-vidrio *) {
   column-gap: calc(var(--spacing) * 2);
@@ -846,14 +601,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.rounded-\[24px\]):where(.s-vidrio, .s-vidrio *) {
   border-radius: 24px;
 }
-:is(.rounded-\[26px\]):where(.s-vidrio, .s-vidrio *) {
-  border-radius: 26px;
-}
 :is(.rounded-\[28px\]):where(.s-vidrio, .s-vidrio *) {
   border-radius: 28px;
-}
-:is(.rounded-\[38px\]):where(.s-vidrio, .s-vidrio *) {
-  border-radius: 38px;
 }
 :is(.rounded-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   border-radius: inherit;
@@ -866,9 +615,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.rounded-none):where(.s-vidrio, .s-vidrio *) {
   border-radius: 0;
-}
-:is(.rounded-xl):where(.s-vidrio, .s-vidrio *) {
-  border-radius: var(--radius-xl);
 }
 :is(.rounded-t-2xl):where(.s-vidrio, .s-vidrio *) {
   border-top-left-radius: var(--radius-2xl);
@@ -901,12 +647,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.border-transparent):where(.s-vidrio, .s-vidrio *) {
   border-color: transparent;
 }
-:is(.bg-\[\#0088ff\]):where(.s-vidrio, .s-vidrio *) {
-  background-color: #0088ff;
-}
-:is(.bg-\[\#3291FF\]):where(.s-vidrio, .s-vidrio *) {
-  background-color: #3291FF;
-}
 :is(.bg-\[\#CE2C3C1F\]):where(.s-vidrio, .s-vidrio *) {
   background-color: #CE2C3C1F;
 }
@@ -928,22 +668,10 @@ export const HOJA_VIDRIO = String.raw`
 :is(.bg-\[var\(--s-surface-2\)\]):where(.s-vidrio, .s-vidrio *) {
   background-color: var(--s-surface-2);
 }
-:is(.bg-black\/\(--glass-dialog-dim\)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #000;
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-black) var(--glass-dialog-dim), transparent);
-  }
-}
 :is(.bg-black\/\[0\.05\]):where(.s-vidrio, .s-vidrio *) {
   background-color: color-mix(in srgb, #000 5%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
     background-color: color-mix(in oklab, var(--color-black) 5%, transparent);
-  }
-}
-:is(.bg-black\/\[0\.06\]):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #000 6%, transparent);
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-black) 6%, transparent);
   }
 }
 :is(.bg-blue-500):where(.s-vidrio, .s-vidrio *) {
@@ -955,12 +683,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.bg-current):where(.s-vidrio, .s-vidrio *) {
   background-color: currentcolor;
 }
-:is(.bg-current\/8):where(.s-vidrio, .s-vidrio *) {
-  background-color: currentcolor;
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, currentcolor 8%, transparent);
-  }
-}
 :is(.bg-current\/10):where(.s-vidrio, .s-vidrio *) {
   background-color: currentcolor;
   @supports (color: color-mix(in lab, red, red)) {
@@ -971,21 +693,6 @@ export const HOJA_VIDRIO = String.raw`
   background-color: currentcolor;
   @supports (color: color-mix(in lab, red, red)) {
     background-color: color-mix(in oklab, currentcolor 15%, transparent);
-  }
-}
-:is(.bg-current\/35):where(.s-vidrio, .s-vidrio *) {
-  background-color: currentcolor;
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, currentcolor 35%, transparent);
-  }
-}
-:is(.bg-neutral-900):where(.s-vidrio, .s-vidrio *) {
-  background-color: var(--color-neutral-900);
-}
-:is(.bg-neutral-900\/10):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, oklch(20.5% 0 none) 10%, transparent);
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-neutral-900) 10%, transparent);
   }
 }
 :is(.bg-sky-500):where(.s-vidrio, .s-vidrio *) {
@@ -1027,9 +734,6 @@ export const HOJA_VIDRIO = String.raw`
     background-color: color-mix(in oklab, var(--color-white) 70%, transparent);
   }
 }
-:is(.\[mask-image\:linear-gradient\(to_right\,transparent\,\#000_18\%\,\#000_82\%\,transparent\)\]):where(.s-vidrio, .s-vidrio *) {
-  mask-image: linear-gradient(to right,transparent,#000 18%,#000 82%,transparent);
-}
 :is(.p-0):where(.s-vidrio, .s-vidrio *) {
   padding: 0px;
 }
@@ -1062,9 +766,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.px-0\!):where(.s-vidrio, .s-vidrio *) {
   padding-inline: 0px !important;
-}
-:is(.px-1):where(.s-vidrio, .s-vidrio *) {
-  padding-inline: var(--spacing);
 }
 :is(.px-1\!):where(.s-vidrio, .s-vidrio *) {
   padding-inline: var(--spacing) !important;
@@ -1105,20 +806,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.px-8):where(.s-vidrio, .s-vidrio *) {
   padding-inline: calc(var(--spacing) * 8);
 }
-:is(.px-\[22px\]):where(.s-vidrio, .s-vidrio *) {
-  padding-inline: 22px;
-}
-:is(.px-\[calc\(\(100cqw-var\(--glass-carousel-slide\)\)\/2\)\]):where(.s-vidrio, .s-vidrio *) {
-  padding-inline: calc((100cqw - var(--glass-carousel-slide)) / 2);
-}
 :is(.py-0\.5):where(.s-vidrio, .s-vidrio *) {
   padding-block: calc(var(--spacing) * 0.5);
 }
 :is(.py-1\.5):where(.s-vidrio, .s-vidrio *) {
   padding-block: calc(var(--spacing) * 1.5);
-}
-:is(.py-2):where(.s-vidrio, .s-vidrio *) {
-  padding-block: calc(var(--spacing) * 2);
 }
 :is(.py-2\.5):where(.s-vidrio, .s-vidrio *) {
   padding-block: calc(var(--spacing) * 2.5);
@@ -1131,9 +823,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.py-6):where(.s-vidrio, .s-vidrio *) {
   padding-block: calc(var(--spacing) * 6);
-}
-:is(.py-\[calc\(\(100cqh-var\(--glass-carousel-slide\)\)\/2\)\]):where(.s-vidrio, .s-vidrio *) {
-  padding-block: calc((100cqh - var(--glass-carousel-slide)) / 2);
 }
 :is(.ps-3\.5):where(.s-vidrio, .s-vidrio *) {
   padding-inline-start: calc(var(--spacing) * 3.5);
@@ -1152,9 +841,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.pt-2\.5):where(.s-vidrio, .s-vidrio *) {
   padding-top: calc(var(--spacing) * 2.5);
-}
-:is(.pt-\[23px\]):where(.s-vidrio, .s-vidrio *) {
-  padding-top: 23px;
 }
 :is(.pr-1):where(.s-vidrio, .s-vidrio *) {
   padding-right: var(--spacing);
@@ -1176,9 +862,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.pb-2\.5):where(.s-vidrio, .s-vidrio *) {
   padding-bottom: calc(var(--spacing) * 2.5);
-}
-:is(.pb-3\.5):where(.s-vidrio, .s-vidrio *) {
-  padding-bottom: calc(var(--spacing) * 3.5);
 }
 :is(.pl-2):where(.s-vidrio, .s-vidrio *) {
   padding-left: calc(var(--spacing) * 2);
@@ -1218,9 +901,6 @@ export const HOJA_VIDRIO = String.raw`
   font-size: var(--text-xs);
   line-height: var(--tw-leading, var(--text-xs--line-height));
 }
-:is(.text-\[12px\]):where(.s-vidrio, .s-vidrio *) {
-  font-size: 12px;
-}
 :is(.text-\[13px\]):where(.s-vidrio, .s-vidrio *) {
   font-size: 13px;
 }
@@ -1230,12 +910,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.text-\[16px\]):where(.s-vidrio, .s-vidrio *) {
   font-size: 16px;
 }
-:is(.text-\[17px\]):where(.s-vidrio, .s-vidrio *) {
-  font-size: 17px;
-}
-:is(.text-\[20px\]):where(.s-vidrio, .s-vidrio *) {
-  font-size: 20px;
-}
 :is(.leading-4):where(.s-vidrio, .s-vidrio *) {
   --tw-leading: calc(var(--spacing) * 4);
   line-height: calc(var(--spacing) * 4);
@@ -1243,14 +917,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.leading-5):where(.s-vidrio, .s-vidrio *) {
   --tw-leading: calc(var(--spacing) * 5);
   line-height: calc(var(--spacing) * 5);
-}
-:is(.leading-\[22px\]):where(.s-vidrio, .s-vidrio *) {
-  --tw-leading: 22px;
-  line-height: 22px;
-}
-:is(.leading-none):where(.s-vidrio, .s-vidrio *) {
-  --tw-leading: 1;
-  line-height: 1;
 }
 :is(.leading-relaxed):where(.s-vidrio, .s-vidrio *) {
   --tw-leading: var(--leading-relaxed);
@@ -1280,17 +946,9 @@ export const HOJA_VIDRIO = String.raw`
   --tw-font-weight: var(--font-weight-semibold) !important;
   font-weight: var(--font-weight-semibold) !important;
 }
-:is(.tracking-\[-0\.01em\]):where(.s-vidrio, .s-vidrio *) {
-  --tw-tracking: -0.01em;
-  letter-spacing: -0.01em;
-}
 :is(.tracking-\[0\.02em\]):where(.s-vidrio, .s-vidrio *) {
   --tw-tracking: 0.02em;
   letter-spacing: 0.02em;
-}
-:is(.tracking-tight):where(.s-vidrio, .s-vidrio *) {
-  --tw-tracking: var(--tracking-tight);
-  letter-spacing: var(--tracking-tight);
 }
 :is(.tracking-wide):where(.s-vidrio, .s-vidrio *) {
   --tw-tracking: var(--tracking-wide);
@@ -1308,12 +966,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.text-\[\#A12D39\]):where(.s-vidrio, .s-vidrio *) {
   color: #A12D39;
 }
-:is(.text-\[\#ff383c\]):where(.s-vidrio, .s-vidrio *) {
-  color: #ff383c;
-}
-:is(.text-\[color\:var\(--glass-slide-ink\)\]):where(.s-vidrio, .s-vidrio *) {
-  color: var(--glass-slide-ink);
-}
 :is(.text-\[var\(--s-error-fg\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-error-fg);
 }
@@ -1328,9 +980,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.text-\[var\(--s-on-primary\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-on-primary);
-}
-:is(.text-black):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-black);
 }
 :is(.text-current\/50):where(.s-vidrio, .s-vidrio *) {
   color: currentcolor;
@@ -1356,30 +1005,14 @@ export const HOJA_VIDRIO = String.raw`
 :is(.text-neutral-900):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-neutral-900);
 }
-:is(.text-red-600):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-red-600);
-}
-:is(.text-transparent):where(.s-vidrio, .s-vidrio *) {
-  color: transparent;
-}
 :is(.text-white):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-white);
-}
-:is(.capitalize):where(.s-vidrio, .s-vidrio *) {
-  text-transform: capitalize;
 }
 :is(.lowercase):where(.s-vidrio, .s-vidrio *) {
   text-transform: lowercase;
 }
 :is(.uppercase):where(.s-vidrio, .s-vidrio *) {
   text-transform: uppercase;
-}
-:is(.tabular-nums):where(.s-vidrio, .s-vidrio *) {
-  --tw-numeric-spacing: tabular-nums;
-  font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
-}
-:is(.caret-transparent):where(.s-vidrio, .s-vidrio *) {
-  caret-color: transparent;
 }
 :is(.opacity-0):where(.s-vidrio, .s-vidrio *) {
   opacity: 0%;
@@ -1414,16 +1047,8 @@ export const HOJA_VIDRIO = String.raw`
   --tw-shadow: 0 1px 2px var(--tw-shadow-color, rgb(0 0 0/0.05));
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }
-:is(.shadow-\[0_1px_2px_rgb\(0_0_0\/0\.14\)\,0_3px_8px_rgb\(0_0_0\/0\.12\)\]):where(.s-vidrio, .s-vidrio *) {
-  --tw-shadow: 0 1px 2px var(--tw-shadow-color, rgb(0 0 0/0.14)), 0 3px 8px var(--tw-shadow-color, rgb(0 0 0/0.12));
-  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-}
 :is(.shadow-\[0_10px_30px_rgb\(0_0_0\/0\.1\)\]):where(.s-vidrio, .s-vidrio *) {
   --tw-shadow: 0 10px 30px var(--tw-shadow-color, rgb(0 0 0/0.1));
-  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-}
-:is(.shadow-\[0_28px_70px_rgb\(0_0_0\/0\.16\)\]):where(.s-vidrio, .s-vidrio *) {
-  --tw-shadow: 0 28px 70px var(--tw-shadow-color, rgb(0 0 0/0.16));
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }
 :is(.shadow-sm):where(.s-vidrio, .s-vidrio *) {
@@ -1493,10 +1118,6 @@ export const HOJA_VIDRIO = String.raw`
   -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
   backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
 }
-:is(.backdrop-filter):where(.s-vidrio, .s-vidrio *) {
-  -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
-  backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
-}
 :is(.transition):where(.s-vidrio, .s-vidrio *) {
   transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
   transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
@@ -1504,16 +1125,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.transition-\[background-color\,scale\,opacity\]):where(.s-vidrio, .s-vidrio *) {
   transition-property: background-color,scale,opacity;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
-}
-:is(.transition-\[background-color\,scale\]):where(.s-vidrio, .s-vidrio *) {
-  transition-property: background-color,scale;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
-}
-:is(.transition-\[filter\]):where(.s-vidrio, .s-vidrio *) {
-  transition-property: filter;
   transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
   transition-duration: var(--tw-duration, var(--default-transition-duration));
 }
@@ -1662,19 +1273,12 @@ export const HOJA_VIDRIO = String.raw`
   --tw-ease: var(--ease-out);
   transition-timing-function: var(--ease-out);
 }
-:is(.will-change-transform):where(.s-vidrio, .s-vidrio *) {
-  will-change: transform;
-}
 :is(.\[contain\:layout\]):where(.s-vidrio, .s-vidrio *) {
   contain: layout;
 }
 :is(.outline-none):where(.s-vidrio, .s-vidrio *) {
   --tw-outline-style: none;
   outline-style: none;
-}
-:is(.outline-none\!):where(.s-vidrio, .s-vidrio *) {
-  --tw-outline-style: none !important;
-  outline-style: none !important;
 }
 :is(.select-none):where(.s-vidrio, .s-vidrio *) {
   -webkit-user-select: none;
@@ -1701,27 +1305,10 @@ export const HOJA_VIDRIO = String.raw`
 :is(.\[position-try-fallbacks\:none\]\!):where(.s-vidrio, .s-vidrio *) {
   position-try-fallbacks: none !important;
 }
-:is(.\[transition\:opacity_\.2s_ease-out\,scale_\.6s_linear\(0\,0\.094\,0\.303\,0\.54\,0\.752\,0\.914\,1\.02\,1\.076\,1\.094\,1\.089\,1\.07\,1\.048\,1\.027\,1\.011\,1\,0\.993\,0\.991\,0\.991\,0\.993\,0\.995\,1\)\]):where(.s-vidrio, .s-vidrio *) {
-  transition: opacity .2s ease-out,scale .6s linear(0,0.094,0.303,0.54,0.752,0.914,1.02,1.076,1.094,1.089,1.07,1.048,1.027,1.011,1,0.993,0.991,0.991,0.993,0.995,1);
-}
 :is(.\[transition\:translate_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,scale_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,height_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,opacity_\.25s_ease-out\]):where(.s-vidrio, .s-vidrio *) {
   transition: translate .45s cubic-bezier(.22,1,.36,1),scale .45s cubic-bezier(.22,1,.36,1),height .45s cubic-bezier(.22,1,.36,1),opacity .25s ease-out;
 }
-:is(:is(.\*\:grow > *)):where(.s-vidrio, .s-vidrio *) {
-  flex-grow: 1;
-}
-:is(:is(.\*\:basis-\[calc\(50\%-5px\)\] > *)):where(.s-vidrio, .s-vidrio *) {
-  flex-basis: calc(50% - 5px);
-}
 @media (hover: hover) {
-  :is(:is(:where(.group\/glass-carousel-dot):hover .group-hover\/glass-carousel-dot\:bg-current\/60)):where(.s-vidrio, .s-vidrio *) {
-    background-color: currentcolor;
-  }
-  @supports (color: color-mix(in lab, red, red)) {
-    :is(:is(:where(.group\/glass-carousel-dot):hover .group-hover\/glass-carousel-dot\:bg-current\/60)):where(.s-vidrio, .s-vidrio *) {
-      background-color: color-mix(in oklab, currentcolor 60%, transparent);
-    }
-  }
   :is(:is(:where(.group\/toast):hover .group-hover\/toast\:opacity-100)):where(.s-vidrio, .s-vidrio *) {
     opacity: 100%;
   }
@@ -1765,24 +1352,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(:is(:where(.group\/toast)[data-ending-style] .group-data-\[ending-style\]\/toast\:invisible\!)):where(.s-vidrio, .s-vidrio *) {
   visibility: hidden !important;
-}
-:is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:bg-\[\#0091ff\])):where(.s-vidrio, .s-vidrio *) {
-  background-color: #0091ff;
-}
-:is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:bg-white)):where(.s-vidrio, .s-vidrio *) {
-  background-color: var(--color-white);
-}
-:is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:bg-white\/10)):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #fff 10%, transparent);
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) 10%, transparent);
-  }
-}
-:is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:text-\[\#ff4245\])):where(.s-vidrio, .s-vidrio *) {
-  color: #ff4245;
-}
-:is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:text-neutral-900)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-900);
 }
 :is(:is(:where(.group\/toast)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/toast\:bg-neutral-800)):where(.s-vidrio, .s-vidrio *) {
   background-color: var(--color-neutral-800);
@@ -1857,12 +1426,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(:is(:where(.group\/toast):is(:not([data-front])) .group-\[\:not\(\[data-front\]\)\]\/toast\:\[transition-delay\:calc\(\(1-var\(--glass-toast-open\)\)\*300ms\)\])):where(.s-vidrio, .s-vidrio *) {
   transition-delay: calc((1 - var(--glass-toast-open)) * 300ms);
 }
-:is(.selection\:bg-transparent ):where(.s-vidrio, .s-vidrio *)::selection {
-  background-color: transparent;
-}
-:is(.selection\:bg-transparent):where(.s-vidrio, .s-vidrio *)::selection {
-  background-color: transparent;
-}
 :is(.placeholder\:font-normal):where(.s-vidrio, .s-vidrio *)::placeholder {
   --tw-font-weight: var(--font-weight-normal);
   font-weight: var(--font-weight-normal);
@@ -1901,17 +1464,6 @@ export const HOJA_VIDRIO = String.raw`
       background-color: color-mix(in oklab, currentcolor 15%, transparent);
     }
   }
-  :is(.hover\:bg-neutral-800:hover):where(.s-vidrio, .s-vidrio *) {
-    background-color: var(--color-neutral-800);
-  }
-  :is(.hover\:bg-neutral-900\/15:hover):where(.s-vidrio, .s-vidrio *) {
-    background-color: color-mix(in srgb, oklch(20.5% 0 none) 15%, transparent);
-  }
-  @supports (color: color-mix(in lab, red, red)) {
-    :is(.hover\:bg-neutral-900\/15:hover):where(.s-vidrio, .s-vidrio *) {
-      background-color: color-mix(in oklab, var(--color-neutral-900) 15%, transparent);
-    }
-  }
   :is(.hover\:text-\[var\(--s-fg\)\]:hover):where(.s-vidrio, .s-vidrio *) {
     color: var(--s-fg);
   }
@@ -1923,25 +1475,6 @@ export const HOJA_VIDRIO = String.raw`
   }
   :is(.hover\:opacity-100:hover):where(.s-vidrio, .s-vidrio *) {
     opacity: 100%;
-  }
-  :is(.hover\:brightness-95:hover):where(.s-vidrio, .s-vidrio *) {
-    --tw-brightness: brightness(95%);
-    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
-  }
-  :is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:hover\:bg-neutral-200):hover):where(.s-vidrio, .s-vidrio *) {
-    background-color: var(--color-neutral-200);
-  }
-  :is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:hover\:bg-white\/15):hover):where(.s-vidrio, .s-vidrio *) {
-    background-color: color-mix(in srgb, #fff 15%, transparent);
-  }
-  @supports (color: color-mix(in lab, red, red)) {
-    :is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:hover\:bg-white\/15):hover):where(.s-vidrio, .s-vidrio *) {
-      background-color: color-mix(in oklab, var(--color-white) 15%, transparent);
-    }
-  }
-  :is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:hover\:brightness-110):hover):where(.s-vidrio, .s-vidrio *) {
-    --tw-brightness: brightness(110%);
-    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
   :is(:is(:where(.group\/toast)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/toast\:hover\:text-white):hover):where(.s-vidrio, .s-vidrio *) {
     color: var(--color-white);
@@ -1971,24 +1504,11 @@ export const HOJA_VIDRIO = String.raw`
 :is(.focus-visible\:outline-\[\#3291FF\]:focus-visible):where(.s-vidrio, .s-vidrio *) {
   outline-color: #3291FF;
 }
-:is(.focus-visible\:ring-inset:focus-visible):where(.s-vidrio, .s-vidrio *) {
-  --tw-ring-inset: inset;
-}
-:is(.focus-visible\:not-data-pressed\:ring-2:focus-visible:not([data-pressed])):where(.s-vidrio, .s-vidrio *) {
-  --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
-  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-}
-:is(.focus-visible\:not-data-pressed\:ring-\[\#3291FF\]:focus-visible:not([data-pressed])):where(.s-vidrio, .s-vidrio *) {
-  --tw-ring-color: #3291FF;
-}
 :is(.active\:scale-\[0\.92\]:active):where(.s-vidrio, .s-vidrio *) {
   scale: 0.92;
 }
 :is(.active\:scale-\[0\.97\]:active):where(.s-vidrio, .s-vidrio *) {
   scale: 0.97;
-}
-:is(.active\:cursor-grabbing:active):where(.s-vidrio, .s-vidrio *) {
-  cursor: grabbing;
 }
 :is(.disabled\:pointer-events-none:disabled):where(.s-vidrio, .s-vidrio *) {
   pointer-events: none;
@@ -1998,31 +1518,6 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.disabled\:opacity-40:disabled):where(.s-vidrio, .s-vidrio *) {
   opacity: 40%;
-}
-:is(:where([data-disabled]) .in-data-disabled\:cursor-default):where(.s-vidrio, .s-vidrio *) {
-  cursor: default;
-}
-:is(:where([data-disabled]) .in-data-disabled\:opacity-50):where(.s-vidrio, .s-vidrio *) {
-  opacity: 50%;
-}
-:is(:where([data-dragging]) .in-data-dragging\:cursor-grabbing):where(.s-vidrio, .s-vidrio *) {
-  cursor: grabbing;
-}
-:is(:where([data-invalid]) .in-data-invalid\:text-\[\#FF3B30\]):where(.s-vidrio, .s-vidrio *) {
-  color: #FF3B30;
-}
-:is(:where([data-reel-intro]) .in-data-reel-intro\:opacity-0):where(.s-vidrio, .s-vidrio *) {
-  opacity: 0%;
-}
-:is(.has-\[\:focus-visible\]\:outline-2:has(:is(:focus-visible))):where(.s-vidrio, .s-vidrio *) {
-  outline-style: var(--tw-outline-style);
-  outline-width: 2px;
-}
-:is(.has-\[\:focus-visible\]\:outline-offset-4:has(:is(:focus-visible))):where(.s-vidrio, .s-vidrio *) {
-  outline-offset: 4px;
-}
-:is(.has-\[\:focus-visible\]\:outline-\[\#3291FF\]:has(:is(:focus-visible))):where(.s-vidrio, .s-vidrio *) {
-  outline-color: #3291FF;
 }
 :is(.has-\[input\:disabled\]\:cursor-not-allowed:has(:is(input:disabled))):where(.s-vidrio, .s-vidrio *) {
   cursor: not-allowed;
@@ -2037,17 +1532,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.aria-disabled\:pointer-events-none[aria-disabled="true"]):where(.s-vidrio, .s-vidrio *) {
   pointer-events: none;
 }
-:is(.aria-disabled\:cursor-default[aria-disabled="true"]):where(.s-vidrio, .s-vidrio *) {
-  cursor: default;
-}
 :is(.aria-disabled\:opacity-40[aria-disabled="true"]):where(.s-vidrio, .s-vidrio *) {
   opacity: 40%;
-}
-:is(.data-dragging\:cursor-grabbing[data-dragging]):where(.s-vidrio, .s-vidrio *) {
-  cursor: grabbing;
-}
-:is(.data-pressed\:opacity-0[data-pressed]):where(.s-vidrio, .s-vidrio *) {
-  opacity: 0%;
 }
 :is(.data-\[arriving\]\:\[transition\:opacity_\.2s_ease-out_var\(--glass-toast-wait\)\,scale_var\(--glass-toast-time\,\.6s\)_var\(--glass-toast-spring\,linear\(0\,0\.094\,0\.303\,0\.54\,0\.752\,0\.914\,1\.02\,1\.076\,1\.094\,1\.089\,1\.07\,1\.048\,1\.027\,1\.011\,1\,0\.993\,0\.991\,0\.991\,0\.993\,0\.995\,1\)\)_var\(--glass-toast-wait\)\,translate_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,height_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\][data-arriving]):where(.s-vidrio, .s-vidrio *) {
   transition: opacity .2s ease-out var(--glass-toast-wait),scale var(--glass-toast-time,.6s) var(--glass-toast-spring,linear(0,0.094,0.303,0.54,0.752,0.914,1.02,1.076,1.094,1.089,1.07,1.048,1.027,1.011,1,0.993,0.991,0.991,0.993,0.995,1)) var(--glass-toast-wait),translate .45s cubic-bezier(.22,1,.36,1),height .45s cubic-bezier(.22,1,.36,1);
@@ -2079,13 +1565,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.data-\[ending-style\]\:duration-100[data-ending-style]):where(.s-vidrio, .s-vidrio *) {
   --tw-duration: 100ms;
   transition-duration: 100ms;
-}
-:is(.data-\[ending-style\]\:duration-150[data-ending-style]):where(.s-vidrio, .s-vidrio *) {
-  --tw-duration: 150ms;
-  transition-duration: 150ms;
-}
-:is(.data-\[ending-style\]\:\[transition\:opacity_\.15s_cubic-bezier\(0\.23\,1\,0\.32\,1\)\,scale_\.15s_cubic-bezier\(0\.23\,1\,0\.32\,1\)\][data-ending-style]):where(.s-vidrio, .s-vidrio *) {
-  transition: opacity .15s cubic-bezier(0.23,1,0.32,1),scale .15s cubic-bezier(0.23,1,0.32,1);
 }
 :is(.data-\[ending-style\]\:\[transition\:opacity_var\(--glass-toast-leave\,\.15s\)_ease-out\,scale_var\(--glass-toast-leave\,\.15s\)_ease-out\,translate_\.3s_cubic-bezier\(\.32\,\.72\,0\,1\)\][data-ending-style]):where(.s-vidrio, .s-vidrio *) {
   transition: opacity var(--glass-toast-leave,.15s) ease-out,scale var(--glass-toast-leave,.15s) ease-out,translate .3s cubic-bezier(.32,.72,0,1);
@@ -2169,9 +1648,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.data-\[side\=top\]\:\[transform\:translateY\(var\(--anchor-height\)\)\][data-side="top"]):where(.s-vidrio, .s-vidrio *) {
   transform: translateY(var(--anchor-height));
 }
-:is(.data-\[starting-style\]\:scale-\[0\.92\][data-starting-style]):where(.s-vidrio, .s-vidrio *) {
-  scale: 0.92;
-}
 :is(.data-\[starting-style\]\:scale-\[0\.97\][data-starting-style]):where(.s-vidrio, .s-vidrio *) {
   scale: 0.97;
 }
@@ -2200,9 +1676,6 @@ export const HOJA_VIDRIO = String.raw`
   transition: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.motion-safe\:text-neutral-400):where(.s-vidrio, .s-vidrio *) {
-    color: var(--color-neutral-400);
-  }
   :is(:is(:where(.group\/toast)[data-ending-style] .motion-safe\:group-data-\[ending-style\]\/toast\:\[filter\:blur\(var\(--glass-toast-leave-blur\,10px\)\)\])):where(.s-vidrio, .s-vidrio *) {
     filter: blur(var(--glass-toast-leave-blur,10px));
   }
@@ -2214,12 +1687,6 @@ export const HOJA_VIDRIO = String.raw`
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.motion-reduce\:block):where(.s-vidrio, .s-vidrio *) {
-    display: block;
-  }
-  :is(.motion-reduce\:hidden):where(.s-vidrio, .s-vidrio *) {
-    display: none;
-  }
   :is(.motion-reduce\:scale-100):where(.s-vidrio, .s-vidrio *) {
     --tw-scale-x: 100%;
     --tw-scale-y: 100%;
@@ -2271,9 +1738,6 @@ export const HOJA_VIDRIO = String.raw`
   }
 }
 @media (width >= 40rem) {
-  :is(.sm\:block):where(.s-vidrio, .s-vidrio *) {
-    display: block;
-  }
   :is(.sm\:w-64):where(.s-vidrio, .s-vidrio *) {
     width: calc(var(--spacing) * 64);
   }
@@ -2299,20 +1763,6 @@ export const HOJA_VIDRIO = String.raw`
 @media (width >= 64rem) {
   :is(.lg\:hidden):where(.s-vidrio, .s-vidrio *) {
     display: none;
-  }
-}
-@container (width < 340px) {
-  :is(.\@max-\[340px\]\:min-w-\[min\(100cqw\,calc\(var\(--glass-carousel-slide\)\+16px\)\)\]):where(.s-vidrio, .s-vidrio *) {
-    min-width: min(100cqw, calc(var(--glass-carousel-slide) + 16px));
-  }
-  :is(.\@max-\[340px\]\:gap-1):where(.s-vidrio, .s-vidrio *) {
-    gap: var(--spacing);
-  }
-  :is(.\@max-\[340px\]\:px-1):where(.s-vidrio, .s-vidrio *) {
-    padding-inline: var(--spacing);
-  }
-  :is(.\@max-\[340px\]\:px-1\.5):where(.s-vidrio, .s-vidrio *) {
-    padding-inline: calc(var(--spacing) * 1.5);
   }
 }
 :is(.rtl\:origin-right:where(:dir(rtl), [dir="rtl"], [dir="rtl"] *)):where(.s-vidrio, .s-vidrio *) {
@@ -2376,12 +1826,6 @@ export const HOJA_VIDRIO = String.raw`
     background-color: color-mix(in oklab, var(--color-white) 10%, transparent);
   }
 }
-:is(.dark\:bg-white\/\[0\.1\]:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #fff 10%, transparent);
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) 10%, transparent);
-  }
-}
 :is(.dark\:bg-white\/\[0\.08\]:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
   background-color: color-mix(in srgb, #fff 8%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
@@ -2391,14 +1835,8 @@ export const HOJA_VIDRIO = String.raw`
 :is(.dark\:text-\[\#FFA3AC\]:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
   color: #FFA3AC;
 }
-:is(.dark\:text-neutral-300:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-300);
-}
 :is(.dark\:text-neutral-400:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-neutral-400);
-}
-:is(.dark\:text-red-400:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-red-400);
 }
 :is(.dark\:text-white:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-white);
@@ -2414,18 +1852,10 @@ export const HOJA_VIDRIO = String.raw`
     color: var(--color-white);
   }
 }
-:is(:where([data-invalid]) .dark\:in-data-invalid\:text-\[\#FF453A\]:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: #FF453A;
-}
 :is(.dark\:data-\[highlighted\]\:bg-white\/12:where(.dark, .dark *)[data-highlighted]):where(.s-vidrio, .s-vidrio *) {
   background-color: color-mix(in srgb, #fff 12%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
     background-color: color-mix(in oklab, var(--color-white) 12%, transparent);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  :is(.dark\:motion-safe\:text-neutral-500:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-    color: var(--color-neutral-500);
   }
 }
 :is(.data-\[glass-tone\=dark\]\:\[\&_\[data-destructive\]\]\:text-red-400[data-glass-tone="dark"] [data-destructive]):where(.s-vidrio, .s-vidrio *) {
@@ -2458,56 +1888,12 @@ export const HOJA_VIDRIO = String.raw`
   width: calc(var(--spacing) * 5) !important;
   height: calc(var(--spacing) * 5) !important;
 }
-:is(.\[\&_svg\]\:size-6 svg):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 6);
-  height: calc(var(--spacing) * 6);
-}
-:is(.\[\&_svg\]\:size-8 svg):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 8);
-  height: calc(var(--spacing) * 8);
-}
 :is(.\[\&_svg\]\:size-\[18px\] svg):where(.s-vidrio, .s-vidrio *) {
   width: 18px;
   height: 18px;
 }
 :is(.\[\&_svg\]\:shrink-0 svg):where(.s-vidrio, .s-vidrio *) {
   flex-shrink: 0;
-}
-:is(.\[\&\:\:-webkit-scrollbar\]\:hidden):where(.s-vidrio, .s-vidrio *)::-webkit-scrollbar {
-  display: none;
-}
-:is(:where(.\[\:where\(\&\)\]\:text-white)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-white);
-}
-@container (max-height:420px) or (max-width:340px) {
-  :is(.\[\@container_\(max-height\:420px\)_or_\(max-width\:340px\)\]\:size-8\!):where(.s-vidrio, .s-vidrio *) {
-    width: calc(var(--spacing) * 8) !important;
-    height: calc(var(--spacing) * 8) !important;
-  }
-  :is(.\[\@container_\(max-height\:420px\)_or_\(max-width\:340px\)\]\:w-8):where(.s-vidrio, .s-vidrio *) {
-    width: calc(var(--spacing) * 8);
-  }
-  :is(.\[\@container_\(max-height\:420px\)_or_\(max-width\:340px\)\]\:py-1\.5):where(.s-vidrio, .s-vidrio *) {
-    padding-block: calc(var(--spacing) * 1.5);
-  }
-  :is(.\[\@container_\(max-height\:420px\)_or_\(max-width\:340px\)\]\:py-2):where(.s-vidrio, .s-vidrio *) {
-    padding-block: calc(var(--spacing) * 2);
-  }
-  :is(.\[\@container_\(max-height\:420px\)_or_\(max-width\:340px\)\]\:\[\&_svg\]\:size-3\.5 svg):where(.s-vidrio, .s-vidrio *) {
-    width: calc(var(--spacing) * 3.5);
-    height: calc(var(--spacing) * 3.5);
-  }
-}
-@container (max-height:340px) {
-  :is(.\[\@container\(max-height\:340px\)\]\:gap-1):where(.s-vidrio, .s-vidrio *) {
-    gap: var(--spacing);
-  }
-  :is(.\[\@container\(max-height\:340px\)\]\:py-1):where(.s-vidrio, .s-vidrio *) {
-    padding-block: var(--spacing);
-  }
-  :is(.\[\@container\(max-height\:340px\)\]\:py-1\.5):where(.s-vidrio, .s-vidrio *) {
-    padding-block: calc(var(--spacing) * 1.5);
-  }
 }
 @media (hover:none) {
   :is(.\[\@media\(hover\:none\)\]\:opacity-100):where(.s-vidrio, .s-vidrio *) {
@@ -2525,26 +1911,6 @@ export const HOJA_VIDRIO = String.raw`
 :is([data-closed] + .\[\[data-closed\]\+\&\]\:data-\[closed\]\:-mt-px[data-closed]):where(.s-vidrio, .s-vidrio *) {
   margin-top: -1px;
 }
-:is([data-glass-carousel-tight] .\[\[data-glass-carousel-tight\]_\&\]\:size-8\!):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 8) !important;
-  height: calc(var(--spacing) * 8) !important;
-}
-:is([data-glass-carousel-tight] .\[\[data-glass-carousel-tight\]_\&\]\:h-1\.5):where(.s-vidrio, .s-vidrio *) {
-  height: calc(var(--spacing) * 1.5);
-}
-:is([data-glass-carousel-tight] .\[\[data-glass-carousel-tight\]_\&\]\:h-8):where(.s-vidrio, .s-vidrio *) {
-  height: calc(var(--spacing) * 8);
-}
-:is([data-glass-carousel-tight] .\[\[data-glass-carousel-tight\]_\&\]\:px-1\.5):where(.s-vidrio, .s-vidrio *) {
-  padding-inline: calc(var(--spacing) * 1.5);
-}
-:is([data-glass-carousel-tight] .\[\[data-glass-carousel-tight\]_\&\]\:px-2):where(.s-vidrio, .s-vidrio *) {
-  padding-inline: calc(var(--spacing) * 2);
-}
-:is([data-glass-carousel-tight] .\[\[data-glass-carousel-tight\]_\&\]\:\[\&_svg\]\:size-3\.5 svg):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 3.5);
-  height: calc(var(--spacing) * 3.5);
-}
 :is([data-glass-host]:not([data-glass-ready]) .\[\[data-glass-host\]\:not\(\[data-glass-ready\]\)_\&\]\:opacity-0):where(.s-vidrio, .s-vidrio *) {
   opacity: 0%;
 }
@@ -2554,20 +1920,11 @@ export const HOJA_VIDRIO = String.raw`
 :is([data-glass-moving] .\[\[data-glass-moving\]_\&\]\:transition-none):where(.s-vidrio, .s-vidrio *) {
   transition-property: none;
 }
-:is([data-glass-traveling] .\[\[data-glass-traveling\]_\&\]\:text-\[color\:var\(--glass-slide-ink\)\]):where(.s-vidrio, .s-vidrio *) {
-  color: var(--glass-slide-ink);
-}
 :is([data-glass-traveling] .\[\[data-glass-traveling\]_\&\]\:text-neutral-500):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-neutral-500);
 }
-:is([data-glass-traveling] .\[\[data-glass-traveling\]_\&\]\:\[filter\:drop-shadow\(0_0_5px_rgb\(255_255_255\/0\.35\)\)\]):where(.s-vidrio, .s-vidrio *) {
-  filter: drop-shadow(0 0 5px rgb(255 255 255/0.35));
-}
 :is([data-glass-traveling] .dark\:\[\[data-glass-traveling\]_\&\]\:text-neutral-400:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-neutral-400);
-}
-:is([data-glass-traveling] .dark\:\[\[data-glass-traveling\]_\&\]\:text-white:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-white);
 }
 :is([data-open] + .\[\[data-open\]\+\&\]\:rounded-t-\[18px\]):where(.s-vidrio, .s-vidrio *) {
   border-top-left-radius: 18px;
@@ -2623,23 +1980,6 @@ export const HOJA_VIDRIO = String.raw`
   syntax: "*";
   inherits: false;
 }
-@property --tw-pan-x {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-pan-y {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-pinch-zoom {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-space-y-reverse {
-  syntax: "*";
-  inherits: false;
-  initial-value: 0;
-}
 @property --tw-border-style {
   syntax: "*";
   inherits: false;
@@ -2654,26 +1994,6 @@ export const HOJA_VIDRIO = String.raw`
   inherits: false;
 }
 @property --tw-tracking {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-ordinal {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-slashed-zero {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-numeric-figure {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-numeric-spacing {
-  syntax: "*";
-  inherits: false;
-}
-@property --tw-numeric-fraction {
   syntax: "*";
   inherits: false;
 }
@@ -2863,19 +2183,10 @@ export const HOJA_VIDRIO = String.raw`
       --tw-rotate-z: initial;
       --tw-skew-x: initial;
       --tw-skew-y: initial;
-      --tw-pan-x: initial;
-      --tw-pan-y: initial;
-      --tw-pinch-zoom: initial;
-      --tw-space-y-reverse: 0;
       --tw-border-style: solid;
       --tw-leading: initial;
       --tw-font-weight: initial;
       --tw-tracking: initial;
-      --tw-ordinal: initial;
-      --tw-slashed-zero: initial;
-      --tw-numeric-figure: initial;
-      --tw-numeric-spacing: initial;
-      --tw-numeric-fraction: initial;
       --tw-shadow: 0 0 #0000;
       --tw-shadow-color: initial;
       --tw-shadow-alpha: 100%;

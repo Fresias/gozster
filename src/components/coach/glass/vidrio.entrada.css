@@ -5,13 +5,15 @@
  * - Sin `layer(...)`: una utilidad en capa perdería contra el preflight de Tailwind v3, que no está en
  *   ninguna capa.
  * - Sin preflight: el de v3 ya está cargado por globals.css.
- * - `source(none)`: solo se leen la librería y los envoltorios de Studio, nunca el resto del repo.
+ * - `source(none)`: solo se leen las piezas de la librería (los `.tsx`: el motor no lleva clases) y el módulo
+ *   del vidrio, nunca el resto del repo. Los envoltorios `Studio*` de esta carpeta quedan afuera: sus clases
+ *   son las del vidrio apagado.
  */
 @import "tailwindcss-v4/theme.css";
 @import "tailwindcss-v4/utilities.css" source(none);
 
-@source "../../liquid-glass";
-@source "./";
+@source "../../liquid-glass/glass-*.tsx";
+@source "./vidrio";
 /* La hoja generada no se lee a sí misma: si no, cada corrida sumaría las clases de la anterior. */
 @source not "./vidrio/hoja.ts";
 

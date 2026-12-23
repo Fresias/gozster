@@ -13,14 +13,15 @@ import {
   generar,
   moduloClases,
 } from "../../scripts/glass-css.mjs";
-import { CABECERA, DESTINO } from "../../scripts/glass-vendor.mjs";
+import { CABECERA, DESTINO, EN_USO } from "../../scripts/glass-vendor.mjs";
 import { AMBITO, partirSelectores, reglasCss, tokensStudioV3, leerCssStudioV3 } from "./helpers/studio-v3-css";
 
 /**
  * Vidrio de Studio (Liquid Glass) · Fase 0 · Base.
  *
  * Lo que esta fase promete y esta prueba sostiene:
- *  - la librería es una copia sin cambios (más una línea de cabecera) de un commit conocido;
+ *  - la librería es una copia podada de un commit conocido: solo los archivos en uso, listados uno por uno,
+ *    y cada uno sin cambios (más una línea de cabecera);
  *  - sus dos dependencias están fijadas a la versión exacta que pide ese commit;
  *  - el repo sigue compilando con Tailwind v3: la hoja de v4 se genera aparte, está al día,
  *    vive entera dentro de `.s-vidrio` y viaja como texto dentro del módulo del vidrio;
@@ -39,7 +40,7 @@ function caminar(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-type Origen = { repo: string; commit: string; licencia: string; uiSdk: string; archivos: Record<string, string> };
+type Origen = { repo: string; commit: string; licencia: string; uiSdk: string; archivos: Record<string, string>; podados: string[] };
 const origen = JSON.parse(leer(`${DESTINO}/ORIGEN.json`)) as Origen;
 const pkg = JSON.parse(leer("package.json")) as {
   scripts: Record<string, string>;
@@ -53,7 +54,8 @@ describe("Vidrio de Studio · Fase 0 · la librería es una copia sin cambios", 
     expect(origen.commit).toMatch(/^[0-9a-f]{40}$/);
     expect(origen.licencia).toBe("MIT");
     expect(leer(`${DESTINO}/LICENSE`)).toMatch(/MIT License/);
-    expect(Object.keys(origen.archivos).length).toBeGreaterThanOrEqual(30);
+    // Entre lo que se trajo y lo que se podó está la librería entera de ese commit.
+    expect(Object.keys(origen.archivos).length + origen.podados.length).toBeGreaterThanOrEqual(30);
   });
 
   it("cada archivo es el de origen, byte por byte, detrás de una única línea de cabecera", () => {
@@ -73,6 +75,37 @@ describe("Vidrio de Studio · Fase 0 · la librería es una copia sin cambios", 
       .map((f) => f.slice(DESTINO.length + 1))
       .sort();
     expect(enDisco).toEqual(Object.keys(origen.archivos).sort());
+  });
+
+  it("la copia es la lista EN_USO, ni más ni menos, y lo podado está nombrado", () => {
+    expect(Object.keys(origen.archivos).sort()).toEqual([...EN_USO].sort());
+    expect(origen.podados.filter((f) => EN_USO.includes(f))).toEqual([]);
+    expect(origen.podados.filter((f) => fs.existsSync(path.resolve(ROOT, DESTINO, f)))).toEqual([]);
+  });
+
+  it("todo lo que queda se usa: se llega desde el módulo del vidrio, y ninguna importación quedó cortada", () => {
+    // La librería va con @ts-nocheck: tsc no avisaría de una importación a un archivo podado.
+    const resolver = (base: string) =>
+      ["", ".ts", ".tsx"].map((ext) => base + ext).find((f) => /\.tsx?$/.test(f) && fs.existsSync(path.resolve(ROOT, f)));
+    const importa = (f: string) =>
+      [...leer(f).matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]!);
+    const cortadas: string[] = [];
+    const alcanzados = new Set<string>();
+    const pendientes = caminar("src/components/coach/glass/vidrio")
+      .filter((f) => /\.tsx?$/.test(f))
+      .flatMap((f) => importa(f).filter((i) => i.startsWith("@/components/liquid-glass/")).map((i) => i.replace("@/", "src/")));
+    while (pendientes.length > 0) {
+      const pedido = pendientes.pop()!;
+      const archivo = resolver(pedido);
+      if (!archivo) cortadas.push(pedido);
+      else if (!alcanzados.has(archivo)) {
+        alcanzados.add(archivo);
+        const dir = path.posix.dirname(archivo);
+        pendientes.push(...importa(archivo).filter((i) => i.startsWith(".")).map((i) => path.posix.join(dir, i)));
+      }
+    }
+    expect(cortadas).toEqual([]);
+    expect([...alcanzados].map((f) => f.slice(DESTINO.length + 1)).sort()).toEqual([...EN_USO].sort());
   });
 
   it("la cabecera solo apaga el chequeo de tipos (la librería se escribe sin noUncheckedIndexedAccess)", () => {
@@ -114,7 +147,10 @@ describe("Vidrio de Studio · Fase 0 · hoja de Tailwind v4, aparte y acotada", 
     expect(entrada).not.toMatch(/@import\s+["']tailwindcss(?:-v4)?["']/);
     expect(entrada).not.toMatch(/preflight/);
     expect(entrada).not.toMatch(/\blayer\(/);
-    expect([...entrada.matchAll(/^@source "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["../../liquid-glass", "./"]);
+    expect([...entrada.matchAll(/^@source "([^"]+)";$/gm)].map((m) => m[1])).toEqual([
+      "../../liquid-glass/glass-*.tsx",
+      "./vidrio",
+    ]);
     // La hoja generada no se lee a sí misma (si no, nunca quedaría «al día»).
     expect(entrada).toContain('@source not "./vidrio/hoja.ts";');
   });

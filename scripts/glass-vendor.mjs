@@ -5,7 +5,11 @@
 // Copia cada archivo tal cual y le antepone UNA línea (`// @ts-nocheck`): la librería se escribe sin
 // `noUncheckedIndexedAccess` y este repo lo exige. Nada más cambia: ORIGEN.json guarda el commit y el
 // SHA-256 de cada archivo de origen, y src/__tests__/studio-glass-base.spec.ts falla si alguien los edita.
-// No borra nada: si la librería quita un archivo, se quita a mano y se vuelve a correr.
+//
+// La copia es PODADA: solo entran los archivos de `EN_USO` (las piezas que envuelve
+// src/components/coach/glass/vidrio y lo que ellas importan). El resto de la librería queda nombrado en
+// `podados` de ORIGEN.json. Para sumar una pieza: agregala acá con lo que importe y volvé a correr.
+// No borra nada: si un archivo sale de `EN_USO`, se quita a mano y se vuelve a correr.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -14,6 +18,27 @@ import { fileURLToPath } from "node:url";
 
 export const DESTINO = "src/components/liquid-glass";
 export const CABECERA = "// @ts-nocheck — copia sin cambios de bilalgursen/liquid-glass; no editar (ver ORIGEN.json)\n";
+
+/** Los archivos de la librería que Studio usa. La prueba comprueba que estén todos y que no sobre ninguno. */
+export const EN_USO = [
+  "dom-snapshot.ts",
+  "engine.ts",
+  "glass-accordion.tsx",
+  "glass-button-group.tsx",
+  "glass-button.tsx",
+  "glass-card.tsx",
+  "glass-dropdown-menu.tsx",
+  "glass-gather.ts",
+  "glass-input.tsx",
+  "glass-layer.tsx",
+  "glass-lens.tsx",
+  "glass-menu.tsx",
+  "glass-popup.tsx",
+  "glass-search.tsx",
+  "glass-select.tsx",
+  "glass-tabs.tsx",
+  "glass-toast.tsx",
+];
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 
@@ -32,8 +57,11 @@ function traer(checkout) {
   const commit = execFileSync("git", ["-C", checkout, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const destino = path.join(raiz, DESTINO);
+  const enOrigen = archivosDe(origen);
+  const faltan = EN_USO.filter((rel) => !enOrigen.includes(rel));
+  if (faltan.length > 0) throw new Error(`El checkout no trae: ${faltan.join(", ")}`);
   const archivos = {};
-  for (const rel of archivosDe(origen)) {
+  for (const rel of EN_USO) {
     const bytes = fs.readFileSync(path.join(origen, rel));
     archivos[rel] = sha256(bytes);
     const salida = path.join(destino, rel);
@@ -48,9 +76,10 @@ function traer(checkout) {
     licencia: "MIT",
     uiSdk: pkg.dependencies?.["@ui-sdk/react"] ?? null,
     archivos,
+    podados: enOrigen.filter((rel) => !EN_USO.includes(rel)),
   };
   fs.writeFileSync(path.join(destino, "ORIGEN.json"), JSON.stringify(manifiesto, null, 2) + "\n");
-  console.log(`liquid-glass@${commit.slice(0, 7)}: ${Object.keys(archivos).length} archivos en ${DESTINO}`);
+  console.log(`liquid-glass@${commit.slice(0, 7)}: ${Object.keys(archivos).length} archivos en ${DESTINO} (${manifiesto.podados.length} podados)`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
