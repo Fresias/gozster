@@ -28,10 +28,9 @@ async function abrirInicio(page: Page, repetibles: string[], sesiones: ReturnTyp
 
 const fila = (page: Page, id: string) => page.getByTestId(`dia-row-${id}`);
 
-test.describe("@multi-viewport GOZS-1711 · días repetibles", () => {
-  test.beforeEach(({}, info) => {
-    test.skip(!["desktop", "mobile"].includes(info.project.name), "celular y escritorio alcanzan");
-  });
+// Celular y escritorio alcanzan: sin etiqueta corre solo en `desktop` y con `@mobile` solo en `mobile`
+// (ver `grep`/`grepInvert` de los proyectos en playwright.config.ts).
+for (const etiqueta of ["", "@mobile "]) test.describe(`${etiqueta}GOZS-1711 · días repetibles`, () => {
   test.afterAll(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
   });
