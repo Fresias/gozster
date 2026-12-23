@@ -55,15 +55,7 @@ export const SECCIONES_STUDIO: readonly SeccionStudio[] = [
   { id: "agenda", ruta: "/studio/agenda", rotulo: "Agenda", grupo: "Operación", icono: Calendar, enBarraInferior: true },
   { id: "ranking", ruta: "/studio/ranking-funcional", rotulo: "Ranking", grupo: "Operación", icono: Trophy, testId: "sidebar-ranking-link" },
   { id: "cobros", ruta: "/studio/cobros", rotulo: "Cobros", grupo: "Negocio", icono: CreditCard, testId: "sidebar-cobros-link" },
-  {
-    id: "metricas",
-    ruta: "/studio/dashboard",
-    rotulo: "Métricas",
-    grupo: "Negocio",
-    icono: BarChart3,
-    testId: "sidebar-metricas-link",
-    otrasRutas: ["/studio/metricas"],
-  },
+  { id: "metricas", ruta: "/studio/dashboard", rotulo: "Métricas", grupo: "Negocio", icono: BarChart3, testId: "sidebar-metricas-link" },
   { id: "documentacion", ruta: "/studio/documentacion", rotulo: "Documentación", grupo: "Negocio", icono: FileText, testId: "sidebar-documentacion-link" },
   { id: "auditoria", ruta: "/studio/auditoria", rotulo: "Historial de cambios", grupo: "Negocio", icono: History, testId: "sidebar-auditoria-link" },
 ];

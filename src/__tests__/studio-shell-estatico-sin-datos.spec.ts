@@ -29,13 +29,16 @@ const RUTAS_STUDIO = [
   "/studio/cobros",
   "/studio/dashboard",
   "/studio/ingresos",
-  "/studio/metricas",
   "/studio/ranking-funcional",
   "/studio/rutinas",
 ] as const;
 
 /** Secciones cuyo contenido depende del entrenador: el armazón trae su esqueleto, no sus datos. */
-const CON_ESQUELETO = ["/studio/agenda", "/studio/ranking-funcional"];
+const CON_ESQUELETO: ReadonlyArray<[ruta: string, testId: string]> = [
+  ["/studio/agenda", "studio-loading-skeleton"],
+  // Con título propio, el armazón ya lleva el encabezado real de la sección (`ArmazonCargando`).
+  ["/studio/ranking-funcional", "seccion-armazon-cargando"],
+];
 /**
  * GOZS-1554 (ADR-007 T06b): secciones local-first. El armazón trae un marcador neutro, no el esqueleto:
  * en una recarga con snapshot el directorio lo reemplaza antes del primer cuadro, y el esqueleto queda
@@ -86,8 +89,8 @@ describe.runIf(hayBuild)("GOZS-1444: el armazón prerenderizado de Studio no tra
 
   it.each(CON_ESQUELETO)(
     "GIVEN un F5 en %s WHEN llega el primer byte THEN el armazón ya trae el esqueleto de la sección",
-    (ruta) => {
-      expect(htmlPrerenderizado(ruta)).toContain('data-testid="studio-loading-skeleton"');
+    (ruta, testId) => {
+      expect(htmlPrerenderizado(ruta)).toContain(`data-testid="${testId}"`);
     },
   );
 

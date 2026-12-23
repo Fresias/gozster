@@ -24,6 +24,7 @@ import { HojaBuscarStudio } from "@/components/coach/studio-shell-buscar";
 import { HojaMasStudio } from "@/components/coach/studio-shell-mas";
 import { ConfirmarBorrarDia } from "@/components/coach/routine-builder/confirmar-borrar-dia";
 import { EjerciciosLibraryTab } from "@/components/coach/ejercicios-library-tab";
+import StudioMetricasPage from "@/app/(coach)/studio/metricas/page";
 import { tituloPestanaStudio, tituloSeccionStudio } from "@/lib/secciones-studio";
 import type { Perfil } from "@/types/database.types";
 
@@ -44,13 +45,16 @@ describe("Etapa 1 · nombre de sección en la barra y en la pestaña", () => {
     const rutas = archivos(STUDIO)
       .filter((f) => path.basename(f) === "page.tsx")
       .map((f) => ({ f, ruta: `/studio/${path.relative(STUDIO, path.dirname(f))}`.replace(/\/$/, "") }));
-    for (const { ruta } of rutas) expect(tituloSeccionStudio(ruta), ruta).not.toBe("Studio");
-    for (const { f } of rutas) expect(fs.readFileSync(f, "utf8"), f).toMatch(/export (const metadata|\{[^}]*\bmetadata\b)/);
+    // `/studio/metricas` solo redirige: no tiene pantalla propia.
+    const conPantalla = rutas.filter((r) => r.ruta !== "/studio/metricas");
+    for (const { ruta } of conPantalla) expect(tituloSeccionStudio(ruta), ruta).not.toBe("Studio");
+    for (const { f } of conPantalla) expect(fs.readFileSync(f, "utf8"), f).toMatch(/export (const metadata|\{[^}]*\bmetadata\b)/);
   });
 
-  it("Historial de cambios deja de decir «Studio» y Métricas se llama igual en sus dos rutas", () => {
+  it("Historial de cambios deja de decir «Studio» y Métricas tiene una sola ruta", () => {
     expect(tituloSeccionStudio("/studio/auditoria")).toBe("Historial de cambios");
-    expect(tituloSeccionStudio("/studio/metricas")).toBe(tituloSeccionStudio("/studio/dashboard"));
+    expect(tituloSeccionStudio("/studio/dashboard")).toBe("Métricas");
+    expect(() => StudioMetricasPage()).toThrow(expect.objectContaining({ digest: expect.stringContaining("/studio/dashboard") }));
     expect(tituloPestanaStudio("/studio/cobros")).toBe("Cobros | Coach Studio GOZSter");
     expect(tituloSeccionStudio("/studio/otra")).toBe("Studio");
   });
