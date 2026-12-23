@@ -224,7 +224,7 @@ describe("GOZS-688 (E-3/E-4): Supabase CLI config, check de migraciones y docume
         {
           cwd: repoRoot,
           encoding: "utf8",
-          env: { NODE_ENV: "test", PATH: pathSinCli, SystemRoot: process.env.SystemRoot },
+          env: { HARNESS_TELEMETRY: "0", NODE_ENV: "test", PATH: pathSinCli, SystemRoot: process.env.SystemRoot },
         }
       );
       const salida = `${res.stdout}${res.stderr}`;
@@ -249,7 +249,7 @@ describe("GOZS-688 (E-3/E-4): Supabase CLI config, check de migraciones y docume
       const res = spawnSync(process.execPath, [checkScriptPath, "--remote=ref-prueba"], {
         cwd: repoRoot,
         encoding: "utf8",
-        env: { NODE_ENV: "test", PATH: pathConCli, SystemRoot: process.env.SystemRoot },
+        env: { HARNESS_TELEMETRY: "0", NODE_ENV: "test", PATH: pathConCli, SystemRoot: process.env.SystemRoot },
       });
 
       expect(res.status).toBe(1);
