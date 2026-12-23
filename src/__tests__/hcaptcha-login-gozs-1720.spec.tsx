@@ -152,6 +152,15 @@ describe("GOZS-1720 · submit y captchaToken hacia Supabase Auth", () => {
   });
 });
 
+describe("GOZS-1720 · CAPTCHA rechazado por Supabase", () => {
+  it("GIVEN Supabase responde captcha_failed WHEN se clasifica THEN es error de CAPTCHA, no de credenciales", async () => {
+    const { esErrorCaptcha } = await import("@/lib/hcaptcha");
+    expect(esErrorCaptcha({ code: "captcha_failed" })).toBe(true);
+    expect(esErrorCaptcha({ code: "invalid_credentials" })).toBe(false);
+    expect(esErrorCaptcha(null)).toBe(false);
+  });
+});
+
 async function renderLogin(sitekey?: string): Promise<string> {
   vi.resetModules();
   if (sitekey) vi.stubEnv("NEXT_PUBLIC_HCAPTCHA_SITEKEY", sitekey);

@@ -21,8 +21,10 @@ import { cerrarSesionAlumno } from "@/lib/session-scope";
 import { MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
 import {
   MENSAJE_CAPTCHA_NO_CARGO,
+  MENSAJE_CAPTCHA_RECHAZADO,
   captchaBloqueaEnvio,
   cargarHCaptcha,
+  esErrorCaptcha,
   argsSignIn,
   opcionesReset,
 } from "@/lib/hcaptcha";
@@ -214,12 +216,17 @@ function LoginForm() {
       );
       if (resetError) {
         hcaptcha.reset();
-        setError("No pudimos enviar el email. Intentá de nuevo en unos minutos.");
+        setError(
+          esErrorCaptcha(resetError)
+            ? MENSAJE_CAPTCHA_RECHAZADO
+            : "No pudimos enviar el email. Intentá de nuevo en unos minutos.",
+        );
       } else {
         // Respuesta neutra: no revela si el email existe.
         setResetEnviado(true);
       }
     } catch {
+      hcaptcha.reset();
       setError("No pudimos conectar con el servidor. Revisá tu conexión e intentá otra vez.");
     }
     setLoading(false);
@@ -238,7 +245,11 @@ function LoginForm() {
 
       if (signInError || !data.user) {
         hcaptcha.reset();
-        setError("Email o contraseña incorrectos. Verificá tus datos e intentá de nuevo.");
+        setError(
+          esErrorCaptcha(signInError)
+            ? MENSAJE_CAPTCHA_RECHAZADO
+            : "Email o contraseña incorrectos. Verificá tus datos e intentá de nuevo.",
+        );
         setLoading(false);
         return;
       }
@@ -296,6 +307,7 @@ function LoginForm() {
       // Usa replace para que el botón "Atrás" del navegador no vuelva a la pantalla de login (D-L4).
       window.location.replace(destino);
     } catch {
+      hcaptcha.reset();
       setError("No pudimos conectar con el servidor. Revisá tu conexión e intentá otra vez.");
       setLoading(false);
     }

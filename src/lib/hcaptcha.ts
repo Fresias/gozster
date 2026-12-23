@@ -46,6 +46,14 @@ export function cargarHCaptcha(
   return promesa;
 }
 
+export const MENSAJE_CAPTCHA_RECHAZADO =
+  "No pudimos validar la verificación de seguridad. Resolvela de nuevo e intentá otra vez.";
+
+/** Supabase Auth rechazó el token de CAPTCHA (vencido, inválido o ausente). */
+export function esErrorCaptcha(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "captcha_failed";
+}
+
 /** Con CAPTCHA activo, el submit exige un token resuelto. */
 export function captchaBloqueaEnvio(activo: boolean, token: string | null): boolean {
   return activo && !token;
