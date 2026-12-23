@@ -36,7 +36,7 @@ export function AuditoriaCambiosPanel({
   const hayFiltro = Boolean(filtro.entidad || filtro.accion);
 
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-6" data-testid="auditoria-cambios-panel">
+    <section className="space-y-6" data-testid="auditoria-cambios-panel">
       <PageHeader
         title="Historial de cambios"
         description={
