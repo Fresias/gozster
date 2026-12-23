@@ -278,7 +278,7 @@ async function recorrido(page: Page, info: TestInfo) {
   const m = builder(page);
   await expect(m).toBeVisible();
   await tipear(m.locator("label:has-text('Nombre de la Rutina') + input"), RUTINA.nombre);
-  await tipear(m.locator("label:has-text('Comentarios Globales') + input"), RUTINA.comentarios);
+  await tipear(m.locator("label:has-text('Comentarios y recomendaciones') + input"), RUTINA.comentarios);
   const selectEstado = m.getByTestId("routine-estado-select");
   const hayEstado = await selectEstado.isVisible();
   await chequeoBug(page, info, "bug-sin-estado-borrador", hayEstado, "el constructor debería permitir crear la rutina como BORRADOR");
@@ -334,7 +334,7 @@ async function recorrido(page: Page, info: TestInfo) {
   await item.getByTestId("rutina-acciones-btn").click();
   await page.getByRole("menuitem", { name: "Abrir" }).click();
   await expect(m.locator("label:has-text('Nombre de la Rutina') + input")).toHaveValue(RUTINA.nombre);
-  await expect(m.locator("label:has-text('Comentarios Globales') + input")).toHaveValue(RUTINA.comentarios);
+  await expect(m.locator("label:has-text('Comentarios y recomendaciones') + input")).toHaveValue(RUTINA.comentarios);
   for (const dia of RUTINA.dias) await verificarDiaEnBuilder(page, dia);
   await m.getByRole("button", { name: "Cancelar" }).click();
   await expect(m).toBeHidden();

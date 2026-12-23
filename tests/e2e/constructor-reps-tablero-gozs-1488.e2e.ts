@@ -88,7 +88,7 @@ test("GOZS-1488: el Tablero Semanal tiene las acciones de la vista diaria", asyn
 
   // Acciones de plan y de día de la vista diaria
   await expect(board.getByTestId("routine-tags-selector")).toBeVisible();
-  await expect(board.getByPlaceholder("Ej. Enfocarse en sobrecarga progresiva y control excéntrico")).toBeVisible();
+  await expect(board.getByPlaceholder("Ej.: Enfocarse en sobrecarga progresiva y control excéntrico")).toBeVisible();
   await expect(board.getByTestId("move-day-up")).toBeVisible();
   await expect(board.getByTestId("move-day-down")).toBeVisible();
 

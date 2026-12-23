@@ -83,7 +83,8 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
         const siguiente = avatares[i + 1];
         if (!siguiente) return;
         const rango = document.createRange();
-        rango.selectNodeContents(av);
+        // El texto, no la caja de `AvatarFallback`, que ocupa todo el círculo.
+        rango.selectNodeContents(document.createTreeWalker(av, NodeFilter.SHOW_TEXT).nextNode()!);
         const letras = rango.getBoundingClientRect();
         // El de la derecha pinta encima: su anillo (box-shadow) ocupa 2 px por fuera de su caja.
         const anillo = parseFloat(getComputedStyle(siguiente).boxShadow.match(/(\d+(?:\.\d+)?)px\s*$/)?.[1] ?? "0");
@@ -97,11 +98,11 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
 
   test("Inicio: la modalidad va escrita, sin letras sueltas ni leyenda", async ({ page }) => {
     await abrirInicio(page);
-    const rutina = page.getByTestId("activity-label-P").first();
-    await expect(rutina).toBeVisible();
-    await expect(rutina).toHaveText("Rutina online");
-    await expect(page.getByTestId("activity-label-F").first()).toHaveText("Funcional");
-    await expect(page.getByTestId("activity-label-B").first()).toHaveText("Boxeo");
+    const directorio = page.locator("#directorio-alumnos-body");
+    for (const modalidad of ["Funcional", "Boxeo", "Rutina online"]) {
+      await expect(directorio.getByText(modalidad).first()).toBeVisible();
+    }
+    await expect(directorio.getByText(/^[FBP]$/)).toHaveCount(0);
     await expect(page.getByTestId("activity-labels-leyenda")).toHaveCount(0);
   });
 

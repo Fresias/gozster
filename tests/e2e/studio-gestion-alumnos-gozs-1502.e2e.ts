@@ -25,7 +25,7 @@ test.describe("GOZS-1502 · Gestión de alumnos", () => {
     const n = await filas.count();
     for (let i = 0; i < n; i++) await expect(filas.nth(i).getByTestId("gestion-cuota")).toHaveText("Vencida");
 
-    const nombre = (await filas.first().locator("p").first().textContent())?.trim() ?? "";
+    const nombre = (await filas.first().locator(".s-persona__nombre").textContent())?.trim() ?? "";
     await filas.first().click();
     await expect(page.getByTestId("student-detail-header")).toContainText(nombre, { timeout: 30_000 });
 

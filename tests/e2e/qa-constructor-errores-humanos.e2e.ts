@@ -249,7 +249,7 @@ const irABiblioteca = async (page: Page) => {
 };
 const items = (page: Page) => page.getByTestId("rutina-item");
 const nombrePlan = (page: Page) => builder(page).locator("label:has-text('Nombre de la Rutina') + input");
-const comentariosPlan = (page: Page) => builder(page).locator("label:has-text('Comentarios Globales') + input");
+const comentariosPlan = (page: Page) => builder(page).locator("label:has-text('Comentarios y recomendaciones') + input");
 const errorVisible = (page: Page) => builder(page).getByTestId("save-routine-error");
 const btnGuardar = (page: Page) => builder(page).getByTestId("save-routine-to-supabase-btn");
 const campo = (page: Page, testid: string, i = 0) => builder(page).getByTestId(testid).nth(i);
