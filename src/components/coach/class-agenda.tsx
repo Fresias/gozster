@@ -46,6 +46,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -58,6 +59,7 @@ import {
 } from "@/components/ui/sheet";
 import { DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
 import { useEstaVisible } from "@/lib/seccion-visible";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import {
   ProveedorVidrio,
   StudioButton,
@@ -516,7 +518,6 @@ export function ClassAgenda({
     alumnos: Array<{ id: string; nombre: string; telefono?: string | null }>;
   } | null>(null);
   const [avisoCopiado, setAvisoCopiado] = React.useState(false);
-  const cancelDialogRef = React.useRef<HTMLDialogElement>(null);
   const studioAlumnos = useCoachStudioStore((s) => s.alumnos);
   const studioLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
   const hayMasAlumnosDirectorio = useCoachStudioStore((s) => s.hayMasAlumnosDirectorio);
@@ -533,10 +534,7 @@ export function ClassAgenda({
   }, [studioLiveDatabase, alumnosDisponibles, studioAlumnos.length, hayMasAlumnosDirectorio]);
 
   // Modal Crear Clase (única o recurrente estilo Google Calendar)
-  const createDialogRef = React.useRef<HTMLDialogElement>(null);
-  // Los <dialog> nativos se abren con showModal(): estas marcas avisan a VidrioAlAbrir que ya se abrieron.
-  const [crearVisto, setCrearVisto] = React.useState(false);
-  const [anotarVisto, setAnotarVisto] = React.useState(false);
+  const [crearAbierto, setCrearAbierto] = React.useState(false);
   const [crearActividad, setCrearActividad] = React.useState<ActividadClase>("FUNCIONAL");
   const [crearFecha, setCrearFecha] = React.useState(hoy);
   const [crearHora, setCrearHora] = React.useState("18:00");
@@ -552,7 +550,7 @@ export function ClassAgenda({
   const [crearErrorLocal, setCrearErrorLocal] = React.useState<string | null>(null);
 
   // Modal Anotar Alumno
-  const enrollDialogRef = React.useRef<HTMLDialogElement>(null);
+  const [anotarAbierto, setAnotarAbierto] = React.useState(false);
   const [alumnoSeleccionado, setAlumnoSeleccionado] = React.useState<string>("");
   const [advertenciaAnotacion, setAdvertenciaAnotacion] = React.useState<string | null>(null);
   const [requiereConfirmacion, setRequiereConfirmacion] = React.useState(false);
@@ -815,9 +813,8 @@ export function ClassAgenda({
         return;
       }
       if (
-        createDialogRef.current?.open ||
-        enrollDialogRef.current?.open ||
-        cancelDialogRef.current?.open ||
+        crearAbierto ||
+        anotarAbierto ||
         cancelDialogAbierto ||
         editDialogAbierto
       ) {
@@ -1026,7 +1023,6 @@ export function ClassAgenda({
         }
         setMotivo("");
         setCancelDialogAbierto(false);
-        cancelDialogRef.current?.close();
       }
     } finally {
       setCancelandoClase(false);
@@ -1083,7 +1079,7 @@ export function ClassAgenda({
       setCrearRecurrencia("UNICA");
       setCrearSemanas(4);
       setCrearFechaFin("");
-      createDialogRef.current?.close();
+      setCrearAbierto(false);
     } catch (err: any) {
       setCrearErrorLocal(
         err?.message || useClasesStore.getState().error || "No pudimos crear la clase.",
@@ -1097,8 +1093,7 @@ export function ClassAgenda({
     setAlumnoSeleccionado(listaAlumnos[0]?.id ?? "");
     setAdvertenciaAnotacion(null);
     setRequiereConfirmacion(false);
-    setAnotarVisto(true);
-    enrollDialogRef.current?.showModal();
+    setAnotarAbierto(true);
   };
 
   const handleVerificarAnotar = async (forzar = false) => {
@@ -1112,7 +1107,7 @@ export function ClassAgenda({
       } else {
         setAdvertenciaAnotacion(null);
         setRequiereConfirmacion(false);
-        enrollDialogRef.current?.close();
+        setAnotarAbierto(false);
       }
     } finally {
       setAnotando(false);
@@ -1343,8 +1338,7 @@ export function ClassAgenda({
               setCrearSemanas(4);
               setCrearFechaFin("");
               setCrearErrorLocal(null);
-              setCrearVisto(true);
-              createDialogRef.current?.showModal();
+              setCrearAbierto(true);
             }}
             data-testid="create-class-btn"
           >
@@ -1855,8 +1849,7 @@ export function ClassAgenda({
                       setCrearSemanas(4);
                       setCrearFechaFin("");
                       setCrearErrorLocal(null);
-                      setCrearVisto(true);
-                      createDialogRef.current?.showModal();
+                      setCrearAbierto(true);
                     }}
                   >
                     <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
@@ -1869,22 +1862,22 @@ export function ClassAgenda({
         </div>
       )}
 
-      {/* DIÁLOGO: CREAR NUEVA CLASE (K9 medio sobre <dialog> nativo, K0 c) */}
-      <dialog
-        ref={createDialogRef}
-        className="s-dialogo s-dialogo--completa m-auto w-full max-w-lg bg-card text-foreground"
-        aria-labelledby="crear-clase-titulo"
-        data-testid="create-class-dialog"
-      >
-        <VidrioAlAbrir abierto={crearVisto}>
-        <form onSubmit={handleCrearClase} className="contents">
-          <div className="s-dialogo__cab">
-            <h2 id="crear-clase-titulo" className="s-dialogo__titulo s-t-title m-0">
-              Crear nueva clase
-            </h2>
-          </div>
+      {/* DIÁLOGO: CREAR NUEVA CLASE (montado siempre; el vidrio de adentro recién al abrirlo) */}
+      <Dialog open={crearAbierto} onOpenChange={setCrearAbierto} busy={creandoClase}>
+        <DialogContent
+          forceMount
+          layout="sections"
+          fullOnMobile
+          aria-labelledby="crear-clase-titulo"
+          data-testid="create-class-dialog"
+        >
+        <VidrioAlAbrir abierto={crearAbierto}>
+        <DialogForm onSubmit={handleCrearClase}>
+          <DialogHeader>
+            <DialogTitle id="crear-clase-titulo">Crear nueva clase</DialogTitle>
+          </DialogHeader>
 
-          <div className="s-dialogo__cuerpo space-y-4">
+          <DialogBody>
             {crearErrorLocal && (
               <Alert
                 variant="destructive"
@@ -2178,49 +2171,48 @@ export function ClassAgenda({
                 ) : null
               }
             </Field>
-          </div>
+          </DialogBody>
 
-          <div className="s-dialogo__pie flex justify-end gap-2">
+          <DialogFooter>
             <StudioButton
               type="button"
               variant="outline"
-              onClick={() => createDialogRef.current?.close()}
+              onClick={() => setCrearAbierto(false)}
+              disabled={creandoClase}
             >
               Cancelar
             </StudioButton>
             <StudioButton type="submit" loading={creandoClase} data-testid="create-class-submit">
               {creandoClase
-                ? "Guardando..."
+                ? "Guardando…"
                 : crearRecurrencia === "SEMANAL"
                   ? "Crear clases"
-                  : "Guardar clase"}
+                  : "Crear clase"}
             </StudioButton>
-          </div>
-        </form>
+          </DialogFooter>
+        </DialogForm>
         </VidrioAlAbrir>
-      </dialog>
+        </DialogContent>
+      </Dialog>
 
-      {/* DIÁLOGO: ANOTAR ALUMNO (K9 chico sobre <dialog> nativo, K0 c) */}
-      <dialog
-        ref={enrollDialogRef}
-        className="s-dialogo s-dialogo--chico s-dialogo--completa m-auto w-full max-w-md bg-card text-foreground"
-        aria-labelledby="anotar-alumno-titulo"
-        onCancel={(e) => {
-          if (anotando) e.preventDefault();
-        }}
-        data-testid="enroll-student-dialog"
-      >
-        <VidrioAlAbrir abierto={anotarVisto}>
-        <div className="s-dialogo__cab">
-          <h2 id="anotar-alumno-titulo" className="s-dialogo__titulo s-t-title m-0">
-            Anotar alumno en la clase
-          </h2>
-        </div>
+      {/* DIÁLOGO: ANOTAR ALUMNO */}
+      <Dialog open={anotarAbierto} onOpenChange={setAnotarAbierto} busy={anotando}>
+        <DialogContent
+          forceMount
+          layout="sections"
+          size="sm"
+          aria-labelledby="anotar-alumno-titulo"
+          data-testid="enroll-student-dialog"
+        >
+        <VidrioAlAbrir abierto={anotarAbierto}>
+        <DialogHeader>
+          <DialogTitle id="anotar-alumno-titulo">Anotar alumno en la clase</DialogTitle>
+        </DialogHeader>
 
-        <div className="s-dialogo__cuerpo space-y-4">
-          <Field label="Seleccionar alumno">
+        <DialogBody>
+          <Field label="Alumno">
             <StudioSelect
-              aria-label="Seleccionar alumno"
+              aria-label="Alumno"
               value={alumnoSeleccionado}
               onValueChange={elegirAlumnoParaAnotar}
               options={listaAlumnos.map((a) => ({ value: a.id, label: a.nombre_completo }))}
@@ -2248,18 +2240,18 @@ export function ClassAgenda({
               icon={<AlertTriangle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
               data-testid="enroll-warning-banner"
             >
-              <AlertTitle>Advertencia de suscripción / cupo:</AlertTitle>
+              <AlertTitle>Revisá la cuota o el cupo</AlertTitle>
               <AlertDescription>{advertenciaAnotacion}</AlertDescription>
             </Alert>
           )}
-        </div>
+        </DialogBody>
 
-        <div className="s-dialogo__pie flex justify-end gap-2">
+        <DialogFooter>
           <StudioButton
             type="button"
             variant="outline"
             disabled={anotando}
-            onClick={() => enrollDialogRef.current?.close()}
+            onClick={() => setAnotarAbierto(false)}
           >
             Cancelar
           </StudioButton>
@@ -2271,7 +2263,7 @@ export function ClassAgenda({
               onClick={() => void handleVerificarAnotar(true)}
               data-testid="confirm-enroll-student-btn"
             >
-              {anotando ? "Anotando…" : "Forzar anotación"}
+              {anotando ? "Anotando…" : "Anotar igual"}
             </StudioButton>
           ) : (
             <StudioButton
@@ -2280,12 +2272,13 @@ export function ClassAgenda({
               onClick={() => void handleVerificarAnotar(false)}
               data-testid="confirm-enroll-student-btn"
             >
-              {anotando ? "Anotando…" : "Confirmar"}
+              {anotando ? "Anotando…" : "Anotar alumno"}
             </StudioButton>
           )}
-        </div>
+        </DialogFooter>
         </VidrioAlAbrir>
-      </dialog>
+        </DialogContent>
+      </Dialog>
 
       {/* SHEET LATERAL: DETALLE DE CLASE (GOZS-399) */}
       <Sheet open={sheetDetalleAbierto} onOpenChange={setSheetDetalleAbierto}>
@@ -2459,107 +2452,81 @@ export function ClassAgenda({
       </Sheet>
 
       {/* DIÁLOGO MODAL ACCESIBLE: CANCELAR CLASE (GOZS-399) */}
-      <Dialog open={cancelDialogAbierto} onOpenChange={(abierto) => !cancelandoClase && setCancelDialogAbierto(abierto)}>
-        <DialogContent
-          forceMount
-          ref={cancelDialogRef}
-          layout="sections"
-          size="sm"
-          fullOnMobile
-          aria-labelledby="cancelar-clase-titulo"
-          data-testid="cancel-class-dialog"
+      <ConfirmacionStudio
+        open={cancelDialogAbierto}
+        onOpenChange={setCancelDialogAbierto}
+        forceMount
+        fullOnMobile
+        title="¿Cancelar la clase?"
+        titleId="cancelar-clase-titulo"
+        description={
+          inscriptosClase.length === 0
+            ? "Esta clase no tiene alumnos inscriptos. Queda en la agenda tachada como cancelada, sin enviar mensajes."
+            : "Al cancelar, se anularán las reservas de todos los alumnos anotados y se les notificará por chat."
+        }
+        cancelLabel="Volver"
+        confirmLabel="Cancelar clase"
+        busyLabel="Cancelando…"
+        destructive
+        busy={cancelandoClase}
+        confirmDisabled={inscriptosClase.length > 0 && motivo.trim().length < MOTIVO_MINIMO}
+        onConfirm={() => void confirmarCancelacion()}
+        testIds={{ confirm: "confirm-cancel-class-btn" }}
+        data-testid="cancel-class-dialog"
+      >
+        {inscriptosClase.length > 0 && (
+          <Alert
+            variant="warning"
+            icon={<AlertTriangle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
+            data-testid="cancel-affected-athletes-warning"
+          >
+            Atención: {inscriptosClase.length}{" "}
+            {inscriptosClase.length === 1
+              ? "atleta inscripto se verá afectado"
+              : "atletas inscriptos se verán afectados"}{" "}
+            y recibirán aviso de cancelación.
+          </Alert>
+        )}
+
+        <Field
+          label={
+            inscriptosClase.length === 0
+              ? "Motivo o nota (opcional)"
+              : `Motivo de la cancelación (mínimo ${MOTIVO_MINIMO} caracteres)`
+          }
         >
-          <DialogHeader>
-            <DialogTitle id="cancelar-clase-titulo">
-              Cancelar clase
-            </DialogTitle>
-            <DialogDescription>
-              {inscriptosClase.length === 0
-                ? "Esta clase no tiene alumnos inscriptos. Queda en la agenda tachada como cancelada, sin enviar mensajes."
-                : "Al cancelar, se anularán las reservas de todos los alumnos anotados y se les notificará por chat."}
-            </DialogDescription>
-          </DialogHeader>
+          <Textarea
+            id="motivo-cancelacion"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            minLength={MOTIVO_MINIMO}
+            rows={3}
+            placeholder={
+              inscriptosClase.length === 0
+                ? "Opcional: motivo o nota..."
+                : "Ej.: Feriado nacional, indisposición del coach..."
+            }
+            data-testid="cancel-class-reason"
+          />
+        </Field>
 
-          <DialogBody>
-            {inscriptosClase.length > 0 && (
-              <Alert
-                variant="warning"
-                icon={<AlertTriangle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
-                data-testid="cancel-affected-athletes-warning"
-              >
-                Atención: {inscriptosClase.length}{" "}
-                {inscriptosClase.length === 1
-                  ? "atleta inscripto se verá afectado"
-                  : "atletas inscriptos se verán afectados"}{" "}
-                y recibirán aviso de cancelación.
-              </Alert>
-            )}
-
-            <Field
-              label={
-                inscriptosClase.length === 0
-                  ? "Motivo o nota (opcional)"
-                  : `Motivo de la cancelación (mínimo ${MOTIVO_MINIMO} caracteres)`
-              }
-            >
-              <Textarea
-                id="motivo-cancelacion"
-                value={motivo}
-                onChange={(e) => setMotivo(e.target.value)}
-                minLength={MOTIVO_MINIMO}
-                rows={3}
-                placeholder={
-                  inscriptosClase.length === 0
-                    ? "Opcional: motivo o nota..."
-                    : "Ej.: Feriado nacional, indisposición del coach..."
-                }
-                data-testid="cancel-class-reason"
-              />
-            </Field>
-
-            {inscriptosClase.length > 0 && (
-              <div data-testid="cancel-push-home-label">
-                <OptionCard
-                  type="checkbox"
-                  id="pushear-aviso-inicio"
-                  checked={pushearAvisoInicio}
-                  onChange={(e) => setPushearAvisoInicio(e.target.checked)}
-                  title="Pushear aviso al inicio de la app"
-                  description="Muestra la tarjeta de aviso destacada apenas el alumno abra GOZSter."
-                  data-testid="cancel-push-home-checkbox"
-                />
-              </div>
-            )}
-          </DialogBody>
-
-          <DialogFooter>
-            <StudioButton
-              type="button"
-              variant="outline"
-              disabled={cancelandoClase}
-              onClick={() => {
-                setCancelDialogAbierto(false);
-                cancelDialogRef.current?.close();
-              }}
-            >
-              Volver
-            </StudioButton>
-            <StudioButton
-              type="button"
-              variant="destructive"
-              disabled={inscriptosClase.length > 0 && motivo.trim().length < MOTIVO_MINIMO}
-              loading={cancelandoClase}
-              onClick={() => void confirmarCancelacion()}
-              data-testid="confirm-cancel-class-btn"
-            >
-              {cancelandoClase ? "Cancelando…" : "Confirmar cancelación"}
-            </StudioButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        {inscriptosClase.length > 0 && (
+          <div data-testid="cancel-push-home-label">
+            <OptionCard
+              type="checkbox"
+              id="pushear-aviso-inicio"
+              checked={pushearAvisoInicio}
+              onChange={(e) => setPushearAvisoInicio(e.target.checked)}
+              title="Pushear aviso al inicio de la app"
+              description="Muestra la tarjeta de aviso destacada apenas el alumno abra GOZSter."
+              data-testid="cancel-push-home-checkbox"
+            />
+          </div>
+        )}
+      </ConfirmacionStudio>
 
       {/* DIÁLOGO MODAL ACCESIBLE: EDITAR CLASE (GOZS-419 / GOZS-638) */}
-      <Dialog open={editDialogAbierto} onOpenChange={setEditDialogAbierto}>
+      <Dialog open={editDialogAbierto} onOpenChange={setEditDialogAbierto} busy={guardandoEdicion}>
         <DialogContent
           forceMount
           layout="sections"
@@ -2569,7 +2536,7 @@ export function ClassAgenda({
           aria-describedby="editar-clase-descripcion"
         >
           <VidrioAlAbrir abierto={editDialogAbierto}>
-          <form onSubmit={handleGuardarEdicion} className="contents">
+          <DialogForm onSubmit={handleGuardarEdicion}>
             <DialogHeader>
               <DialogTitle id="editar-clase-titulo">
                 Editar clase
@@ -2743,15 +2710,16 @@ export function ClassAgenda({
                 type="button"
                 variant="outline"
                 onClick={() => setEditDialogAbierto(false)}
+                disabled={guardandoEdicion}
                 data-testid="edit-class-cancel-btn"
               >
                 Cancelar
               </StudioButton>
               <StudioButton type="submit" loading={guardandoEdicion} data-testid="edit-class-submit">
-                {guardandoEdicion ? "Guardando..." : "Listo · Guardar cambios"}
+                {guardandoEdicion ? "Guardando…" : "Guardar cambios"}
               </StudioButton>
             </DialogFooter>
-          </form>
+          </DialogForm>
           </VidrioAlAbrir>
         </DialogContent>
       </Dialog>
@@ -2967,7 +2935,7 @@ function renderDetalleClase(
               onClick={() => extras?.onGuardarNota?.()}
               data-testid="save-class-note-btn"
             >
-              {extras?.guardandoNota ? "Guardando..." : "Guardar nota"}
+              {extras?.guardandoNota ? "Guardando…" : "Guardar nota"}
             </StudioButton>
           </div>
         </div>

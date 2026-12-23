@@ -37,6 +37,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -76,14 +77,7 @@ import { Progress } from "@/components/ui/progress";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { useAlCambiarVisibilidad, useEstaVisible } from "@/lib/seccion-visible";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetFooter,
-} from "@/components/ui/sheet";
+import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registrar-pago-hoja";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -98,25 +92,18 @@ import {
 } from "@/lib/kpis-negocio";
 import type { IngresosMensuales } from "@/lib/kpi-anual";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { MONTO_OCULTO, MontoOculto } from "@/components/coach/monto-oculto";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 
-function useRetornarFoco() {
-  const ref = React.useRef<HTMLElement | null>(null);
-  const guardar = React.useCallback(() => {
-    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
-      ref.current = document.activeElement;
-    }
-  }, []);
-  const restaurar = React.useCallback(() => {
-    const el = ref.current;
-    ref.current = null;
-    if (el && typeof document !== "undefined" && document.body.contains(el)) {
-      requestAnimationFrame(() => el.focus());
-    }
-  }, []);
-  return { guardar, restaurar };
-}
+const TEST_IDS_PAGO = {
+  monto: "input-pago-monto",
+  transferencia: "medio-transferencia-btn",
+  efectivo: "medio-efectivo-btn",
+  nota: "input-pago-notas",
+  cancelar: "cancelar-pago-btn",
+  confirmar: "confirmar-pago-submit-btn",
+} as const;
 
 export { esCobroVencido };
 
@@ -338,35 +325,18 @@ export function CobrosPanel({
 
   const planesActivos = React.useMemo(() => planes.filter((p) => p.activo !== false), [planes]);
 
-  // Modales de planes y diálogos K9 (estado controlado + retorno de foco)
+  // Modales de planes y diálogos K9 (el retorno de foco lo resuelve la ventana)
   const [planesAbierto, setPlanesAbierto] = React.useState(false);
   const [planFormAbierto, setPlanFormAbierto] = React.useState(false);
   const [guardandoPlan, setGuardandoPlan] = React.useState(false);
   const [eliminarPlanAbierto, setEliminarPlanAbierto] = React.useState(false);
   const [reciboAbierto, setReciboAbierto] = React.useState(false);
 
-  const focoPlanes = useRetornarFoco();
-  const focoPlanForm = useRetornarFoco();
-  const focoEliminarPlan = useRetornarFoco();
-  const focoRecibo = useRetornarFoco();
-  const focoKpiAnual = useRetornarFoco();
-  const focoAsignarPlan = useRetornarFoco();
-
-  const cambiarPlanes = (abierto: boolean) => {
-    setPlanesAbierto(abierto);
-    if (!abierto) focoPlanes.restaurar();
-  };
-
-  const cambiarPlanForm = (abierto: boolean) => {
-    setPlanFormAbierto(abierto);
-    if (!abierto) focoPlanForm.restaurar();
-  };
 
   const cambiarRecibo = (abierto: boolean) => {
     setReciboAbierto(abierto);
     if (!abierto) {
       setComprobanteActivo(null);
-      focoRecibo.restaurar();
     }
   };
 
@@ -381,17 +351,14 @@ export function CobrosPanel({
   }, [planParaEliminar, tieneContratacionesActivas, contratacionesStudio]);
 
   const abrirModalEliminarPlan = (plan: PlanMembresiaConVigencia) => {
-    focoEliminarPlan.guardar();
     setPlanParaEliminar(plan);
     setErrorEliminarPlan(null);
     setEliminarPlanAbierto(true);
   };
 
   const cerrarModalEliminarPlan = () => {
+    // El plan queda cargado: si se vaciara acá, la pregunta cambiaría durante la animación de salida.
     setEliminarPlanAbierto(false);
-    setPlanParaEliminar(null);
-    setErrorEliminarPlan(null);
-    focoEliminarPlan.restaurar();
   };
 
   const handleConfirmarEliminarPlan = async () => {
@@ -405,7 +372,7 @@ export function CobrosPanel({
       if (err instanceof Error) {
         setErrorEliminarPlan(err.message);
       } else {
-        setErrorEliminarPlan("Error al eliminar el plan.");
+        setErrorEliminarPlan("No pudimos eliminar el plan. Intentá de nuevo.");
       }
     } finally {
       setEliminandoPlan(false);
@@ -427,25 +394,21 @@ export function CobrosPanel({
   const [alumnoParaAsignar, setAlumnoParaAsignar] = React.useState<CobroItem | null>(null);
 
   const abrirAsignarPlan = (row: CobroItem) => {
-    focoAsignarPlan.guardar();
     setAlumnoParaAsignar(row);
   };
 
   const cerrarAsignarPlan = () => {
     setAlumnoParaAsignar(null);
-    focoAsignarPlan.restaurar();
   };
 
   const hoyIso = React.useMemo(() => claveDia(new Date()), []);
   const fechaMinimaManana = React.useMemo(() => sumarUnDiaIso(hoyIso), [hoyIso]);
 
   const abrirModalGestionPlanes = () => {
-    focoPlanes.guardar();
     setPlanesAbierto(true);
   };
 
   const abrirModalCrearPlan = () => {
-    focoPlanForm.guardar();
     setPlanEnEdicion(null);
     setPlanNombre("");
     setPlanActividad("FUNCIONAL");
@@ -459,7 +422,6 @@ export function CobrosPanel({
   };
 
   const abrirModalEditarPlan = (plan: PlanMembresiaConVigencia) => {
-    focoPlanForm.guardar();
     setPlanEnEdicion(plan);
     setPlanNombre(plan.nombre);
     const act =
@@ -507,7 +469,7 @@ export function CobrosPanel({
           notas: planNotas.trim() || null,
         });
       }
-      cambiarPlanForm(false);
+      setPlanFormAbierto(false);
     } catch (err: unknown) {
       if (err instanceof Error) {
         setErrorFechaVigencia(err.message);
@@ -525,15 +487,7 @@ export function CobrosPanel({
     if (initialCobroSeleccionado) return initialCobroSeleccionado;
     return cobros.find((c) => c.estado === "VENCIDO" || c.estado === "PENDIENTE") ?? cobros[0] ?? null;
   });
-  const [pagoMonto, setPagoMonto] = React.useState<number | "">(() => {
-    if (initialCobroSeleccionado) return initialCobroSeleccionado.monto;
-    const initialItem = cobros.find((c) => c.estado === "VENCIDO" || c.estado === "PENDIENTE") ?? cobros[0];
-    return initialItem?.monto ?? 0;
-  });
-  const [pagoMedio, setPagoMedio] = React.useState<"TRANSFERENCIA" | "EFECTIVO" | "">("TRANSFERENCIA");
-  const [pagoFecha, setPagoFecha] = React.useState<string>(() => hoyIso);
-  const [pagoNotas, setPagoNotas] = React.useState("");
-  const [formEnviado, setFormEnviado] = React.useState(false);
+  const [errorPago, setErrorPago] = React.useState<string | null>(null);
   const ultimoTriggerRef = React.useRef<HTMLElement | null>(null);
 
   // Optimistic deltas para actualización reactiva inmediata de KPIs superiores
@@ -553,7 +507,6 @@ export function CobrosPanel({
   };
   const cambiarKpiAnual = (abierto: boolean) => {
     setKpiAnualAbierto(abierto);
-    if (!abierto) focoKpiAnual.restaurar();
   };
 
   const [filtroActividad, setFiltroActividad] = React.useState<ActividadKpi>(
@@ -825,11 +778,7 @@ export function CobrosPanel({
       ultimoTriggerRef.current = triggerEl;
     }
     setCobroSeleccionado(item);
-    setPagoMonto(item.monto);
-    setPagoMedio("TRANSFERENCIA");
-    setPagoFecha(claveDia(new Date()));
-    setPagoNotas(item.notaDescuento || "");
-    setFormEnviado(false);
+    setErrorPago(null);
     setSheetPagoAbierto(true);
   };
 
@@ -868,15 +817,10 @@ export function CobrosPanel({
     }
   };
 
-  const handleConfirmarPago = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormEnviado(true);
+  const handleConfirmarPago = async (valores: ValoresPago) => {
     if (!cobroSeleccionado) return;
-
-    const montoNum = Number(pagoMonto);
-    if (montoNum <= 0 || isNaN(montoNum) || !pagoMedio || !pagoFecha) {
-      return;
-    }
+    const montoNum = valores.monto;
+    setErrorPago(null);
 
     try {
       const contratacionId = cobroSeleccionado.contratacionId;
@@ -887,9 +831,9 @@ export function CobrosPanel({
         cobroId: cobroSeleccionado.id,
         monto: montoNum,
         montoLista: cobroSeleccionado.montoLista ?? cobroSeleccionado.monto,
-        medioPago: pagoMedio,
-        notas: pagoNotas.trim() || undefined,
-        fechaPago: pagoFecha,
+        medioPago: valores.medio,
+        notas: valores.nota,
+        fechaPago: valores.fecha,
       });
 
       // Mutación optimista reactiva de KPIs
@@ -906,7 +850,8 @@ export function CobrosPanel({
       retornarFocoAFila(contratacionId);
       setReciboAbierto(true);
     } catch {
-      // Error manejado en store
+      // El detalle queda en el aviso de la página (store); acá, el motivo a la vista en la hoja abierta.
+      setErrorPago("No pudimos registrar el pago. Revisá tu conexión e intentá de nuevo.");
     }
   };
 
@@ -927,7 +872,6 @@ export function CobrosPanel({
   const abrirComprobante = (contratacionId: string) => {
     const rec = obtenerComprobante(contratacionId);
     if (rec) {
-      focoRecibo.guardar();
       setComprobanteActivo(rec);
       setReciboAbierto(true);
     }
@@ -1321,7 +1265,6 @@ export function CobrosPanel({
                 variant="link"
                 size="sm"
                 onClick={() => {
-                  focoKpiAnual.guardar();
                   setKpiAnualAbierto(true);
                 }}
                 data-testid="btn-abrir-kpi-anual"
@@ -1595,211 +1538,29 @@ export function CobrosPanel({
       )}
 
       {/* PANEL LATERAL: REGISTRAR PAGO (GOZS-398) */}
-      <Sheet open={sheetPagoAbierto} onOpenChange={handleSheetPagoOpenChange}>
-        <SheetContent
-          side="right"
-          data-testid="registrar-pago-dialog"
-          aria-labelledby="registrar-pago-titulo"
-        >
-          {cobroSeleccionado && (
-            <form onSubmit={handleConfirmarPago} className="space-y-4" data-testid="sheet-registrar-pago-form" noValidate>
-              <SheetHeader>
-                <SheetTitle id="registrar-pago-titulo">
-                  Registrar Pago de Cuota
-                </SheetTitle>
-                <SheetDescription className="s-t-sec">
-                  Formulario lateral para registrar cobro y actualizar estado y métricas.
-                </SheetDescription>
-              </SheetHeader>
-
-              <div className="s-bloque space-y-1" data-testid="pago-alumno-resumen">
-                <p className="s-t-body text-foreground">
-                  <span className="s-t-sec text-muted-foreground">Alumno:</span>{" "}
-                  <span className="s-t-strong">{cobroSeleccionado.alumnoNombre}</span>
-                </p>
-                <p className="s-t-body text-foreground">
-                  <span className="s-t-sec text-muted-foreground">Servicio:</span>{" "}
-                  <span className="s-t-strong">{cobroSeleccionado.servicioNombre}</span>
-                </p>
-                <p className="s-t-sec text-muted-foreground">
-                  Ciclo anclado al día {cobroSeleccionado.diaVencimiento} de cada mes.
-                </p>
-              </div>
-
-              <Field label="Monto a abonar ($ ARS)" htmlFor="input-pago-monto" required>
-                {() => (
-                  <>
-                    <Input
-                      id="input-pago-monto"
-                      type="number"
-                      variant="numeric"
-                      required
-                      min="1"
-                      step="100"
-                      value={pagoMonto}
-                      onChange={(e) => setPagoMonto(e.target.value === "" ? "" : Number(e.target.value))}
-                      invalid={pagoMonto === "" || Number(pagoMonto) <= 0}
-                      aria-invalid={pagoMonto === "" || Number(pagoMonto) <= 0}
-                      aria-describedby={
-                        pagoMonto === "" || Number(pagoMonto) <= 0 ? "error-pago-monto" : undefined
-                      }
-                      data-testid="input-pago-monto"
-                      autoFocus
-                    />
-                    {(pagoMonto === "" || Number(pagoMonto) <= 0) && (
-                      <p
-                        id="error-pago-monto"
-                        role="alert"
-                        aria-live="polite"
-                        className="s-field__error"
-                        data-testid="error-pago-monto"
-                      >
-                        <AlertCircle className="s-ic s-ic-16" />
-                        <span>El monto debe ser mayor a 0</span>
-                      </p>
-                    )}
-                  </>
-                )}
-              </Field>
-
-              {Number(pagoMonto) > 0 &&
-                Number(pagoMonto) < (cobroSeleccionado.montoLista ?? cobroSeleccionado.monto) && (
-                  <Alert
-                    variant="default"
-                    role="status"
-                    icon={<Tag className="s-ic s-ic-16" />}
-                    data-testid="aviso-descuento-detectado"
-                  >
-                    <p className="s-aviso__titulo">
-                      Descuento detectado: -{formatearDinero((cobroSeleccionado.montoLista ?? cobroSeleccionado.monto) - Number(pagoMonto))}
-                    </p>
-                    <p className="s-aviso__desc">
-                      El monto a abonar es menor al precio de lista ({formatearDinero(cobroSeleccionado.montoLista ?? cobroSeleccionado.monto)}). Se registrará con indicador &apos;N&apos; y la nota en el listado.
-                    </p>
-                  </Alert>
-                )}
-
-              <div className="s-field">
-                <span className="s-field__rotulo" id="pago-medio-rotulo">
-                  Medio de Pago{" "}
-                  <span className="s-field__req" aria-hidden="true" />
-                </span>
-                <OptionCardGroup columns={2} aria-labelledby="pago-medio-rotulo">
-                  <OptionCard
-                    name="pago-medio"
-                    checked={pagoMedio === "TRANSFERENCIA"}
-                    aria-checked={pagoMedio === "TRANSFERENCIA"}
-                    onChange={() => setPagoMedio("TRANSFERENCIA")}
-                    onClick={() => {
-                      if (pagoMedio === "TRANSFERENCIA") setPagoMedio("");
-                    }}
-                    data-testid="medio-transferencia-btn"
-                    title="Transferencia"
-                    description="CBU / Alias / MP"
-                  />
-                  <OptionCard
-                    name="pago-medio"
-                    checked={pagoMedio === "EFECTIVO"}
-                    aria-checked={pagoMedio === "EFECTIVO"}
-                    onChange={() => setPagoMedio("EFECTIVO")}
-                    onClick={() => {
-                      if (pagoMedio === "EFECTIVO") setPagoMedio("");
-                    }}
-                    data-testid="medio-efectivo-btn"
-                    title="Efectivo"
-                    description="En gimnasio"
-                  />
-                </OptionCardGroup>
-                {!pagoMedio && (
-                  <p
-                    id="error-pago-medio"
-                    role="alert"
-                    aria-live="polite"
-                    className="s-field__error"
-                    data-testid="error-pago-medio"
-                  >
-                    <AlertCircle className="s-ic s-ic-16" />
-                    <span>Debe seleccionar un método de pago</span>
-                  </p>
-                )}
-              </div>
-
-              <Field label="Fecha de cobro" htmlFor="input-pago-fecha" required>
-                {() => (
-                  <>
-                    <Input
-                      id="input-pago-fecha"
-                      type="date"
-                      required
-                      value={pagoFecha}
-                      onChange={(e) => setPagoFecha(e.target.value)}
-                      invalid={!pagoFecha}
-                      aria-invalid={!pagoFecha}
-                      aria-describedby={!pagoFecha ? "error-pago-fecha" : undefined}
-                      data-testid="input-pago-fecha"
-                    />
-                    {!pagoFecha && (
-                      <p
-                        id="error-pago-fecha"
-                        role="alert"
-                        aria-live="polite"
-                        className="s-field__error"
-                        data-testid="error-pago-fecha"
-                      >
-                        <AlertCircle className="s-ic s-ic-16" />
-                        <span>Debe seleccionar la fecha de cobro</span>
-                      </p>
-                    )}
-                  </>
-                )}
-              </Field>
-
-              <Field label="Notas / Referencia interna" optional>
-                <Input
-                  type="text"
-                  value={pagoNotas}
-                  onChange={(e) => setPagoNotas(e.target.value)}
-                  placeholder="Ej.: Banco Galicia, comprobante #84912"
-                  data-testid="input-pago-notas"
-                />
-              </Field>
-
-              <p className="s-t-sec text-subtle-foreground flex items-start gap-2">
-                <Info className="s-ic s-ic-16 shrink-0" />
-                <span>
-                  Al confirmar, el entrenador valida manualmente el pago. Se renovará la
-                  cuota conservando el día {cobroSeleccionado.diaVencimiento} de corte.
-                </span>
-              </p>
-
-              <SheetFooter className="border-border">
-                <StudioButton
-                  variant="ghost"
-                  type="button"
-                  onClick={() => handleSheetPagoOpenChange(false)}
-                  data-testid="cancelar-pago-btn"
-                >
-                  Cancelar
-                </StudioButton>
-                <StudioButton
-                  type="submit"
-                  loading={accionEnCurso === cobroSeleccionado.contratacionId}
-                  disabled={
-                    pagoMonto === "" ||
-                    Number(pagoMonto) <= 0 ||
-                    !pagoMedio ||
-                    !pagoFecha ||
-                    accionEnCurso === cobroSeleccionado.contratacionId
-                  }
-                  data-testid="confirmar-pago-submit-btn"
-                >
-                  Confirmar Pago
-                </StudioButton>
-              </SheetFooter>
-            </form>
-          )}
-        </SheetContent>
-      </Sheet>
+      <RegistrarPagoHoja
+        open={sheetPagoAbierto}
+        onOpenChange={handleSheetPagoOpenChange}
+        pago={
+          cobroSeleccionado && {
+            alumnoNombre: cobroSeleccionado.alumnoNombre,
+            concepto: cobroSeleccionado.servicioNombre,
+            diaVencimiento: cobroSeleccionado.diaVencimiento,
+            monto: cobroSeleccionado.monto,
+            montoLista: cobroSeleccionado.montoLista,
+            nota: cobroSeleccionado.notaDescuento,
+          }
+        }
+        guardando={cobroSeleccionado !== null && accionEnCurso === cobroSeleccionado.contratacionId}
+        error={errorPago}
+        onConfirmar={(valores) => void handleConfirmarPago(valores)}
+        formatearDinero={formatearDinero}
+        conFecha
+        conNota
+        tituloId="registrar-pago-titulo"
+        testIds={TEST_IDS_PAGO}
+        data-testid="registrar-pago-dialog"
+      />
 
       {/* DIÁLOGO: COMPROBANTE / RECIBO INTERNO (NO FISCAL) */}
       <Dialog open={reciboAbierto} onOpenChange={cambiarRecibo}>
@@ -1865,20 +1626,16 @@ export function CobrosPanel({
               </DialogBody>
 
               <DialogFooter>
+                <StudioButton type="button" variant="outline" onClick={() => cambiarRecibo(false)}>
+                  Cerrar
+                </StudioButton>
                 <StudioButton
-                  variant="outline"
                   type="button"
                   onClick={() => {
                     if (typeof window !== "undefined") window.print();
                   }}
                 >
                   Imprimir recibo
-                </StudioButton>
-                <StudioButton
-                  type="button"
-                  onClick={() => cambiarRecibo(false)}
-                >
-                  Cerrar
                 </StudioButton>
               </DialogFooter>
             </>
@@ -1887,7 +1644,7 @@ export function CobrosPanel({
       </Dialog>
 
       {/* DIÁLOGO: GESTIÓN DE PLANES */}
-      <Dialog open={planesAbierto} onOpenChange={cambiarPlanes}>
+      <Dialog open={planesAbierto} onOpenChange={setPlanesAbierto}>
         <DialogContent
           forceMount
           layout="sections"
@@ -2001,7 +1758,7 @@ export function CobrosPanel({
           </DialogBody>
 
           <DialogFooter>
-            <StudioButton type="button" variant="outline" onClick={() => cambiarPlanes(false)}>
+            <StudioButton type="button" variant="outline" onClick={() => setPlanesAbierto(false)}>
               Cerrar
             </StudioButton>
           </DialogFooter>
@@ -2009,7 +1766,7 @@ export function CobrosPanel({
       </Dialog>
 
       {/* DIÁLOGO: CREAR O MODIFICAR PLAN */}
-      <Dialog open={planFormAbierto} onOpenChange={(abierto) => !guardandoPlan && cambiarPlanForm(abierto)}>
+      <Dialog open={planFormAbierto} onOpenChange={setPlanFormAbierto} busy={guardandoPlan}>
         <DialogContent
           forceMount
           layout="sections"
@@ -2024,7 +1781,7 @@ export function CobrosPanel({
             </DialogTitle>
           </DialogHeader>
 
-          <form onSubmit={handleGuardarPlan} className="contents">
+          <DialogForm onSubmit={handleGuardarPlan}>
             <DialogBody className="space-y-4">
               {/* Cartel de aviso de vigencia futura */}
               <Alert
@@ -2176,89 +1933,51 @@ export function CobrosPanel({
                 type="button"
                 variant="outline"
                 disabled={guardandoPlan}
-                onClick={() => cambiarPlanForm(false)}
+                onClick={() => setPlanFormAbierto(false)}
                 data-testid="btn-cancelar-plan"
               >
                 Cancelar
               </StudioButton>
               <StudioButton type="submit" loading={guardandoPlan} data-testid="btn-guardar-plan">
-                {guardandoPlan ? "Guardando…" : "Guardar Plan"}
+                {guardandoPlan ? "Guardando…" : "Guardar plan"}
               </StudioButton>
             </DialogFooter>
-          </form>
+          </DialogForm>
         </DialogContent>
       </Dialog>
 
       {/* DIÁLOGO: CONFIRMAR ELIMINACIÓN DE PLAN (GOZS-420) */}
-      <Dialog open={eliminarPlanAbierto} onOpenChange={(abierto) => !abierto && cerrarModalEliminarPlan()}>
-        <DialogContent
-          forceMount
-          role="alertdialog"
-          layout="sections"
-          size="sm"
-          aria-labelledby="eliminar-plan-titulo"
-          aria-describedby="eliminar-plan-descripcion"
-          data-testid="dialog-eliminar-plan"
-        >
-          <DialogHeader>
-            <DialogTitle id="eliminar-plan-titulo">
-              {planParaEliminar
-                ? `¿Estás seguro de eliminar el plan ${planParaEliminar.nombre}?`
-                : "¿Estás seguro de eliminar el plan?"}
-            </DialogTitle>
-            <DialogDescription id="eliminar-plan-descripcion">
-              {planTieneAlumnosActivos
-                ? "Este plan no puede ser eliminado mientras tenga alumnos con contrataciones activas."
-                : "Esta acción desactivará el plan del catálogo y ya no estará disponible para nuevas asignaciones."}
-            </DialogDescription>
-          </DialogHeader>
-
-          {(planTieneAlumnosActivos || errorEliminarPlan) && (
-            <DialogBody className="space-y-3">
-              {planTieneAlumnosActivos && (
-                <Alert
-                  variant="destructive"
-                  icon={<AlertTriangle className="s-ic s-ic-16" />}
-                  data-testid="alerta-plan-con-contrataciones"
-                >
-                  No es posible eliminar el plan porque cuenta con alumnos con contrataciones activas.
-                </Alert>
-              )}
-
-              {errorEliminarPlan && (
-                <Alert
-                  variant="destructive"
-                  icon={<AlertTriangle className="s-ic s-ic-16" />}
-                  data-testid="alerta-error-eliminar-plan"
-                >
-                  {errorEliminarPlan}
-                </Alert>
-              )}
-            </DialogBody>
-          )}
-
-          <DialogFooter>
-            <StudioButton
-              type="button"
-              variant="outline"
-              onClick={cerrarModalEliminarPlan}
-              data-testid="btn-cancelar-eliminar-plan"
-            >
-              Cancelar
-            </StudioButton>
-            <StudioButton
-              type="button"
-              variant="destructive"
-              loading={eliminandoPlan}
-              disabled={planTieneAlumnosActivos || eliminandoPlan}
-              onClick={handleConfirmarEliminarPlan}
-              data-testid="btn-confirmar-eliminar-plan"
-            >
-              {eliminandoPlan ? "Eliminando..." : "Eliminar"}
-            </StudioButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmacionStudio
+        open={eliminarPlanAbierto}
+        onOpenChange={(abierto) => !abierto && cerrarModalEliminarPlan()}
+        forceMount
+        title={planParaEliminar ? `¿Estás seguro de eliminar el plan ${planParaEliminar.nombre}?` : "¿Estás seguro de eliminar el plan?"}
+        titleId="eliminar-plan-titulo"
+        description={
+          planTieneAlumnosActivos
+            ? undefined
+            : "Sale del catálogo y ya no se puede asignar. Los pagos registrados se conservan."
+        }
+        confirmLabel="Eliminar plan"
+        busyLabel="Eliminando…"
+        destructive
+        busy={eliminandoPlan}
+        confirmDisabled={planTieneAlumnosActivos}
+        error={errorEliminarPlan}
+        onConfirm={() => void handleConfirmarEliminarPlan()}
+        testIds={{
+          cancel: "btn-cancelar-eliminar-plan",
+          confirm: "btn-confirmar-eliminar-plan",
+          error: "alerta-error-eliminar-plan",
+        }}
+        data-testid="dialog-eliminar-plan"
+      >
+        {planTieneAlumnosActivos ? (
+          <Alert variant="warning" data-testid="alerta-plan-con-contrataciones">
+            No se puede eliminar: hay alumnos con este plan activo.
+          </Alert>
+        ) : null}
+      </ConfirmacionStudio>
 
       {/* DIÁLOGO: KPI ANUAL DE INGRESOS (Enero a Diciembre y desagregado por actividad) */}
       <Dialog open={kpiAnualAbierto} onOpenChange={cambiarKpiAnual}>
@@ -2480,6 +2199,7 @@ export function CobrosPanel({
               <DialogFooter>
                 <StudioButton
                   type="button"
+                  variant="outline"
                   onClick={() => cambiarKpiAnual(false)}
                   data-testid="btn-cerrar-modal-kpi-anual"
                 >

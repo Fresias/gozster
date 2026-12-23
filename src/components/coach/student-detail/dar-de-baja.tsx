@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton } from "@/components/coach/glass";
 import { IconButton } from "@/components/ui/icon-button";
 import { Archive, Check, HelpCircle, Loader2 } from "@/components/ui/icons";
@@ -236,59 +236,31 @@ export function DarDeBajaDialog({ open, onOpenChange, nombre, onConfirmar }: Dar
   };
 
   return (
-    <Dialog open={open} onOpenChange={(abrir) => (abrir || !isSaving) && onOpenChange(abrir)}>
-      <DialogContent
-        size="sm"
-        hideClose
-        dismissible={!isSaving}
-        aria-labelledby="dar-baja-titulo"
-        data-testid="dar-baja-dialog"
-        className="max-w-md"
-      >
-        <div className="flex items-start gap-1">
-          <h2
-            id="dar-baja-titulo"
-            className="min-w-0 break-words text-lg font-bold tracking-tight text-foreground"
-          >
-            ¿Dar de baja a {nombre}?
-          </h2>
+    <ConfirmacionStudio
+      open={open}
+      onOpenChange={onOpenChange}
+      title={
+        <span className="flex items-start gap-1">
+          <span className="min-w-0 break-words">¿Dar de baja a {nombre}?</span>
           <InfoTipBaja />
-        </div>
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-danger-soft-foreground" data-testid="dar-baja-error">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <StudioButton
-            type="button"
-            variant="outline"
-            autoFocus
-            disabled={isSaving}
-            onClick={() => onOpenChange(false)}
-            data-testid="dar-baja-cancelar"
-          >
-            Cancelar
-          </StudioButton>
-          <StudioButton
-            type="button"
-            variant="destructive"
-            disabled={isSaving}
-            onClick={confirmar}
-            data-testid="dar-baja-confirmar"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Dando de baja…
-              </>
-            ) : (
-              "Dar de baja"
-            )}
-          </StudioButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </span>
+      }
+      titleId="dar-baja-titulo"
+      icon={<Archive className="s-ic s-ic-20" />}
+      confirmLabel="Dar de baja"
+      busyLabel={
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Dando de baja…
+        </>
+      }
+      destructive
+      busy={isSaving}
+      error={error}
+      onConfirm={() => void confirmar()}
+      testIds={{ cancel: "dar-baja-cancelar", confirm: "dar-baja-confirmar", error: "dar-baja-error" }}
+      data-testid="dar-baja-dialog"
+    />
   );
 }
 

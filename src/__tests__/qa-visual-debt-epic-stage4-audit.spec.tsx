@@ -170,8 +170,8 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
       expect(studentDetail).toContain('data-testid="ficha-actividad-detalle"');
       expect(studentDetail).toContain('data-testid="plan-membresia-detalle"');
       expect(studentDetail).toContain('data-testid="plan-membresia-notas"');
-      expect(studentDetail).toContain('data-testid="input-monto-pago"');
-      expect(studentDetail).toContain('data-testid="btn-medio-transferencia"');
+      expect(studentDetail).toContain('monto: "input-monto-pago"');
+      expect(studentDetail).toContain('transferencia: "btn-medio-transferencia"');
       expect(athleteClasses).toContain('data-testid="renewal-period-banner"');
     });
 

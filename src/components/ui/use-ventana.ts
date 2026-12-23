@@ -55,21 +55,27 @@ export function useRetornoFoco(
 export interface VentanaContextValue {
   /** Guardando: la ventana no se cierra y su formulario no se envía. */
   ocupado: boolean;
-  /** Id que toma el título si no trae uno propio. */
+  /** Id que toma el título si no trae uno propio: la ventana ya se nombra con él. */
   tituloId: string;
-  /** El título se anuncia al montarse: la ventana lo usa de nombre accesible. */
-  registrarTitulo: (id: string | null) => void;
+  /** Un título con id propio lo avisa, salvo que la ventana ya tenga su nombre. */
+  registrarTitulo?: (id: string | null) => void;
 }
 
 /** Lo que una ventana (`Dialog` o `Sheet`) comparte con sus partes. */
 export const VentanaContext = React.createContext<VentanaContextValue | null>(null);
 
-/** Nombre accesible automático: el del título de adentro, salvo que se pase uno a mano. */
-export function useNombreVentana(ocupado: boolean): { valor: VentanaContextValue; tituloId: string | undefined } {
+/**
+ * Nombre accesible automático: el del título de adentro. Con `nombrePropio` (la ventana trae su
+ * `aria-label` o `aria-labelledby`) no hace falta que el título avise nada ni redibujar la ventana.
+ */
+export function useNombreVentana(ocupado: boolean, nombrePropio: boolean): { valor: VentanaContextValue; tituloId: string } {
   const tituloId = `${React.useId()}-titulo`;
-  const [registrado, registrarTitulo] = React.useState<string | null>(null);
-  const valor = React.useMemo(() => ({ ocupado, tituloId, registrarTitulo }), [ocupado, tituloId]);
-  return { valor, tituloId: registrado ?? undefined };
+  const [registrado, setRegistrado] = React.useState<string | null>(null);
+  const valor = React.useMemo(
+    () => ({ ocupado, tituloId, registrarTitulo: nombrePropio ? undefined : setRegistrado }),
+    [ocupado, tituloId, nombrePropio],
+  );
+  return { valor, tituloId: registrado ?? tituloId };
 }
 
 /** Id del título: el propio o el que le da la ventana. */
@@ -78,10 +84,10 @@ export function useTituloVentana(idPropio?: string): string | undefined {
   const id = idPropio ?? ventana?.tituloId;
   const registrar = ventana?.registrarTitulo;
   useEfectoTemprano(() => {
-    if (!registrar || !id) return;
-    registrar(id);
+    if (!registrar || !idPropio) return;
+    registrar(idPropio);
     return () => registrar(null);
-  }, [registrar, id]);
+  }, [registrar, idPropio]);
   return id;
 }
 
@@ -93,12 +99,13 @@ export type FormularioVentanaProps = React.FormHTMLAttributes<HTMLFormElement>;
  */
 export function useEnvioVentana(onSubmit?: React.FormEventHandler<HTMLFormElement>) {
   const ocupado = React.useContext(VentanaContext)?.ocupado ?? false;
-  const enviar: React.FormEventHandler<HTMLFormElement> = (e) => {
+  const enviar = (e: Parameters<React.FormEventHandler<HTMLFormElement>>[0]): void => {
     if (ocupado) {
       e.preventDefault();
       return;
     }
-    onSubmit?.(e);
+    // Se devuelve lo que devuelva el manejador (suele ser una promesa) para poder esperarlo.
+    return onSubmit?.(e);
   };
   return { ocupado, enviar };
 }

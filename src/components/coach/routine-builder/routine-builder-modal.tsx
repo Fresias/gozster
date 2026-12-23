@@ -43,7 +43,6 @@ import {
 } from "@/components/ui/icons";
 import { Segmented } from "@/components/ui/segmented";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
-import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { copiarDiaARutina, guardarRutinaConArbol, type RutinaGuardada } from "@/services/rutinas-service";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
@@ -71,7 +70,7 @@ import {
   TEXTO_RUTINA_CON_ARCHIVADOS,
 } from "@/lib/catalogo-ejercicios-v12";
 import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ConfirmarDescarte } from "@/components/coach/confirmaciones";
 import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
 import { ConfirmarBorrarDia } from "./confirmar-borrar-dia";
 import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
@@ -606,7 +605,6 @@ function RoutineBuilderEditor({
     !saveSuccess &&
     JSON.stringify([planName, comentarios, selectedTags, days]) !== baselineRef.current;
 
-  useVolverFoco(isOpen && !embedded);
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -2351,15 +2349,11 @@ function RoutineBuilderEditor({
   const diaABorrar = confirmacion?.tipo === "borrar-dia" ? days[confirmacion.index] : undefined;
   const confirmaciones = (
     <>
-      <ConfirmDialog
+      <ConfirmarDescarte
         open={confirmacion?.tipo === "salir"}
-        onOpenChange={(abierto) => !abierto && setConfirmacion(null)}
-        title="¿Descartar los cambios?"
-        description="Tenés cambios sin guardar en esta rutina. Si salís ahora, se pierden."
-        cancelLabel="Seguir editando"
-        confirmLabel="Descartar y salir"
-        destructive
-        onConfirm={() => {
+        onSeguir={() => setConfirmacion(null)}
+        descripcion="Tenés cambios sin guardar en esta rutina. Si salís ahora, se pierden."
+        onDescartar={() => {
           const porAtras = confirmacion?.tipo === "salir" && confirmacion.desdeAtras;
           setConfirmacion(null);
           if (porAtras && salirPorAtrasRef.current) salirPorAtrasRef.current();

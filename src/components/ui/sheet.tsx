@@ -2,6 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "./icons";
 import { usePresencia } from "./use-presencia";
+import { EnDialogoContext } from "./en-dialogo";
 import {
   useEnvioVentana,
   useNombreVentana,
@@ -165,7 +166,7 @@ export const SheetContent = React.forwardRef<
   /** Abierto o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
   const open = presencia.item !== null;
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
-  const { valor: ventana, tituloId } = useNombreVentana(busy);
+  const { valor: ventana, tituloId } = useNombreVentana(busy, Boolean(ariaLabelledBy || ariaLabel));
 
   const handleDialogRef = (node: HTMLDialogElement | null) => {
     dialogRef.current = node;
@@ -302,7 +303,9 @@ export const SheetContent = React.forwardRef<
       >
         <div className={secciones ? "relative flex min-h-0 flex-1 flex-col" : "relative"}>
           <VentanaContext.Provider value={ventana}>
-            <SheetLayoutContext.Provider value={layout}>{children}</SheetLayoutContext.Provider>
+            <EnDialogoContext.Provider value>
+              <SheetLayoutContext.Provider value={layout}>{children}</SheetLayoutContext.Provider>
+            </EnDialogoContext.Provider>
           </VentanaContext.Provider>
           {hideClose ? null : (
             <button

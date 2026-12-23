@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { cerrarPorSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
 import { Alert } from "@/components/ui/alert";
 import { Check, Copy } from "@/components/ui/icons";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton } from "@/components/coach/glass";
 
 /** Respuesta 200 de la Edge Function `resetear-password-alumno`. */
@@ -99,57 +100,31 @@ export function ResetPasswordPanel({
         </p>
       </div>
 
-      {(estado.fase === "inicial" || estado.fase === "error") && (
-        <>
-          {estado.fase === "error" && (
-            <Alert variant="destructive" role="alert" data-testid="reset-password-error">
-              {estado.error}
-            </Alert>
-          )}
-          <StudioButton
-            type="button"
-            variant="outline"
-            onClick={onPedir}
-            data-testid="btn-resetear-password"
-          >
-            Resetear contraseña
-          </StudioButton>
-        </>
-      )}
-
-      {(estado.fase === "confirmando" || estado.fase === "cargando") && (
-        <Alert
-          variant="warning"
-          role="alertdialog"
-          aria-labelledby="reset-password-confirm-title"
-          data-testid="reset-password-confirmacion"
-          className="space-y-3"
-        >
-          <p id="reset-password-confirm-title" className="s-t-strong m-0 text-foreground">
-            ¿Resetear la contraseña de {quien}? Su contraseña actual dejará de funcionar.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <StudioButton
-              type="button"
-              variant="outline"
-              onClick={onCancelar}
-              disabled={estado.fase === "cargando"}
-              data-testid="reset-password-cancelar"
-            >
-              Cancelar
-            </StudioButton>
-            <StudioButton
-              type="button"
-              variant="destructive"
-              onClick={onConfirmar}
-              disabled={estado.fase === "cargando"}
-              data-testid="reset-password-confirmar"
-            >
-              {estado.fase === "cargando" ? "Reseteando..." : "Sí, resetear"}
-            </StudioButton>
-          </div>
+      {estado.fase === "error" && (
+        <Alert variant="destructive" role="alert" data-testid="reset-password-error">
+          {estado.error}
         </Alert>
       )}
+      {(estado.fase === "inicial" || estado.fase === "error") && (
+        <StudioButton type="button" variant="outline" onClick={onPedir} data-testid="btn-resetear-password">
+          Resetear contraseña
+        </StudioButton>
+      )}
+
+      <ConfirmacionStudio
+        open={estado.fase === "confirmando" || estado.fase === "cargando"}
+        onOpenChange={(abierto) => !abierto && onCancelar()}
+        title={`¿Resetear la contraseña de ${quien}?`}
+        titleId="reset-password-confirm-title"
+        description="La contraseña actual deja de funcionar. Vas a ver una temporal, una sola vez, para compartírsela."
+        confirmLabel="Resetear contraseña"
+        busyLabel="Reseteando…"
+        destructive
+        busy={estado.fase === "cargando"}
+        onConfirm={onConfirmar}
+        testIds={{ cancel: "reset-password-cancelar", confirm: "reset-password-confirmar" }}
+        data-testid="reset-password-confirmacion"
+      />
 
       {estado.fase === "exito" && (
         <div data-testid="reset-password-exito" className="space-y-3">

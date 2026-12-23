@@ -678,7 +678,7 @@ export function ChatFab({
                           data-testid="confirm-transfer-btn"
                         >
                           {isTransferring
-                            ? "Transfiriendo..."
+                            ? "Transfiriendo…"
                             : "Confirmar transferencia"}
                         </StudioButton>
                       </div>

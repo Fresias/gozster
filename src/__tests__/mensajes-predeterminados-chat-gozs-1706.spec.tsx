@@ -166,6 +166,10 @@ describe("GOZS-1706: mensajes predeterminados en el chat de Studio", () => {
     await flush();
     fireEvent.click(r.getAllByTestId("chat-predeterminado-borrar")[0]!);
     await flush();
+    // Borrar pregunta antes: con el primer clic todavía no se borró nada.
+    expect(mocks.borrar).not.toHaveBeenCalled();
+    fireEvent.click(r.getByTestId("chat-predeterminado-confirmar-borrado-confirmar"));
+    await flush();
     expect(mocks.borrar).toHaveBeenCalledWith("p-1");
     fireEvent.click(r.getByTestId("chat-predeterminados-listo"));
     await flush();

@@ -86,6 +86,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/clases-hoy-atajos-chat.tsx": "L02",
   "src/components/coach/adherencia-card.tsx": "L02",
   "src/components/coach/student-card.tsx": "L02",
+  // Etapa 4: confirmaciones y descarte comunes a todas las ventanas de Studio.
+  "src/components/coach/confirmaciones.tsx": "L01",
   "src/components/coach/critical-alerts-inbox.tsx": "L02",
   "src/components/coach/retention-kpi-cards.tsx": "L02",
   // L03 · ficha (cuerpo)
@@ -101,6 +103,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/ingresos/page.tsx": "L05",
   "src/components/coach/cobros-panel.tsx": "L05",
   "src/components/coach/historial-cobros-drawer.tsx": "L05",
+  // Etapa 4: «Registrar pago», la misma hoja en Cobros y en la ficha.
+  "src/components/coach/registrar-pago-hoja.tsx": "L05",
   "src/components/coach/modal-asignar-plan.tsx": "L05",
   // GOZS-1586: «Agregar actividad» de la ficha (una suscripción por actividad), junto a Asignar plan.
   "src/components/coach/agregar-actividad-modal.tsx": "L05",

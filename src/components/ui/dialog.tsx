@@ -178,7 +178,7 @@ export const DialogContent = React.forwardRef<
   /** Abierta o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
   const open = presencia.item !== null;
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
-  const { valor: ventana, tituloId } = useNombreVentana(busy);
+  const { valor: ventana, tituloId } = useNombreVentana(busy, Boolean(ariaLabelledBy || ariaLabel));
 
   const handleDialogRef = (node: HTMLDialogElement | null) => {
     dialogRef.current = node;

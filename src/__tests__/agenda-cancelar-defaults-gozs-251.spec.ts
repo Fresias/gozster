@@ -140,7 +140,7 @@ describe("GOZS-251: FE Studio/agenda: cancelar clase (avisa solo si hay inscript
       expect(agendaSource).toContain("Esta clase no tiene alumnos inscriptos. Queda en la agenda tachada como cancelada, sin enviar mensajes.");
       expect(agendaSource).toContain("Al cancelar, se anularán las reservas de todos los alumnos anotados y se les notificará por chat.");
       expect(agendaSource).toContain("data-testid=\"cancel-class-reason\"");
-      expect(agendaSource).toContain("data-testid=\"confirm-cancel-class-btn\"");
+      expect(agendaSource).toContain('testIds={{ confirm: "confirm-cancel-class-btn" }}');
     });
   });
 });

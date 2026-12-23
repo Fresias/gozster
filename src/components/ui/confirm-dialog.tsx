@@ -143,7 +143,7 @@ export function ConfirmDialog({
           <Boton
             type="button"
             ref={cancelRef}
-            variant="secondary"
+            variant="outline"
             disabled={busy}
             onClick={() => handleOpenChange(false)}
             data-testid={testIds?.cancel ?? (dataTestId ? `${dataTestId}-cancelar` : undefined)}

@@ -12,6 +12,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -69,6 +70,7 @@ import {
   Video,
   X,
 } from "@/components/ui/icons";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton, StudioIconButton, StudioInput } from "@/components/coach/glass";
 import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
 import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
@@ -1302,9 +1304,9 @@ export function EjerciciosLibraryTab({
       )}
 
       {/* Diálogo Accesible para Crear o Editar ejercicio */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} busy={isSubmitting}>
         <DialogContent layout="sections" aria-labelledby="dialog-ejercicio-titulo" data-testid="dialog-ejercicio">
-          <form onSubmit={handleSaveEjercicio} className="contents">
+          <DialogForm onSubmit={handleSaveEjercicio}>
             <DialogHeader>
               <DialogTitle id="dialog-ejercicio-titulo" data-testid="dialog-ejercicio-title">
                 {editingEjercicio ? "Editar ejercicio" : "Nuevo ejercicio"}
@@ -1467,7 +1469,7 @@ export function EjerciciosLibraryTab({
             <DialogFooter>
               <StudioButton
                 type="button"
-                variant="secondary"
+                variant="outline"
                 onClick={() => setDialogOpen(false)}
                 disabled={isSubmitting}
               >
@@ -1481,77 +1483,45 @@ export function EjerciciosLibraryTab({
                 loading={isSubmitting}
                 data-testid="btn-guardar-ejercicio"
               >
-                {isSubmitting ? "Guardando..." : "Guardar ejercicio"}
+                {isSubmitting ? "Guardando…" : "Guardar ejercicio"}
               </StudioButton>
             </DialogFooter>
-          </form>
+          </DialogForm>
         </DialogContent>
       </Dialog>
 
       {/* Diálogo de Confirmación para Eliminar Ejercicio */}
-      <Dialog open={deleteDialogOpen} onOpenChange={handleDeleteDialogOpenChange}>
-        <DialogContent
-          layout="sections"
-          size="sm"
-          aria-labelledby="dialog-eliminar-titulo"
-          aria-describedby="dialog-eliminar-detalle"
-          data-testid="modal-confirmar-eliminar-ejercicio"
-        >
-          <DialogHeader>
-            <DialogTitle id="dialog-eliminar-titulo" data-testid="dialog-eliminar-title">
-              ¿Eliminar ejercicio del catálogo?
-            </DialogTitle>
-            <DialogDescription id="dialog-eliminar-detalle" data-testid="dialog-eliminar-descripcion">
-              ¿Estás seguro de que querés eliminar “{deletingEjercicio?.nombre}”?
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogBody className="space-y-2">
-            {deletingEnUsoCount > 0 ? (
-              <Alert
-                variant="warning"
-                icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
-                data-testid="alerta-ejercicio-en-uso"
-              >
-                <AlertTitle>
-                  Ejercicio en uso ({deletingEnUsoCount} {deletingEnUsoCount === 1 ? "instancia" : "instancias"} en rutinas)
-                </AlertTitle>
-                <AlertDescription>
-                  No se puede eliminar este ejercicio porque forma parte de planes de entrenamiento configurados. Desvinculalo primero de las rutinas antes de removerlo del catálogo maestro.
-                </AlertDescription>
-              </Alert>
-            ) : (
-              <p className="s-t-body text-muted-foreground">
-                Esta acción eliminará permanentemente el ejercicio del catálogo maestro.
-              </p>
-            )}
-            {deleteError && (
-              <Alert variant="destructive" data-testid="ejercicios-delete-error">
-                {deleteError}
-              </Alert>
-            )}
-          </DialogBody>
-
-          <DialogFooter>
-            <StudioButton
-              variant="secondary"
-              disabled={eliminando}
-              onClick={() => handleDeleteDialogOpenChange(false)}
-            >
-              Cancelar
-            </StudioButton>
-            <StudioButton
-              variant="destructive"
-              disabled={deletingEnUsoCount > 0}
-              loading={eliminando}
-              onClick={handleConfirmarEliminar}
-              data-testid="btn-confirmar-eliminar"
-            >
-              {deletingEnUsoCount > 0 ? "Eliminar bloqueado" : eliminando ? "Eliminando…" : "Eliminar ejercicio"}
-            </StudioButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmacionStudio
+        open={deleteDialogOpen}
+        onOpenChange={handleDeleteDialogOpenChange}
+        title={<span data-testid="dialog-eliminar-title">¿Eliminar ejercicio del catálogo?</span>}
+        titleId="dialog-eliminar-titulo"
+        description={
+          <span data-testid="dialog-eliminar-descripcion">
+            {deletingEnUsoCount > 0
+              ? `«${deletingEjercicio?.nombre}» está en uso.`
+              : `«${deletingEjercicio?.nombre}» se borra para siempre. Esta acción no se puede deshacer.`}
+          </span>
+        }
+        confirmLabel={deletingEnUsoCount > 0 ? "Eliminar bloqueado" : "Eliminar ejercicio"}
+        busyLabel="Eliminando…"
+        destructive
+        busy={eliminando}
+        confirmDisabled={deletingEnUsoCount > 0}
+        error={deleteError}
+        onConfirm={() => void handleConfirmarEliminar()}
+        testIds={{ confirm: "btn-confirmar-eliminar", error: "ejercicios-delete-error" }}
+        data-testid="modal-confirmar-eliminar-ejercicio"
+      >
+        {deletingEnUsoCount > 0 ? (
+          <Alert variant="warning" data-testid="alerta-ejercicio-en-uso">
+            <AlertTitle>
+              Ejercicio en uso ({deletingEnUsoCount} {deletingEnUsoCount === 1 ? "instancia" : "instancias"} en rutinas)
+            </AlertTitle>
+            <AlertDescription>No se puede eliminar: sacalo primero de las rutinas que lo usan.</AlertDescription>
+          </Alert>
+        ) : null}
+      </ConfirmacionStudio>
 
       {/* Modal Preview de Video YouTube */}
       <Dialog
@@ -1675,7 +1645,7 @@ export function EjerciciosLibraryTab({
           </DialogBody>
 
           <DialogFooter>
-            <StudioButton variant="secondary" onClick={cerrarVisor}>
+            <StudioButton variant="outline" onClick={cerrarVisor}>
               Cerrar
             </StudioButton>
           </DialogFooter>

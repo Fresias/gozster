@@ -31,6 +31,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -42,6 +43,7 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Stepper, type StepStatus } from "@/components/ui/stepper";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ConfirmarDescarte } from "@/components/coach/confirmaciones";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -725,6 +727,13 @@ const SECCION_DATOS = "alta-seccion-datos";
 const SECCION_ACTIVIDADES = "alta-seccion-actividades";
 const SECCION_CLASES = "alta-seccion-clases";
 const SECCION_COBRO = "alta-seccion-cobro";
+/** Con esto arranca (y vuelve a arrancar) el alta. */
+const ACTIVIDADES_INICIALES: Record<ActividadTipo, ConfigActividadAlta> = {
+  FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+  BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+  RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
+};
+
 export function InviteStudentModal({
   isOpen,
   onClose,
@@ -756,11 +765,7 @@ export function InviteStudentModal({
   // Estado de actividades y frecuencias (GOZS-224 / GOZS-246)
   const [actividades, setActividades] = React.useState<
     Record<ActividadTipo, ConfigActividadAlta>
-  >({
-    FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
-    BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
-    RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
-  });
+  >(ACTIVIDADES_INICIALES);
 
   // Estado de clases fijas vinculadas (GOZS-225 / GOZS-246)
   const [clasesFijasSeleccionadas, setClasesFijasSeleccionadas] = React.useState<string[]>([]);
@@ -833,11 +838,7 @@ export function InviteStudentModal({
     setMedioPagoInicial("TRANSFERENCIA");
     setNotaPagoInicial("");
     setFechaPagoInicial(getHoyFechaString());
-    setActividades({
-      FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
-      BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
-      RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
-    });
+    setActividades(ACTIVIDADES_INICIALES);
     setClasesFijasSeleccionadas([]);
   }, []);
 
@@ -846,8 +847,27 @@ export function InviteStudentModal({
     reset();
     onClose();
   }, [loading, reset, onClose]);
-  // GOZS-1577 (C4): Atrás del navegador cierra solo el modal; la pestaña de Studio no cambia.
-  useCerrarConAtras(isOpen, handleClose);
+  // Con algo cargado, salir por cualquier vía (Escape, Cancelar, la X o Atrás) pregunta antes de perderlo.
+  const [confirmarDescarte, setConfirmarDescarte] = React.useState(false);
+  const conDatos =
+    alta === null &&
+    ([nombreCompleto, email, telefono, pesoCorporalKg, notaPagoInicial].some((v) => v.trim() !== "") ||
+      pedirCuestionario ||
+      beca ||
+      pagoInicialRealizado ||
+      sexo !== "F" ||
+      clasesFijasSeleccionadas.length > 0 ||
+      Object.keys(montosEditados).length > 0 ||
+      JSON.stringify(actividades) !== JSON.stringify(ACTIVIDADES_INICIALES));
+  const pedirCierre = () => {
+    if (loading) return;
+    if (conDatos) setConfirmarDescarte(true);
+    else handleClose();
+  };
+  // GOZS-1577 (C4): Atrás del navegador cierra solo el modal; la pestaña de Studio no cambia. Con la
+  // pregunta abierta, Atrás la cierra a ella y vuelve al formulario.
+  useCerrarConAtras(isOpen && !confirmarDescarte, pedirCierre);
+  useCerrarConAtras(isOpen && confirmarDescarte, () => setConfirmarDescarte(false));
 
   const toggleActividad = (act: ActividadTipo) => {
     setActividades((prev) => {
@@ -1187,11 +1207,13 @@ export function InviteStudentModal({
   };
 
   return (
+    <>
     <Dialog
       open={isOpen}
       onOpenChange={(abierto) => {
-        if (!abierto) handleClose();
+        if (!abierto) pedirCierre();
       }}
+      busy={loading}
     >
       <DialogContent
         layout="sections"
@@ -1221,7 +1243,7 @@ export function InviteStudentModal({
             </DialogDescription>
           </DialogHeader>
           <IconButton
-            onClick={handleClose}
+            onClick={pedirCierre}
             disabled={loading}
             aria-label="Cerrar alta de alumno"
             className="s-dialogo__cerrar"
@@ -1308,11 +1330,7 @@ export function InviteStudentModal({
                 />
               </div>
 
-              <form
-                onSubmit={handleSubmit}
-                className="flex min-h-0 flex-1 flex-col"
-                noValidate
-              >
+              <DialogForm onSubmit={handleSubmit} noValidate>
                 <DialogBody data-testid="alta-modal-body" onScroll={alDesplazar}>
                   {/* 1. Datos personales */}
                   <section
@@ -1733,7 +1751,7 @@ export function InviteStudentModal({
                       </span>
                     </Alert>
                   )}
-                  <StudioButton type="button" variant="outline" onClick={handleClose} disabled={loading}>
+                  <StudioButton type="button" variant="outline" onClick={pedirCierre} disabled={loading}>
                     Cancelar
                   </StudioButton>
                   <StudioButton
@@ -1743,15 +1761,26 @@ export function InviteStudentModal({
                     data-testid="invite-student-submit"
                   >
                     <Check className="s-ic s-ic-16" aria-hidden="true" />
-                    {loading ? "Dando de alta..." : "Dar de alta"}
+                    {loading ? "Dando de alta…" : "Dar de alta"}
                   </StudioButton>
                 </DialogFooter>
-              </form>
+              </DialogForm>
             </>
           )}
         </div>
         </ViewTransition>
       </DialogContent>
     </Dialog>
+    <ConfirmarDescarte
+      open={isOpen && confirmarDescarte}
+      onSeguir={() => setConfirmarDescarte(false)}
+      descripcion="Todavía no diste de alta al alumno. Si salís ahora, se pierde lo que cargaste."
+      onDescartar={() => {
+        setConfirmarDescarte(false);
+        handleClose();
+      }}
+      data-testid="alta-descartar"
+    />
+    </>
   );
 }
