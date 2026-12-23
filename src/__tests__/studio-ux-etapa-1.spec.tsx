@@ -24,7 +24,7 @@ import { HojaBuscarStudio } from "@/components/coach/studio-shell-buscar";
 import { HojaMasStudio } from "@/components/coach/studio-shell-mas";
 import { ConfirmarBorrarDia } from "@/components/coach/routine-builder/confirmar-borrar-dia";
 import { EjerciciosLibraryTab } from "@/components/coach/ejercicios-library-tab";
-import { TITULOS_STUDIO, tituloPestanaStudio, tituloSeccionStudio } from "@/lib/titulos-studio";
+import { tituloPestanaStudio, tituloSeccionStudio } from "@/lib/secciones-studio";
 import type { Perfil } from "@/types/database.types";
 
 const RAIZ = path.resolve(__dirname, "../..");
@@ -44,7 +44,7 @@ describe("Etapa 1 · nombre de sección en la barra y en la pestaña", () => {
     const rutas = archivos(STUDIO)
       .filter((f) => path.basename(f) === "page.tsx")
       .map((f) => ({ f, ruta: `/studio/${path.relative(STUDIO, path.dirname(f))}`.replace(/\/$/, "") }));
-    expect(rutas.map((r) => r.ruta).sort()).toEqual(Object.keys(TITULOS_STUDIO).sort());
+    for (const { ruta } of rutas) expect(tituloSeccionStudio(ruta), ruta).not.toBe("Studio");
     for (const { f } of rutas) expect(fs.readFileSync(f, "utf8"), f).toMatch(/export (const metadata|\{[^}]*\bmetadata\b)/);
   });
 

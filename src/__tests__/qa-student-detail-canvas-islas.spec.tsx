@@ -417,10 +417,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(source).toContain("data-testid=\"sidebar-toggle-btn\"");
 
       // Verificación de que los textos están condicionados a !isSidebarCollapsed
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Métricas</span>}');
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Alumnos</span>}');
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Rutinas</span>}');
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Agenda</span>}');
+      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">{s.rotulo}</span>}');
       expect(source).toContain('isSidebarCollapsed ? "justify-center px-0"');
     });
   });

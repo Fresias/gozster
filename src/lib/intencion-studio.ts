@@ -40,6 +40,9 @@ function rutaPrecargable(href: string | null | undefined): string | null {
   return SIN_DATOS_DE_SERVIDOR.has(ruta) ? ruta : null;
 }
 
+/** El destino tiene algo para adelantar al señalarlo (ver `SIN_DATOS_DE_SERVIDOR`). */
+export const seAdelanta = (href: string): boolean => rutaPrecargable(href) !== null;
+
 /** Cancela el micro-delay de hover pendiente para Agenda (al salir el puntero o ante otra acción). */
 export function cancelarIntencionPendiente(href?: string | null): void {
   if (temporizadorHoverAgenda === null) return;

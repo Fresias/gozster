@@ -1,6 +1,6 @@
 import { SeccionCliente } from "@/components/coach/secciones/seccion-cliente";
 import { InicioStudio } from "@/components/coach/secciones/inicio-studio";
-import { tituloPestanaStudio } from "@/lib/titulos-studio";
+import { tituloPestanaStudio } from "@/lib/secciones-studio";
 
 // La plantilla del layout no alcanza a la página de su mismo segmento: acá va el título entero.
 export const metadata = { title: { absolute: tituloPestanaStudio("/studio") } };

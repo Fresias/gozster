@@ -1,7 +1,7 @@
 import { DocumentacionView } from "@/components/coach/documentacion/documentacion-view";
-import { TITULOS_STUDIO } from "@/lib/titulos-studio";
+import { tituloSeccionStudio } from "@/lib/secciones-studio";
 
-export const metadata = { title: TITULOS_STUDIO["/studio/documentacion"] };
+export const metadata = { title: tituloSeccionStudio("/studio/documentacion") };
 
 export default function StudioDocumentacionPage() {
   return <DocumentacionView />;

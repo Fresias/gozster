@@ -9,12 +9,13 @@ import { calcularEjemplosDocumentacion } from "@/lib/documentacion-ejemplos";
 import { calculateBrzycki1RM, calculateEpley1RM } from "@/lib/strength-metrics";
 
 const shell = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-shell.tsx"), "utf-8");
+const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
 const html = () => renderToStaticMarkup(createElement(DocumentacionPagina));
 
 describe("GOZS-142: Documentación", () => {
   it("el ítem de menú se renderiza siempre y apunta a /studio/documentacion", () => {
     expect(shell).not.toContain("WorkspaceMode");
-    expect(shell).toContain('href="/studio/documentacion"');
+    expect(secciones).toContain('ruta: "/studio/documentacion"');
     expect(fs.existsSync(path.resolve(__dirname, "../app/(coach)/studio/documentacion/page.tsx"))).toBe(true);
   });
 

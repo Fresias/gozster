@@ -1,8 +1,8 @@
 import { IngresosStudio } from "@/components/coach/secciones/ingresos-studio";
-import { TITULOS_STUDIO } from "@/lib/titulos-studio";
+import { tituloSeccionStudio } from "@/lib/secciones-studio";
 
 export const metadata = {
-  title: TITULOS_STUDIO["/studio/ingresos"],
+  title: tituloSeccionStudio("/studio/ingresos"),
   description: "Flujo de facturación y cobranza: lo que facturás, lo que cobrás y lo que está vencido.",
 };
 

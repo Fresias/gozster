@@ -6,7 +6,7 @@ import { StudioSwShell } from "@/components/coach/studio-sw-shell";
 import { VIDRIO_POR_ENTORNO } from "@/components/coach/glass/interruptor";
 import { SCRIPT_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
 import "./studio-v3.css";
-import { SUFIJO_PESTANA_STUDIO } from "@/lib/titulos-studio";
+import { SUFIJO_PESTANA_STUDIO } from "@/lib/secciones-studio";
 
 export const metadata = {
   title: { template: `%s | ${SUFIJO_PESTANA_STUDIO}`, default: SUFIJO_PESTANA_STUDIO },

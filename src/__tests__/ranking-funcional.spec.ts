@@ -469,7 +469,7 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       const path = require("path");
 
       const shellCode = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
+        path.resolve(__dirname, "../lib/secciones-studio.ts"),
         "utf-8",
       );
       expect(shellCode).toContain("/studio/ranking-funcional");

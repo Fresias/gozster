@@ -3,9 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { RANKING_PAGINA, rangoClasesRanking, type VistaRanking } from "@/lib/ranking-prs";
 import type { Clase } from "@/types/database.types";
 import { ConDatosServidor } from "@/components/coach/secciones/base";
-import { TITULOS_STUDIO } from "@/lib/titulos-studio";
+import { tituloSeccionStudio } from "@/lib/secciones-studio";
 
-export const metadata = { title: TITULOS_STUDIO["/studio/ranking-funcional"] };
+export const metadata = { title: tituloSeccionStudio("/studio/ranking-funcional") };
 
 type Params = Promise<{ claseId?: string; ejercicioId?: string }> | undefined;
 

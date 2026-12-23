@@ -142,7 +142,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
       // ícono (`s-abajo__pastilla`, que se llena con `aria-current="page"`), no la línea superior.
       expect(shellSource).toContain('<span className="s-abajo__pastilla">');
       expect(shellSource).toContain('className="s-abajo__item relative flex h-full flex-col items-center justify-center');
-      expect(shellSource).toContain('aria-current={isAgendaActive ? "page" : undefined}');
+      expect(shellSource).toContain('aria-current={esActiva(s.id, idAlumnoUrl) ? "page" : undefined}');
     });
 
     it("GIVEN renderToStaticMarkup de StudioShell THEN ítems tienen aria-label y navegación accesible", () => {
