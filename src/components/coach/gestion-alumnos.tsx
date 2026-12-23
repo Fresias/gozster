@@ -1,19 +1,19 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
+import { Plus } from "@/components/ui/icons";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
-import { CargarMas } from "@/components/coach/cargar-mas";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
-import { formatearFechaBaja } from "@/lib/baja-alumno";
 import {
-  diasSinEntrenar,
+  cuentaPorVencer,
+  filasPorVencer,
   filtroDirectorioDeGestion,
   leerFiltroGestion,
   queryFiltroGestion,
@@ -24,10 +24,17 @@ import {
 } from "@/lib/gestion-alumnos";
 import { createClient } from "@/lib/supabase/browser";
 import { claveConteoAlumnos, claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
-import type { AlumnoVista } from "@/services/vista-alumnos-service";
-import { CUOTA, estadoCuotaDe } from "@/lib/estado-cuota";
-import { PersonaFila } from "@/components/coach/persona-fila";
-import { CuotaBadge } from "@/components/coach/cuota-badge";
+import { CUOTA } from "@/lib/estado-cuota";
+import { molestiasActivasCache, type DolorActivo } from "@/lib/dolor";
+import { cuotaDeServidor, type ContextoColumnasAlumnos } from "@/components/coach/directorio/columnas-alumnos";
+import { TablaAlumnos } from "@/components/coach/directorio/tabla-alumnos";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
+import type { Perfil } from "@/types/database.types";
+
+const InviteStudentModal = dynamic(() =>
+  import("@/components/coach/invite-student-modal").then((m) => m.InviteStudentModal),
+);
 
 /**
  * GOZS-1502 · Gestión de alumnos (`/studio/alumnos`, botón «Alumnos» de Studio). Listado completo con
@@ -36,7 +43,13 @@ import { CuotaBadge } from "@/components/coach/cuota-badge";
  * se anota el origen (GOZS-1490) y «Volver» trae el listado con los mismos filtros.
  */
 
-export const DESCRIPCION_ALUMNOS = "Buscá y filtrá a tus alumnos; tocá uno para abrir su ficha.";
+/** Mientras cargan los datos no hay cuentas que escribir. */
+export const DESCRIPCION_ALUMNOS = "Buscá y filtrá a tus alumnos.";
+
+/** Filas que se suman con cada «Ver más alumnos». */
+const TRAMO = 10;
+/** Cuántas filas había a la vista en cada filtro: al volver de la ficha se ven las mismas. */
+const tramosVistos = new Map<string, number>();
 
 const MODALIDADES: ReadonlyArray<{ id: ModalidadGestion; label: string }> = [
   { id: "FUNCIONAL", label: "Funcional" },
@@ -46,21 +59,20 @@ const MODALIDADES: ReadonlyArray<{ id: ModalidadGestion; label: string }> = [
 
 const PAGOS: ReadonlyArray<{ id: PagoGestion; label: string }> = [
   { id: "al_dia", label: CUOTA.AL_DIA.rotulo },
-  // Por vencer y vencidas juntas (`vista_alumnos`).
-  { id: "pendiente", label: "Sin pagar" },
+  { id: "pendiente", label: CUOTA.POR_VENCER.rotulo },
   { id: "debe", label: CUOTA.VENCIDA.rotulo },
 ];
 
-const nombreModalidad = (a: string) => MODALIDADES.find((m) => m.id === a)?.label ?? a;
-
-function textoDiasSinEntrenar(ultimo: string | null): string {
-  const dias = diasSinEntrenar(ultimo);
-  if (dias === null) return "Nunca entrenó";
-  if (dias === 0) return "Hoy";
-  return dias === 1 ? "1 día" : `${dias} días`;
-}
-
-export function GestionAlumnos({ userId }: { userId: string | null }) {
+export function GestionAlumnos({
+  userId,
+  rol = null,
+  veFinanzas = true,
+}: {
+  userId: string | null;
+  rol?: string | null;
+  /** Sin permiso de montos no se filtra por cuota: la base no la informa. */
+  veFinanzas?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -105,14 +117,57 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
     void useVistaAlumnos.getState().cargarMas(createClient(), userId, filtroRpc);
   }, [userId, filtroRpc]);
 
-  const abrirFicha = (alumno: AlumnoVista) => {
+  const [altaAbierta, setAltaAbierta] = React.useState(false);
+
+  const abrirFicha = (alumno: Perfil) => {
     anotarOrigenFicha();
     router.push(rutaFichaAlumno(alumno.id), { transitionTypes: [TIPO_FICHA_ENTRA] });
   };
 
   const cargando = Boolean(userId) && (!lista || lista.cargando);
-  const filas = lista?.filas ?? [];
-  const deBaja = filtro.estado === "bajas";
+  const filas = lista ? (filtro.pago === "pendiente" ? filasPorVencer(lista.filas) : lista.filas) : [];
+
+  const claveTramo = clave ?? "";
+  const [tramos, setTramos] = React.useState<Record<string, number>>({});
+  const tramo = tramos[claveTramo] ?? tramosVistos.get(claveTramo) ?? TRAMO;
+  const hayMas = filas.length > tramo || Boolean(lista?.siguiente);
+  const verMas = () => {
+    tramosVistos.set(claveTramo, tramo + TRAMO);
+    setTramos((t) => ({ ...t, [claveTramo]: tramo + TRAMO }));
+  };
+  // Lo que falta para llenar el tramo se pide acá («Por vencer» separa filas de cada página).
+  const faltanFilas = filas.length < tramo && Boolean(lista?.siguiente) && !lista?.cargandoMas && !lista?.error;
+  React.useEffect(() => {
+    if (faltanFilas) cargarMas();
+  }, [faltanFilas, cargarMas]);
+
+  // Los dolores ya viajan en `sync_studio`: acá no se piden.
+  const dolorSync = useInicioStudioSync((s) => (s.userId === userId ? s.dolorActivo : null)) as DolorActivo[] | null;
+  const molestias = molestiasActivasCache.leer(userId) ?? dolorSync ?? [];
+
+  const contexto: ContextoColumnasAlumnos = {
+    alumnoActividades: [],
+    contrataciones: [],
+    planes: [],
+    planesMembresia: [],
+    molestias,
+    esModoReal: true,
+    // Sin permiso de montos la base manda la cuota en null.
+    puedeVerCuota: (alumno) => cuotaDeServidor(alumno) !== null,
+    resolverEstadoCuota: cuotaDeServidor,
+    planActivoDe: (alumno) => (alumno as Perfil & { plan_activo?: { id: string; nombre: string } | null }).plan_activo,
+    abrirFicha,
+    adelantarFicha: (id) => adelantarFichaAlumno(id, Date.now(), filas.slice(0, tramo).map((f) => f.id)),
+    abrirChat: (id) => useCoachStudioStore.getState().openChatForAlumno(id),
+    testIdCuota: "gestion-cuota",
+    testIdUltimoEntreno: "gestion-ultimo-entreno",
+  };
+  const cuentasPago: Record<PagoGestion, number | undefined> = {
+    al_dia: conteo?.al_dia,
+    pendiente: cuentaPorVencer(conteo),
+    debe: conteo?.debe,
+  };
+  const total = filtro.pago ? cuentasPago[filtro.pago] : conteo?.todos;
   const hayFiltros = Boolean(filtro.q || filtro.pago || filtro.modalidad);
 
   const errorCarga = (
@@ -127,59 +182,37 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
     />
   );
 
-  const columnas: ColumnDef<AlumnoVista>[] = [
-    {
-      id: "alumno",
-      header: "Alumno",
-      mobile: "title",
-      cell: ({ row }) => (
-        <PersonaFila nombre={row.nombre_completo} subtitulo={row.email} />
-      ),
-    },
-    {
-      id: "modalidad",
-      header: "Modalidad",
-      mobile: "meta",
-      cell: ({ row }) => (
-        <span data-testid="gestion-modalidad">
-          {row.actividades && row.actividades.length > 0 ? row.actividades.map(nombreModalidad).join(" · ") : "—"}
-        </span>
-      ),
-    },
-    {
-      id: "cuota",
-      header: "Cuota",
-      mobile: "meta",
-      cell: ({ row }) => {
-        return row.cuota ? (
-          <CuotaBadge estado={estadoCuotaDe(row.cuota)} data-testid="gestion-cuota" />
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        );
-      },
-    },
-    deBaja
-      ? {
-          id: "baja",
-          header: "Baja",
-          mobile: "meta",
-          cell: ({ row }) => <span className="tabular-nums">{row.fecha_baja ? formatearFechaBaja(row.fecha_baja) : "—"}</span>,
-        }
-      : {
-          id: "sin-entrenar",
-          header: "Sin entrenar",
-          mobile: "meta",
-          cell: ({ row }) => (
-            <span className="tabular-nums" data-testid="gestion-dias-sin-entrenar">
-              {textoDiasSinEntrenar(row.ultimo_entreno_at ?? null)}
-            </span>
-          ),
-        },
-  ];
-
   return (
     <section className="space-y-6" data-testid="gestion-alumnos">
-      <PageHeader title="Alumnos" description={DESCRIPCION_ALUMNOS} />
+      <PageHeader
+        title="Alumnos"
+        description={
+          conteo ? (
+            <span className="tabular-nums" data-testid="gestion-cuentas">
+              {[
+                contar(conteo.activos, "activo", "activos"),
+                conteo.inactivos === undefined ? null : contar(conteo.inactivos, "inactivo", "inactivos"),
+                contar(conteo.baja, "baja", "bajas"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          ) : (
+            DESCRIPCION_ALUMNOS
+          )
+        }
+        actions={
+          <StudioButton
+            variant="default"
+            onClick={() => setAltaAbierta(true)}
+            title="Dar de alta a un nuevo alumno al instante"
+            data-testid="gestion-alta-alumno"
+          >
+            <Plus className="s-ic s-ic-16" aria-hidden="true" />
+            Alta de alumno
+          </StudioButton>
+        }
+      />
     <Card className="min-w-0 p-0">
       <Toolbar
         search={
@@ -193,21 +226,22 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
             data-testid="gestion-buscar"
           />
         }
-      >
-        <StudioTabs<EstadoGestion>
-          value={filtro.estado}
-          onChange={(estado) => aplicar({ estado })}
-          aria-label="Estado de los alumnos"
-          data-testid="gestion-pestanas-estado"
-          size="sm"
-          options={[
-            { value: "activos", label: "Activos", testId: "gestion-tab-activos", badge: <Cuenta n={conteo?.activos} /> },
-            { value: "inactivos", label: "Inactivos", testId: "gestion-tab-inactivos", badge: <Cuenta n={conteo?.inactivos} /> },
-            { value: "bajas", label: "Bajas", testId: "gestion-tab-bajas", badge: <Cuenta n={conteo?.baja} /> },
-          ]}
-        />
-      </Toolbar>
-      <Toolbar className="border-b border-border pt-0">
+        end={
+          <StudioTabs<EstadoGestion>
+            value={filtro.estado}
+            onChange={(estado) => aplicar({ estado })}
+            aria-label="Estado de los alumnos"
+            data-testid="gestion-pestanas-estado"
+            size="sm"
+            options={[
+              { value: "activos", label: "Activos", testId: "gestion-tab-activos", badge: <Cuenta n={conteo?.activos} /> },
+              { value: "inactivos", label: "Inactivos", testId: "gestion-tab-inactivos", badge: <Cuenta n={conteo?.inactivos} /> },
+              { value: "bajas", label: "Bajas", testId: "gestion-tab-bajas", badge: <Cuenta n={conteo?.baja} /> },
+            ]}
+          />
+        }
+      />
+      <Toolbar className="s-dir-filtros border-b border-border pt-0">
         <GrupoFiltro
           rotulo="Modalidad"
           etiqueta="Filtrar por modalidad"
@@ -216,31 +250,30 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
           valor={filtro.modalidad}
           onCambio={(modalidad) => aplicar({ modalidad })}
         />
-        <GrupoFiltro
-          rotulo="Cuota"
-          etiqueta="Filtrar por estado de pago"
-          testId="gestion-pago"
-          opciones={PAGOS}
-          valor={filtro.pago}
-          onCambio={(pago) => aplicar({ pago })}
-        />
+        {veFinanzas && (
+          <GrupoFiltro
+            rotulo="Cuota"
+            etiqueta="Filtrar por estado de pago"
+            testId="gestion-pago"
+            opciones={PAGOS}
+            cuentas={cuentasPago}
+            valor={filtro.pago}
+            onCambio={(pago) => aplicar({ pago })}
+          />
+        )}
         {filtro.estado === "inactivos" && (
           <p className="text-xs text-muted-foreground">Sin entrenar hace 7 días o más, o sin membresía activa.</p>
         )}
       </Toolbar>
 
       <div className="w-full min-w-0 max-w-full overflow-x-auto">
-        <DataTable
-          columns={columnas}
-          data={filas}
-          showPagination={false}
-          onRowClick={abrirFicha}
-          onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id, Date.now(), filas.map((f) => f.id))}
-          onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id, Date.now(), filas.map((f) => f.id))}
+        <TablaAlumnos
+          filas={filas}
+          contexto={contexto}
+          tramo={tramo}
+          total={total}
           rowTestId={(row) => `gestion-fila-${row.id}`}
           tableTestId="gestion-tabla"
-          containerClassName="border-0 shadow-none rounded-none"
-          rowClassName="cursor-pointer"
           cargando={cargando}
           error={lista?.error && filas.length === 0 ? errorCarga : undefined}
           emptyTitle={hayFiltros ? "Sin alumnos con estos filtros" : vacio(filtro.estado)}
@@ -252,16 +285,38 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
               </StudioButton>
             ) : undefined
           }
+          accion={
+            hayMas && !lista?.error ? (
+              <StudioButton
+                variant="outline"
+                size="sm"
+                onClick={verMas}
+                disabled={Boolean(lista?.cargandoMas)}
+                aria-busy={lista?.cargandoMas || undefined}
+                data-testid="gestion-cargar-mas"
+              >
+                {lista?.cargandoMas ? "Cargando alumnos…" : "Ver más alumnos"}
+              </StudioButton>
+            ) : undefined
+          }
         />
-        {lista?.siguiente && !lista.error && (
-          <CargarMas que="alumnos" automatico onCargar={cargarMas} cargando={lista.cargandoMas} testIdBoton="gestion-cargar-mas" />
-        )}
         {lista?.error && filas.length > 0 && errorCarga}
       </div>
     </Card>
+      {altaAbierta && (
+        <InviteStudentModal
+          isOpen
+          onClose={() => setAltaAbierta(false)}
+          puedeAltaAuxiliar={rol === "ADMIN"}
+          puedeRegistrarCobro={veFinanzas}
+          onInvited={() => useCoachStudioStore.getState().sincronizarStudio({ forzar: true })}
+        />
+      )}
     </section>
   );
 }
+
+const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Fichas de un filtro con su rótulo; volver a tocar la elegida la quita. */
 function GrupoFiltro<T extends string>({
@@ -269,6 +324,7 @@ function GrupoFiltro<T extends string>({
   etiqueta,
   testId,
   opciones,
+  cuentas,
   valor,
   onCambio,
 }: {
@@ -276,12 +332,13 @@ function GrupoFiltro<T extends string>({
   etiqueta: string;
   testId: string;
   opciones: ReadonlyArray<{ id: T; label: string }>;
+  cuentas?: Record<T, number | undefined>;
   valor: T | null;
   onCambio: (valor: T | null) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="s-t-sec text-muted-foreground" aria-hidden="true">
+    <div className="s-filtros-grupo">
+      <span className="s-filtros-grupo__rotulo" aria-hidden="true">
         {rotulo}
       </span>
       <FilterBar
@@ -289,7 +346,7 @@ function GrupoFiltro<T extends string>({
         className="flex-wrap"
         value={valor}
         onChange={(v) => onCambio(v === valor ? null : v)}
-        options={opciones.map((o) => ({ value: o.id, label: o.label, "data-testid": `${testId}-${o.id}` }))}
+        options={opciones.map((o) => ({ value: o.id, label: o.label, count: cuentas?.[o.id], "data-testid": `${testId}-${o.id}` }))}
       />
     </div>
   );
