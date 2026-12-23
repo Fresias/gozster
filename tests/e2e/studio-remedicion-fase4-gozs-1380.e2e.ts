@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { abrirStudio, cambiarDeSeccion, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
+import { abrirStudio, APP_URL, cambiarDeSeccion, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
 
 /**
  * GOZS-1380 · Lo que seguía fallando en la re-medición de la fase 4 (GOZS-1291).
@@ -191,12 +191,21 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
     }
   });
 
-  // GOZS-1596 (T10h): desde GOZS-1581 las secciones se ocultan con `content-visibility` y el reemplazo del
-  // esqueleto por el Inicio al cambiar de sección se confirma en un carril síncrono, así que React no arranca
-  // la transición `s-vt-revela`. Excepción aprobada por el PM en el PR #1120; se recupera en GOZS-1596.
-  test.fixme("GOZS-1596 · el cambio de sección (Rutinas → Inicio) arranca una transición de vista", async ({ page }) => { // harness-allow: GOZS-1596 — fixme autorizado por PM en el PR #1120 (transición s-vt-revela)
+  // GOZS-1596 (T10h): el cambio de sección es síncrono (h1 < 30 ms) y nunca animó. Lo que contaba esta guarda era
+  // otra cosa: el clic caía durante la hidratación, lo resolvía el router de Next y `<Activity>` hacía de entrada.
+  // El esqueleto → contenido no anima porque los dos <ViewTransition> de `ConDatosStudio` comparten posición sin
+  // `key` y los datos no entran en una transición. Arreglarlo pierde los clics sobre el directorio mientras dura
+  // (~0,6 s: Chrome se los da a <html>), así que sigue en fixme hasta que se decida. Pasa con ese arreglo aplicado.
+  test.fixme("GOZS-1596 · esqueleto → Inicio después de un cambio de sección arranca `s-vt-revela`", async ({ page }) => { // harness-allow: GOZS-1596 — fixme autorizado por PM en el PR #1120 (transición s-vt-revela)
     await page.emulateMedia({ reducedMotion: "reduce" });
     await prepararStudio(page, "light");
+    // `sync_studio` retenido: el Inicio muestra su esqueleto sin depender de quién gana la carrera.
+    let soltarSync: () => void = () => {};
+    const syncRetenido = new Promise<void>((r) => (soltarSync = r));
+    await page.route("**/rest/v1/rpc/sync_studio*", async (route) => {
+      await syncRetenido;
+      await route.fallback();
+    });
     await page.addInitScript(() => {
       const proto = Document.prototype as unknown as { startViewTransition?: (...a: unknown[]) => unknown };
       const original = proto.startViewTransition;
@@ -204,13 +213,22 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
       w.__vt1380 = 0;
       if (typeof original !== "function") return;
       proto.startViewTransition = function (this: Document, ...args: unknown[]) {
-        w.__vt1380++;
+        // Solo `s-vt-revela`: React ya le puso la clase al esqueleto que sale. Otras transiciones no cuentan.
+        if (document.querySelector('main [style*="s-vt-revela"]')) w.__vt1380++;
         return original.apply(this, args);
       };
     });
-    await abrirStudio(page, "/studio/rutinas");
+    const esqueleto = page.locator("main .s-carga").locator("visible=true");
+    // `abrirStudio` espera a que no haya esqueleto; acá tiene que haberlo (y prueba que la página ya hidrató).
+    await page.goto(`${APP_URL}/studio/rutinas`);
+    await expect(esqueleto).toBeVisible({ timeout: 45_000 });
+    await page.evaluate(() => Object.assign(window, { __vt1380: 0 }));
     await cambiarDeSeccion(page, "/studio");
+    await expect(page).toHaveURL(`${APP_URL}/studio`);
+    await expect(esqueleto).toBeVisible();
+    soltarSync();
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
     expect(await page.evaluate(() => (window as unknown as { __vt1380: number }).__vt1380)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 });
