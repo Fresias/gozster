@@ -17,7 +17,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { claveDia } from "@/lib/clases";
+import { claveDia } from "@/lib/hora-gimnasio";
 
 export type MedioPagoManual = "TRANSFERENCIA" | "EFECTIVO";
 
@@ -108,7 +108,9 @@ export function RegistrarPagoHoja({
   }
 
   const montoValido = monto !== "" && (permiteCero ? monto >= 0 : monto > 0);
-  const fechaValida = !conFecha || fecha !== "";
+  const hoy = claveDia(new Date());
+  const fechaFutura = fecha > hoy;
+  const fechaValida = !conFecha || (fecha !== "" && !fechaFutura);
   const montoLista = pago?.montoLista ?? pago?.monto ?? 0;
   const descuento = monto !== "" && monto > 0 ? montoLista - monto : 0;
 
@@ -202,6 +204,7 @@ export function RegistrarPagoHoja({
                         id="input-pago-fecha"
                         type="date"
                         required
+                        max={hoy}
                         value={fecha}
                         onChange={(e) => setFecha(e.target.value)}
                         invalid={!fechaValida}
@@ -209,7 +212,11 @@ export function RegistrarPagoHoja({
                         aria-describedby={fechaValida ? undefined : "error-pago-fecha"}
                         data-testid="input-pago-fecha"
                       />
-                      {!fechaValida && <ErrorCampo id="error-pago-fecha">Elegí la fecha de cobro</ErrorCampo>}
+                      {!fechaValida && (
+                        <ErrorCampo id="error-pago-fecha">
+                          {fechaFutura ? "La fecha de cobro no puede ser futura" : "Elegí la fecha de cobro"}
+                        </ErrorCampo>
+                      )}
                     </>
                   )}
                 </Field>

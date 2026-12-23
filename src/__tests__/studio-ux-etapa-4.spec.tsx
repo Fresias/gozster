@@ -149,6 +149,20 @@ describe("Etapa 4 · un solo «Registrar pago»", () => {
     expect(con).toContain('data-testid="n"');
   });
 
+  it("la fecha de cobro puede ser de otro día, pero no futura", () => {
+    const onConfirmar = vi.fn();
+    const r = render(<RegistrarPagoHoja {...props({ conFecha: true, onConfirmar })} />);
+    const fecha = r.getByTestId("input-pago-fecha") as HTMLInputElement;
+    const cambiar = (valor: string) => fireEvent.change(fecha, { target: { value: valor } });
+    cambiar("2999-01-01");
+    expect(r.getByTestId("error-pago-fecha").textContent).toContain("no puede ser futura");
+    enviarForm(r.getByTestId("sheet-registrar-pago-form"));
+    expect(onConfirmar).not.toHaveBeenCalled();
+    cambiar("2026-01-15");
+    enviarForm(r.getByTestId("sheet-registrar-pago-form"));
+    expect(onConfirmar).toHaveBeenCalledWith(expect.objectContaining({ fecha: "2026-01-15" }));
+  });
+
   it("$0 vale en la ficha (cuota bonificada) y no en Cobros", () => {
     const pago = { ...props().pago!, monto: 0, montoLista: undefined };
     const cobros = renderToStaticMarkup(<RegistrarPagoHoja {...props({ pago })} />);
