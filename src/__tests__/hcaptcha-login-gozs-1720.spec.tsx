@@ -95,8 +95,8 @@ describe("GOZS-1720 · carga del script de hCaptcha", () => {
     const a = cargarHCaptcha(doc, () => false);
     const b = cargarHCaptcha(doc, () => false);
     expect(scripts).toHaveLength(1);
-    expect(scripts[0].src).toBe(HCAPTCHA_SCRIPT_URL);
-    scripts[0].onload?.();
+    expect(scripts[0]!.src).toBe(HCAPTCHA_SCRIPT_URL);
+    scripts[0]!.onload?.();
     await expect(Promise.all([a, b])).resolves.toBeDefined();
   });
 
@@ -104,13 +104,13 @@ describe("GOZS-1720 · carga del script de hCaptcha", () => {
     const { cargarHCaptcha } = await import("@/lib/hcaptcha");
     const { doc, scripts } = documentoFalso();
     const primero = cargarHCaptcha(doc, () => false);
-    scripts[0].onerror?.();
+    scripts[0]!.onerror?.();
     await expect(primero).rejects.toThrow("hcaptcha-script-error");
-    expect(scripts[0].remove).toHaveBeenCalled();
+    expect(scripts[0]!.remove).toHaveBeenCalled();
 
     const reintento = cargarHCaptcha(doc, () => false);
     expect(scripts).toHaveLength(2);
-    scripts[1].onload?.();
+    scripts[1]!.onload?.();
     await expect(reintento).resolves.toBeUndefined();
   });
 
