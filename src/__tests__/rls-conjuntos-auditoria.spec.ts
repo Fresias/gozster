@@ -202,12 +202,14 @@ describe("GOZS-1673 · filas visibles antes y después, rama por rama", () => {
  * apunta a entidades borradas.
  */
 const STAFF1 = fila(0xc01);
+/** staff2 no tiene permiso financiero: sus contrataciones salen del conjunto vacío. */
+const STAFF2 = fila(0xc02);
 const VOLUMEN = `
   SET session_replication_role = replica;
   CREATE FUNCTION pg_temp.u(t int, n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS
     $f$ SELECT ('16730000-0000-4000-8' || lpad(to_hex(t), 3, '0') || '-' || lpad(to_hex(n), 12, '0'))::uuid $f$;
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, acceso_financiero)
-    SELECT ('16730000-0000-4000-8000-' || lpad(to_hex(3072 + s), 12, '0'))::uuid, 's' || s || '@t1673', 'Staff ' || s, 'ENTRENADOR', true FROM generate_series(1, 4) s;
+    SELECT ('16730000-0000-4000-8000-' || lpad(to_hex(3072 + s), 12, '0'))::uuid, 's' || s || '@t1673', 'Staff ' || s, 'ENTRENADOR', s <> 2 FROM generate_series(1, 4) s;
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id)
     SELECT pg_temp.u(1, a), 'a' || a || '@t1673', 'Alumno ' || a, 'ALUMNO', ('16730000-0000-4000-8000-' || lpad(to_hex(3073 + a % 4), 12, '0'))::uuid FROM generate_series(1, 120) a;
   INSERT INTO public.contrataciones (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, precio_pactado)
@@ -242,23 +244,33 @@ describe("GOZS-1673 · costo de una página de 50 sobre 20.000 filas", () => {
     ejercicios: `SELECT public.vista_auditoria(NULL, 50, 'ejercicios_en_rutina', NULL)`,
   };
 
-  /** Buffers (hit + read) de ejecución, con los catálogos ya en caché. */
-  async function buffers(uid: string, sql: string): Promise<number> {
+  /**
+   * Buffers (hit + read) de ejecución, con los catálogos ya en caché, y la mediana de `Execution Time`
+   * de 5 corridas. Los ms son de PGlite (WASM): sirven para comparar antes y después, no como valor de DEV.
+   */
+  async function costo(uid: string, sql: string): Promise<{ buffers: number; ms: number }> {
     return como(db, uid, async () => {
       await db.exec("SET LOCAL jit = off");
       await db.query(sql);
-      const r = await db.query<{ "QUERY PLAN": string }>(`EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) ${sql}`);
-      const plan = r.rows.map((f) => f["QUERY PLAN"]);
-      if (process.env.VER_PLAN) console.info(plan.join("\n"));
-      const linea = plan.find((l) => /Buffers:/.test(l))!;
-      const n = (k: string) => Number(new RegExp(`${k}=(\\d+)`).exec(linea)?.[1] ?? 0);
-      return n("hit") + n("read");
+      let buffers = 0;
+      const ms: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        const r = await db.query<{ "QUERY PLAN": string }>(`EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) ${sql}`);
+        const plan = r.rows.map((f) => f["QUERY PLAN"]);
+        if (process.env.VER_PLAN && i === 0) console.info(plan.join("\n"));
+        const linea = plan.find((l) => /Buffers:/.test(l))!;
+        const n = (k: string) => Number(new RegExp(`${k}=(\\d+)`).exec(linea)?.[1] ?? 0);
+        buffers = n("hit") + n("read");
+        ms.push(Number(/Execution Time: ([\d.]+) ms/.exec(plan.join("\n"))![1]));
+      }
+      return { buffers, ms: ms.sort((x, y) => x - y)[2]! };
     });
   }
+  const QUIENES = [["admin", U.ADMIN], ["staff1", STAFF1], ["staff2", STAFF2]] as const;
   async function medir() {
-    const r: Record<string, number> = {};
-    for (const [quien, uid] of [["staff1", STAFF1], ["admin", U.ADMIN]] as const) {
-      for (const [k, sql] of Object.entries(CONSULTAS)) r[`${quien} ${k}`] = await buffers(uid, sql);
+    const r: Record<string, { buffers: number; ms: number }> = {};
+    for (const [quien, uid] of QUIENES) {
+      for (const [k, sql] of Object.entries(CONSULTAS)) r[`${quien} ${k}`] = await costo(uid, sql);
     }
     return r;
   }
@@ -275,16 +287,25 @@ describe("GOZS-1673 · costo de una página de 50 sobre 20.000 filas", () => {
     await db?.close();
   });
 
-  it("GIVEN staff1 WHEN pide una página THEN lee menos de 500 buffers y ve las mismas filas que antes", async () => {
-    const filas = await idsDe(STAFF1);
-    expect(filas.length).toBeGreaterThan(51);
+  it("GIVEN staff1 y staff2 WHEN piden una página THEN leen menos de 500 buffers y ven las mismas filas que antes", async () => {
+    const filas = { staff1: await idsDe(STAFF1), staff2: await idsDe(STAFF2) };
+    expect(filas.staff1.length).toBeGreaterThan(51);
+    expect(filas.staff2.length).toBeGreaterThan(51);
     const antes = await medir();
     await aplicarMigracion(db, sqlMigracion(MIGRACION)!);
     const despues = await medir();
-    console.info(`[buffers] antes ${JSON.stringify(antes)}\n[buffers] después ${JSON.stringify(despues)}\nfilas staff1: ${filas.length}`);
-    expect(await idsDe(STAFF1)).toEqual(filas);
-    expect(antes["staff1 funcion"]).toBeGreaterThan(500);
-    expect(despues["staff1 funcion"]).toBeLessThan(500);
-    expect(despues["staff1 suelta"]).toBeLessThan(500);
-  }, 120_000);
+    // Tabla de la ganancia que va al PR: una línea por quien/consulta.
+    const tabla = Object.keys(antes).map(
+      (k) => `| ${k} | ${antes[k]!.buffers} | ${despues[k]!.buffers} | ${antes[k]!.ms.toFixed(2)} | ${despues[k]!.ms.toFixed(2)} |`,
+    );
+    console.info(`[ganancia] quien consulta | buffers antes | buffers después | ms antes | ms después\n${tabla.join("\n")}`);
+    console.info(`filas staff1: ${filas.staff1.length}, staff2: ${filas.staff2.length}`);
+    expect(await idsDe(STAFF1)).toEqual(filas.staff1);
+    expect(await idsDe(STAFF2)).toEqual(filas.staff2);
+    for (const quien of ["staff1", "staff2"]) {
+      expect(antes[`${quien} funcion`]!.buffers, quien).toBeGreaterThan(500);
+      expect(despues[`${quien} funcion`]!.buffers, quien).toBeLessThan(500);
+      expect(despues[`${quien} suelta`]!.buffers, quien).toBeLessThan(500);
+    }
+  }, 240_000);
 });
