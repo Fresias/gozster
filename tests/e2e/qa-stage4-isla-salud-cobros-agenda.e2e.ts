@@ -316,7 +316,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
 
     // 7. Verificar que el contrato figura ahora en la pestaña Pagados
     await page.getByTestId("filtro-pagados-btn").click();
-    await expect(page.getByTestId("cobro-row").first()).toContainText(/Pagado/i);
+    await expect(page.getByTestId("cobro-row").first()).toContainText(/Pagada/i);
   });
 
   // =========================================================================

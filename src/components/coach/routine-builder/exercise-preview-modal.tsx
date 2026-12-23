@@ -189,7 +189,7 @@ export function ExercisePreviewModal({
               </StudioButton>
             )}
             <Chip icon={<Clapperboard className="s-ic s-ic-16" aria-hidden="true" />}>
-              Guía Técnica
+              Guía técnica
             </Chip>
             {ej.codigo && (
               <Chip variant="outline" className="font-mono" data-testid="exercise-preview-codigo">
@@ -228,7 +228,7 @@ export function ExercisePreviewModal({
             <div
               className="flex flex-wrap items-center gap-1.5"
               role="group"
-              aria-label="Seleccionar video demostrativo"
+              aria-label="Elegir video demostrativo"
               data-testid="exercise-preview-video-switcher"
             >
               <ChipButton
@@ -427,7 +427,7 @@ export function ExercisePreviewModal({
               data-testid="exercise-preview-add-btn"
             >
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
-              Añadir a la Rutina
+              Agregar a la rutina
             </StudioButton>
           )}
         </DialogFooter>

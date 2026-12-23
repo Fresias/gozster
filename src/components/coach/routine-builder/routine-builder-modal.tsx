@@ -161,7 +161,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // Solo los IDs persistidos (UUID) viajan a la RPC: los sintéticos locales ("builder-day-…", "be-…") se insertan como nuevos
 const idPersistido = (id: string) => (UUID_RE.test(id) ? { id } : {});
 
-const GENERIC_SAVE_ERROR = "No se pudo guardar la rutina. Intenta de nuevo.";
+const GENERIC_SAVE_ERROR = "No pudimos guardar la rutina. Intentá de nuevo.";
 const OFFLINE_SAVE_ERROR = "Sin conexión: tus cambios siguen acá y se guardan cuando vuelva la red";
 
 // Error de red (no de negocio): sin conexión o fetch caído
@@ -366,7 +366,7 @@ export function RoutineBuilderModal(props: RoutineBuilderModalProps) {
           <h2 className="text-lg font-semibold">{planInicial?.nombre}</h2>
           <StudioButton variant="ghost" size="sm" onClick={onClose} data-testid="routine-builder-back-btn">
             <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
-            Volver a Biblioteca
+            Volver a la biblioteca
           </StudioButton>
         </div>
         {contenido}
@@ -390,7 +390,7 @@ function RoutineBuilderEditor({
   isOpen,
   onClose,
   alumnoId,
-  alumnoNombre = "Plantilla Maestra",
+  alumnoNombre = "Plantilla maestra",
   planInicial,
   nombresExistentes,
   soloLectura = false,
@@ -1235,7 +1235,7 @@ function RoutineBuilderEditor({
     setDays((prev) => sustituirEjercicioEnDias(prev, builderExId, nuevo));
   };
 
-  // GOZS-1488: la misma tarjeta (y los mismos handlers) en la vista diaria y en el Tablero Semanal
+  // GOZS-1488: la misma tarjeta (y los mismos handlers) en la vista diaria y en el Tablero semanal
   const renderTarjetaEjercicio = (ej: BuilderExercise, index: number) => {
     const isSuperset = ej.es_superserie;
     const groupLabel = isSuperset ? `Superserie A${numerosSuperserie.get(ej.grupo_superserie ?? -1) ?? 1}` : null;
@@ -1326,7 +1326,7 @@ function RoutineBuilderEditor({
             )}
             {ej.force_rpe_required && (
               <Chip variant="warning" data-testid={`rpe-badge-${ej.id}`}>
-                RPE Obligatorio
+                RPE obligatorio
               </Chip>
             )}
             <Button
@@ -1337,7 +1337,7 @@ function RoutineBuilderEditor({
               data-testid={`preview-btn-${ej.id}`}
             >
               <Video className="s-ic s-ic-16" aria-hidden="true" />
-              Ver Técnica
+              Ver técnica
             </Button>
             {!soloLectura && (
               <Button
@@ -1413,7 +1413,7 @@ function RoutineBuilderEditor({
             <div className="s-bloque s-t-sec flex items-center gap-2 text-muted-foreground">
               <LinkIcon className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
               <span>
-                Bloque de Superserie A{numerosSuperserie.get(ej.grupo_superserie ?? -1) ?? 1} • Ejecutar consecutivamente sin descanso previo
+                Bloque de superserie A{numerosSuperserie.get(ej.grupo_superserie ?? -1) ?? 1} • Ejecutar consecutivamente sin descanso previo
               </span>
             </div>
             <div
@@ -1557,7 +1557,7 @@ function RoutineBuilderEditor({
           )}
           </div>
 
-          <Field label="RPE Objetivo:" error={errorDe(claveRpe)}>
+          <Field label="RPE objetivo" error={errorDe(claveRpe)}>
             <Input
               type="text"
               className="s-t-num"
@@ -1579,7 +1579,7 @@ function RoutineBuilderEditor({
           </Field>
 
           <Field
-            label="Tempo:"
+            label="Tempo"
             labelAccessory={
               <Switch
                 label="On"
@@ -1666,7 +1666,7 @@ function RoutineBuilderEditor({
           <div className="w-full md:flex-1">
             <Input
               type="text"
-              placeholder="Notas técnicas del coach para el atleta..."
+              placeholder="Notas técnicas para el alumno…"
               aria-label={`Notas de ${ej.nombre}`}
               value={ej.notas}
               onChange={(e) => handleUpdateExercise(ej.id, "notas", e.target.value)}
@@ -1674,7 +1674,7 @@ function RoutineBuilderEditor({
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Checkbox
-              label="Activar Tempo"
+              label="Activar tempo"
               checked={ej.tempo_activo}
               onChange={(e) => handleUpdateExercise(ej.id, "tempo_activo", e.target.checked)}
               data-testid={`tempo-toggle-${ej.id}`}
@@ -1691,21 +1691,21 @@ function RoutineBuilderEditor({
     );
   };
 
-  // GOZS-1488: comentarios, etiquetas y orden de días, compartidos con el Tablero Semanal
+  // GOZS-1488: comentarios, etiquetas y orden de días, compartidos con el Tablero semanal
   const comentariosYEtiquetas = (
     <>
-      <Field label="Comentarios Globales / Recomendaciones:">
+      <Field label="Comentarios y recomendaciones">
         <Input
           type="text"
           value={comentarios}
           onChange={(e) => setComentarios(e.target.value)}
-          placeholder="Ej. Enfocarse en sobrecarga progresiva y control excéntrico"
+          placeholder="Ej.: Enfocarse en sobrecarga progresiva y control excéntrico"
         />
       </Field>
       {/* Selector de etiquetas del plan (GOZS-360) */}
       <div className="space-y-2 md:col-span-2">
         <p id="routine-tags-rotulo" className="s-t-strong text-foreground">
-          Etiquetas del plan:
+          Etiquetas de la rutina
         </p>
         <div
           className="flex flex-wrap items-center gap-2"
@@ -1803,7 +1803,7 @@ function RoutineBuilderEditor({
   const alcance = esEdicionAlumno ? (
     <p className="s-t-sec text-muted-foreground" data-testid="builder-scope-alumno">
       Editando la rutina de <span className="s-t-strong text-foreground">{alumnoNombre}</span>
-      {" · "}los cambios aplican solo a este plan asignado
+      {" · "}los cambios se aplican solo a esta rutina asignada
     </p>
   ) : (
     <p className="s-t-sec text-muted-foreground">
@@ -1819,8 +1819,8 @@ function RoutineBuilderEditor({
       aria-label="Modo de vista del constructor"
       data-testid="routine-builder-view-switcher"
       options={[
-        { value: "modal", label: "Constructor Clásico", testId: "view-mode-classic-btn" },
-        { value: "tablero", label: "Tablero Semanal", testId: "view-mode-board-btn" },
+        { value: "modal", label: "Vista clásica", testId: "view-mode-classic-btn" },
+        { value: "tablero", label: "Tablero semanal", testId: "view-mode-board-btn" },
       ]}
     />
   );
@@ -1847,7 +1847,7 @@ function RoutineBuilderEditor({
         {embedded && (
           <StudioButton variant="ghost" size="sm" onClick={handleClose} data-testid="routine-builder-back-btn">
             <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
-            Volver a Biblioteca
+            Volver a la biblioteca
           </StudioButton>
         )}
       </div>
@@ -1876,12 +1876,12 @@ function RoutineBuilderEditor({
 
       {/* Formulario de metadatos del plan */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label="Nombre de la Rutina:" error={errorDe(claveRutina)}>
+        <Field label="Nombre de la rutina" error={errorDe(claveRutina)}>
           <Input
             type="text"
             value={planName}
             onChange={(e) => setPlanName(e.target.value)}
-            placeholder="Ej. Bloque de Hipertrofia y Fuerza"
+            placeholder="Ej.: Bloque de hipertrofia y fuerza"
             data-testid="plan-name-input"
             {...propsCampo(claveRutina)}
           />
@@ -1920,7 +1920,7 @@ function RoutineBuilderEditor({
           </Ayuda>
           <StudioButton size="sm" variant="outline" onClick={handleAddDay} data-testid="add-day-btn">
             <Plus className="s-ic s-ic-16" aria-hidden="true" />
-            Agregar Día
+            Agregar día
           </StudioButton>
         </div>
       </div>
@@ -1931,12 +1931,12 @@ function RoutineBuilderEditor({
           <EmptyState
             icon={<Calendar className="s-ic s-ic-24" aria-hidden="true" />}
             title="No hay días precargados en la rutina."
-            description="Crea un día para comenzar a diseñar las sesiones de entrenamiento."
+            description="Creá un día para empezar a armar la rutina."
             data-testid="no-days-message"
             action={
               <StudioButton onClick={handleAddDay} data-testid="add-first-day-btn">
                 <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                Agregar Día
+                Agregar día
               </StudioButton>
             }
           />
@@ -1964,7 +1964,7 @@ function RoutineBuilderEditor({
                       prev.map((d, idx) => (idx === selectedDayIdx ? { ...d, nombre: val } : d))
                     );
                   }}
-                  placeholder="Ej. Día 1 - Torso"
+                  placeholder="Ej.: Día 1 - Torso"
                   data-testid="day-name-input"
                   aria-label="Nombre del día"
                   {...propsCampo(claveDia(diaId))}
@@ -1973,7 +1973,7 @@ function RoutineBuilderEditor({
               <div className="w-full md:w-auto">
                 <StudioButton block onClick={() => setShowCatalogModal(true)} data-testid="open-exercise-catalog-btn">
                   <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                  Añadir Ejercicio del Catálogo
+                  Agregar ejercicio del catálogo
                 </StudioButton>
               </div>
             </div>
@@ -1983,7 +1983,7 @@ function RoutineBuilderEditor({
                 size="compact"
                 icon={<Dumbbell className="s-ic s-ic-24" aria-hidden="true" />}
                 title="Día sin ejercicios"
-                description={'No hay ejercicios cargados en este día. Haz clic en "Añadir Ejercicio" para armar la estación.'}
+                description={'No hay ejercicios cargados en este día. Hacé clic en «Agregar ejercicio del catálogo» para sumar el primero.'}
               >
                 <p className="s-t-sec text-warning-soft-foreground" data-testid="dia-vacio-aviso">
                   {avisos[claveDia(diaId)]}.{" "}
@@ -2018,7 +2018,7 @@ function RoutineBuilderEditor({
                   data-testid="add-another-exercise-btn"
                 >
                   <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                  Añadir otro ejercicio
+                  Agregar otro ejercicio
                 </StudioButton>
               </div>
             )}
@@ -2039,10 +2039,10 @@ function RoutineBuilderEditor({
           <span className="text-success-soft-foreground" data-testid="save-routine-success">
             <CheckCircle className="s-ic s-ic-16 inline-block align-text-bottom" aria-hidden="true" />{" "}
             {plantillaGuardada
-              ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. La rutina del alumno no cambió.`
               : copiaPlantilla
-              ? `¡Rutina guardada! También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
-              : "¡Rutina guardada con éxito!"}
+              ? `Rutina guardada. También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
+              : "Rutina guardada."}
           </span>
         ) : undefined
       }
@@ -2144,12 +2144,12 @@ function RoutineBuilderEditor({
         <DialogContent layout="sections" size="lg" fullOnMobile aria-labelledby="catalogo-maestro-titulo">
           <DialogHeader>
             <DialogTitle id="catalogo-maestro-titulo">
-              Catálogo Maestro de Ejercicios ({catalogActivosCount})
+              Catálogo de ejercicios ({catalogActivosCount})
             </DialogTitle>
           </DialogHeader>
           <DialogBody className="space-y-3">
             <SearchInput
-              placeholder="Buscar ejercicio por nombre, alias o código..."
+              placeholder="Buscar ejercicio por nombre, alias o código…"
               aria-label="Buscar ejercicio por nombre, alias o código"
               autoFocus
               value={catalogSearch}

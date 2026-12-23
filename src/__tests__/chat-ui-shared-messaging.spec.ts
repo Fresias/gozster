@@ -76,7 +76,7 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
       const msg = chatStore.sendMessage({
         alumnoId,
         remitente: STAFF_COACH_PRINCIPAL,
-        contenido: "Validado por el Coach Principal. Excelente ejecución técnica.",
+        contenido: "Validado por el Profesor principal. Excelente ejecución técnica.",
       });
 
       expect(msg.remitente_id).toBe(MOCK_COACH_PRINCIPAL_ID);
@@ -444,12 +444,12 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
 
       // Título del Inbox y descripción
       expect(html).toContain('data-testid="chat-inbox-title"');
-      expect(html).toContain("Inbox de Chats");
+      expect(html).toContain("Mensajes");
       expect(html).toContain("Bandeja unificada de conversaciones activas");
 
       // Buscador
       expect(html).toContain('data-testid="chat-inbox-search"');
-      expect(html).toContain('placeholder="Buscar conversación..."');
+      expect(html).toContain('placeholder="Buscar conversación…"');
 
       // Barra de filtros con TODOS / NUEVOS / PENDIENTES
       expect(html).toContain('data-testid="coach-chat-filter-bar"');
@@ -480,7 +480,7 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
 
       // Título de la conversación con el alumno
       expect(html).toContain(`Chat con ${alumno.nombre_completo}`);
-      expect(html).toContain("Staff Compartido");
+      expect(html).toContain("Equipo");
       expect(html).toContain("Hilo de equipo sincronizado en tiempo real");
 
       // Botón para volver al Inbox de chats

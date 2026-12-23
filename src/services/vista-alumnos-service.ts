@@ -106,7 +106,7 @@ async function leerDirectorio<T>(
   esValida: (data: T) => boolean,
 ): Promise<T> {
   const { data, error } = await client.rpc(rpc, args);
-  if (error) throw new Error(error.message || "No se pudieron leer los alumnos.");
+  if (error) throw new Error(error.message || "No pudimos leer los alumnos.");
   if (!data || !esValida(data as unknown as T)) throw new Error(`Respuesta inválida de ${rpc}.`);
   return data as unknown as T;
 }

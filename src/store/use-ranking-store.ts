@@ -11,6 +11,7 @@ import type { Perfil, PrView, RankingPR, Reserva } from "@/types/database.types"
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { crearCacheFresca } from "@/lib/frescura";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface RankingCalculadoItem {
   alumno_id: string;
@@ -77,7 +78,7 @@ async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: st
         p_peso_corporal_kg: m.peso_corporal_kg,
         p_sexo: m.sexo,
       });
-      if (error) return { ok: false, error: error.message };
+      if (error) return { ok: false, error: mensajeDeError(error, "No pudimos guardar la marca.", "coach.ranking.registrar") };
       ultimaCargaRankingAlumno = null;
       return { ok: true, inscripto: Boolean((data as { inscripto?: boolean } | null)?.inscripto) };
     }
@@ -91,11 +92,11 @@ async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: st
       p_peso_corporal_kg: m.peso_corporal_kg,
       p_sexo: m.sexo,
     });
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: mensajeDeError(error, "No pudimos guardar la marca.", "coach.ranking.registrar") };
     ultimaCargaRankingAlumno = null;
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Error de red" };
+    return { ok: false, error: mensajeDeError(e, "No pudimos guardar la marca. Revisá tu conexión.", "coach.ranking.registrar") };
   }
 }
 
@@ -105,7 +106,7 @@ export type EstadoSincronizacionRanking =
   | { tipo: "error"; mensaje: string }
   | { tipo: "al-dia"; ultimaSincronizacionAt: string | null };
 
-export const RANKING_SYNC_ERROR_MSG = "No se pudo actualizar el ranking";
+export const RANKING_SYNC_ERROR_MSG = "No pudimos actualizar el ranking.";
 
 /**
  * GOZS-1408: «clase» virtual del ranking general. Cuando la clase elegida no tiene inscriptos, el
@@ -352,7 +353,7 @@ export const useRankingStore = create<RankingState>()(
         if (r.ok) return null;
         set((state) => ({ pendientesMarcas: [...state.pendientesMarcas, m] }));
         return conRed
-          ? { error: `No se pudo guardar en el servidor: ${r.error ?? "error"}. Se reintenta al reconectar.` }
+          ? { error: `${(r.error ?? "No pudimos guardar la marca").replace(/\.$/, "")}. Se reintenta al reconectar.` }
           : { aviso: "Sin conexión: la marca se sincroniza al reconectar." };
       };
       return {
@@ -419,8 +420,8 @@ export const useRankingStore = create<RankingState>()(
           }));
         };
 
-        const fallar = (mensaje: string) =>
-          set({ cargando: false, syncError: `${RANKING_SYNC_ERROR_MSG}: ${mensaje}.` });
+        const fallar = (error: unknown) =>
+          set({ cargando: false, syncError: mensajeDeError(error, RANKING_SYNC_ERROR_MSG, "coach.ranking.leer") });
 
         const marcarFresca = (v: VistaRanking | null) => {
           vistasFrescas.guardar(clave, true);
@@ -444,7 +445,7 @@ export const useRankingStore = create<RankingState>()(
                 p_limite: RANKING_PAGINA,
               });
               if (error || !esVistaRanking(data)) {
-                fallar(error?.message ?? "respuesta inválida del servidor");
+                fallar(error ?? new Error("vista_ranking devolvió una respuesta inválida"));
                 return;
               }
               // Fresca antes de aplicar: aplicar re-renderiza y la pantalla pide enseguida la vista resuelta
@@ -455,7 +456,7 @@ export const useRankingStore = create<RankingState>()(
             }
             set({ cargando: false, ultimaSincronizacionAt: new Date().toISOString(), syncError: null });
           } catch (e) {
-            fallar(e instanceof Error ? e.message : "error de red");
+            fallar(e);
           }
         };
 
@@ -745,7 +746,7 @@ export const useRankingStore = create<RankingState>()(
         set({ guardandoPrId: datos.alumno_id, error: null });
         const r = await enviarMarca(m);
         if (!r.ok) {
-          const error = `No se pudo guardar el récord: ${r.error ?? "error"}.`;
+          const error = r.error ?? "No pudimos guardar el récord.";
           set({ guardandoPrId: null, error });
           return { ok: false, error };
         }

@@ -207,14 +207,14 @@ test.describe("@smoke QA pre-lanzamiento · Coach Studio (GOZS-813)", () => {
           );
     });
 
-    await abrirFicha(page, /Nivel de Vista/);
+    await abrirFicha(page, /Nivel de vista/);
     const panel = page.getByTestId("reset-password-alumno");
     await panel.scrollIntoViewIfNeeded();
 
     // 1.º intento: la función falla → mensaje de error y se puede reintentar.
     await page.getByTestId("btn-resetear-password").click();
     await page.getByTestId("reset-password-confirmar").click();
-    await expect(page.getByTestId("reset-password-error")).toContainText("No se pudo resetear la contraseña");
+    await expect(page.getByTestId("reset-password-error")).toContainText("No pudimos restablecer la contraseña");
     await expect(page.getByTestId("reset-password-temporal")).toHaveCount(0);
 
     // 2.º intento: éxito → clave temporal visible.

@@ -29,13 +29,10 @@ vi.mock("@/store/use-coach-studio", async (importOriginal) => {
 
 import {
   CobrosPanel,
-  diasRelativosAr,
-  esCobroPorVencer,
   esCobroVencido,
-  formatearFechaCortaPagoAr,
-  formatearFechaHoraPagoAr,
-  formatearMesAnioAr,
 } from "@/components/coach/cobros-panel";
+import { esCobroPorVencer } from "@/lib/cobros-formato";
+import { diasRelativosAr, fechaCorta, fechaHora, mesAnio } from "@/lib/fechas-ar";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { IslaMetricas1RM } from "@/components/coach/student-detail/islas/isla-metricas-1rm";
@@ -170,16 +167,16 @@ describe("GOZS-1102 (B-N1 + A-N1): /studio/cobros KPIs de entrenador, TZ Argenti
     expect(textoTestId(html, "kpi-ingresos-mes")).toBe("$50.000");
     expect(textoTestId(html, "kpi-cobranza-pendiente")).toBe("$50.000");
     expect(textoTestId(html, "kpi-vencido")).toBe("$0");
-    expect(textoTestId(html, "kpi-tasa-cobranza")).toBe("50%");
+    expect(textoTestId(html, "kpi-tasa-cobranza")).toBe("50 %");
 
     // A-N1: a las 23:30 ART del 03/12/2026 (02:30 UTC del 04/12), vence "hoy" (nunca "ayer") y el pago muestra "3 dic"
-    expect(html).toContain("03/12/2026");
+    expect(html).toContain("3 dic 2026");
     expect(html).toContain(">hoy<");
     expect(html).not.toContain(">ayer<");
     expect(html).toContain("3 dic");
 
     // A-N1: tabs estrictamente disjuntos
-    expect(textoTestId(html, "filtro-vencidos-btn")).toBe("Vencidos 0");
+    expect(textoTestId(html, "filtro-vencidos-btn")).toBe("Vencidas 0");
     expect(textoTestId(html, "filtro-pendientes-btn")).toBe("Por vencer 1");
     expect(html).toContain("1 cuota próxima a vencer");
 
@@ -255,7 +252,7 @@ describe("GOZS-1102 (B-N1 + A-N1): /studio/cobros KPIs de entrenador, TZ Argenti
     );
     expect(textoTestId(html, "kpi-ingresos-mes")).toBe("$100.000");
     expect(textoTestId(html, "kpi-cobranza-pendiente")).toBe("$0");
-    expect(textoTestId(html, "kpi-tasa-cobranza")).toBe("100%");
+    expect(textoTestId(html, "kpi-tasa-cobranza")).toBe("100 %");
   });
 
   it("A-N1: VENCIDOS y PENDIENTES ('Por vencer') son estrictamente disjuntos cuando un PENDIENTE tiene fecha pasada", () => {
@@ -297,7 +294,7 @@ describe("GOZS-1102 (B-N1 + A-N1): /studio/cobros KPIs de entrenador, TZ Argenti
     useCobrosStore.setState({ cobros: [vencidoPorFecha, venceHoy], isLiveMode: true });
 
     const htmlTodos = renderToStaticMarkup(<CobrosPanel isLiveMode={true} />);
-    expect(textoTestId(htmlTodos, "filtro-vencidos-btn")).toBe("Vencidos 1");
+    expect(textoTestId(htmlTodos, "filtro-vencidos-btn")).toBe("Vencidas 1");
     expect(textoTestId(htmlTodos, "filtro-pendientes-btn")).toBe("Por vencer 1");
     expect(htmlTodos).toContain("1 cuota próxima a vencer");
 
@@ -320,10 +317,10 @@ describe("GOZS-1102 (B-N1 + A-N1): /studio/cobros KPIs de entrenador, TZ Argenti
       const evaluarEnTz = (tz: string) => {
         process.env.TZ = tz;
         return {
-          cortaIso: formatearFechaCortaPagoAr("2026-12-04T02:30:00Z"),
-          cortaFecha: formatearFechaCortaPagoAr("2026-12-03"),
-          mesAnio: formatearMesAnioAr(new Date("2026-12-01T02:30:00Z")),
-          fechaHora: formatearFechaHoraPagoAr("2026-12-04T02:30:00Z"),
+          cortaIso: fechaCorta("2026-12-04T02:30:00Z"),
+          cortaFecha: fechaCorta("2026-12-03"),
+          mesAnio: mesAnio(new Date("2026-12-01T02:30:00Z")),
+          fechaHora: fechaHora("2026-12-04T02:30:00Z"),
           relHoy: diasRelativosAr("2026-12-03", "2026-12-03"),
           relAyer: diasRelativosAr("2026-12-02", "2026-12-03"),
         };
@@ -333,10 +330,10 @@ describe("GOZS-1102 (B-N1 + A-N1): /studio/cobros KPIs de entrenador, TZ Argenti
       const enAr = evaluarEnTz("America/Argentina/Buenos_Aires");
 
       expect(enUtc).toEqual(enAr);
-      expect(enUtc.cortaIso).toBe("3 dic");
-      expect(enUtc.cortaFecha).toBe("3 dic");
+      expect(enUtc.cortaIso).toBe("3 dic 2026");
+      expect(enUtc.cortaFecha).toBe("3 dic 2026");
       expect(enUtc.mesAnio).toBe("Noviembre de 2026");
-      expect(enUtc.fechaHora).toContain("03/12/2026");
+      expect(enUtc.fechaHora).toContain("3 dic 2026");
       expect(enUtc.fechaHora).toContain("23:30");
       expect(enUtc.relHoy).toBe("hoy");
       expect(enUtc.relAyer).toBe("ayer");
@@ -408,8 +405,8 @@ describe("GOZS-1102 (B-N2): coherencia 'Pendiente' / 'Sin plan' en /studio y hea
 
     const htmlTodos = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} coachName="Coach" />);
     expect(textoTestId(htmlTodos, "chip-filtro-al-dia")).toBe("Al día 1");
-    expect(textoTestId(htmlTodos, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 1");
-    expect(badgesCuota(htmlTodos).sort()).toEqual(["Al día", "En pausa", "Pendiente", "Sin plan"]);
+    expect(textoTestId(htmlTodos, "chip-filtro-pago-pendiente")).toBe("Sin pagar 1");
+    expect(badgesCuota(htmlTodos).sort()).toEqual(["Al día", "En pausa", "Por vencer", "Sin plan"]);
 
     const htmlFiltroPendiente = renderToStaticMarkup(
       <CoachStudioView initialDataset={dataset} coachName="Coach" initialEstado="pago_pendiente" />,
@@ -475,7 +472,7 @@ describe("GOZS-1102 (B-N2): coherencia 'Pendiente' / 'Sin plan' en /studio y hea
       html.indexOf('data-testid="student-detail-modular-canvas"'),
     );
 
-    expect(header).toContain("Pago pendiente");
+    expect(header).toContain("Por vencer");
     expect(header).not.toContain("Al día");
     expect(html).toContain("$50.000");
   });

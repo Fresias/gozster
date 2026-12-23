@@ -120,7 +120,7 @@ describe("GOZS-1591 · Rutinas sin Biblioteca de Ejercicios", () => {
       const nombres = within(tira)
         .getAllByRole("tab")
         .map((t) => (t.textContent ?? "").replace("(Biblioteca & Plantillas)", "").trim());
-      expect(nombres).toEqual(["Rutinas y Plantillas", "Constructor visual"]);
+      expect(nombres).toEqual(["Rutinas y plantillas", "Constructor visual"]);
     }
   });
 

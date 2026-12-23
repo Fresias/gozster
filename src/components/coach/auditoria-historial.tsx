@@ -18,12 +18,7 @@ import {
 } from "@/services/auditoria-service";
 import { claveAuditoria, useAuditoriaStore } from "@/store/use-auditoria-store";
 import { despuesDelPintado } from "@/lib/despues-del-pintado";
-
-const FORMATO_FECHA = new Intl.DateTimeFormat("es-AR", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "America/Argentina/Buenos_Aires",
-});
+import { fechaHora } from "@/lib/fechas-ar";
 
 /** Registros que entran por cuadro (GOZS-1581). */
 const TRAMO_REGISTROS = 10;
@@ -97,7 +92,7 @@ export function AuditoriaHistorial({
                   <span className="s-t-body text-muted-foreground"> · {ENTIDADES_AUDITADAS[r.entidad] ?? r.entidad}</span>
                 </>
               }
-              when={FORMATO_FECHA.format(new Date(r.created_at))}
+              when={fechaHora(r.created_at)}
               dateTime={r.created_at}
               description={`Por ${r.autor_nombre ?? "Sistema"}`}
             >

@@ -189,7 +189,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       );
 
       expect(html).toContain('data-testid="separate-row-shared-elem"');
-      expect(html).toContain('aria-label="Expandir a fila propia completa (100%)"');
+      expect(html).toContain('aria-label="Expandir a todo el ancho"');
     });
   });
 
@@ -282,7 +282,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
 
       expect(html).toContain('data-testid="resize-dec-resize-sample"');
       expect(html).toContain('data-testid="resize-inc-resize-sample"');
-      expect(html).toContain("50%");
+      expect(html).toContain("50 %");
     });
 
     it("3.2 Límite inferior: desactiva el botón de reducción (-) cuando el ancho es <= 25%", () => {
@@ -309,7 +309,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       const incMatch = html.match(/<button[^>]*data-testid="resize-inc-resize-min"[^>]*>/);
       expect(incMatch).not.toBeNull();
       expect(incMatch![0]).not.toContain('disabled=""');
-      expect(html).toContain("25%");
+      expect(html).toContain("25 %");
     });
 
     it("3.3 Límite superior: desactiva el botón de incremento (+) cuando el ancho es >= 75%", () => {
@@ -336,7 +336,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       const decMatch = html.match(/<button[^>]*data-testid="resize-dec-resize-max"[^>]*>/);
       expect(decMatch).not.toBeNull();
       expect(decMatch![0]).not.toContain('disabled=""');
-      expect(html).toContain("75%");
+      expect(html).toContain("75 %");
     });
   });
 
@@ -507,8 +507,8 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
 
       expect(html).toContain("Cuota &amp; Historial");
       expect(html).toContain("Contratación &amp; Renovación");
-      expect(html).toContain("Staff &amp; Chat");
-      expect(html).toContain("Nivel de Vista &amp; Anamnesis");
+      expect(html).toContain("Equipo y chat");
+      expect(html).toContain("Nivel de vista y anamnesis");
     });
   });
 

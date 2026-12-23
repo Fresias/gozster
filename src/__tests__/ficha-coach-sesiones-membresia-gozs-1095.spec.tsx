@@ -132,7 +132,7 @@ describe("GOZS-1095 B2: membresía sin cobro/contratación real", () => {
     expect(header).toContain('data-testid="badge-sin-plan"');
     expect(header).not.toContain("Al día");
     expect(html).not.toMatch(/Pagó\s*•\s*Al día/);
-    expect(html).not.toMatch(/>Pagado(?: · vence[^<]*)?</);
+    expect(html).not.toMatch(/>Pagada(?: · vence[^<]*)?</);
   });
 });
 

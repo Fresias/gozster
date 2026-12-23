@@ -76,7 +76,7 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
       expect(modalSrc).toContain('data-testid="alta-sexo"');
       expect(modalSrc).toContain('data-testid="alta-peso"');
       expect(modalSrc).toContain("Sexo biológico");
-      expect(modalSrc).toContain("Peso Corporal Aproximado (kg)");
+      expect(modalSrc).toContain("Peso corporal aproximado (kg)");
     });
 
     it("GIVEN el selector de sexo biológico THEN ofrece 'F' (Femenino) y 'M' (Masculino) y es obligatorio", () => {

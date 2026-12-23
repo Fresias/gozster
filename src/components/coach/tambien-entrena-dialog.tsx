@@ -16,6 +16,7 @@ import { listarEntrenadoresStaff } from "@/services/rutinas-service";
 import { invalidarVistaAlumnos } from "@/store/use-vista-alumnos";
 import { invalidarKpisNegocio } from "@/store/use-kpis-negocio-cache";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 /**
  * Invalida cachés de directorio/KPIs y sincroniza Studio tras guardar «También entrena».
@@ -96,7 +97,7 @@ export function TambienEntrenaDialog({
         setActivo(e.tambienEntrena);
         setTitular(!e.titularId || e.titularId === perfilId ? MISMO : e.titularId);
       })
-      .catch((err: unknown) => vivo && setErrorMsg(err instanceof Error ? err.message : "No pudimos leer el perfil."))
+      .catch((err: unknown) => vivo && setErrorMsg(mensajeDeError(err, "No pudimos leer el perfil.", "coach.tambien_entrena.leer")))
       .finally(() => vivo && setCargando(false));
     return () => {
       vivo = false;
@@ -115,7 +116,7 @@ export function TambienEntrenaDialog({
     try {
       const res = await guardar({ perfilId, activo, titularId: titular === MISMO ? perfilId : titular });
       if (!res.ok) {
-        setErrorMsg(res.error ?? "No se pudo guardar.");
+        setErrorMsg(res.error ?? "No pudimos guardar.");
         return;
       }
       setStatusMsg(activo ? "Listo: también entrena." : "Listo: ya no figura como alumno.");

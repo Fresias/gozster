@@ -105,7 +105,7 @@ describe("QA Edge Cases & Mathematical Robustness Audit (GOZS-351)", () => {
       const aviso = useCobrosStore.getState().aviso;
       expect(aviso).toBeDefined();
       expect(aviso).toContain("Florencia Peña");
-      expect(aviso).toContain("Liquidado");
+      expect(aviso).toContain("pagada");
     });
   });
 

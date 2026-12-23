@@ -34,6 +34,7 @@ import {
 } from "@/lib/rutinas-asignables";
 import { crearCacheFresca } from "@/lib/frescura";
 import { getStorageUser } from "@/lib/user-storage";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 /**
  * OPT-11 (e4): ids de las plantillas genéricas (catálogo fijo, GOZS-1381) por usuario, 5 minutos.
@@ -183,7 +184,7 @@ export function AssignRoutinePreviewModal({
       onClose();
     } catch (err) {
       setErrorAsignacion(
-        err instanceof Error ? err.message : "No pudimos asignar la rutina. Intenta de nuevo.",
+        mensajeDeError(err, "No pudimos asignar la rutina. Intentá de nuevo.", "coach.rutinas.asignar"),
       );
     } finally {
       setIsSubmitting(false);
@@ -204,7 +205,7 @@ export function AssignRoutinePreviewModal({
         <DialogHeader>
           <DialogTitle id="assign-routine-preview-title" className="inline-flex items-center gap-2">
             <Zap className="s-ic s-ic-20" aria-hidden="true" />
-            Asignar Rutina a {alumnoVisible.nombre_completo}
+            Asignar rutina a {alumnoVisible.nombre_completo}
           </DialogTitle>
           <DialogDescription>
             Previsualizá y elegí una plantilla o la rutina de otro alumno antes de confirmar la asignación.
@@ -224,7 +225,7 @@ export function AssignRoutinePreviewModal({
                 <span>
                   Una <strong className="s-t-strong text-foreground">plantilla</strong> es una rutina base sin alumno,
                   para reutilizar. Una <strong className="s-t-strong text-foreground">rutina de alumno</strong> es la
-                  que ya tiene asignada un atleta. Elijas la que elijas, {alumnoVisible.nombre_completo} recibe una
+                  que ya tiene asignada un alumno. Elijas la que elijas, {alumnoVisible.nombre_completo} recibe una
                   copia propia: editarla no cambia el original.
                 </span>
               </p>
@@ -236,7 +237,7 @@ export function AssignRoutinePreviewModal({
                       value={filtros.busqueda}
                       onChange={(e) => setFiltros((f) => ({ ...f, busqueda: e.target.value }))}
                       onClear={() => setFiltros((f) => ({ ...f, busqueda: "" }))}
-                      placeholder="Ej. Fuerza"
+                      placeholder="Ej.: Fuerza"
                       data-testid="buscar-rutina-asignable"
                     />
                   </Field>
@@ -299,7 +300,7 @@ export function AssignRoutinePreviewModal({
                 )}
                 {!cargando && todas.length === 0 && (
                   <Alert data-testid="plantillas-genericas-vacio">
-                    No hay plantillas genéricas cargadas en esta base. Asigná una rutina desde «Mis Plantillas».
+                    No hay plantillas genéricas cargadas en esta base. Asigná una rutina desde «Mis plantillas».
                   </Alert>
                 )}
                 {todas.length > 0 && plantillas.length === 0 && (
@@ -347,7 +348,7 @@ export function AssignRoutinePreviewModal({
                   <div className="border-b border-border pb-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="s-t-label text-muted-foreground">
-                        Previsualización de la Rutina
+                        Vista previa de la rutina
                       </span>
                       {arbolSeleccionada.listo && (
                         <span className="s-t-sec text-subtle-foreground">
@@ -444,15 +445,15 @@ export function AssignRoutinePreviewModal({
 
               <div className="s-card mx-auto max-w-md space-y-2 p-3 text-left">
                 <DescriptionList>
-                  <DescriptionItem label="Atleta:">{alumnoVisible.nombre_completo}</DescriptionItem>
+                  <DescriptionItem label="Alumno:">{alumnoVisible.nombre_completo}</DescriptionItem>
                   <DescriptionItem label="Rutina a clonar:">{plantillaSeleccionada.nombre}</DescriptionItem>
                   <DescriptionItem label="Estado resultante:">
-                    <Chip variant="success">ACTIVO</Chip>
+                    <Chip variant="success">Activa</Chip>
                   </DescriptionItem>
                 </DescriptionList>
                 <p className="s-t-sec flex items-start gap-1.5 border-t border-border pt-2 text-subtle-foreground">
                   <Info className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
-                  Esta rutina se clonará de forma independiente para el atleta. Podrás ajustarla luego según su evolución.
+                  Esta rutina se clonará de forma independiente para el alumno. Después la podés ajustar según su evolución.
                 </p>
               </div>
             </div>

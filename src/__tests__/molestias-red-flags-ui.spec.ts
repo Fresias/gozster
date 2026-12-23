@@ -83,7 +83,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
       );
     });
 
-    it("contiene los 4 checkboxes explícitos de Síntomas de Alarma (Red Flags)", () => {
+    it("contiene los 4 checkboxes explícitos de Síntomas de alarma (Red Flags)", () => {
       const redFlags = [
         "Dolor punzante/súbito",
         "Irradiación/adormecimiento",
@@ -240,13 +240,13 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
 
     const painSection = readSource("../components/coach/student-pain-alerts.tsx");
 
-    it("la ficha del alumno muestra Síntomas de Alarma en las alertas con red flag", () => {
-      expect(painSection).toContain("Síntomas de Alarma");
+    it("la ficha del alumno muestra Síntomas de alarma en las alertas con red flag", () => {
+      expect(painSection).toContain("Síntomas de alarma");
     });
 
     it("la ficha ofrece botón para abrir Quick Swap directamente desde la alerta", () => {
       expect(painSection).toContain("data-testid={`student-quick-swap-btn-${alert.id}`}");
-      expect(painSection).toContain("Sustituir Ejercicio");
+      expect(painSection).toContain("Sustituir ejercicio");
     });
 
     it("la ficha ofrece botones para cambiar el estado a Atendido o Cerrado", () => {
@@ -278,7 +278,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
 
     it("permite ingresar motivo con chips predefinidos rápidos", () => {
       expect(quickSwapModalContent).toContain('data-testid="swap-motive-input"');
-      expect(quickSwapModalContent).toContain("Molestia articular informada por atleta");
+      expect(quickSwapModalContent).toContain("Molestia articular informada por el alumno");
     });
 
     it("permite confirmar la sustitución en 1 toque por el Coach", () => {
@@ -334,20 +334,20 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
 
     it("renderiza la sección de Historial de Sustituciones en la pestaña de historial", () => {
       expect(studentDetailContent).toContain('data-testid="routine-substitutions-history-section"');
-      expect(studentDetailContent).toContain("Registro de Sustituciones Trazables");
+      expect(studentDetailContent).toContain("Sustituciones de ejercicios");
       expect(studentDetailContent).toContain('data-testid={`substitution-record-${sust.id}`}');
     });
 
     it("muestra el ejercicio original, sustituto, fecha, motivo y profesor responsable", () => {
       expect(studentDetailContent).toContain("Motivo:");
-      expect(studentDetailContent).toContain("Profesor Responsable:");
-      expect(studentDetailContent).toContain("Toda la Rutina Vigente");
+      expect(studentDetailContent).toContain("Profesor responsable:");
+      expect(studentDetailContent).toContain("Toda la rutina vigente");
     });
 
     it("muestra aviso explícito de inmutabilidad estricta de sesiones finalizadas", () => {
       expect(studentDetailContent).toContain('data-testid="aviso-inmutabilidad-sustituciones"');
       expect(studentDetailContent).toContain(
-        "Sesiones y series completadas previamente permanecen 100% inmutables.",
+        "Las sesiones y series ya completadas no cambian.",
       );
     });
   });

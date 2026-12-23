@@ -203,7 +203,7 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
     it("Clásico: indicador de alcance al alumno + botón 'Guardar como plantilla'", () => {
       const html = renderToStaticMarkup(<RoutineBuilderModal {...base} initialMode="modal" />);
       expect(html).toContain('data-testid="builder-scope-alumno"');
-      expect(html).toContain("los cambios aplican solo a este plan asignado");
+      expect(html).toContain("los cambios se aplican solo a esta rutina asignada");
       expect(html).toContain('data-testid="save-routine-as-template-btn"');
       expect(html).toContain("Guardar como plantilla");
     });
@@ -213,7 +213,7 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
         <RoutineBuilderWeeklyBoard isOpen catalogoEjercicios={CATALOGO} alumnoNombre={ALUMNA.nombre_completo} planInicial={PLAN_ALUMNA} />,
       );
       expect(html).toContain('data-testid="board-scope-alumno"');
-      expect(html).toContain("los cambios aplican solo a este plan asignado");
+      expect(html).toContain("los cambios se aplican solo a esta rutina asignada");
       expect(html).toContain('data-testid="board-save-as-template-btn"');
     });
 

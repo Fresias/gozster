@@ -1,5 +1,5 @@
 import type { Perfil } from "@/types/database.types";
-import { ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
+import { fechaCorta } from "@/lib/fechas-ar";
 
 /**
  * GOZS-1374 · Baja administrativa reversible (ADR-001): `estado_cuenta = BAJA_ADMINISTRATIVA`
@@ -11,24 +11,9 @@ export function estaDeBaja(alumno: Pick<Perfil, "estado_cuenta" | "estado_membre
   return alumno.estado_membresia === "BAJA";
 }
 
-/** `dd/mm`, o `dd/mm/aa` si la baja es de otro año (hora de Argentina). */
-export function formatearFechaBaja(fechaIso: string, hoy: Date = new Date()): string {
-  const fecha = new Date(fechaIso);
-  if (Number.isNaN(fecha.getTime())) return "";
-  const partes = (d: Date) =>
-    Object.fromEntries(
-      new Intl.DateTimeFormat("es-AR", {
-        timeZone: ZONA_GIMNASIO,
-        day: "2-digit",
-        month: "2-digit",
-        year: "2-digit",
-      })
-        .formatToParts(d)
-        .map((p) => [p.type, p.value]),
-    ) as Record<string, string>;
-  const f = partes(fecha);
-  const h = partes(hoy);
-  return f.year === h.year ? `${f.day}/${f.month}` : `${f.day}/${f.month}/${f.year}`;
+/** «22 dic 2026», en hora de Argentina. */
+export function formatearFechaBaja(fechaIso: string): string {
+  return fechaCorta(fechaIso, "");
 }
 
 /** Orden de la pestaña «De baja»: la baja más reciente primero (sin fecha, al final). */

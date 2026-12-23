@@ -7,6 +7,9 @@ import { CreditCard, ClipboardList, MessageSquare, Settings } from "@/components
 import { StudioButton } from "@/components/coach/glass";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { MontoOculto } from "@/components/coach/monto-oculto";
+import { formatearDinero } from "@/lib/formato";
+import { CUOTA, type EstadoCuota } from "@/lib/estado-cuota";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
 
 /** GOZS-1586: una fila por actividad contratada (una suscripción por actividad, sin combos). */
 export interface ActividadMembresia {
@@ -138,7 +141,7 @@ export function IslaAdministrativa({
 
   const displayMonto = React.useMemo(() => {
     if (typeof monto === "number") {
-      return `$${monto.toLocaleString("es-AR")}`;
+      return formatearDinero(monto);
     }
     if (monto && monto.trim().length > 0) {
       return monto;
@@ -162,41 +165,18 @@ export function IslaAdministrativa({
       return vencStr ? `Cuota vencida · venció ${vencStr}` : "Cuota vencida";
     }
     if (esPendiente) {
-      return vencStr ? `Pendiente de cobro · vence ${vencStr}` : "Pendiente de cobro";
+      return vencStr ? `Por vencer · vence ${vencStr}` : "Por vencer";
     }
-    return vencStr ? `Pagado · vence ${vencStr}` : "Cuota al día";
+    return vencStr ? `Pagada · vence ${vencStr}` : "Cuota al día";
   }, [detalleCobro, fechaVencimiento, esSinPlan, esVencido, esPendiente]);
 
-  const estadoBadge = React.useMemo(() => {
-    if (esSinPlan) {
-      return {
-        texto: "Sin plan",
-        variant: "neutral" as const,
-      };
-    }
-    if (esVencido) {
-      return {
-        texto: "Vencido",
-        variant: "destructive" as const,
-      };
-    }
-    if (esPendiente) {
-      return {
-        texto: "Pendiente",
-        variant: "warning" as const,
-      };
-    }
-    return {
-      texto: "Al día",
-      variant: "success" as const,
-    };
-  }, [esSinPlan, esVencido, esPendiente]);
+  const estadoCuota: EstadoCuota = esSinPlan ? "SIN_PLAN" : esVencido ? "VENCIDA" : esPendiente ? "POR_VENCER" : "AL_DIA";
 
   return (
     <IslaCardShell
       id="administracion"
       dataTestId="isla-administrativa"
-      title={ocultarFinanzas ? "Gestión y Staff" : "Membresía"}
+      title={ocultarFinanzas ? "Gestión y equipo" : "Membresía"}
       badge={
         ocultarFinanzas ? (
           <Badge
@@ -208,12 +188,7 @@ export function IslaAdministrativa({
         ) : (
           /* GOZS-1586: los badges de cada actividad van a la derecha de la píldora de estado. */
           <div className="flex flex-wrap items-center justify-end gap-1.5" data-testid="membresia-encabezado-badges">
-            <Badge
-              variant={estadoBadge.variant}
-              data-testid="badge-estado-cobro"
-            >
-              {estadoBadge.texto}
-            </Badge>
+            <CuotaBadge estado={estadoCuota} data-testid="badge-estado-cobro" />
             {actividadesMembresia.map((a) => (
               <Badge key={a.id} variant="outline" data-testid={`badge-actividad-${a.actividad}`}>
                 {a.nombre}
@@ -251,7 +226,7 @@ export function IslaAdministrativa({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate">{displayPlanActivo} · {estadoBadge.texto}</span>
+            <span className="truncate">{displayPlanActivo} · {CUOTA[estadoCuota].rotulo}</span>
             <span className="s-t-num shrink-0 text-foreground">{displayMonto}</span>
           </div>
         )
@@ -368,7 +343,7 @@ export function IslaAdministrativa({
 
         {/* Gestión ampliada (contratación, staff y nivel de vista) fuera de la vista principal */}
         <Collapsible
-          title={ocultarFinanzas ? "Más gestión de staff y seguimiento" : "Más gestión de la membresía"}
+          title={ocultarFinanzas ? "Más gestión del equipo y seguimiento" : "Más gestión de la membresía"}
           className="border-t border-border pt-3"
           onOpenChange={setGestionAbierta}
         >
@@ -385,10 +360,10 @@ export function IslaAdministrativa({
               </>
             )}
             <TabsTrigger value="atencion">
-              <MessageSquare className="s-ic s-ic-16" aria-hidden="true" /> Staff &amp; Chat
+              <MessageSquare className="s-ic s-ic-16" aria-hidden="true" /> Equipo y chat
             </TabsTrigger>
             <TabsTrigger value="config">
-              <Settings className="s-ic s-ic-16" aria-hidden="true" /> Nivel de Vista &amp; Anamnesis
+              <Settings className="s-ic s-ic-16" aria-hidden="true" /> Nivel de vista y anamnesis
             </TabsTrigger>
           </TabsList>
         </Tabs>

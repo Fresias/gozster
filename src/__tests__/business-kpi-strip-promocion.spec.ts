@@ -120,7 +120,7 @@ describe("GOZS-137: Conectar la franja de KPIs a datos reales (promoción)", () 
       const clean = html.replace(/<!--.*?-->/g, "");
       // Ingresos: $20.000 y variación +186% vs sept.
       expect(clean).toContain("$20.000");
-      expect(clean).toContain("186% vs sept.");
+      expect(clean).toContain("186 % vs sept.");
       // GOZS-238: Borrar KPI cobranza; ingresos muestra desagregado y 'a cobrar'
       expect(clean).not.toContain("data-testid=\"kpi-cobranza\"");
       expect(clean).not.toContain("Cobranza del mes");

@@ -210,7 +210,7 @@ export function AdherenciaCard({ estado, data, onReintentar }: AdherenciaCardPro
           <div className="space-y-3" data-testid="adherencia-error">
             <p className="s-t-body flex items-center gap-2 text-sm text-muted-foreground">
               <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
-              No se pudo cargar la adherencia.
+              No pudimos cargar la adherencia.
             </p>
             <StudioButton variant="outline" size="sm" onClick={onReintentar}>
               Reintentar

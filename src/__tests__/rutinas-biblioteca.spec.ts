@@ -74,7 +74,7 @@ describe("GOZS-296: biblioteca de rutinas", () => {
 
   it("oculta el error técnico en cualquier otro caso", async () => {
     const { client } = cliente({ data: null, error: { code: "42501", message: "permission denied for table x" } });
-    await expect(asignarRutinaAAlumno("p", "a", client)).rejects.toThrow("No pudimos asignar la rutina. Intenta de nuevo.");
+    await expect(asignarRutinaAAlumno("p", "a", client)).rejects.toThrow("No pudimos asignar la rutina. Intentá de nuevo.");
   });
 });
 
@@ -165,7 +165,7 @@ describe("GOZS-319: activarRutina / archivarRutina", () => {
       "No podés activar esta rutina: ese alumno no está asignado a tu cuenta",
     );
     const tecnico = rpcCliente({ data: null, error: { code: "23505", message: "duplicate key uq_planes_un_activo_por_alumno" } });
-    await expect(activarRutina({ id: "b", alumno_id: "al" }, tecnico.client)).rejects.toThrow("No pudimos activar la rutina. Intenta de nuevo.");
+    await expect(activarRutina({ id: "b", alumno_id: "al" }, tecnico.client)).rejects.toThrow("No pudimos activar la rutina. Intentá de nuevo.");
   });
 
   it("rechaza una plantilla sin alumno sin llamar a la RPC", async () => {

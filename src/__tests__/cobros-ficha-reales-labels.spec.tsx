@@ -559,7 +559,7 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       const htmlCobros = renderToStaticMarkup(<CobrosPanel />);
       expect(htmlCobros).toContain("Boxeo (adicional)");
       expect(htmlCobros).toContain("$10.000");
-      expect(htmlCobros).toContain("Pendiente");
+      expect(htmlCobros).toContain("Por vencer");
 
       // Confirmar el pago via registrarPago RPC
       await useCobrosStore.getState().registrarPago({
@@ -653,7 +653,7 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       expect(htmlModalConPlan).toContain('value="22000"');
       expect(htmlModalConPlan).toContain('data-testid="toggle-asignar-pendiente"');
       expect(htmlModalConPlan).toContain('data-testid="toggle-asignar-pago"');
-      expect(htmlModalConPlan).toContain("Pendiente de cobro");
+      expect(htmlModalConPlan).toContain("Por cobrar");
       expect(htmlModalConPlan).toContain(">Pagó<");
 
       // Sin planes reales -> input vacío y botón confirmar deshabilitado (cero precios inventados)
@@ -679,7 +679,7 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       const htmlInviteSinPlanes = renderToStaticMarkup(
         <InviteStudentModal isOpen={true} onClose={vi.fn()} onInvited={vi.fn()} />,
       );
-      expect(htmlInviteSinPlanes).toContain("Pendiente de cobro");
+      expect(htmlInviteSinPlanes).toContain("Por cobrar");
       expect(htmlInviteSinPlanes).toContain("Pagó");
       expect(htmlInviteSinPlanes).toContain('data-testid="alta-monto-suscripcion"');
       expect(htmlInviteSinPlanes).toContain('value=""');
@@ -824,12 +824,12 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
         <ActivityLabels
           labels={[
             { codigo: "B", titulo: "Boxeo" },
-            { codigo: "P", titulo: "Plan / Rutina asignada" },
+            { codigo: "P", titulo: "Rutina online" },
           ]}
         />,
       );
-      expect(htmlLabels).toContain("border-border bg-transparent");
-      expect(htmlLabels).toContain("text-foreground");
+      expect(htmlLabels.replace(/<[^>]+>/g, "")).toBe("Boxeo · Rutina online");
+      expect(htmlLabels).toContain("text-muted-foreground");
       expect(htmlLabels).not.toMatch(/bg-(emerald|amber|rose|cyan|blue|green|red)-/);
       expect(htmlLabels).toContain('data-testid="activity-label-B"');
       expect(htmlLabels).toContain('data-testid="activity-label-P"');

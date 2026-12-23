@@ -50,7 +50,7 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
     expect(tarjeta).toContain('"s-kpi"');
     expect(tarjeta).toMatch(/font-semibold[^"]*tabular-nums s-t-metric"/);
     expect(tarjeta).not.toMatch(/(emerald|green|lime|teal|red|rose|amber)-\d/);
-    expect(strip).toContain('Intl.NumberFormat("es-AR"');
+    expect(strip).toMatch(/import \{[^}]*formatearDinero[^}]*\} from "@\/lib\/formato"/);
     expect(strip).not.toMatch(/(emerald|green|lime|teal|red|rose|amber)-\d/);
   });
 });

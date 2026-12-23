@@ -97,6 +97,8 @@ import {
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { ActividadClase, Clase, Perfil, SensacionClase } from "@/types/database.types";
+import { fechaLarga } from "@/lib/fechas-ar";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 const MOTIVO_MINIMO = 5;
 /** Espera de estabilización antes de precargar en segundo plano la semana siguiente en Agenda. */
@@ -998,7 +1000,7 @@ export function ClassAgenda({
           listaAlumnos.find((a) => a.id === r.alumno_id);
         afectadosMap.set(r.alumno_id, {
           id: r.alumno_id,
-          nombre: r.alumno_nombre || perfil?.nombre_completo || "Atleta",
+          nombre: r.alumno_nombre || perfil?.nombre_completo || "Alumno",
           telefono: perfil?.telefono ?? null,
         });
       }
@@ -1085,7 +1087,7 @@ export function ClassAgenda({
       setCrearAbierto(false);
     } catch (err: any) {
       setCrearErrorLocal(
-        err?.message || useClasesStore.getState().error || "No pudimos crear la clase.",
+        mensajeDeError(err, useClasesStore.getState().error || "No pudimos crear la clase.", "coach.agenda.crear_clase"),
       );
     } finally {
       setCreandoClase(false);
@@ -1226,14 +1228,14 @@ export function ClassAgenda({
 
   const headerTitulo = React.useMemo(() => {
     if (vista === "mes") {
-      return `${MESES[fechaBase.getMonth()]} ${fechaBase.getFullYear()}`;
+      return `${MESES[fechaBase.getMonth()]} de ${fechaBase.getFullYear()}`;
     }
-    return `${MESES[lunesDate.getMonth()]} ${lunesDate.getFullYear()}`;
+    return `${MESES[lunesDate.getMonth()]} de ${lunesDate.getFullYear()}`;
   }, [vista, fechaBase, lunesDate]);
 
   const headerSubtitulo = React.useMemo(() => {
     if (vista === "mes") {
-      return "Calendario mensual · Todas las clases del mes";
+      return "todas las clases del mes";
     }
     const mesL = lunesDate.getMonth();
     const mesD = domingoDate.getMonth();
@@ -1245,7 +1247,7 @@ export function ClassAgenda({
 
     return (
       <>
-        Semana {numSemana} · <span className="tabular-nums">{rango}</span>
+        semana {numSemana} · <span className="tabular-nums">{rango}</span>
       </>
     );
   }, [vista, diasSemana, lunesDate, domingoDate, numSemana]);
@@ -1304,12 +1306,16 @@ export function ClassAgenda({
   );
 
   return (
-    <section className="space-y-6" aria-labelledby="agenda-titulo" data-testid="class-agenda" suppressHydrationWarning>
+    <section className="space-y-6" aria-labelledby="agenda-seccion agenda-titulo" data-testid="class-agenda" suppressHydrationWarning>
       {/* Cabecera del calendario (Sección 4) */}
       <PageHeader
         suppressHydrationWarning
-        title={<span id="agenda-titulo">{headerTitulo}</span>}
-        description={headerSubtitulo}
+        title={<span id="agenda-seccion">Agenda</span>}
+        description={
+          <>
+            <span id="agenda-titulo" className="font-semibold text-foreground">{headerTitulo}</span> · {headerSubtitulo}
+          </>
+        }
         actions={
           <>
           {/* Segmented Día/Semana/Mes */}
@@ -1361,7 +1367,7 @@ export function ClassAgenda({
           icon={<CloudOff className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
           data-testid="agenda-offline-banner"
         >
-          Estás sin señal (Modo Offline). Podés ver la agenda guardada; para crear, editar, cancelar o anotar alumnos esperá a volver a estar en verde (Online).
+          Sin conexión. Podés ver la agenda guardada; para crear, editar o cancelar clases y anotar alumnos, esperá a recuperar la señal.
         </Alert>
       )}
 
@@ -1384,9 +1390,9 @@ export function ClassAgenda({
         {navegacion}
         <Card className="s-agenda-mes space-y-4 p-5" data-testid="month-calendar-grid">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="s-t-bs m-0">Calendario Mensual</h2>
+            <h2 className="s-t-bs m-0">Calendario mensual</h2>
             <span className="s-t-sec text-subtle-foreground">
-              Selecciona un día para ver sus clases en detalle.
+              Elegí un día para ver sus clases.
             </span>
             {vidrio && <LeyendaActividades />}
           </div>
@@ -2317,7 +2323,7 @@ export function ClassAgenda({
                                   r.alumno_id,
                                   {
                                     id: r.alumno_id,
-                                    nombre: r.alumno_nombre || perfil?.nombre_completo || "Atleta",
+                                    nombre: r.alumno_nombre || perfil?.nombre_completo || "Alumno",
                                     telefono: perfil?.telefono ?? null,
                                   },
                                 ] as const;
@@ -2346,7 +2352,7 @@ export function ClassAgenda({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <h3 className="s-t-strong m-0 text-foreground">
-                            Avisar por WhatsApp ($0/mes)
+                            Avisar por WhatsApp
                           </h3>
                           <p className="s-t-sec m-0 text-muted-foreground">
                             {alumnosAfectados.length}{" "}
@@ -2453,8 +2459,8 @@ export function ClassAgenda({
           >
             Atención: {inscriptosClase.length}{" "}
             {inscriptosClase.length === 1
-              ? "atleta inscripto se verá afectado"
-              : "atletas inscriptos se verán afectados"}{" "}
+              ? "alumno inscripto se verá afectado"
+              : "alumnos inscriptos se verán afectados"}{" "}
             y recibirán aviso de cancelación.
           </Alert>
         )}
@@ -2474,8 +2480,8 @@ export function ClassAgenda({
             rows={3}
             placeholder={
               inscriptosClase.length === 0
-                ? "Opcional: motivo o nota..."
-                : "Ej.: Feriado nacional, indisposición del coach..."
+                ? "Opcional: motivo o nota…"
+                : "Ej.: Feriado nacional, el profesor no puede venir…"
             }
             data-testid="cancel-class-reason"
           />
@@ -2488,7 +2494,7 @@ export function ClassAgenda({
               id="pushear-aviso-inicio"
               checked={pushearAvisoInicio}
               onChange={(e) => setPushearAvisoInicio(e.target.checked)}
-              title="Pushear aviso al inicio de la app"
+              title="Avisar al abrir la app"
               description="Muestra la tarjeta de aviso destacada apenas el alumno abra GOZSter."
               data-testid="cancel-push-home-checkbox"
             />
@@ -2670,7 +2676,7 @@ export function ClassAgenda({
                   maxLength={MAX_LARGO_NOTA_CLASE}
                   value={editNota}
                   onChange={(e) => setEditNota(e.target.value)}
-                  placeholder="Ej: Hoy trabajamos circuito de piernas"
+                  placeholder="Ej.: Hoy trabajamos circuito de piernas"
                   data-testid="edit-class-note"
                 />
               </Field>
@@ -2780,7 +2786,7 @@ function renderDetalleClase(
           )}
         </div>
         <p className="s-t-body m-0 text-muted-foreground">
-          {new Date(seleccionada.inicio).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })} · {seleccionada.duracion_minutos} min ·{" "}
+          {fechaLarga(seleccionada.inicio)} · {seleccionada.duracion_minutos} min ·{" "}
           {capacidad !== null ? `${ocupadosCount} de ${capacidad} cupos` : "cupo libre"}
         </p>
         <p className="s-t-body m-0 text-muted-foreground" data-testid="class-detail-coach">
@@ -2892,7 +2898,7 @@ function renderDetalleClase(
               maxLength={MAX_LARGO_NOTA_CLASE}
               value={notaDraft}
               onChange={(e) => extras?.onNotaChange?.(e.target.value)}
-              placeholder="Ej: Hoy trabajamos circuito de piernas"
+              placeholder="Ej.: Hoy trabajamos circuito de piernas"
               data-testid="class-note-input"
             />
           </Field>

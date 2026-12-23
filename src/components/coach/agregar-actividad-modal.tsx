@@ -22,6 +22,8 @@ import {
 } from "@/components/coach/actividades-frecuencia-selector";
 import type { PlanMembresiaConVigencia } from "@/lib/planes";
 import { sugerirPlanActividad } from "@/lib/plan-sugerido";
+import { formatearDinero } from "@/lib/formato";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 /** Una suscripción nueva por actividad (no hay combos). */
 export interface ActividadAgregada {
@@ -123,7 +125,7 @@ export function AgregarActividadModal({
       );
       onCerrar();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "No pudimos agregar la actividad.");
+      setError(mensajeDeError(err, "No pudimos agregar la actividad.", "coach.ficha.agregar_actividad"));
     } finally {
       submittingRef.current = false;
       setGuardando(false);
@@ -191,7 +193,7 @@ export function AgregarActividadModal({
                   </Field>
                   <p className="s-t-sec text-subtle-foreground" data-testid={`agregar-actividad-plan-sugerido-${el.actividad}`}>
                     {el.plan && el.precioSugerido !== null
-                      ? `Plan sugerido: ${el.plan.nombre} · $${el.precioSugerido.toLocaleString("es-AR")} (editable)`
+                      ? `Plan sugerido: ${el.plan.nombre} · ${formatearDinero(el.precioSugerido)} (editable)`
                       : "Sin plan cargado para esta frecuencia: ingresá el arancel."}
                   </p>
                 </div>

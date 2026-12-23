@@ -30,7 +30,7 @@ type ConfigActividad = { habilitada: boolean; veces_por_semana: number; pase_lib
 const ACTIVIDADES = [
   { tipo: "FUNCIONAL", nombre: "Funcional", Icono: Dumbbell, maxVeces: 6, defecto: 3 },
   { tipo: "BOXEO", nombre: "Boxeo", Icono: Flame, maxVeces: 5, defecto: 2 },
-  { tipo: "RUTINAS", nombre: "Rutinas Online", Icono: Smartphone, maxVeces: 7, defecto: 3 },
+  { tipo: "RUTINAS", nombre: "Rutina online", Icono: Smartphone, maxVeces: 7, defecto: 3 },
 ] as const;
 
 const MENSAJE_ERROR: Record<Exclude<ResultadoMutacionAlumno, { ok: true }>["error"], string> = {
@@ -167,7 +167,7 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
     if (JSON.stringify(form.actividades) !== JSON.stringify(inicial.actividades)) {
       cambios.actividades = ACTIVIDADES.filter((d) => form.actividades[d.tipo].habilitada).map((d) => {
         const cfg = form.actividades[d.tipo];
-        // Rutinas online: precio fijo mensual, sin cantidad de días (GOZS-1494).
+        // Rutina online: precio fijo mensual, sin cantidad de días (GOZS-1494).
         if (d.tipo === "RUTINAS") {
           return { actividad: d.tipo, veces_por_semana: null, pase_libre: false, sin_dias_fijos: false };
         }
@@ -315,7 +315,7 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
                   inputMode="decimal"
                   value={form.peso}
                   onChange={(e) => set("peso", e.target.value)}
-                  placeholder="Ej. 65"
+                  placeholder="Ej.: 65"
                 />
               </Field>
             </div>

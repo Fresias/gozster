@@ -416,7 +416,7 @@ describe("GOZS-383: Coach Studio - Ficha de Alumno: Isla de Rutina Actual (Tabs,
 
       expect(html).toContain('data-testid="quick-swap-modal"');
       expect(html).toContain('data-testid="biomechanical-safety-notice"');
-      expect(html).toContain("Sustituir Ejercicio por Molestia Articular");
+      expect(html).toContain("Sustituir ejercicio por molestia articular");
       expect(html).toContain("Press de banca plano");
     });
   });
@@ -465,7 +465,7 @@ describe("GOZS-383: Coach Studio - Ficha de Alumno: Isla de Rutina Actual (Tabs,
       );
 
       expect(html).toContain("Sin rutina activa");
-      expect(html).toContain("El alumno no cuenta con una rutina activa actualmente.");
+      expect(html).toContain("El alumno no tiene una rutina activa.");
     });
   });
 

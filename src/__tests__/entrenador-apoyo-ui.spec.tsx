@@ -27,7 +27,7 @@ import type { Perfil } from "@/types/database.types";
 
 const mockSupabaseState = vi.hoisted(() => ({
   updateCalls: [] as Array<{ table: string; payload: Record<string, unknown>; eqCol: string; eqVal: string }>,
-  updateError: null as { message: string } | null,
+  updateError: null as { code?: string; message: string } | null,
   authUserId: "00000000-0000-4000-8000-0000000000c1",
   serverAuthUser: { id: "00000000-0000-4000-8000-0000000000c1" } as { id: string } | null,
   serverUserRol: "ENTRENADOR" as string | null,
@@ -264,11 +264,11 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(useCoachStudioStore.getState().alumnos.find((a) => a.id === APOYO_ID)?.acceso_financiero).toBe(true);
 
       // Error en Supabase (p. ej. 42501 del trigger si no es ADMIN) revierte el estado local
-      mockSupabaseState.updateError = { message: "42501 permiso denegado" };
+      mockSupabaseState.updateError = { code: "42501", message: "Solo un administrador puede cambiar este permiso." };
       const resErr = await useCoachStudioStore.getState().actualizarPermisoFinanciero(APOYO_ID, false);
 
       expect(resErr.ok).toBe(false);
-      expect(resErr.error).toContain("42501");
+      expect(resErr.error).toBe("Solo un administrador puede cambiar este permiso.");
       expect(useCoachStudioStore.getState().alumnos.find((a) => a.id === APOYO_ID)?.acceso_financiero).toBe(true);
     });
 

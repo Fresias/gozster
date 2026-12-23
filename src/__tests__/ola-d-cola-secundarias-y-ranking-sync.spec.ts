@@ -370,7 +370,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
       rankingFalla = "error";
       await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(useRankingStore.getState().syncError).toContain(RANKING_SYNC_ERROR_MSG);
-      expect(useRankingStore.getState().syncError).toContain("boom");
+      expect(useRankingStore.getState().syncError).not.toContain("boom");
       expect(useRankingStore.getState().cargando).toBe(false);
       expect(useRankingStore.getState().ultimaSincronizacionAt).toBeNull();
     });
@@ -378,7 +378,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
     it("excepción de red deja syncError descriptivo", async () => {
       rankingFalla = "throw";
       await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
-      expect(useRankingStore.getState().syncError).toContain("timeout de red");
+      expect(useRankingStore.getState().syncError).toBe(RANKING_SYNC_ERROR_MSG);
     });
 
     it("persiste ultimaSincronizacionAt pero no el syncError efímero", () => {

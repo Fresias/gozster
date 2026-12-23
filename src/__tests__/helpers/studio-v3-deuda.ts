@@ -99,6 +99,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/error-seccion.tsx": "L01",
   "src/components/coach/cargar-mas.tsx": "L01",
   "src/app/(coach)/studio/error.tsx": "L01",
+  // Etapa 3: estado de cuota y fila de persona, compartidos por todas las pantallas.
+  "src/components/coach/cuota-badge.tsx": "L01",
+  "src/components/coach/persona-fila.tsx": "L01",
   // L02 · Inicio y directorio
   "src/app/(coach)/studio/page.tsx": "L02",
   // GOZS-1502: Gestión de alumnos (botón «Alumnos»), mismo lote que el directorio.
@@ -272,6 +275,67 @@ export function totales(base: BaseDeuda, filtro: (archivo: string) => boolean = 
   for (const [a, c] of Object.entries(base)) {
     if (!filtro(a)) continue;
     for (const m of NOMBRES_METRICAS) if (c[m]) out[m] = (out[m] ?? 0) + c[m]!;
+  }
+  return out;
+}
+
+/**
+ * Etapa 3 de consolidación · vocabulario y formato únicos (docs/GLOSSARY.md §6). Van aparte de METRICAS porque
+ * nacen en cero: no llevan base y cualquier aparición hace fallar la prueba.
+ */
+export const REGLAS_DE_TEXTO = {
+  /** Cifras y fechas salen de `@/lib/formato` y `@/lib/fechas-ar`. */
+  formatoLocal: /\bIntl\.|\.toLocale(?:Date|Time)?String\(/g,
+  /** «…» es un solo carácter. Los `...` del código (propagación) no van detrás de una letra. */
+  tresPuntos: /(?<=[\p{L}\d)])\.\.\.(?=["'`<\s]|$)/gmu,
+  /** Voseo: ni tuteo ni «aquí» ni «añadir». */
+  tuteo:
+    /(?<![\p{L}_$.-])(?:[Hh]az|Selecciona|[Ii]ntenta|Pasa el|Crea un[ao]?|Elige|Ingresa|Escribe|Revisa|Presiona|Recarga|Evalúa|Describe|Agrega|[Aa]ñad\p{L}+|[Pp]uedes|[Tt]ienes|[Dd]ebes|[Nn]ecesitas|[Qq]uieres|contigo|[Aa]quí)(?![\p{L}_$(])/gu,
+  /** La persona es «Alumno». Los ids en minúscula (`"atleta"`) no son texto. */
+  atleta: /(?<![\p{L}_$])Atletas?(?![\p{L}_$])|(?<=[\s>])atletas?(?=[\s.,;<])/gu,
+  /** Los errores se escriben «No pudimos…». */
+  noSePudo: /\b[Nn]o se pud(?:o|ieron)\b/g,
+  /** «80,4 %» lleva espacio: sale de `formatearPorcentaje`. Las medidas de CSS y los `stop` del SVG no cuentan. */
+  porcentajePegado: /(?<=>|> )\d+% |>\{[^{}\n]*\}%(?=<|\s)|^\s*\{[^{}\n]*\}%\s*$/gmu,
+  /** El estado de la cuota se escribe con `CUOTA` (`@/lib/estado-cuota`). */
+  cuotaConOtroNombre: /["'`>](?:Vencido|Vencidos|Debe|Pagado|Pagados|Liquidado)["'`<]/g,
+} as const satisfies Record<string, RegExp>;
+
+function caminarTs(dir: string, out: string[]): void {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = path.posix.join(dir, e.name);
+    if (e.isDirectory()) caminarTs(rel, out);
+    else if (/(?<!\.d)\.ts$/.test(e.name) && !/\.(spec|test)\.ts$/.test(e.name)) out.push(rel);
+  }
+}
+
+/** Apariciones de cada regla de texto («archivo · regla · lo que encontró») en todo Studio, `.ts` incluidos. */
+export function medirTexto(root = process.cwd()): string[] {
+  const ts: string[] = [];
+  const previo = process.cwd();
+  process.chdir(root);
+  try {
+    caminarTs("src/components/coach", ts);
+  } finally {
+    process.chdir(previo);
+  }
+  const out: string[] = [];
+  for (const a of [...archivosStudio(root), ...ts].sort()) {
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    for (const [regla, re] of Object.entries(REGLAS_DE_TEXTO)) {
+      for (const m of src.match(re) ?? []) out.push(`${a} · ${regla} · ${m}`);
+    }
+  }
+  return out;
+}
+
+/** Clases `s-t-*` usadas en Studio que ninguna hoja de estilos define: no pintan nada. */
+export function clasesDeTextoInexistentes(css: string, root = process.cwd()): string[] {
+  const definidas = new Set([...css.matchAll(/\.(s-t-[a-z0-9-]+)/g)].map((m) => m[1]!));
+  const out: string[] = [];
+  for (const a of archivosStudio(root)) {
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    for (const c of new Set(src.match(/(?<![\w-])s-t-[a-z0-9-]+/g) ?? [])) if (!definidas.has(c)) out.push(`${a} · ${c}`);
   }
   return out;
 }

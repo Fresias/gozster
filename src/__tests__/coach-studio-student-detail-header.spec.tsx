@@ -184,7 +184,7 @@ describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Pri
           alumno={{ ...alumnoMock, estado_membresia: "PENDIENTE" }}
         />
       );
-      expect(htmlPendiente).toContain("Pago pendiente");
+      expect(htmlPendiente).toContain("Por vencer");
 
       const htmlInactiva = renderToStaticMarkup(
         <StudentDetail
@@ -192,7 +192,7 @@ describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Pri
           alumno={{ ...alumnoMock, estado_membresia: "INACTIVA" }}
         />
       );
-      expect(htmlInactiva).toContain("Inactivo");
+      expect(htmlInactiva).toContain("Inactiva");
     });
   });
 });

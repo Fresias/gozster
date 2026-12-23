@@ -310,7 +310,7 @@ describe("ADR-007 T01/T05b (GOZS-1538 / GOZS-1543) · Arranque /studio sin fan-o
     expect(estado.rpcsInvocadas.map((r) => r.nombre)).toEqual(["sync_studio"]);
     expect(estado.tablasConsultadas).toEqual([]);
     expect(res.userRole).toBe("ENTRENADOR");
-    expect(res.dataset.datasetError).toBe("No se pudieron cargar los alumnos.");
+    expect(res.dataset.datasetError).toBe("No pudimos cargar los alumnos.");
     expect(res.semillaDirectorio).toBeNull();
   });
 });

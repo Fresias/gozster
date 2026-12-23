@@ -9,6 +9,7 @@ import {
 } from "@/lib/dolor";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { readLoadedAthleteSession } from "@/lib/session-store-registry";
+import { fechaHora } from "@/lib/fechas-ar";
 
 export type AlertaEstado = "PENDIENTE" | "ATENDIDO" | "RESUELTO" | "CERRADO";
 export type AlertaSeveridad = "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
@@ -110,11 +111,11 @@ export function getReactiveCriticalAlerts(): CriticalAlert[] {
           type: "DOLOR",
           alumnoId: p.studentId || "",
           alumnoNombre,
-          ejercicioNombre: p.exerciseName || "Ejercicio de Fuerza",
+          ejercicioNombre: p.exerciseName || "Ejercicio de fuerza",
           ejercicioId: p.exerciseId,
           setNumber: p.setNumber || 1,
           detalle,
-          fecha: "Ahora (offline)",
+          fecha: "Ahora (sin conexión)",
           resolved: false,
           zona,
           severidad: isCritical ? "CRITICA" : p.severidad === "LEVE" ? "BAJA" : "ALTA",
@@ -155,7 +156,7 @@ export function getReactiveCriticalAlerts(): CriticalAlert[] {
               type: "DOLOR",
               alumnoId: session.studentId || "",
               alumnoNombre: session.studentName || "Alumno GOZSter",
-              ejercicioNombre: ej.nombre || "Ejercicio de Fuerza",
+              ejercicioNombre: ej.nombre || "Ejercicio de fuerza",
               ejercicioId: ej.ejercicio_id || ej.id,
               setNumber: s.numero_serie,
               detalle: notes,
@@ -221,7 +222,7 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
         seenIds.add(h.id);
 
         const alumnoNombre = h.perfiles?.nombre_completo || "Alumno GOZSter";
-        const ejNombre = h.ejercicios?.nombre || "Ejercicio de Fuerza";
+        const ejNombre = h.ejercicios?.nombre || "Ejercicio de fuerza";
         const isCritical = h.es_sintoma_alarma === true || h.severidad === "AGUDO";
         const zona = normalizarZona(h.zona_articular);
         const sintomas: string[] = Array.isArray(h.sintomas_alarma) ? h.sintomas_alarma : [];
@@ -246,12 +247,7 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
           ejercicioId: h.ejercicio_id || undefined,
           setNumber: 1,
           detalle,
-          fecha: new Date(h.created_at).toLocaleDateString("es-AR", {
-            day: "2-digit",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
+          fecha: fechaHora(h.created_at),
           resolved: normalizedEstado === "CERRADO",
           zona,
           severidad: isCritical ? "CRITICA" : h.severidad === "LEVE" ? "BAJA" : "ALTA",
@@ -300,7 +296,7 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
 
         const alumno = a.perfiles?.nombre_completo || "Alumno GOZSter";
         const alumnoId = a.alumno_id || "";
-        const ejNombre = a.ejercicios?.nombre || "Ejercicio de Fuerza";
+        const ejNombre = a.ejercicios?.nombre || "Ejercicio de fuerza";
         const notes = a.detalle || a.titulo || "Molestia articular informada";
         const isCritical = a.severidad === "CRITICA" || /RED FLAG/i.test(a.titulo || "");
 
@@ -333,12 +329,7 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
           ejercicioId: a.ejercicio_id || undefined,
           setNumber: 1,
           detalle: notes,
-          fecha: new Date(a.created_at).toLocaleDateString("es-AR", {
-            day: "2-digit",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
+          fecha: fechaHora(a.created_at),
           resolved: normalizedEstado === "CERRADO",
           zona,
           severidad: isCritical ? "CRITICA" : ((a.severidad as AlertaSeveridad) || "ALTA"),
@@ -380,7 +371,7 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
 
           const alumno = s.registro_sesiones?.perfiles?.nombre_completo || "Alumno GOZSter";
           const alumnoId = s.registro_sesiones?.alumno_id || "";
-          const ejNombre = s.ejercicios?.nombre || "Ejercicio de Fuerza";
+          const ejNombre = s.ejercicios?.nombre || "Ejercicio de fuerza";
           const notes = s.pain_notes || "Molestia articular informada en serie";
           const isCritical = /AGUDO/i.test(notes) || /RED FLAG/i.test(notes);
 
@@ -406,12 +397,7 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
             ejercicioId: s.ejercicio_id || undefined,
             setNumber: s.numero_serie,
             detalle: notes,
-            fecha: new Date(s.created_at).toLocaleDateString("es-AR", {
-              day: "2-digit",
-              month: "short",
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
+            fecha: fechaHora(s.created_at),
             resolved: false,
             zona,
             severidad: isCritical ? "CRITICA" : "ALTA",
@@ -469,7 +455,7 @@ export async function persistAlertEstado(
     _cachedDbAlerts = prevCache;
     return {
       ok: false,
-      error: res.error || "No se pudo guardar. Reintentá.",
+      error: res.error || "No pudimos guardar. Reintentá.",
     };
   }
 

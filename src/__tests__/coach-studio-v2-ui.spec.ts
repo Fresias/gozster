@@ -91,7 +91,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
 
     it("comunica el estado de Cuota con palabra + color (StatusBadge), no con un punto aislado (00-PM §6)", () => {
       expect(viewContent).toContain("cuotaDotColor");
-      expect(viewContent).toContain('{isAlDia ? "Al día" : venceProntoTexto ?? "Vencida"}');
+      expect(viewContent).toContain("<CuotaBadge\n              estado={estadoVisible}");
       expect(viewContent).toContain("role=\"status\"");
       // No debe contener badges textuales en la columna Cuota
       expect(viewContent).not.toMatch(/<td[^>]*>\s*<span[^>]*>Al Día<\/span>\s*<\/td>/);
@@ -210,7 +210,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
 
     it("integra WhatsAppTemplateModal con botones táctiles ≥ 48px y soporte para los 3 templates", () => {
-      expect(whatsappContent).toContain("Templates WhatsApp (Coach Argentino)");
+      expect(whatsappContent).toContain("Mensajes de WhatsApp");
       // Studio v3 (L10, S2): el alto táctil (48 px con dedo) lo da el componente, no un literal.
       expect(whatsappContent).toMatch(/<Button[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
       expect(whatsappContent).toContain("<IconButton");
@@ -225,7 +225,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   // ==========================================================================
   describe("5. Modal de Quick Swap (Sustituir Ejercicio)", () => {
     it("provee alternativas pre-filtradas biomecánicamente seguras ante dolor articular", () => {
-      expect(quickSwapContent).toContain("Sustituir Ejercicio por Molestia Articular");
+      expect(quickSwapContent).toContain("Sustituir ejercicio por molestia articular");
       expect(quickSwapContent).toContain("Prensa de Piernas a 45°");
       expect(quickSwapContent).toContain("Hip Thrust con Barra");
       expect(quickSwapContent).toContain("Press con Mancuernas en Banco Plano (Agarre Neutro)");

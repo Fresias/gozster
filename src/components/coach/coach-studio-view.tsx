@@ -38,24 +38,18 @@ import {
 import { esAlumnoNuevo } from "@/lib/alumno-nuevo";
 import { getRutinaVigenciaInfo } from "@/lib/rutina-vigencia";
 import { planActivoDirectorio } from "@/lib/plan-activo-directorio";
-import { diasCalendarioAr, etiquetaRecenciaEntrenoAr } from "@/lib/fechas-ar";
+import { diasCalendarioAr, etiquetaRecenciaEntrenoAr, fechaCorta, fechaLarga } from "@/lib/fechas-ar";
 import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { getDemoCriticalAlerts, type CriticalAlert } from "@/components/coach/critical-alerts-data";
-import {
-  ETIQUETAS_FILTRO_ACTIVIDAD,
-  ETIQUETAS_ACTIVIDAD,
-  alumnoTieneActividad,
-  derivarLabelsActividadAlumno,
-  obtenerActividadesAlumno,
-} from "@/lib/alumno-actividades";
-import { ActivityLabels, ActivityLabelsLegend } from "@/components/coach/activity-labels";
+import { ETIQUETAS_ACTIVIDAD, ETIQUETAS_FILTRO_ACTIVIDAD, alumnoTieneActividad, derivarLabelsActividadAlumno, obtenerActividadesAlumno, modalidadesSinLabel } from "@/lib/alumno-actividades";
+import { ActivityLabels } from "@/components/coach/activity-labels";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
+import { StatusBadge, } from "@/components/ui/status-badge";
 import {
   User,
   MessageSquare,
@@ -106,10 +100,13 @@ import { claveConteoAlumnos, claveVistaAlumnos, semillaConsumida, useVistaAlumno
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
+import { claveDia, } from "@/lib/hora-gimnasio";
 import { elegirConversacionChat } from "@/store/chat-store-registro";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
+import { CUOTA, estadoCuotaDe, type EstadoCuota } from "@/lib/estado-cuota";
+import { PersonaFila } from "@/components/coach/persona-fila";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
@@ -194,19 +191,9 @@ const StudioSankeyModal = dynamic(() =>
   { loading: () => null },
 );
 
-/**
- * "Jueves 3 de diciembre" en hora del gimnasio. Zona fija para que el SSR (UTC en
- * Vercel) y el navegador rendericen el mismo texto (GOZS-1095, A2: React #418).
- */
+/** "Jueves 3 de diciembre" en hora del gimnasio: el SSR y el navegador escriben lo mismo (GOZS-1095, A2). */
 export function formatearFechaSaludo(now: Date): string {
-  try {
-    const fmt = (opts: Intl.DateTimeFormatOptions) =>
-      now.toLocaleDateString("es-AR", { ...opts, timeZone: ZONA_GIMNASIO });
-    const diaSemana = fmt({ weekday: "long" });
-    return `${diaSemana.charAt(0).toUpperCase()}${diaSemana.slice(1)} ${fmt({ day: "numeric" })} de ${fmt({ month: "long" })}`;
-  } catch {
-    return "Hoy";
-  }
+  return fechaLarga(now, "Hoy");
 }
 
 const SIN_ESTANCADOS: AlumnoEstancado[] = [];
@@ -750,7 +737,7 @@ function CoachStudioViewContenido({
       // Se guarda bajo la clave del pedido; `guardar` no re-renderiza si el valor no cambió.
       if (nuevosKpis) guardarKpis(claveKpis, nuevosKpis);
     } catch (err) {
-      // GOZS-1576: sesión vencida o revocada → «Tu sesión expiró» en /login, no «No se pudieron cargar».
+      // GOZS-1576: sesión vencida o revocada → «Tu sesión expiró» en /login, no «No pudimos cargar».
       if (supabase && (await esSesionVencida(err, supabase))) {
         void cerrarPorSesionVencida();
         return;
@@ -832,14 +819,6 @@ function CoachStudioViewContenido({
     setRoutineBuilderOpen(false);
   };
 
-  const getInitials = (nombre: string) => {
-    return nombre
-      .split(" ")
-      .map((part) => part[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase();
-  };
 
   // Retention metrics (calculadas en vivo o para dataset demo)
   const metricas = {
@@ -1226,7 +1205,7 @@ function CoachStudioViewContenido({
             : Array.isArray(actividadesVista)
               ? actividadesVista.filter((a): a is keyof typeof ETIQUETAS_ACTIVIDAD => a in ETIQUETAS_ACTIVIDAD)
               : []
-        ).map((act) => ETIQUETAS_ACTIVIDAD[act]);
+        );
         const labels = derivarLabelsActividadAlumno({
           alumnoId: alumno.id,
           alumnoActividades: alumnoActividadesEfectivas,
@@ -1234,7 +1213,7 @@ function CoachStudioViewContenido({
           planes,
           planesMembresia: planesCobros,
         });
-        const subtitulo = [...actividades, ...(esAlumnoNuevo(alumno.created_at) ? ["Nuevo"] : [])].join(" · ");
+        const resto = [...modalidadesSinLabel(labels, actividades), ...(esAlumnoNuevo(alumno.created_at) ? ["Nuevo"] : [])].join(" · ");
         return (
           // K29: la celda principal es una fila accionable (sigue siendo un `<button>` en el DOM).
           <ListRow
@@ -1244,30 +1223,26 @@ function CoachStudioViewContenido({
             aria-label={`Ver ficha de ${alumno.nombre_completo}`}
             size="compact"
             className="flex items-center gap-3 text-left w-full"
-            leading={
-              // GOZS-1297: el avatar viaja de la fila a la ficha (mismo `name` en student-detail.tsx).
-              <ViewTransition name={`alumno-avatar-${alumno.id}`} share="s-vt-compartido" default="none">
-                <span className="s-avatar inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">
-                  {getInitials(alumno.nombre_completo)}
-                </span>
-              </ViewTransition>
-            }
             title={
-              <span className="flex items-center gap-1.5 min-w-0">
-                {/* GOZS-1375: el nombre viaja a la ficha como el avatar (mismo `name` que el <h1> de student-detail.tsx). */}
-                <ViewTransition name={`alumno-nombre-${alumno.id}`} share="s-vt-compartido" default="none">
-                  <span className="s-persona__nombre truncate text-sm font-semibold text-foreground">{alumno.nombre_completo}</span>
-                </ViewTransition>
-                {esEntrenadorDeApoyo(alumno, viewerPermisos) && (
-                  <StatusBadge variant="neutral" size="sm" data-testid={`badge-apoyo-tabla-${alumno.id}`} className="shrink-0">
-                    Apoyo
-                  </StatusBadge>
-                )}
-                <ActivityLabels labels={labels} />
-              </span>
-            }
-            detail={
-              subtitulo ? <span className="block truncate text-xs text-muted-foreground">{subtitulo}</span> : undefined
+              <PersonaFila
+                nombre={alumno.nombre_completo}
+                viajaALaFicha={alumno.id}
+                insignia={
+                  esEntrenadorDeApoyo(alumno, viewerPermisos) ? (
+                    <StatusBadge variant="neutral" size="sm" data-testid={`badge-apoyo-tabla-${alumno.id}`} className="shrink-0">
+                      Apoyo
+                    </StatusBadge>
+                  ) : undefined
+                }
+                subtitulo={
+                  labels.length > 0 || resto ? (
+                    <>
+                      <ActivityLabels labels={labels} />
+                      {resto && (labels.length > 0 ? ` · ${resto}` : resto)}
+                    </>
+                  ) : undefined
+                }
+              />
             }
           />
         );
@@ -1312,28 +1287,22 @@ function CoachStudioViewContenido({
         let cuotaTooltip = isAlDia
           ? "Cuota al día"
           : isPendiente
-          ? "Vence en ≤ 3 días (Pago Pendiente)"
-          : "Cuota vencida / Inactiva";
+          ? "Vence en 3 días o menos"
+          : "Cuota vencida o inactiva";
 
-        // Etiqueta del badge cuando no está al día según la fuente comercial (GOZS-694 + GOZS-1102).
-        let etiquetaEstado: string | null = null;
         if (usaFuenteComercial) {
           const vence = filaEstado?.fecha_vencimiento;
           if (estadoCuota === "AL_DIA") {
-            cuotaTooltip = vence ? `Cuota al día (vence el ${vence})` : "Cuota al día";
+            cuotaTooltip = vence ? `Cuota al día (vence el ${fechaCorta(vence)})` : "Cuota al día";
           } else if (estadoCuota === "PENDIENTE") {
-            etiquetaEstado = "Pendiente";
-            cuotaTooltip = cobroEstado === "PENDIENTE" ? "Pago pendiente" : "Renovación pendiente";
+            cuotaTooltip = cobroEstado === "PENDIENTE" ? "Cuota por vencer" : "Renovación pendiente";
           } else if (estadoCuota === "EN_PAUSA") {
-            etiquetaEstado = "En pausa";
             cuotaTooltip = "Contratación en pausa";
           } else if (estadoCuota === "VENCIDA") {
-            etiquetaEstado = "Vencida";
             cuotaTooltip = filaEstado?.cobros_vencidos
               ? `Cuota vencida (${filaEstado.cobros_vencidos} cobro${filaEstado.cobros_vencidos > 1 ? "s" : ""} impago${filaEstado.cobros_vencidos > 1 ? "s" : ""})`
               : "Cuota vencida";
           } else {
-            etiquetaEstado = "Sin plan";
             cuotaTooltip = "Sin contratación";
           }
         } else if (alumno.fecha_vencimiento_cuota) {
@@ -1346,8 +1315,8 @@ function CoachStudioViewContenido({
             isPendiente = true;
             cuotaTooltip =
               diffDays === 0
-                ? "Vence hoy (Pago Pendiente)"
-                : `Vence en ${diffDays} día${diffDays > 1 ? "s" : ""} (Pago Pendiente)`;
+                ? "Vence hoy"
+                : `Vence en ${diffDays} día${diffDays > 1 ? "s" : ""}`;
           } else {
             isPendiente = false;
             const diasVencida = Math.abs(diffDays);
@@ -1371,13 +1340,13 @@ function CoachStudioViewContenido({
             (!isLiveInicio && c.plan_membresia_id === "demo-plan-funcional-2x"
               ? "Funcional 2x"
               : !isLiveInicio && c.plan_membresia_id === "demo-plan-pase-libre"
-              ? "Pase Libre"
+              ? "Pase libre"
               : c.actividad === "BOXEO"
               ? "Boxeo"
               : c.actividad === "FUNCIONAL"
               ? "Funcional"
               : c.tipo_servicio === "ASESORIA_ONLINE"
-              ? "Rutinas Online"
+              ? "Rutina online"
               : "Plan");
           const precio =
             c.precio_pactado ??
@@ -1391,39 +1360,24 @@ function CoachStudioViewContenido({
           });
         });
 
-        const diasParaVencer = !usaFuenteComercial && alumno.fecha_vencimiento_cuota
-          ? Math.ceil((new Date(alumno.fecha_vencimiento_cuota).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-          : null;
-        const venceProntoTexto =
-          isPendiente && diasParaVencer !== null && diasParaVencer >= 0
-            ? `Vence en ${diasParaVencer} d`
-            : etiquetaEstado === "Vencida"
-            ? null
-            : etiquetaEstado;
-        const varianteCuota = isAlDia
-          ? "success"
+        // Sin fuente comercial el estado sale de la fecha del perfil: no estar al día ni por vencer es vencida.
+        const estadoVisible: EstadoCuota = isAlDia
+          ? "AL_DIA"
           : usaFuenteComercial
-          ? isPendiente
-            ? "warning"
-            : etiquetaEstado === "Sin plan"
-            ? "neutral"
-            : "destructive"
-          : venceProntoTexto
-          ? "warning"
-          : "destructive";
+          ? estadoCuotaDe(estadoCuota)
+          : isPendiente
+          ? "POR_VENCER"
+          : "VENCIDA";
 
         return (
           <div className="flex flex-col items-start gap-1" data-testid="columna-cuota-actividad">
             <span className={`hidden ${cuotaDotColor}`} aria-hidden="true" />
-            <StatusBadge
-              variant={varianteCuota}
-              size="sm"
+            <CuotaBadge
+              estado={estadoVisible}
               title={cuotaTooltip}
               aria-label={cuotaTooltip}
               role="status"
-            >
-              {isAlDia ? "Al día" : venceProntoTexto ?? "Vencida"}
-            </StatusBadge>
+            />
             {/* Con más de un plan (multiactividad) se detalla el estado de cada uno */}
             {badgesPlanes.length > 1 && (
               <div className="flex flex-col gap-0.5 items-start" data-testid="badges-planes-apilados">
@@ -1772,7 +1726,7 @@ function CoachStudioViewContenido({
           <div className="flex items-center gap-2">
             <CloudOff className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
             <span>
-              <strong>Modo Offline Activo:</strong> Las métricas y cambios se guardan localmente ({pendingEvents.length} eventos pendientes).
+              <strong>Sin conexión.</strong> Los cambios se guardan en este dispositivo y se envían al reconectar ({pendingEvents.length} pendientes).
             </span>
           </div>
         </div>
@@ -1928,7 +1882,7 @@ function CoachStudioViewContenido({
                         {
                           id: "ACTIVA",
                           testId: "chip-filtro-al-dia",
-                          label: "Al día",
+                          label: CUOTA.AL_DIA.rotulo,
                           // Con v_estado_alumno o cobros reales, mismo predicado que KPI, Cuota y filtro (GOZS-694 + GOZS-1102).
                           count: directorioEnBase
                             ? conteoDirectorio?.al_dia
@@ -1939,7 +1893,8 @@ function CoachStudioViewContenido({
                         {
                           id: "PENDIENTE",
                           testId: "chip-filtro-pago-pendiente",
-                          label: "Pago pendiente",
+                          // Junta las que están por vencer y las vencidas (`contar_alumnos`): no es un estado de `CUOTA`.
+                          label: "Sin pagar",
                           count: directorioEnBase
                             ? conteoDirectorio?.pendiente
                             : (estadoAlumnoPorId || (cobroEstadoPorAlumnoId && cobroEstadoPorAlumnoId.size > 0))
@@ -2240,7 +2195,6 @@ function CoachStudioViewContenido({
                   />
                 )}
                 {/* Leyenda de las letras de actividad (GOZS-1282) */}
-                <ActivityLabelsLegend className="px-4 pb-4" />
               </div>
             )}
           </Card>
@@ -2376,7 +2330,7 @@ function CoachStudioViewContenido({
           onClose={handleCloseBuilderModal}
           catalogoEjercicios={ejercicios}
           alumnoId={nuevaRutinaPara?.id ?? selectedAlumno?.id}
-          alumnoNombre={(nuevaRutinaPara ?? selectedAlumno)?.nombre_completo || "Plantilla Maestra"}
+          alumnoNombre={(nuevaRutinaPara ?? selectedAlumno)?.nombre_completo || "Plantilla maestra"}
           planInicial={nuevaRutinaPara ? null : activePlan}
           nombresExistentes={nombresPlanes}
           diasIniciales={dias}

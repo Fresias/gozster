@@ -152,18 +152,18 @@ describe("GOZS-1485: Cobros — «Vence» muestra el vencimiento vigente de la c
     vi.useRealTimers();
   });
 
-  it("GIVEN alta el 2026-10-03 y cuota que vence el 2026-12-03 WHEN abro Cobros THEN «Vence» muestra 03/12/2026", () => {
+  it("GIVEN alta el 2026-10-03 y cuota que vence el 2026-12-03 WHEN abro Cobros THEN «Vence» muestra 3 dic 2026", () => {
     cargar(DATASET_GHERKIN);
     const fila = filas(renderCobros("TODOS")).find((f) => f.includes("Vera Vence"));
     expect(fila).toBeDefined();
-    expect(fila).toContain("03/12/2026");
-    expect(fila).not.toContain("03/10/2026");
-    expect(fila).not.toContain("03/11/2026");
+    expect(fila).toContain("3 dic 2026");
+    expect(fila).not.toContain("3 oct 2026");
+    expect(fila).not.toContain("3 nov 2026");
   });
 
   it("GIVEN ese mismo alumno WHEN filtro «Vencidos» con hoy 2026-12-14 THEN aparece en la lista (y no en «Por vencer» ni «Pagados»)", () => {
     cargar(DATASET_GHERKIN);
-    expect(filas(renderCobros("VENCIDOS")).some((f) => f.includes("Vera Vence") && f.includes("03/12/2026"))).toBe(true);
+    expect(filas(renderCobros("VENCIDOS")).some((f) => f.includes("Vera Vence") && f.includes("3 dic 2026"))).toBe(true);
     expect(filas(renderCobros("PENDIENTES")).some((f) => f.includes("Vera Vence"))).toBe(false);
     expect(filas(renderCobros("PAGADOS")).some((f) => f.includes("Vera Vence"))).toBe(false);
   });
@@ -172,9 +172,10 @@ describe("GOZS-1485: Cobros — «Vence» muestra el vencimiento vigente de la c
     cargar(DATASET_VARIOS_PAGOS);
     const filasAlumno = filas(renderCobros("TODOS")).filter((f) => f.includes("Vera Vence"));
     expect(filasAlumno).toHaveLength(1);
-    expect(filasAlumno[0]).toContain("03/12/2026");
-    expect(filasAlumno[0]).not.toContain("03/10/2026");
-    expect(filasAlumno[0]).not.toContain("03/11/2026");
+    expect(filasAlumno[0]).toContain("3 dic 2026");
+    expect(filasAlumno[0]).not.toContain("3 oct 2026");
+    // La celda «Vence», exacta: el 3 de noviembre sí aparece en la fila, como fecha del último pago.
+    expect(filasAlumno[0]!.match(/class="block s-t-num text-foreground">([^<]*)</)?.[1]).toBe("3 dic 2026");
   });
 
   it("GIVEN cualquier fila WHEN se filtra «Vencidos» o «Por vencer» THEN el filtro usa la misma fecha que muestra «Vence»", () => {
@@ -211,7 +212,7 @@ describe("GOZS-1485: registrar un pago en la sesión corre «Vence» al ciclo si
     expect(vigenciaTrasPagar({ fechaVencimiento: "2026-12-03", vigenciaHasta: undefined, diaVencimiento: 3 })).toBeNull();
   });
 
-  it("GIVEN la cuota de diciembre vencida WHEN registro el pago THEN «Vence» pasa a 03/01/2027 y sale de «Vencidos»", async () => {
+  it("GIVEN la cuota de diciembre vencida WHEN registro el pago THEN «Vence» pasa a 3 ene 2027 y sale de «Vencidos»", async () => {
     cargar(DATASET_GHERKIN);
     await useCobrosStore.getState().registrarPago({
       contratacionId: CONTRATO,
@@ -220,8 +221,8 @@ describe("GOZS-1485: registrar un pago en la sesión corre «Vence» al ciclo si
       medioPago: "TRANSFERENCIA",
     });
     const fila = filas(renderCobros("TODOS")).find((f) => f.includes("Vera Vence"));
-    expect(fila).toContain("03/01/2027");
-    expect(fila).not.toContain("03/12/2026");
+    expect(fila).toContain("3 ene 2027");
+    expect(fila).not.toContain("3 dic 2026");
     expect(filas(renderCobros("VENCIDOS")).some((f) => f.includes("Vera Vence"))).toBe(false);
   });
 });

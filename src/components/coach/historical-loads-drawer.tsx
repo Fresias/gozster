@@ -20,6 +20,8 @@ import {
   obtenerIdPlan,
   obtenerNombrePlan,
 } from "@/lib/cambio-plan";
+import { diaSemanaCorto, fechaCorta } from "@/lib/fechas-ar";
+import { formatearNumero } from "@/lib/formato";
 
 export const MOTIVOS_CAMBIO_DIA_MAP: Record<MotivoCambioDia, string> = {
   CANSANCIO_DEPORTE: "Cansancio / otro deporte",
@@ -156,9 +158,9 @@ export function HistoricalLoadsDrawer({
       >
         {/* Header */}
         <SheetHeader className="border-b border-border p-4 sm:p-5">
-          <SheetTitle id="historical-drawer-title">Cargas y RPE Históricos</SheetTitle>
+          <SheetTitle id="historical-drawer-title">Historial de cargas y RPE</SheetTitle>
           <p className="s-t-sec m-0 text-muted-foreground">
-            Atleta:{" "}
+            Alumno:{" "}
             <span className="s-t-strong text-foreground">{alumno.nombre_completo}</span>
           </p>
         </SheetHeader>
@@ -283,15 +285,7 @@ export function HistoricalLoadsDrawer({
             <EmptyState size="compact" bordered={false} title="No hay registros de cargas previas para este alumno." />
           ) : (
             historialConPlanes.map((entry, idx) => {
-              const fechaFormatted = new Date(entry.sesion.fecha).toLocaleDateString(
-                "es-AR",
-                {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                },
-              );
+              const fechaFormatted = `${diaSemanaCorto(entry.sesion.fecha)} ${fechaCorta(entry.sesion.fecha)}`;
 
               // Separador de cambio de plan (spec §6.5):
               // La lista va de más nueva a más vieja. Si la sesión anterior cronológica (idx + 1)
@@ -315,7 +309,7 @@ export function HistoricalLoadsDrawer({
                       </div>
                       <div className="text-right">
                         <span className="s-t-strong tabular-nums text-foreground">
-                          Volumen: {entry.sesion.volumen_total_kg} kg
+                          Volumen: {formatearNumero(entry.sesion.volumen_total_kg ?? 0)} kg
                         </span>
                         {entry.sesion.duracion_minutos && (
                           <p className="s-t-sec m-0 tabular-nums text-subtle-foreground">
@@ -381,7 +375,7 @@ export function HistoricalLoadsDrawer({
                                   Carga
                                 </span>
                                 <span className="s-t-num text-foreground">
-                                  {serie.peso_kg} kg
+                                  {formatearNumero(serie.peso_kg ?? 0)} kg
                                 </span>
                               </div>
                               <div className="rounded-md bg-card p-2 text-center">
@@ -394,7 +388,7 @@ export function HistoricalLoadsDrawer({
                               </div>
                               <div className="rounded-md bg-card p-2 text-center">
                                 <span className="s-t-sec block text-subtle-foreground">
-                                  RPE Real
+                                  RPE real
                                 </span>
                                 <span className="s-t-num text-foreground">
                                   @{serie.rpe_real ?? "N/A"}
@@ -402,17 +396,17 @@ export function HistoricalLoadsDrawer({
                               </div>
                               <div className="rounded-md bg-card p-2 text-center">
                                 <span className="s-t-sec block text-subtle-foreground">
-                                  1RM Est.
+                                  1RM est.
                                 </span>
                                 <span className="s-t-num text-foreground">
-                                  {epley1rm.toFixed(0)} kg
+                                  {formatearNumero(epley1rm, 0)} kg
                                 </span>
                               </div>
                             </div>
 
                             <div className="mt-2 flex items-center justify-between text-muted-foreground">
                               <span>Volumen serie: {volumenSerie} kg</span>
-                              <span>Brzycki 1RM: {brzycki1rm.toFixed(1)} kg</span>
+                              <span>Brzycki 1RM: {formatearNumero(brzycki1rm, 1)} kg</span>
                             </div>
                           </div>
                         );
@@ -429,7 +423,7 @@ export function HistoricalLoadsDrawer({
                     >
                       <span className="h-px flex-1 bg-border" />
                       <span>
-                        Cambio de plan:{" "}
+                        Cambio de rutina:{" "}
                         <span className="text-foreground">
                           {obtenerNombrePlan(sesionAnteriorCronologica.plan)}
                         </span>{" "}

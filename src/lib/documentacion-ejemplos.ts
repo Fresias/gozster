@@ -10,12 +10,12 @@ import {
   calculateStudentHealthScore,
   calculateTotalTonnage,
 } from "@/lib/strength-metrics";
+import { formatearDinero, formatearNumero } from "@/lib/formato";
 
 const DIA = 86_400_000;
-const ARS = new Intl.NumberFormat("es-AR");
 
 /** Pesos argentinos con separador de miles: `$ 25.000`. */
-export const formatoPesos = (n: number) => `$ ${ARS.format(Math.round(n))}`;
+export const formatoPesos = (n: number) => formatearDinero(n);
 const un = (n: number) => (Math.round(n * 10) / 10).toString().replace(".", ",");
 
 /** Pagos confirmados de ejemplo (monto en $) para ingresos del mes y del mes anterior. */
@@ -81,8 +81,8 @@ export function calcularEjemplosDocumentacion(ahora: number = Date.parse("2026-1
     fuerza: {
       epley: un(epley),
       brzycki: un(brzycki),
-      tonelaje: `${ARS.format(tonelaje)} kg`,
-      volumenEfectivo: `${ARS.format(volumenEfectivo)} kg`,
+      tonelaje: `${formatearNumero(tonelaje)} kg`,
+      volumenEfectivo: `${formatearNumero(volumenEfectivo)} kg`,
       saludPuntaje: un(salud.score),
       saludEstado: salud.badgeLabel,
       sobrecargaDelta: `+${pesoHoy - pesoPrevio} kg`,

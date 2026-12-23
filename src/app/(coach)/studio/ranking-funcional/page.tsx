@@ -64,13 +64,15 @@ async function RankingConDatos({ searchParams }: { searchParams?: Params }) {
   const fallo = clasesRes.error ?? vistaRes?.error ?? null;
   const vista = vistaRes && !vistaRes.error ? (vistaRes.data as unknown as VistaRanking | null) : null;
 
+  if (fallo) console.error("vista_ranking (SSR):", fallo.message);
+
   return (
     <RankingFuncionalStudio
       initialClaseId={params?.claseId}
       initialEjercicioId={params?.ejercicioId}
       clases={clases}
       vistaInicial={vista ? { claseId, ejercicioId, vista } : null}
-      initialSyncError={fallo ? `No se pudo actualizar el ranking: ${fallo.message}.` : null}
+      initialSyncError={fallo ? "No pudimos actualizar el ranking." : null}
     />
   );
 }

@@ -242,7 +242,7 @@ test.describe("GOZS-936 · Coach Studio pre-corte (develop): Alta, Ficha, Reset 
       );
 
       await abrirFicha(page);
-      await abrirPestanaGestion(page, /Nivel de Vista/);
+      await abrirPestanaGestion(page, /Nivel de vista/);
       const panel = page.getByTestId("reset-password-alumno");
       await panel.scrollIntoViewIfNeeded();
       await expect(panel).toBeVisible();
@@ -272,7 +272,7 @@ test.describe("GOZS-936 · Coach Studio pre-corte (develop): Alta, Ficha, Reset 
       await expect(page.getByTestId("student-detail-header")).toContainText(ALUMNO_NOMBRE);
       await expect(page.locator("body")).not.toContainText(/\bdemo\b/i);
 
-      await abrirPestanaGestion(page, /Nivel de Vista/);
+      await abrirPestanaGestion(page, /Nivel de vista/);
       await page.getByTestId("reset-password-alumno").scrollIntoViewIfNeeded();
       await page.getByTestId("btn-resetear-password").click();
       await page.getByTestId("reset-password-confirmar").click();

@@ -350,7 +350,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       expect(html).toContain("No se repite (única)");
       expect(html).toContain("Semanalmente");
       expect(html).toContain('data-testid="agenda-offline-banner"');
-      expect(html).toContain("Estás sin señal");
+      expect(html).toContain("Sin conexión. Podés ver la agenda guardada");
     });
 
     it("crearClasesRecurrentes invoca RPC crear_clases_agenda en Supabase y rechaza con MENSAJE_SIN_SENAL si !isOnline", async () => {

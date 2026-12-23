@@ -722,7 +722,7 @@ async function irACobrosEsperandoHidratacion(page: Page, esperado: { pendientes:
   await esperarSeccionRevelada(page);
   await expect(page.getByTestId("cobros-kpis")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("filtro-pendientes-btn")).toHaveText(new RegExp(`Por vencer\\s*${esperado.pendientes}$`));
-  await expect(page.getByTestId("filtro-vencidos-btn")).toHaveText(new RegExp(`Vencidos\\s*${esperado.vencidos}$`));
+  await expect(page.getByTestId("filtro-vencidos-btn")).toHaveText(new RegExp(`Vencidas\\s*${esperado.vencidos}$`));
 }
 
 async function verificarC1CobradoYMutacion(page: Page) {
@@ -928,7 +928,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await page.getByTestId("filtro-pagados-btn").click();
     const filaPagada = filaCobros(page, CONCEPTO_PENDIENTE_PRINCIPAL);
     await expect(filaPagada).toBeVisible();
-    await expect(filaPagada).toContainText(/Pagado/i);
+    await expect(filaPagada).toContainText(/Pagada/i);
 
     // Coherencia cruzada tras el pago: Inicio refleja exactamente el nuevo Cobrado
     await page.goto("/studio");

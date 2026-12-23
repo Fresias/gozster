@@ -9,6 +9,7 @@ import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import type { EstadoConversacion, Json } from "@/types/database.types";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { registrarProveedorVersionesSync, type BloqueChatSync, type BloqueSync } from "@/lib/athlete/sync-alumno";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface ChatSender {
   id: string;
@@ -802,7 +803,7 @@ export const useChatStore = create<ChatStoreState>()(
 
             if (error) {
               console.warn("RPC transferir_conversacion_gozs error:", error.message);
-              return { success: false, error: error.message };
+              return { success: false, error: mensajeDeError(error, "No pudimos transferir la conversación.", "coach.chat.transferir") };
             }
 
             return { success: true, data };
@@ -810,7 +811,7 @@ export const useChatStore = create<ChatStoreState>()(
             console.warn("Exception in transferir_conversacion_gozs:", err);
             return {
               success: false,
-              error: err?.message || "Error al transferir conversación",
+              error: mensajeDeError(err, "No pudimos transferir la conversación.", "coach.chat.transferir"),
             };
           }
         }

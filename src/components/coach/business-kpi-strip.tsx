@@ -13,6 +13,7 @@ import {
   type TipoRangoPeriodo,
 } from "@/lib/kpis-negocio";
 import { MontoOculto } from "@/components/coach/monto-oculto";
+import { formatearDinero, formatearPorcentaje, iniciales } from "@/lib/formato";
 
 /** Leyenda de altas/bajas según el período elegido (GOZS-1423). */
 const LEYENDA_PERIODO: Record<TipoRangoPeriodo, string> = {
@@ -59,8 +60,6 @@ export interface BusinessKpiStripProps {
   cargando?: boolean;
 }
 
-const pesos = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-const money = (n: number) => `$${pesos.format(n)}`;
 
 /** GOZS-1389: hueco de la cifra mientras no hay dato (nunca un número). */
 function CifraCargando() {
@@ -78,7 +77,7 @@ function LineaError({ onRetry }: { onRetry?: () => void }) {
     <div className="s-t-sec flex flex-wrap items-center justify-between gap-1 text-xs text-danger-soft-foreground">
       <span className="inline-flex items-center gap-1">
         <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
-        No se pudieron cargar los datos
+        No pudimos cargar los datos
       </span>
       {onRetry ? (
         <StudioButton
@@ -99,14 +98,6 @@ function LineaError({ onRetry }: { onRetry?: () => void }) {
     </div>
   );
 }
-
-const iniciales = (n: string) =>
-  n
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
 /** Franja de 4 KPIs de negocio según PDF Página 4: Cobrado, Alumnos al día, Sin rutina y Sin entrenar +7 días. */
 export function BusinessKpiStrip({
@@ -254,7 +245,7 @@ export function BusinessKpiStrip({
             <CifraCargando />
           ) : (
             <span data-testid="kpi-ingresos-total">
-              {error ? "—" : !puedeVer ? <MontoOculto testId="kpi-cobrado-oculto" /> : money(cobradoMonto)}
+              {error ? "—" : !puedeVer ? <MontoOculto testId="kpi-cobrado-oculto" /> : formatearDinero(cobradoMonto)}
             </span>
           )
         }
@@ -271,12 +262,12 @@ export function BusinessKpiStrip({
             {puedeVer && (
               <div data-testid="kpi-ingresos-desagregado" className="sr-only">
                 <span data-testid="kpi-ingresos-presencial">
-                  {money(ingresosPresencial)} presencial
+                  {formatearDinero(ingresosPresencial)} presencial
                 </span>
                 <span>(funcional + boxeo)</span>
                 <span>·</span>
                 <span data-testid="kpi-ingresos-online">
-                  {money(ingresosOnline)} online
+                  {formatearDinero(ingresosOnline)} online
                 </span>
                 <span>(rutinas)</span>
               </div>
@@ -289,7 +280,7 @@ export function BusinessKpiStrip({
               >
                 {puedeVer ? (
                   <span>
-                    <span className="tabular-nums">{money(totalACobrar)}</span> por cobrar
+                    <span className="tabular-nums">{formatearDinero(totalACobrar)}</span> por cobrar
                     {cuotasRojasCant > 0 && (
                       <> · {cuotasRojasCant} {cuotasRojasCant === 1 ? "cuota" : "cuotas"}</>
                     )}
@@ -299,8 +290,8 @@ export function BusinessKpiStrip({
                     <MontoOculto testId="kpi-por-cobrar-oculto" /> por cobrar
                     {" · "}
                     {cuotasRojasCant > 0
-                      ? `${cuotasRojasCant} ${cuotasRojasCant === 1 ? "cuota en mora" : "cuotas en mora"}`
-                      : "Operativo atletas"}
+                      ? `${cuotasRojasCant} ${cuotasRojasCant === 1 ? "cuota vencida" : "cuotas vencidas"}`
+                      : "Sin cuotas vencidas"}
                   </span>
                 )}
               </div>
@@ -309,7 +300,7 @@ export function BusinessKpiStrip({
                 <span className="sr-only" data-testid="kpi-ingresos-variacion">
                   {variacion === null
                     ? "—"
-                    : `${sube ? "sube" : "baja"} ${Math.abs(variacion)}% vs ${kpis.ingresos_mes_anterior_label}`}
+                    : `${sube ? "sube" : "baja"} ${formatearPorcentaje(Math.abs(variacion))} vs ${kpis.ingresos_mes_anterior_label}`}
                 </span>
               )}
               <span className="sr-only">Ver flujo de ingresos</span>

@@ -1,6 +1,5 @@
 import * as React from "react";
 import type { Perfil } from "@/types/database.types";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -18,6 +17,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton } from "@/components/coach/glass";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import type { LabelActividadItem } from "@/lib/alumno-actividades";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
 
 export interface AssignPlanModalProps {
   isOpen: boolean;
@@ -53,13 +53,6 @@ export function AssignPlanModal({
     }
   };
 
-  const getInitials = (name: string) =>
-    name
-      .split(" ")
-      .map((part) => part[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase();
 
   return (
     <Dialog open={isOpen} onOpenChange={(abierto) => !abierto && onClose()}>
@@ -73,10 +66,10 @@ export function AssignPlanModal({
         <DialogHeader>
           <DialogTitle id="assign-plan-modal-title" className="flex items-center gap-2">
             <Zap className="s-ic s-ic-24" />
-            Asignación Urgente de Rutina
+            Asignación urgente de rutina
           </DialogTitle>
           <DialogDescription className="s-t-sec">
-            Alumnos con membresía al día que necesitan plan activo para entrenar.
+            Alumnos con la cuota al día que necesitan una rutina activa para entrenar.
           </DialogDescription>
         </DialogHeader>
 
@@ -85,8 +78,8 @@ export function AssignPlanModal({
             <EmptyState
               bordered={false}
               icon={<CheckCircle className="s-ic s-ic-24 text-success-soft-foreground" />}
-              title="¡Todos los alumnos tienen plan activo!"
-              description="No hay atletas con cuota activa pendientes de rutina."
+              title="Todos los alumnos tienen una rutina activa"
+              description="No hay alumnos con la cuota al día que esperen una rutina."
               action={
                 <StudioButton type="button" variant="outline" size="sm" onClick={onClose}>
                   Entendido
@@ -100,9 +93,7 @@ export function AssignPlanModal({
                 className="s-card__cuerpo flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Avatar size="md" aria-hidden="true">
-                    <AvatarFallback>{getInitials(alumno.nombre_completo)}</AvatarFallback>
-                  </Avatar>
+                  <PersonaAvatar nombre={alumno.nombre_completo} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
                       <h3 className="truncate s-t-strong text-foreground">
@@ -114,7 +105,7 @@ export function AssignPlanModal({
                       {alumno.email ?? "Sin email registrado"}
                     </p>
                     <div className="mt-1 flex items-center gap-2">
-                      <StatusBadge variant="warning" size="sm">Sin Plan Activo</StatusBadge>
+                      <StatusBadge variant="warning" size="sm">Sin rutina activa</StatusBadge>
                       <StatusBadge variant="success" size="sm">Cuota al día</StatusBadge>
                     </div>
                   </div>
@@ -142,7 +133,7 @@ export function AssignPlanModal({
                     }}
                     className="flex-1 sm:flex-none"
                   >
-                    Ver Ficha
+                    Ver ficha
                   </Button>
                 </div>
               </Card>

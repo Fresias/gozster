@@ -177,11 +177,8 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
     expect(html).toContain('data-testid="activity-label-B"');
     expect(html).toContain('data-testid="activity-label-P"');
     expect(html).not.toContain('data-testid="activity-label-F"');
-    expect(html).toContain("border-border bg-transparent");
-    expect(html).toContain('title="Boxeo"');
-    expect(html).toContain('aria-label="Boxeo"');
-    expect(html).toContain('title="Plan / Rutina asignada"');
-    expect(html).toContain('aria-label="Plan / Rutina asignada"');
+    expect(html).toContain(">Boxeo</span>");
+    expect(html).toContain(">Rutina online</span>");
     unmount();
   });
 
@@ -415,10 +412,10 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
       />,
     );
 
-    const assignBtn = view.getByLabelText("Asignar rutina a alumnos sin plan");
+    const assignBtn = view.getByLabelText("Asignar rutina a alumnos sin rutina");
     fireEvent.click(assignBtn);
 
-    expect(view.container.innerHTML).toContain("Asignación Urgente de Rutina");
+    expect(view.container.innerHTML).toContain("Asignación urgente de rutina");
     expect(view.container.innerHTML).toContain('data-testid="activity-label-B"');
     view.unmount();
   });

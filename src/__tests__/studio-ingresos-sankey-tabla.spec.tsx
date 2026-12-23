@@ -102,7 +102,7 @@ describe("GOZS-387: Coach Studio: Vista de Ingresos - Diagrama de Sankey Reactiv
 
       // Fila de comprobación contable en tfoot
       expect(html).toContain('data-testid="sankey-table-identity-check"');
-      expect(clean).toContain("Identidad Contable:");
+      expect(clean).toContain("Control:");
     });
 
     it("GIVEN la tabla accesible THEN tabula exactamente las sumas de Presencial, Online, Cobrado, Por cobrar y Vencido", () => {
@@ -134,7 +134,7 @@ describe("GOZS-387: Coach Studio: Vista de Ingresos - Diagrama de Sankey Reactiv
       const html = renderToString(React.createElement(StudioSankeyView, { kpis, ahora: AHORA }));
       expect(html).toContain('data-testid="filter-periodo-mes"');
       expect(html).toContain('data-testid="filter-periodo-trimestre"');
-      expect(html).toContain("Febrero 2027");
+      expect(html).toContain("Febrero de 2027");
       expect(html).toContain("T1 2027");
       expect(html).not.toContain("Noviembre 2026");
       expect(html).not.toContain("Q4 FY26");

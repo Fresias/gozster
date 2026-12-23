@@ -72,13 +72,13 @@ describe("QA GOZS: Asignación de rutina y resolución de 'Gabi Popurrí'", () =
 
     await expect(
       asignarRutinaAAlumno("plan-popurri-id", "alumno-gabi-id", mockClient, "GABI POPURRÍ"),
-    ).rejects.toThrow("No pudimos asignar la rutina. Intenta de nuevo.");
+    ).rejects.toThrow("No pudimos asignar la rutina. Intentá de nuevo.");
 
     expect(mockInsert).toHaveBeenCalledWith(
       expect.objectContaining({
         usuario_id: "coach-uuid-123",
         contexto: "asignar_rutina",
-        mensaje_humano: "No pudimos asignar la rutina. Intenta de nuevo.",
+        mensaje_humano: "No pudimos asignar la rutina. Intentá de nuevo.",
         detalle_tecnico: expect.stringContaining("PGRST202"),
         payload_resumen: {
           plan_id: "plan-popurri-id",

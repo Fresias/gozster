@@ -151,7 +151,7 @@ export function AthletePreviewModal({
         data-testid="athlete-simulator-modal"
       >
         <DialogHeader data-testid="banner-modo-entrenador">
-          <DialogTitle>Modo Entrenador: Vista previa de {nombreMostrado}</DialogTitle>
+          <DialogTitle>Vista previa de {nombreMostrado}</DialogTitle>
           <DialogDescription>Así ve su rutina en GOZSter Athlete. Lo que marques acá no se guarda.</DialogDescription>
         </DialogHeader>
 
@@ -281,7 +281,7 @@ export function AthletePreviewModal({
               <EmptyState
                 size="compact"
                 bordered={false}
-                title={`${nombreMostrado} no tiene un plan activo con días cargados.`}
+                title={`${nombreMostrado} no tiene una rutina activa con días cargados.`}
               />
             )}
           </div>

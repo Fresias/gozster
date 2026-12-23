@@ -73,7 +73,7 @@ export function EntrenadorApoyoPanel({
     try {
       const res = await onAsignarApoyo(selectedCoachId);
       if (!res.ok) {
-        setErrorMsg(res.error ?? "No se pudo asignar el entrenador de apoyo.");
+        setErrorMsg(res.error ?? "No pudimos asignar el entrenador de apoyo.");
       } else {
         setStatusMsg("Entrenador de apoyo asignado.");
       }
@@ -90,7 +90,7 @@ export function EntrenadorApoyoPanel({
     try {
       const res = await onQuitarApoyo();
       if (!res.ok) {
-        setErrorMsg(res.error ?? "No se pudo dar de baja al entrenador de apoyo.");
+        setErrorMsg(res.error ?? "No pudimos dar de baja al entrenador de apoyo.");
       } else {
         setStatusMsg("Entrenador de apoyo dado de baja manualmente.");
       }

@@ -195,8 +195,8 @@ test.describe("GOZS-1692 · diálogo Registrar pago en notebook", () => {
       expect(renovar).toHaveLength(1);
       expect(renovar[0]).toMatchObject({ p_contratacion_id: CONTRATACION_ID, p_monto: 15000, p_medio_pago: "EFECTIVO" });
       // El estado de cuota de la ficha pasa de vencida a al día con el nuevo vencimiento.
-      await expect(page.getByText("Cuota vigente al día").first()).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText(/Pagado · vence 10 de ene de 2027/).first()).toBeVisible();
+      await expect(page.getByTestId("ficha-estado-pago")).toHaveText("Al día", { timeout: 15_000 });
+      await expect(page.getByText(/Pagada · vence 10 ene 2027/).first()).toBeVisible();
     });
   }
 

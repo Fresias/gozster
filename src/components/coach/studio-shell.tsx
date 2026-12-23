@@ -97,6 +97,7 @@ import { cn } from "@/lib/utils";
 import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
 import type { Perfil } from "@/types/database.types";
 import { elegirConversacionChat } from "@/store/chat-store-registro";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
 
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
@@ -341,7 +342,7 @@ export function StudioShell({
       () => {
         setIsMobileMenuOpen(false);
         // GOZS-1449: sin red y sin el chunk de «Más», el armazón queda y avisa; «Reintentar» lo vuelve a pedir.
-        toast.error("Sin conexión: no se pudo abrir el menú.", {
+        toast.error("Sin conexión: no pudimos abrir el menú.", {
           id: AVISO_MAS,
           duration: 0,
           action: { label: "Reintentar", onClick: abrirMas, "data-testid": "studio-mas-reintentar" },
@@ -742,7 +743,7 @@ export function StudioShell({
         aria-label="Cerrar sesión"
       >
         <LogOut className="s-ic s-ic-16" aria-hidden="true" />
-        <span>Cerrar Sesión</span>
+        <span>Cerrar sesión</span>
       </DropdownMenuItem>
     </DropdownMenuContent>
   );
@@ -1045,9 +1046,7 @@ export function StudioShell({
                       onClick={() => handleSelectAlumno(alumno)}
                       data-testid={`search-result-${alumno.id}`}
                       leading={
-                        <Avatar size="sm" className="shrink-0">
-                          <AvatarFallback>{alumno.nombre_completo.slice(0, 2).toUpperCase()}</AvatarFallback>
-                        </Avatar>
+                        <PersonaAvatar nombre={alumno.nombre_completo} size="sm" />
                       }
                       title={alumno.nombre_completo}
                       detail={alumno.email || "Alumno"}

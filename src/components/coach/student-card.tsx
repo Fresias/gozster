@@ -8,6 +8,9 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import {
   generateWhatsAppReactivationUrl,
 } from "@/lib/strength-metrics";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
+import { estadoCuotaDe } from "@/lib/estado-cuota";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
 
 export interface StudentCardProps {
   alumno: Perfil;
@@ -24,32 +27,6 @@ export function StudentCard({
 }: StudentCardProps) {
   const isWhatsAppEnabled = useCoachStudioStore((s) => s.isWhatsAppEnabled);
   const openChatForAlumno = useCoachStudioStore((s) => s.openChatForAlumno);
-  const getPaymentBadge = (estado: Perfil["estado_membresia"]) => {
-    switch (estado) {
-      case "ACTIVA":
-        return <Badge variant="success">Al día</Badge>;
-      case "PENDIENTE":
-        return <Badge variant="warning">Pago pendiente</Badge>;
-      case "INACTIVA":
-        return <Badge variant="secondary">Inactivo</Badge>;
-      case "BAJA":
-        return <Badge variant="destructive">Baja</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
-    }
-  };
-
-  const getInitials = (nombre: string) => {
-    return nombre
-      .split(" ")
-      .map((part) => part[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase();
-  };
-
-
-
   const whatsappUrl = generateWhatsAppReactivationUrl({
     phone: alumno.telefono,
     studentName: alumno.nombre_completo,
@@ -62,12 +39,7 @@ export function StudentCard({
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="s-avatar flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-foreground"
-              aria-hidden="true"
-            >
-              {getInitials(alumno.nombre_completo)}
-            </div>
+            <PersonaAvatar nombre={alumno.nombre_completo} size="lg" />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="s-t-bs truncate text-base font-semibold text-foreground">
@@ -85,14 +57,14 @@ export function StudentCard({
                 Apoyo
               </Badge>
             ) : (
-              getPaymentBadge(alumno.estado_membresia)
+              <CuotaBadge estado={estadoCuotaDe(alumno.estado_membresia)} />
             )}
           </div>
         </div>
 
         <div className="s-bloque mt-4 rounded-lg bg-muted p-3 text-xs flex items-center justify-between">
           <div className="min-w-0 pr-2">
-            <span className="s-t-sec font-medium text-muted-foreground">Plan Activo: </span>
+            <span className="s-t-sec font-medium text-muted-foreground">Rutina activa: </span>
             <span className="s-t-strong font-semibold text-foreground truncate inline-block max-w-[180px] align-bottom">
               {rutinaActiva ? rutinaActiva.nombre : "Sin rutina asignada"}
             </span>
@@ -134,7 +106,7 @@ export function StudentCard({
             className="w-full gap-1.5"
             onClick={() => onSelect(alumno.id)}
           >
-            <span>Ver Alumno</span>
+            <span>Ver alumno</span>
             <ArrowRight className="s-ic s-ic-16" aria-hidden="true" />
           </Button>
         </div>

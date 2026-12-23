@@ -99,8 +99,8 @@ test.describe("GOZS-1381: plantillas genéricas asignables", () => {
       const enviados = await simularAsignacion(page);
 
       await abrirStudio(page, "/studio/dashboard");
-      await page.getByRole("button", { name: "Asignar rutina a alumnos sin plan" }).click();
-      const urgente = page.getByRole("dialog").filter({ hasText: "Asignación Urgente de Rutina" });
+      await page.getByRole("button", { name: "Asignar rutina a alumnos sin rutina" }).click();
+      const urgente = page.getByRole("dialog").filter({ hasText: "Asignación urgente de rutina" });
       const tarjeta = urgente.locator(".s-card__cuerpo").first();
       const nombreAlumno = (await tarjeta.locator("h3").innerText()).trim();
       await tarjeta.getByRole("button", { name: "Asignar Rutina" }).click();

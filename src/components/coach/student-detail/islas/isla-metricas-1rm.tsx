@@ -18,6 +18,7 @@ import {
   esSerieEfectiva,
   type ProgresionEjercicio,
 } from "@/lib/progresion";
+import { formatearNumero, formatearPorcentaje } from "@/lib/formato";
 
 export interface IslaMetricas1RMProps {
   historialCargas?: HistoricalLoadEntry[];
@@ -481,7 +482,7 @@ export function IslaMetricas1RM({
                     key={ej.ejercicioNombre || idx}
                     data-testid={`ejercicio-prog-${idx}`}
                     className="flex items-center gap-3 py-3"
-                    title={`${ej.gananciaKg > 0 ? "+" : ""}${ej.gananciaKg} kg en 2 meses`}
+                    title={`${ej.gananciaKg > 0 ? "+" : ""}${formatearNumero(ej.gananciaKg)} kg en 2 meses`}
                   >
                     <span className="s-t-body min-w-0 flex-1 truncate text-foreground">{ej.nombre}</span>
                     <span className="s-t-num whitespace-nowrap text-muted-foreground">
@@ -494,7 +495,7 @@ export function IslaMetricas1RM({
                       {sube ? <ArrowUp className="s-ic s-ic-16" aria-hidden="true" /> : null}
                       {baja ? <ArrowDown className="s-ic s-ic-16" aria-hidden="true" /> : null}
                       <span className="s-sr">{sube ? "Sube " : baja ? "Baja " : ""}</span>
-                      {Math.abs(Math.round(ej.cambioPct))}%
+                      {formatearPorcentaje(Math.abs(ej.cambioPct), 0)}
                     </Badge>
                   </li>
                 );

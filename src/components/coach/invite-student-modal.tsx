@@ -60,6 +60,9 @@ import {
   ActividadesFrecuenciaSelector,
   type ConfigActividadSelector,
 } from "@/components/coach/actividades-frecuencia-selector";
+import { formatearDinero } from "@/lib/formato";
+import { estadoDeCobro } from "@/lib/estado-cuota";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
 
@@ -152,9 +155,9 @@ function mensajePorStatus(status: number, serverMsg?: string): string {
       return "Ya existe un usuario registrado con ese email.";
     case 500:
     case 502:
-      return "No se pudo crear el alumno por un error del servidor. Intentá de nuevo en unos minutos.";
+      return "No pudimos crear el alumno por un error del servidor. Intentá de nuevo en unos minutos.";
     default:
-      return serverMsg || "No se pudo completar el alta. Intentá de nuevo.";
+      return serverMsg || "No pudimos completar el alta. Intentá de nuevo.";
   }
 }
 
@@ -274,7 +277,7 @@ export function mensajeWhatsApp(
           ? "Funcional"
           : act.actividad === "BOXEO"
           ? "Boxeo"
-          : "Rutinas online";
+          : "Rutina online";
       const detalle = detalleFrecuenciaActividad(act);
       lineas.push(`• ${nombreAct}: ${detalle}`);
     });
@@ -337,7 +340,7 @@ export interface ResultadoPostAlta {
 }
 
 function nombreActividad(act: ActividadTipo): string {
-  return act === "FUNCIONAL" ? "Funcional" : act === "BOXEO" ? "Boxeo" : "Rutinas Online";
+  return act === "FUNCIONAL" ? "Funcional" : act === "BOXEO" ? "Boxeo" : "Rutina online";
 }
 
 /**
@@ -494,7 +497,7 @@ export async function persistirDatosPostAlta(
               d.planNombre ??
               (d.actividades.length > 0
                 ? d.actividades.map((a) => nombreActividad(a.actividad)).join(" + ")
-                : "Rutinas Online"),
+                : "Rutina online"),
             nota: d.nota,
             vecesPorSemana: actividadPrincipal?.veces_por_semana ?? null,
             paseLibre: d.actividades.length > 1 || Boolean(actividadPrincipal?.pase_libre),
@@ -657,7 +660,7 @@ export function AltaExitosaResumen({
                   ? "Funcional"
                   : a.actividad === "BOXEO"
                   ? "Boxeo"
-                  : "Rutinas online"}
+                  : "Rutina online"}
                 {" · "}
                 {detalleFrecuenciaActividad(a, "x/sem")}
               </Chip>
@@ -686,26 +689,21 @@ export function AltaExitosaResumen({
           <p className="s-t-label text-subtle-foreground">Cobro inicial registrado</p>
           <div className="flex items-center justify-between gap-2">
             <p className="s-t-num-lg text-foreground">
-              ${alta.cobro_inicial.monto.toLocaleString("es-AR")}
+              {formatearDinero(alta.cobro_inicial.monto)}
               <span className="s-t-sec text-muted-foreground">
                 {" "}· {alta.cobro_inicial.medio_pago === "EFECTIVO" ? "Efectivo" : "Transferencia"}
               </span>
             </p>
-            {alta.cobro_inicial.pagado ? (
-              <StatusBadge
-                variant="success"
-                icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}
-              >
-                Liquidado
-              </StatusBadge>
-            ) : (
-              <StatusBadge
-                variant="warning"
-                icon={<Timer className="s-ic s-ic-16" aria-hidden="true" />}
-              >
-                Pendiente
-              </StatusBadge>
-            )}
+            <CuotaBadge
+              estado={estadoDeCobro(alta.cobro_inicial.pagado, false)}
+              icon={
+                alta.cobro_inicial.pagado ? (
+                  <Check className="s-ic s-ic-16" aria-hidden="true" />
+                ) : (
+                  <Timer className="s-ic s-ic-16" aria-hidden="true" />
+                )
+              }
+            />
           </div>
           {alta.cobro_inicial.nota && (
             <p className="s-t-sec text-muted-foreground">
@@ -1060,7 +1058,7 @@ export function InviteStudentModal({
       )
         .filter(([_, cfg]) => cfg.habilitada)
         .map(([act, cfg]) =>
-          // Rutinas online: precio fijo mensual, sin cantidad de días (GOZS-1494).
+          // Rutina online: precio fijo mensual, sin cantidad de días (GOZS-1494).
           act === "RUTINAS"
             ? { actividad: act, veces_por_semana: null, pase_libre: false, sin_dias_fijos: false }
             : {
@@ -1171,12 +1169,12 @@ export function InviteStudentModal({
     ? [{ id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido }]
     : [
     { id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido },
-    { id: SECCION_ACTIVIDADES, titulo: "Actividades y Frecuencia Semanal", falta: false },
+    { id: SECCION_ACTIVIDADES, titulo: "Actividades y frecuencia semanal", falta: false },
     ...(horariosFiltrados.length > 0
-      ? [{ id: SECCION_CLASES, titulo: "Clases Fijas Semanales", falta: false }]
+      ? [{ id: SECCION_CLASES, titulo: "Clases fijas semanales", falta: false }]
       : []),
     ...(conCobro
-      ? [{ id: SECCION_COBRO, titulo: "Cobro Inicial & Suscripción", falta: !montoValido }]
+      ? [{ id: SECCION_COBRO, titulo: "Cobro inicial y suscripción", falta: !montoValido }]
       : []),
     ];
 
@@ -1385,7 +1383,7 @@ export function InviteStudentModal({
                           type="text"
                           value={nombreCompleto}
                           onChange={(ev) => setNombreCompleto(ev.target.value)}
-                          placeholder="Ej. Juan Pérez"
+                          placeholder="Ej.: Juan Pérez"
                         />
                       </Field>
 
@@ -1422,7 +1420,7 @@ export function InviteStudentModal({
                         </Select>
                       </Field>
 
-                      <Field label="Peso Corporal Aproximado (kg)" htmlFor="alta-peso">
+                      <Field label="Peso corporal aproximado (kg)" htmlFor="alta-peso">
                         <Input
                           id="alta-peso"
                           name="peso_corporal_kg"
@@ -1434,7 +1432,7 @@ export function InviteStudentModal({
                           max="300"
                           value={pesoCorporalKg}
                           onChange={(ev) => setPesoCorporalKg(ev.target.value)}
-                          placeholder="Ej. 65"
+                          placeholder="Ej.: 65"
                         />
                       </Field>
                     </div>
@@ -1458,7 +1456,7 @@ export function InviteStudentModal({
                   <section id={SECCION_ACTIVIDADES} className="s-bloque s-bloque--borde grid gap-3">
                     <div>
                       <h3 className="s-bloque__tit">
-                        <Target className="s-ic s-ic-20" aria-hidden="true" /> Actividades y Frecuencia Semanal
+                        <Target className="s-ic s-ic-20" aria-hidden="true" /> Actividades y frecuencia semanal
                       </h3>
                       <p className="s-t-sec text-muted-foreground">
                         Elegí las disciplinas que realizará el alumno y definí su frecuencia o pase libre.
@@ -1474,13 +1472,13 @@ export function InviteStudentModal({
                     />
                   </section>
 
-                  {/* 3. Clases Fijas Semanales */}
+                  {/* 3. Clases fijas semanales */}
                   {horariosFiltrados.length > 0 && (
                     <section id={SECCION_CLASES} className="s-bloque s-bloque--borde grid gap-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <h3 className="s-bloque__tit">
-                            <Calendar className="s-ic s-ic-20" aria-hidden="true" /> Clases Fijas Semanales
+                            <Calendar className="s-ic s-ic-20" aria-hidden="true" /> Clases fijas semanales
                           </h3>
                           <p className="s-t-sec text-muted-foreground">
                             Vinculá las clases recurrentes que el alumno tendrá fijas con acceso inmediato.
@@ -1522,7 +1520,7 @@ export function InviteStudentModal({
                     </section>
                   )}
 
-                  {/* 4. Cobro Inicial & Suscripción (GOZS-351); sin acceso financiero, solo un aviso (GOZS-1575) */}
+                  {/* 4. Cobro inicial y suscripción (GOZS-351); sin acceso financiero, solo un aviso (GOZS-1575) */}
                   {!conCobro ? (
                     <p className="s-t-sec m-0 text-muted-foreground" data-testid="alta-cobro-sin-permiso">
                       El cobro inicial lo registra quien tiene acceso financiero.
@@ -1535,10 +1533,10 @@ export function InviteStudentModal({
                   >
                     <div>
                       <h3 className="s-bloque__tit">
-                        <CreditCard className="s-ic s-ic-20" aria-hidden="true" /> Cobro Inicial & Suscripción
+                        <CreditCard className="s-ic s-ic-20" aria-hidden="true" /> Cobro inicial y suscripción
                       </h3>
                       <p className="s-t-sec text-muted-foreground">
-                        Definí el arancel de suscripción y si el alumno ingresa con su cuota liquidada o pendiente.
+                        Definí el arancel de suscripción y si el alumno ingresa con su cuota pagada o por vencer.
                       </p>
                     </div>
 
@@ -1601,7 +1599,7 @@ export function InviteStudentModal({
                               </div>
                               <p className="s-t-sec text-subtle-foreground" data-testid={`alta-plan-sugerido-${s.actividad}`}>
                                 {s.plan && s.precioSugerido !== null
-                                  ? `Plan sugerido: ${s.plan.nombre} · $${s.precioSugerido.toLocaleString("es-AR")} (editable)`
+                                  ? `Plan sugerido: ${s.plan.nombre} · ${formatearDinero(s.precioSugerido)} (editable)`
                                   : "Sin plan cargado para esta frecuencia: ingresá el arancel."}
                               </p>
                             </div>
@@ -1643,14 +1641,14 @@ export function InviteStudentModal({
                           options={[
                             {
                               value: "pendiente",
-                              label: "Pendiente de cobro",
+                              label: "Por cobrar",
                               testId: "alta-pago-pendiente",
                             },
                             {
                               value: "pagado",
                               label: (
                                 <>
-                                  Pagó<span className="s-sr"> Liquidado</span>
+                                  Pagó<span className="s-sr"> Pagada</span>
                                 </>
                               ),
                               testId: "alta-pago-realizado",
@@ -1696,7 +1694,7 @@ export function InviteStudentModal({
                             setMedioPagoInicial(ev.target.value as "TRANSFERENCIA" | "EFECTIVO")
                           }
                         >
-                          <option value="TRANSFERENCIA">Transferencia Bancaria</option>
+                          <option value="TRANSFERENCIA">Transferencia bancaria</option>
                           <option value="EFECTIVO">Efectivo</option>
                         </Select>
                       </Field>
@@ -1709,7 +1707,7 @@ export function InviteStudentModal({
                           type="text"
                           value={notaPagoInicial}
                           onChange={(ev) => setNotaPagoInicial(ev.target.value)}
-                          placeholder="Ej. Promoción inicio / Pagó en recepción"
+                          placeholder="Ej.: Promoción inicio / Pagó en recepción"
                         />
                       </Field>
                     </div>

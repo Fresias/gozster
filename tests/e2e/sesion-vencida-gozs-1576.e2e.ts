@@ -102,6 +102,6 @@ test.describe("GOZS-1576 · sesión vencida vs. falta de permiso", () => {
     );
     await page.goto("/studio");
     await esperarLoginSinSnapshot(page);
-    await expect(page.getByText("No se pudieron cargar los datos")).toHaveCount(0);
+    await expect(page.getByText("No pudimos cargar los datos")).toHaveCount(0);
   });
 });

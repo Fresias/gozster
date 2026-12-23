@@ -189,11 +189,11 @@ describe("GOZS-1423 · Inicio y sidebar en una sesión nueva cuentan las cuotas 
     useKpisNegocioCache.getState().guardar(claveKpisMesEnCurso(COACH, "ENTRENADOR"), mapearRpcAKpis(FILA_RPC, "dic.", "ENTRENADOR"));
   });
 
-  it("GIVEN una sesión nueva sin pasar por Cobros WHEN se abre Inicio THEN «cuotas en mora» sale de las cuotas del dataset, no del RPC ni del navegador", () => {
+  it("GIVEN una sesión nueva sin pasar por Cobros WHEN se abre Inicio THEN «cuotas vencidas» sale de las cuotas del dataset, no del RPC ni del navegador", () => {
     const texto = textoVisible(renderInicio());
-    expect(texto).toContain("2 cuotas en mora");
-    expect(texto).not.toContain("5 cuotas en mora");
-    expect(texto).not.toContain("3 cuotas en mora");
+    expect(texto).toContain("2 cuotas vencidas");
+    expect(texto).not.toContain("5 cuotas vencidas");
+    expect(texto).not.toContain("3 cuotas vencidas");
   });
 
   it("GIVEN una sesión nueva WHEN el store todavía no trae cuotas del servidor THEN el sidebar no muestra las cuotas viejas del navegador", () => {
@@ -206,7 +206,7 @@ describe("GOZS-1423 · Inicio y sidebar en una sesión nueva cuentan las cuotas 
     useCobrosStore.getState().hidratarDesdeSyncStudio(DATASET);
 
     expect(renderSidebar()).toContain('aria-label="2 cuotas vencidas"');
-    expect(textoVisible(renderInicio())).toContain("2 cuotas en mora");
+    expect(textoVisible(renderInicio())).toContain("2 cuotas vencidas");
 
     // Directorio: los dos alumnos de las cuotas vencidas figuran con cuota vencida; la alumna al día, no.
     const inicio = renderInicio();

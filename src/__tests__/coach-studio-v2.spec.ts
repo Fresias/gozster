@@ -272,7 +272,7 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
   describe("3. Semáforos Puros M3 y Ausencia de Texto Redundante", () => {
     it("comprueba que las columnas de Cuota, Vigencia y Actividad utilicen dots/pills de color puros", () => {
       // Cuota: badge con palabra + color y role='status' (regla "estado = palabra + color")
-      expect(viewContent).toContain('{isAlDia ? "Al día" : venceProntoTexto ?? "Vencida"}');
+      expect(viewContent).toContain("<CuotaBadge\n              estado={estadoVisible}");
       expect(viewContent).toContain('role="status"');
 
       // Vigencia: micro-pill pura

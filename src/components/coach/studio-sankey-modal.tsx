@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { BarChart3 } from "@/components/ui/icons";
 import { StudioButton, StudioKpi } from "@/components/coach/glass";
+import { formatearDinero, formatearPorcentaje } from "@/lib/formato";
 
 export interface SankeyDeudor {
   id: string;
@@ -75,8 +76,6 @@ export const CANONICAL_SANKEY_DATA: SankeyFlowData = {
   },
 };
 
-const pesos = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-const money = (n: number) => `$${pesos.format(n)}`;
 
 function createSankeyRibbon(
   x0: number,
@@ -203,7 +202,7 @@ export function StudioSankeyModal({
             <span>Flujo de ingresos</span>
           </DialogTitle>
           <DialogDescription>
-            Modelado de facturación potencial, efectivización y deudores por actividad
+            Facturación potencial, cobrado y cuotas sin pagar por actividad
           </DialogDescription>
         </DialogHeader>
 
@@ -212,24 +211,24 @@ export function StudioSankeyModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <StudioKpi
               compact
-              label="Facturación Potencial Total"
-              value={money(potencialTotal)}
+              label="Facturación potencial total"
+              value={formatearDinero(potencialTotal)}
               valueTestId="sankey-stat-potencial"
-              subtitle="100% de la cartera proyectada"
+              subtitle="100 % de la cartera proyectada"
             />
             <StudioKpi
               compact
-              label="Efectivo Cobrado"
-              value={money(efectivoCobrado.total)}
+              label="Cobrado"
+              value={formatearDinero(efectivoCobrado.total)}
               valueTestId="sankey-stat-cobrado"
-              subtitle={`${Math.round((efectivoCobrado.total / potencialTotal) * 100)}% de efectivización real`}
+              subtitle={`${formatearPorcentaje((efectivoCobrado.total / potencialTotal) * 100, 0)} cobrado`}
             />
             <StudioKpi
               compact
-              label="Potencial Pendiente (Deudores)"
-              value={money(potencialPendiente.total)}
+              label="Por cobrar"
+              value={formatearDinero(potencialPendiente.total)}
               valueTestId="sankey-stat-pendiente"
-              subtitle={`${Math.round((potencialPendiente.total / potencialTotal) * 100)}% por cobrar en cartera`}
+              subtitle={`${formatearPorcentaje((potencialPendiente.total / potencialTotal) * 100, 0)} por cobrar en cartera`}
             />
           </div>
 
@@ -238,8 +237,8 @@ export function StudioSankeyModal({
             <div className="min-w-[760px]">
               <div className="flex items-center justify-between pb-2 mb-2 border-b border-border s-t-label">
                 <span>1. Origen</span>
-                <span className="text-center">2. Bifurcación Estado</span>
-                <span className="text-right">3. Desglose por Actividad</span>
+                <span className="text-center">2. Estado</span>
+                <span className="text-right">3. Desglose por actividad</span>
               </div>
 
               <svg
@@ -264,100 +263,100 @@ export function StudioSankeyModal({
                 <Cinta
                   d={createSankeyRibbon(175, 40, 252, 285, 40, 252)}
                   gradiente="flow-potencial-cobrado"
-                  titulo={`Flujo: Potencial Total ${FLECHA} Efectivo Cobrado (${money(efectivoCobrado.total)})`}
+                  titulo={`Flujo: Potencial total ${FLECHA} Cobrado (${formatearDinero(efectivoCobrado.total)})`}
                 />
                 <Cinta
                   d={createSankeyRibbon(175, 252, 310, 285, 266, 320)}
                   gradiente="flow-potencial-pendiente"
-                  titulo={`Flujo: Potencial Total ${FLECHA} Potencial Pendiente (${money(potencialPendiente.total)})`}
+                  titulo={`Flujo: Potencial total ${FLECHA} Por cobrar (${formatearDinero(potencialPendiente.total)})`}
                 />
 
                 {/* Nivel 2 -> Nivel 3 (Desde Cobrado) */}
                 <Cinta
                   d={createSankeyRibbon(445, 40, 168, 555, 40, 168)}
                   gradiente="flow-cobrado-funcional"
-                  titulo={`Cobrado ${FLECHA} Presencial Funcional (${money(efectivoCobrado.presencial.funcional)})`}
+                  titulo={`Cobrado ${FLECHA} Presencial Funcional (${formatearDinero(efectivoCobrado.presencial.funcional)})`}
                 />
                 <Cinta
                   d={createSankeyRibbon(445, 168, 210, 555, 174, 216)}
                   gradiente="flow-cobrado-boxeo"
-                  titulo={`Cobrado ${FLECHA} Presencial Boxeo (${money(efectivoCobrado.presencial.boxeo)})`}
+                  titulo={`Cobrado ${FLECHA} Presencial Boxeo (${formatearDinero(efectivoCobrado.presencial.boxeo)})`}
                 />
                 <Cinta
                   d={createSankeyRibbon(445, 210, 252, 555, 222, 260)}
                   gradiente="flow-cobrado-rutinas"
-                  titulo={`Cobrado ${FLECHA} Online Rutinas (${money(efectivoCobrado.online.rutinas)})`}
+                  titulo={`Cobrado ${FLECHA} Online Rutinas (${formatearDinero(efectivoCobrado.online.rutinas)})`}
                 />
 
                 {/* Nivel 2 -> Nivel 3 (Desde Pendiente) */}
                 <Cinta
                   d={createSankeyRibbon(445, 266, 294, 555, 268, 290)}
                   gradiente="flow-pendiente-funcional"
-                  titulo={`Pendiente ${FLECHA} Deudores Funcional (${money(potencialPendiente.desgloseActividad.funcional)})`}
+                  titulo={`Pendiente ${FLECHA} Sin pagar, Funcional (${formatearDinero(potencialPendiente.desgloseActividad.funcional)})`}
                 />
                 <Cinta
                   d={createSankeyRibbon(445, 294, 307, 555, 294, 305)}
                   gradiente="flow-pendiente-boxeo"
-                  titulo={`Pendiente ${FLECHA} Deudores Boxeo (${money(potencialPendiente.desgloseActividad.boxeo)})`}
+                  titulo={`Pendiente ${FLECHA} Sin pagar, Boxeo (${formatearDinero(potencialPendiente.desgloseActividad.boxeo)})`}
                 />
                 <Cinta
                   d={createSankeyRibbon(445, 307, 320, 555, 309, 320)}
                   gradiente="flow-pendiente-rutinas"
-                  titulo={`Pendiente ${FLECHA} Deudores Rutinas (${money(potencialPendiente.desgloseActividad.rutinas)})`}
+                  titulo={`Pendiente ${FLECHA} Sin pagar, Rutina online (${formatearDinero(potencialPendiente.desgloseActividad.rutinas)})`}
                 />
 
                 {/* NODOS (Columnas de Bloques) */}
 
-                {/* Columna 1: Potencial Total */}
+                {/* Columna 1: Potencial total */}
                 <Nodo testId="sankey-node-potencial" x={20} y={40} width={155} height={270} color={COLOR_POTENCIAL}>
-                  <Txt x={34} y={70} kind="titulo">Potencial Total</Txt>
-                  <Txt x={34} y={98} kind="cifra">{money(potencialTotal)}</Txt>
-                  <Txt x={34} y={122} kind="sec">100% Facturación</Txt>
+                  <Txt x={34} y={70} kind="titulo">Potencial total</Txt>
+                  <Txt x={34} y={98} kind="cifra">{formatearDinero(potencialTotal)}</Txt>
+                  <Txt x={34} y={122} kind="sec">100 % de la facturación</Txt>
                   <Txt x={34} y={140} kind="sec">Cartera activa completa</Txt>
                 </Nodo>
 
-                {/* Columna 2: Efectivo Cobrado */}
+                {/* Columna 2: Cobrado */}
                 <Nodo testId="sankey-node-cobrado" x={285} y={40} width={160} height={212} color={COLOR_COBRADO}>
-                  <Txt x={299} y={70} kind="titulo">Efectivo Cobrado</Txt>
-                  <Txt x={299} y={98} kind="cifra">{money(efectivoCobrado.total)}</Txt>
-                  <Txt x={299} y={122} kind="sec">80% del Potencial</Txt>
+                  <Txt x={299} y={70} kind="titulo">Cobrado</Txt>
+                  <Txt x={299} y={98} kind="cifra">{formatearDinero(efectivoCobrado.total)}</Txt>
+                  <Txt x={299} y={122} kind="sec">80 % del potencial</Txt>
                   <Txt x={299} y={142} kind="sec">Presencial + Online</Txt>
                 </Nodo>
 
-                {/* Columna 2: Potencial Pendiente */}
+                {/* Columna 2: Por cobrar */}
                 <Nodo testId="sankey-node-pendiente" x={285} y={266} width={160} height={54} color={COLOR_PENDIENTE}>
-                  <Txt x={299} y={286} kind="titulo">Potencial Pendiente</Txt>
-                  <Txt x={299} y={306} kind="cifra-sm">{money(potencialPendiente.total)}</Txt>
+                  <Txt x={299} y={286} kind="titulo">Por cobrar</Txt>
+                  <Txt x={299} y={306} kind="cifra-sm">{formatearDinero(potencialPendiente.total)}</Txt>
                 </Nodo>
 
                 {/* Columna 3: Desglose Cobrado */}
                 <Nodo testId="sankey-node-presencial-funcional" x={555} y={40} width={185} height={128} color={COLOR_FUNCIONAL}>
                   <Txt x={569} y={65} kind="titulo">Presencial · Funcional</Txt>
-                  <Txt x={569} y={90} kind="cifra">{money(efectivoCobrado.presencial.funcional)}</Txt>
+                  <Txt x={569} y={90} kind="cifra">{formatearDinero(efectivoCobrado.presencial.funcional)}</Txt>
                   <Txt x={569} y={110} kind="sec">Cuotas pagadas presenciales</Txt>
                 </Nodo>
 
                 <Nodo testId="sankey-node-presencial-boxeo" x={555} y={174} width={185} height={42} color={COLOR_BOXEO}>
                   <Txt x={569} y={192} kind="sec">Presencial · Boxeo</Txt>
-                  <Txt x={569} y={208} kind="cifra-sm">{money(efectivoCobrado.presencial.boxeo)}</Txt>
+                  <Txt x={569} y={208} kind="cifra-sm">{formatearDinero(efectivoCobrado.presencial.boxeo)}</Txt>
                 </Nodo>
 
                 <Nodo testId="sankey-node-online-rutinas" x={555} y={222} width={185} height={38} color={COLOR_RUTINAS}>
                   <Txt x={569} y={238} kind="sec">Online · Rutinas</Txt>
-                  <Txt x={569} y={253} kind="cifra-sm">{money(efectivoCobrado.online.rutinas)}</Txt>
+                  <Txt x={569} y={253} kind="cifra-sm">{formatearDinero(efectivoCobrado.online.rutinas)}</Txt>
                 </Nodo>
 
                 {/* Columna 3: Desglose Deudores Pendientes por Actividad */}
                 <Nodo testId="sankey-node-pendiente-funcional" x={555} y={268} width={185} height={22} color={COLOR_FUNCIONAL}>
-                  <Txt x={569} y={283} kind="sec">Deudores Funcional: {money(potencialPendiente.desgloseActividad.funcional)}</Txt>
+                  <Txt x={569} y={283} kind="sec">Sin pagar, Funcional: {formatearDinero(potencialPendiente.desgloseActividad.funcional)}</Txt>
                 </Nodo>
 
                 <Nodo testId="sankey-node-pendiente-boxeo" x={555} y={294} width={185} height={11} color={COLOR_BOXEO}>
-                  <Txt x={569} y={303} kind="sec">Deudores Boxeo: {money(potencialPendiente.desgloseActividad.boxeo)}</Txt>
+                  <Txt x={569} y={303} kind="sec">Sin pagar, Boxeo: {formatearDinero(potencialPendiente.desgloseActividad.boxeo)}</Txt>
                 </Nodo>
 
                 <Nodo testId="sankey-node-pendiente-rutinas" x={555} y={309} width={185} height={11} color={COLOR_RUTINAS}>
-                  <Txt x={569} y={318} kind="sec">Deudores Rutinas: {money(potencialPendiente.desgloseActividad.rutinas)}</Txt>
+                  <Txt x={569} y={318} kind="sec">Sin pagar, Rutina online: {formatearDinero(potencialPendiente.desgloseActividad.rutinas)}</Txt>
                 </Nodo>
               </svg>
             </div>
@@ -370,35 +369,35 @@ export function StudioSankeyModal({
               <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
                 <span className="s-t-strong flex items-center gap-2">
                   <span className="s-dot s-dot--ok" aria-hidden="true" />
-                  Efectivo Cobrado: {money(efectivoCobrado.total)}
+                  Cobrado: {formatearDinero(efectivoCobrado.total)}
                 </span>
-                <span className="s-t-sec text-success-soft-foreground">Cobranza Efectivizada</span>
+                <span className="s-t-sec text-success-soft-foreground">Cobranza</span>
               </div>
 
               <div className="space-y-2">
                 {/* Presencial */}
                 <div className="rounded-lg bg-muted p-2.5 space-y-1.5">
-                  <FilaDesglose principal etiqueta="Presencial" monto={money(efectivoCobrado.presencial.total)} />
-                  <FilaDesglose etiqueta="Funcional" monto={money(efectivoCobrado.presencial.funcional)} serie={COLOR_FUNCIONAL} />
-                  <FilaDesglose etiqueta="Boxeo" monto={money(efectivoCobrado.presencial.boxeo)} serie={COLOR_BOXEO} />
+                  <FilaDesglose principal etiqueta="Presencial" monto={formatearDinero(efectivoCobrado.presencial.total)} />
+                  <FilaDesglose etiqueta="Funcional" monto={formatearDinero(efectivoCobrado.presencial.funcional)} serie={COLOR_FUNCIONAL} />
+                  <FilaDesglose etiqueta="Boxeo" monto={formatearDinero(efectivoCobrado.presencial.boxeo)} serie={COLOR_BOXEO} />
                 </div>
 
                 {/* Online */}
                 <div className="rounded-lg bg-muted p-2.5 space-y-1.5">
-                  <FilaDesglose principal etiqueta="Online" monto={money(efectivoCobrado.online.total)} />
-                  <FilaDesglose etiqueta="Rutinas" monto={money(efectivoCobrado.online.rutinas)} serie={COLOR_RUTINAS} />
+                  <FilaDesglose principal etiqueta="Online" monto={formatearDinero(efectivoCobrado.online.total)} />
+                  <FilaDesglose etiqueta="Rutinas" monto={formatearDinero(efectivoCobrado.online.rutinas)} serie={COLOR_RUTINAS} />
                 </div>
               </div>
             </Card>
 
-            {/* Bloque Pendiente: Desglose de Deudores por Actividad */}
+            {/* Bloque Pendiente: Desglose de cuotas sin pagar por Actividad */}
             <Card className="p-4 space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
                 <span className="s-t-strong flex items-center gap-2">
                   <span className="s-dot s-dot--aviso" aria-hidden="true" />
-                  Potencial Pendiente: {money(potencialPendiente.total)}
+                  Por cobrar: {formatearDinero(potencialPendiente.total)}
                 </span>
-                <span className="s-t-sec text-warning-soft-foreground">Desglose de Deudores</span>
+                <span className="s-t-sec text-warning-soft-foreground">Desglose de cuotas sin pagar</span>
               </div>
 
               <div className="space-y-2">
@@ -406,21 +405,21 @@ export function StudioSankeyModal({
                 <div className="grid grid-cols-3 gap-1.5 text-center">
                   <div className="rounded-lg bg-muted p-1.5">
                     <span className="s-t-sec block">Funcional</span>
-                    <span className="s-t-num block">{money(potencialPendiente.desgloseActividad.funcional)}</span>
+                    <span className="s-t-num block">{formatearDinero(potencialPendiente.desgloseActividad.funcional)}</span>
                   </div>
                   <div className="rounded-lg bg-muted p-1.5">
                     <span className="s-t-sec block">Boxeo</span>
-                    <span className="s-t-num block">{money(potencialPendiente.desgloseActividad.boxeo)}</span>
+                    <span className="s-t-num block">{formatearDinero(potencialPendiente.desgloseActividad.boxeo)}</span>
                   </div>
                   <div className="rounded-lg bg-muted p-1.5">
                     <span className="s-t-sec block">Rutinas</span>
-                    <span className="s-t-num block">{money(potencialPendiente.desgloseActividad.rutinas)}</span>
+                    <span className="s-t-num block">{formatearDinero(potencialPendiente.desgloseActividad.rutinas)}</span>
                   </div>
                 </div>
 
                 {/* Lista de deudores */}
                 <div className="rounded-lg bg-muted p-2 space-y-1">
-                  <span className="s-t-sec block mb-1">Atletas con saldo vencido o cuota en mora:</span>
+                  <span className="s-t-sec block mb-1">Alumnos con la cuota vencida:</span>
                   {potencialPendiente.deudores.map((deudor) => (
                     <div key={deudor.id} className="flex items-center justify-between gap-2 py-1 px-1.5">
                       <div className="flex items-center gap-2">
@@ -430,7 +429,7 @@ export function StudioSankeyModal({
                         </Chip>
                       </div>
                       <div className="text-right">
-                        <span className="s-t-num text-foreground">{money(deudor.monto)}</span>
+                        <span className="s-t-num text-foreground">{formatearDinero(deudor.monto)}</span>
                         {deudor.diasAtraso && (
                           <span className="s-t-sec text-warning-soft-foreground ml-1">({deudor.diasAtraso}d)</span>
                         )}

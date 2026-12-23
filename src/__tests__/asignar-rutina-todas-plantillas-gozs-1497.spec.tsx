@@ -268,7 +268,7 @@ describe("GOZS-1497 · constructor: «Guardar también como plantilla»", () => 
     const { getByTestId, container } = abrir();
     fireEvent.change(getByTestId("plan-name-input"), { target: { value: "Fuerza Ana" } });
     fireEvent.click(getByTestId("save-routine-to-supabase-btn"));
-    await vi.waitFor(() => expect(container.textContent).toContain("¡Rutina guardada con éxito!"));
+    await vi.waitFor(() => expect(container.textContent).toContain("Rutina guardada."));
     expect(mocks.rpc.mock.calls[0]![1]).not.toHaveProperty("p_plantilla");
   });
 

@@ -39,7 +39,7 @@ import type { Perfil } from "@/types/database.types";
 
 /**
  * GOZS-1423 (dogfood GOZS-1420 B2, B3 y B1-texto).
- * B2: Inicio, sidebar y Cobros cuentan las mismas cuotas en mora, y cada pill de Cobros
+ * B2: Inicio, sidebar y Cobros cuentan las mismas cuotas vencidas, y cada pill de Cobros
  *     coincide con las filas que muestra al filtrar. Incluye el caso `dogfood-b0612`: una
  *     cuota vencida y una pagada más reciente del mismo contrato.
  * B3: una cuota pagada en el alta vence cuando termina la vigencia persistida de la
@@ -63,7 +63,8 @@ function sumarUnMes(iso: string): string {
 }
 
 const D_MAS_1M = sumarUnMes(HOY);
-const ddmmaaaa = (iso: string) => iso.split("-").reverse().join("/");
+const MESES = "ene feb mar abr may jun jul ago sep oct nov dic".split(" ");
+const fechaDeStudio = (iso: string) => `${Number(iso.slice(8, 10))} ${MESES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
 const ALU_ALTA = "11111111-1111-4111-8111-111111111111";
 
@@ -157,7 +158,7 @@ describe("GOZS-1423: Cobros, contadores de mora y vencimiento del alta pagada", 
     expect(filas(renderCobros("PAGADOS")).some((f) => f.includes("Alumno cont-b"))).toBe(false);
   });
 
-  it("GIVEN las mismas cuotas WHEN se mira Inicio, el sidebar y Cobros THEN las cuotas en mora son las mismas en todas", () => {
+  it("GIVEN las mismas cuotas WHEN se mira Inicio, el sidebar y Cobros THEN las cuotas vencidas son las mismas en todas", () => {
     const cuotasEnMora = contarCuotasVencidas(useCobrosStore.getState().cobros, HOY);
     expect(cuotasEnMora).toBe(2);
 
@@ -169,14 +170,14 @@ describe("GOZS-1423: Cobros, contadores de mora y vencimiento del alta pagada", 
     // Inicio: aunque el RPC traiga otra cuenta (p. ej. contrataciones legacy), manda la de las cuotas cargadas.
     const kpisRpc: KpisNegocio = { ...crearKpisNegocioVacios("ENTRENADOR"), cobranza_vencidas: 5 };
     const inicio = renderToStaticMarkup(<BusinessKpiStrip kpis={kpisRpc} rol="ENTRENADOR" sinRutina={0} />);
-    expect(inicio).toContain(`${cuotasEnMora} cuotas en mora`);
-    expect(inicio).not.toContain("5 cuotas en mora");
+    expect(inicio).toContain(`${cuotasEnMora} cuotas vencidas`);
+    expect(inicio).not.toContain("5 cuotas vencidas");
   });
 
   it("GIVEN cobrado, por cobrar y vencido WHEN se mira la Tasa de cobro THEN el porcentaje y su leyenda usan los mismos montos", () => {
     // Cobrado $100.000 (alta + b0612 enero + q anterior); por cobrar $50.000; vencido $50.000.
     const html = renderCobros("TODOS");
-    const tasa = html.match(/data-testid="kpi-tasa-cobranza"[^>]*>(?:<[^>]+>)*(\d+)%/)?.[1];
+    const tasa = html.match(/data-testid="kpi-tasa-cobranza"[^>]*>(?:<[^>]+>)*(\d+) %/)?.[1];
     expect(tasa).toBe("50");
     expect(html).toContain("$100.000 de $200.000 facturado");
     expect(html).not.toContain("contratos pagos");
@@ -186,9 +187,9 @@ describe("GOZS-1423: Cobros, contadores de mora y vencimiento del alta pagada", 
     const html = renderCobros("PAGADOS");
     const filaAlta = filas(html).find((f) => f.includes("Ana Alta Pagada"));
     expect(filaAlta).toBeDefined();
-    expect(filaAlta).toContain(ddmmaaaa(D_MAS_1M));
-    expect(filaAlta).not.toContain(`>${ddmmaaaa(HOY)}<`);
-    expect(filaAlta).toContain("Pagado");
+    expect(filaAlta).toContain(fechaDeStudio(D_MAS_1M));
+    expect(filaAlta).not.toContain(`>${fechaDeStudio(HOY)}<`);
+    expect(filaAlta).toContain("Pagada");
     expect(filas(renderCobros("VENCIDOS")).some((f) => f.includes("Ana Alta Pagada"))).toBe(false);
   });
 
@@ -221,10 +222,8 @@ describe("GOZS-1423: Cobros, contadores de mora y vencimiento del alta pagada", 
         isOffline={false}
       />,
     );
-    const fmt = (iso: string) =>
-      new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
     const detalle = html.match(/data-testid="membresia-vencimiento-estado"[^>]*>([^<]*)</)?.[1] ?? "";
-    expect(detalle).toBe(`Pagado · vence ${fmt(D_MAS_1M)}`);
+    expect(detalle).toBe(`Pagada · vence ${fechaDeStudio(D_MAS_1M)}`);
   });
 
   it("GIVEN el período Semana o Trimestre en Inicio THEN la leyenda de altas/bajas sigue al período", () => {

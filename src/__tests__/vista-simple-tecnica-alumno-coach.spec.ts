@@ -156,7 +156,7 @@ describe("GH #123 / GOZS-111: Vista SIMPLE vs TÉCNICA - Elección del Alumno vs
 
       // Toast de error/advertencia registrado
       const toast = useCoachStudioStore.getState().toast;
-      expect(toast?.message).toBe("No se pudo guardar, intentá de nuevo");
+      expect(toast?.message).toBe("Intentá de nuevo.");
     });
   });
 
@@ -179,7 +179,7 @@ describe("GH #123 / GOZS-111: Vista SIMPLE vs TÉCNICA - Elección del Alumno vs
 
       expect(content).toContain("Vista recomendada");
       expect(content).toContain('data-testid="coach-nivel-vista-error"');
-      expect(content).toContain("No se pudo guardar, intentá de nuevo");
+      expect(content).toContain("Intentá de nuevo.");
       expect(content).toContain('data-testid="coach-nivel-vista-card"');
       expect(content).toContain('data-testid="coach-toggle-vista-simple"');
       expect(content).toContain('data-testid="coach-toggle-vista-tecnica"');
