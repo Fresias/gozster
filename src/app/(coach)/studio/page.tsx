@@ -1,5 +1,9 @@
 import { SeccionCliente } from "@/components/coach/secciones/seccion-cliente";
 import { InicioStudio } from "@/components/coach/secciones/inicio-studio";
+import { tituloPestanaStudio } from "@/lib/titulos-studio";
+
+// La plantilla del layout no alcanza a la página de su mismo segmento: acá va el título entero.
+export const metadata = { title: { absolute: tituloPestanaStudio("/studio") } };
 
 // GOZS-1559: entre Inicio, Agenda, Rutinas, Cobros y Auditoría el armazón cambia de pestaña sin el
 // servidor (`SeccionCliente`).

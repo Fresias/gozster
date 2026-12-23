@@ -82,7 +82,10 @@
 .theme-studio[data-v3] .s-rielv__marca { display: grid; place-items: center; inline-size: 48px; block-size: 40px; border-radius: var(--s-r-md); }
 .theme-studio[data-v3] .s-rielv__marca .s-lado__logo { inline-size: 38px; block-size: 38px; border-radius: var(--s-r-md); font-size: 1rem; }
 .theme-studio[data-v3] .s-rielv__aire { flex: 1; }
-.theme-studio[data-v3] .s-rielv__icono { position: relative; display: inline-flex; }
+.theme-studio[data-v3] .s-rielv__icono { position: relative; display: inline-flex; transition: margin var(--s-mo-espacial-rapido); }
+/* Con el nombre a la vista, aire entre el ícono y la palabra: la cuenta sobresale del ícono y la pisaba. */
+.theme-studio[data-v3] .s-rielv[data-fijo="true"] .s-rielv__icono,
+.theme-studio[data-v3] .s-rielv button:is(:hover, :focus-visible) .s-rielv__icono { margin-inline-end: 7px; }
 /* Cuenta sobre el ícono: neutra (alumnos) o de aviso (cuotas vencidas). El número se dice en el aria-label del destino. */
 .theme-studio[data-v3] .s-rielv__n {
   position: absolute; inset-block-start: -6px; inset-inline-start: 12px;

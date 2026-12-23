@@ -19,6 +19,7 @@ import {
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
+import { tituloPestanaStudio, tituloSeccionStudio } from "@/lib/titulos-studio";
 import { usePrepintadoStudio } from "@/components/coach/use-prepintado-studio";
 import {
   destinoEnCliente,
@@ -106,6 +107,11 @@ const TambienEntrenaDialog = dynamic(
 const cargarHojaMas = () => import("@/components/coach/studio-shell-mas");
 type HojaMasComponente = Awaited<ReturnType<typeof cargarHojaMas>>["HojaMasStudio"];
 let hojaMasCargada: HojaMasComponente | null = null;
+
+// Buscador del celular: mismo trato que la hoja «Más» (fuera del JS inicial, carga a mano y reintento).
+const cargarHojaBuscar = () => import("@/components/coach/studio-shell-buscar");
+type HojaBuscarComponente = Awaited<ReturnType<typeof cargarHojaBuscar>>["HojaBuscarStudio"];
+let hojaBuscarCargada: HojaBuscarComponente | null = null;
 
 // ADR-007 T07 (GOZS-1545): badge, sync y Realtime del chat (con su store) bajan después de hidratar.
 // Carga a mano (como la hoja «Más»): un chunk que no baja sin señal no rompe el armazón.
@@ -224,7 +230,8 @@ export function StudioShell({
     return () => raiz.removeAttribute("data-studio-v3");
   }, []);
 
-  const isDashboardActive = pathname === "/studio/dashboard";
+  // `/studio/metricas` es la misma pantalla que `/studio/dashboard`.
+  const isDashboardActive = pathname === "/studio/dashboard" || pathname === "/studio/metricas";
   const isStudioActive = pathname === "/studio";
   const isRutinasActive = pathname === "/studio/rutinas";
   const isEjerciciosActive = pathname === "/studio/ejercicios";
@@ -235,7 +242,6 @@ export function StudioShell({
   const isCobrosActive = pathname === "/studio/cobros";
   const isDocumentacionActive = pathname === "/studio/documentacion";
   const isAuditoriaActive = pathname === "/studio/auditoria";
-  const isIngresosActive = pathname === "/studio/ingresos";
   const isAthleteActive = pathname?.startsWith("/athlete");
 
   const store = useCoachStudioStore();
@@ -311,6 +317,25 @@ export function StudioShell({
       () => {
         setIsMobileMenuOpen(false);
         setMasSinCargar(true);
+      },
+    );
+  };
+
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
+  const [HojaBuscar, setHojaBuscar] = React.useState<HojaBuscarComponente | null>(() => hojaBuscarCargada);
+  const [buscarSinCargar, setBuscarSinCargar] = React.useState(false);
+  const abrirBuscar = () => {
+    setBuscarSinCargar(false);
+    setIsMobileSearchOpen(true);
+    if (HojaBuscar) return;
+    cargarHojaBuscar().then(
+      (m) => {
+        hojaBuscarCargada = m.HojaBuscarStudio;
+        setHojaBuscar(() => m.HojaBuscarStudio);
+      },
+      () => {
+        setIsMobileSearchOpen(false);
+        setBuscarSinCargar(true);
       },
     );
   };
@@ -468,6 +493,7 @@ export function StudioShell({
     }
     setSearchQuery("");
     setIsSearchOpen(false);
+    setIsMobileSearchOpen(false);
     searchInputRef.current?.blur();
   };
 
@@ -486,30 +512,12 @@ export function StudioShell({
     }
   };
 
-  const sectionTitle = React.useMemo(() => {
-    if (isStudioActive) return "Inicio";
-    if (isAlumnosActive) return "Alumnos";
-    if (isRutinasActive) return "Rutinas";
-    if (isEjerciciosActive) return "Ejercicios";
-    if (isAgendaActive) return "Agenda";
-    if (isRankingActive) return "Ranking";
-    if (isCobrosActive) return "Cobros";
-    if (isDashboardActive) return "Métricas";
-    if (isDocumentacionActive) return "Documentación";
-    if (isIngresosActive) return "Ingresos";
-    return "Studio";
-  }, [
-    isStudioActive,
-    isAlumnosActive,
-    isRutinasActive,
-    isEjerciciosActive,
-    isAgendaActive,
-    isRankingActive,
-    isCobrosActive,
-    isDashboardActive,
-    isDocumentacionActive,
-    isIngresosActive,
-  ]);
+  // La barra y la pestaña del navegador dicen lo mismo. `metadata` cubre la carga y las navegaciones de
+  // Next; los cambios de sección en el cliente no pasan por el servidor y se escriben acá.
+  const sectionTitle = tituloSeccionStudio(pathname);
+  React.useEffect(() => {
+    document.title = tituloPestanaStudio(pathname);
+  }, [pathname]);
 
   const userName = userEmail ? userEmail.split("@")[0] : "Entrenador";
   const userInitials = (userName || "GO").slice(0, 2).toUpperCase();
@@ -1367,29 +1375,12 @@ export function StudioShell({
           <div className="s-cab__fin">
             {Novedades ? <Novedades testIdPrefijo="mobile-novedades" /> : huecoNovedades}
 
-            {/* Buscador rápido móvil (ventana nativa: fuera de fase, L01-P09) */}
+            {/* Buscador rápido móvil: abre su hoja */}
             <IconButton
               variant="outline"
-              onClick={() => {
-                const query = window.prompt("Buscar alumno por nombre o email:");
-                if (query && query.trim()) {
-                  const match = alumnosList.find(
-                    (a) =>
-                      a.nombre_completo
-                        .toLowerCase()
-                        .includes(query.trim().toLowerCase()) ||
-                      (a.email &&
-                        a.email
-                          .toLowerCase()
-                          .includes(query.trim().toLowerCase())),
-                  );
-                  if (match) {
-                    handleSelectAlumno(match);
-                  } else {
-                    window.alert("No se encontró ningún alumno con ese nombre.");
-                  }
-                }
-              }}
+              onClick={abrirBuscar}
+              onPointerDown={() => void cargarHojaBuscar().catch(() => {})}
+              onFocus={() => void cargarHojaBuscar().catch(() => {})}
               data-testid="mobile-search-btn"
               aria-label="Buscar alumno"
             >
@@ -1576,6 +1567,33 @@ export function StudioShell({
             closeLabel="Cerrar aviso"
           >
             Sin conexión: no se pudo abrir el menú.
+          </Toast>
+        </div>
+      )}
+
+      {HojaBuscar ? (
+        <HojaBuscar
+          open={isMobileSearchOpen}
+          onOpenChange={(abierta) => {
+            setIsMobileSearchOpen(abierta);
+            if (!abierta) setSearchQuery("");
+          }}
+          consulta={searchQuery}
+          onConsulta={setSearchQuery}
+          resultados={searchResults}
+          onElegir={handleSelectAlumno}
+        />
+      ) : null}
+      {buscarSinCargar && (
+        <div className="s-toasts" role="region" aria-label="Avisos del buscador">
+          <Toast
+            variant="error"
+            data-testid="studio-buscar-error"
+            action={{ label: "Reintentar", onClick: abrirBuscar }}
+            onClose={() => setBuscarSinCargar(false)}
+            closeLabel="Cerrar aviso"
+          >
+            Sin conexión: no pudimos abrir el buscador.
           </Toast>
         </div>
       )}

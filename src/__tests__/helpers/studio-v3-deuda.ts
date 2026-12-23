@@ -58,6 +58,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
   "src/components/coach/studio-shell-mas.tsx": "L01",
+  // Buscador de alumnos del celular (hoja inferior del armazón).
+  "src/components/coach/studio-shell-buscar.tsx": "L01",
   // GOZS-1530: ficha «También entrena», se abre desde el menú de cuenta del armazón.
   "src/components/coach/tambien-entrena-dialog.tsx": "L01",
   // GOZS-1699: ícono de novedades del encabezado del armazón.

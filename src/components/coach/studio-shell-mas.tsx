@@ -6,7 +6,7 @@ import { cerrarSesion } from "@/lib/session-scope";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { BarChart3, CreditCard, Dumbbell, FileText, History, LogOut, Plus, Smartphone, Trophy } from "@/components/ui/icons";
+import { BarChart3, BookOpen, CreditCard, Dumbbell, FileText, History, LogOut, Plus, Smartphone, Trophy } from "@/components/ui/icons";
 import { StudioNavLinkIcon } from "@/components/coach/studio-shell";
 
 /**
@@ -35,9 +35,9 @@ export function HojaMasStudio({
   const actual = (href: string) => (pathname === href ? "page" : undefined);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right">
+      <SheetContent side="right" aria-labelledby="studio-mas-titulo">
         <SheetHeader>
-          <SheetTitle>Menú de Coach Studio</SheetTitle>
+          <SheetTitle id="studio-mas-titulo">Menú de Coach Studio</SheetTitle>
         </SheetHeader>
 
         <div className="s-mas">
@@ -53,6 +53,17 @@ export function HojaMasStudio({
             >
               <StudioNavLinkIcon icon={Dumbbell} className="s-ic s-ic-20" />
               <span>Rutinas</span>
+            </Link>
+            <Link
+              href="/studio/ejercicios"
+              prefetch={false}
+              onClick={cerrar}
+              aria-current={actual("/studio/ejercicios")}
+              className="s-nav"
+              data-testid="mas-ejercicios-link"
+            >
+              <StudioNavLinkIcon icon={BookOpen} className="s-ic s-ic-20" />
+              <span>Ejercicios</span>
             </Link>
             <Link
               href="/studio/ranking-funcional"
@@ -83,7 +94,7 @@ export function HojaMasStudio({
               href="/studio/dashboard"
               prefetch={false}
               onClick={cerrar}
-              aria-current={actual("/studio/dashboard")}
+              aria-current={actual("/studio/dashboard") ?? actual("/studio/metricas")}
               className="s-nav"
             >
               <StudioNavLinkIcon icon={BarChart3} className="s-ic s-ic-20" />
