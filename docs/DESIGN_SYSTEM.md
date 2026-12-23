@@ -175,6 +175,10 @@ La fuente de verdad es el archivo real: [`tailwind.config.ts`](../tailwind.confi
   | Botón, chip, pestaña, avatar | total | `--s-r-full` | `rounded-full` |
 
   Fuera de la escala: `rounded` (4), `rounded-sm` (8), `rounded-lg` (12), `rounded-2xl` (20) y `rounded-3xl` (28). No se agregan usos nuevos: los cuenta por archivo `src/__tests__/studio-v3-radios.spec.ts`. Dentro del vidrio las utilidades de la librería ya apuntan a estos tokens (`vidrio.entrada.css`).
+- **Controles de Studio (un solo origen):** botones, pestañas y menús salen de `@/components/coach/glass`, que dibuja el control con y sin vidrio; las pantallas no importan `ui/button`, `ui/tabs` ni `ui/dropdown-menu` (lo traba `src/__tests__/studio-v3-deuda-visual.spec.ts`, con las excepciones listadas en `helpers/studio-v3-deuda.ts`).
+  - Lo que se repite por fila o tarjeta lleva `plano`: es el control de siempre, también con el vidrio prendido.
+  - Los selectores y buscadores de una barra o de un filtro usan `StudioSelect` y `StudioInput`. Dentro de un formulario o una ventana, el campo es `Select` o `Input` en `Field`, sin vidrio: ahí solo el botón lo lleva.
+  - Un diálogo siempre montado (`forceMount`) envuelve su contenido en `VidrioAlAbrir`, para no montar lentes que nadie ve.
 - **Sombras:** `m3-1`, `m3-2`, `m3-3` en Tailwind (no `elevation-1/2`); dentro de los ámbitos de producto se usan `--a-elev-1..3` (`v7/`) y `--s-elev-1..3` (`v3/`).
 - **Spacing semántico:** `target-sm`, `target`, `target-lg`, `target-quick`, `landing-header`, `landing-chapter`.
 

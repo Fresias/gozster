@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
@@ -93,7 +92,8 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
               {fijas.map((f) => (
                 <li key={f.id} className="flex items-center justify-between gap-2 py-2">
                   <span className="s-t-body">{etiqueta(f)}</span>
-                  <Button
+                  <StudioButton
+                    plano
                     size="sm"
                     variant="outline"
                     disabled={ocupado}
@@ -101,7 +101,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
                     onClick={() => ejecutar(() => quitarClaseFijaRpc(f.id))}
                   >
                     Quitar
-                  </Button>
+                  </StudioButton>
                 </li>
               ))}
             </ul>

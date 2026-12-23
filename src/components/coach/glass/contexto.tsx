@@ -24,6 +24,18 @@ export function useVidrio(): boolean {
   return React.useContext(ContextoVidrio);
 }
 
+/**
+ * Lo de adentro de un diálogo es de vidrio recién desde la primera vez que el diálogo se abre. Para los
+ * diálogos que están siempre montados (`forceMount`): sin esto, sus botones montan lentes que nadie ve.
+ * Cerrado y sin abrir, se dibuja el control de siempre. Con el vidrio apagado no cambia nada.
+ */
+export function VidrioAlAbrir({ abierto, children }: { abierto: boolean; children: React.ReactNode }) {
+  const vidrio = useVidrio();
+  const [visto, setVisto] = React.useState(abierto);
+  if (abierto && !visto) setVisto(true);
+  return <ProveedorVidrio activo={vidrio && (visto || abierto)}>{children}</ProveedorVidrio>;
+}
+
 let promesa: Promesa | undefined;
 
 /**

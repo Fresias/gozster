@@ -2,14 +2,13 @@
 
 import * as React from "react";
 import type { CobroItem } from "@/store/use-cobros-store";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangle, Check, CreditCard, Receipt, Tag, Timer } from "@/components/ui/icons";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Timeline, TimelineItem } from "@/components/ui/timeline";
-import { StudioKpi } from "@/components/coach/glass";
+import { StudioButton, StudioKpi } from "@/components/coach/glass";
 import { fechaCorta } from "@/lib/fechas-ar";
 import { formatearDinero } from "@/lib/formato";
 import { CuotaBadge } from "@/components/coach/cuota-badge";
@@ -240,7 +239,8 @@ export function HistorialCobrosDrawer({
                             REC-{item.ultimoPago?.id.slice(-6).toUpperCase() || "OK"}
                           </strong>
                         </span>
-                        <Button
+                        <StudioButton
+                          plano
                           type="button"
                           variant="outline"
                           size="sm"
@@ -249,7 +249,7 @@ export function HistorialCobrosDrawer({
                         >
                           <Receipt className="s-ic s-ic-16" />
                           Ver recibo
-                        </Button>
+                        </StudioButton>
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -257,7 +257,8 @@ export function HistorialCobrosDrawer({
                           Sin recibo emitido
                         </span>
                         {onRegistrarPago && (
-                          <Button
+                          <StudioButton
+                            plano
                             type="button"
                             variant="default"
                             size="sm"
@@ -265,7 +266,7 @@ export function HistorialCobrosDrawer({
                             data-testid="btn-cobrar-historial"
                           >
                             Cobrar cuota
-                          </Button>
+                          </StudioButton>
                         )}
                       </div>
                     )}

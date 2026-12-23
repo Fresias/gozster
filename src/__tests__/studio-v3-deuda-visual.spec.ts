@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  CONTROL_DIRECTO,
+  CONTROL_DIRECTO_PERMITIDO,
   LOTES_LISTOS,
   NOMBRES_METRICAS,
   RUTA_BASE,
@@ -9,6 +11,7 @@ import {
   leerBase,
   loteDe,
   medirArchivo,
+  medirControlDirecto,
   medirTodo,
 } from "./helpers/studio-v3-deuda";
 
@@ -90,5 +93,46 @@ describe("Studio v3 · deuda visual por archivo (solo puede bajar)", () => {
       ...(LOTES_LISTOS.has(loteDe(a) ?? "") ? [`${a}: su lote ya está listo`] : []),
     ]);
     expect(sobran).toEqual([]);
+  });
+});
+
+describe("Studio v3 · los controles salen de los envoltorios (etapa 5b)", () => {
+  const hoy = medirControlDirecto(ROOT);
+
+  it("la medida reconoce cada forma de importar y nada más", () => {
+    const usa = (src: string) => [...src.matchAll(CONTROL_DIRECTO)].map((m) => m[1]);
+    expect(usa('import { Button } from "@/components/ui/button";')).toEqual(["button"]);
+    expect(usa('import {\n  Tabs,\n} from "../ui/tabs";')).toEqual(["tabs"]);
+    expect(usa('const m = await import("@/components/ui/dropdown-menu");')).toEqual(["dropdown-menu"]);
+    expect(usa('import { ButtonGroup } from "@/components/ui/button-group"; import { Select } from "@/components/ui/select";')).toEqual([]);
+  });
+
+  it("ninguna pantalla importa directo `ui/button`, `ui/tabs` ni `ui/dropdown-menu`", () => {
+    const nuevos = Object.entries(hoy).flatMap(([a, usa]) =>
+      usa.filter((c) => !CONTROL_DIRECTO_PERMITIDO[a]?.includes(c)).map((c) => `${a} · ui/${c}`),
+    );
+    expect(nuevos, "Usar StudioButton, StudioTabs o StudioMenu de @/components/coach/glass (con `plano` si se repite)").toEqual([]);
+  });
+
+  it("los permisos que ya no se usan se quitan de la lista", () => {
+    const sobran = Object.entries(CONTROL_DIRECTO_PERMITIDO).flatMap(([a, permite]) =>
+      permite.filter((c) => !hoy[a]?.includes(c)).map((c) => `${a} · ui/${c}`),
+    );
+    expect(sobran, "Quitar estas entradas de CONTROL_DIRECTO_PERMITIDO: la deuda solo baja").toEqual([]);
+  });
+
+  it("ningún envoltorio recibe el control de siempre como hijo", () => {
+    // El riel y el buscador en capas no tienen par clásico: reciben la barra y el buscador enteros. Alumnos es temporal.
+    const permitidos = new Set([
+      "src/components/coach/studio-shell.tsx · StudioRail",
+      "src/components/coach/studio-shell.tsx · StudioSearch",
+      "src/components/coach/coach-studio-view.tsx · StudioRowActions",
+    ]);
+    const conHijo = archivosStudio(ROOT).flatMap((a) =>
+      [...fs.readFileSync(path.resolve(ROOT, a), "utf8").matchAll(/<\/(Studio(?:Rail|Search|RowActions|Input|Select|Tabs|TabsSeccion))>/g)].map(
+        (m) => `${a} · ${m[1]}`,
+      ),
+    );
+    expect(conHijo.filter((c) => !permitidos.has(c))).toEqual([]);
   });
 });

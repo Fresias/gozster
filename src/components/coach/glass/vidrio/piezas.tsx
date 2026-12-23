@@ -217,7 +217,7 @@ export function CampoVidrio({
   size = "md",
   className,
   ...resto
-}: Omit<StudioInputProps, "children" | "inputRef"> & { ref?: React.Ref<HTMLInputElement> }) {
+}: Omit<StudioInputProps, "inputRef"> & { ref?: React.Ref<HTMLInputElement> }) {
   return (
     <>
       <HojaVidrio />
@@ -245,11 +245,17 @@ export function SelectorVidrio({
   placeholder,
   disabled,
   name,
+  size = "lg",
   className,
   "data-testid": dataTestId,
-}: Omit<StudioSelectProps, "children">) {
+}: StudioSelectProps) {
+  const opciones = options.map((o) =>
+    typeof o === "string" ? { value: o, label: o } : { value: o.value, label: o.label, disabled: o.disabled },
+  );
+  // Como en el `<select>`: el texto de «sin elegir» es la primera opción, así se puede volver a él.
+  if (placeholder !== undefined && !opciones.some((o) => o.value === "")) opciones.unshift({ value: "", label: placeholder });
   return (
-    <div data-testid={dataTestId} data-alto="md" className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-caja--llena s-vidrio-selector", className)}>
+    <div data-testid={dataTestId} data-alto={size} className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-caja--llena s-vidrio-selector", className)}>
       <HojaVidrio />
       <GlassSelect
         label={<span className="sr-only">{ariaLabel}</span>}
@@ -257,12 +263,12 @@ export function SelectorVidrio({
         onValueChange={(v: string | null) => {
           if (v !== null) onValueChange(v);
         }}
-        options={options.map((o) => ({ value: o.value, label: o.label, disabled: o.disabled }))}
+        options={opciones}
         placeholder={placeholder}
         disabled={disabled}
         name={name}
         // La librería trae el selector en 48 px: el alto sale de `data-alto`.
-        className="w-full gap-0! text-[var(--s-fg)] [&_[data-glass-host]]:text-sm! [&_[data-glass-host]]:font-semibold!"
+        className="w-full gap-0! text-[var(--s-fg)] [&_[data-glass-host]]:gap-2! [&_[data-glass-host]]:text-sm! [&_[data-glass-host]]:font-semibold!"
       />
     </div>
   );

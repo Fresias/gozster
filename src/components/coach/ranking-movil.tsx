@@ -4,7 +4,6 @@ import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
-import { Button } from "@/components/ui/button";
 import { AlertTriangle, Check, ChevronLeft, CloudOff, Plus, X } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -103,7 +102,7 @@ function Stepper({
     <div>
       <span className="mb-2 block text-sm text-muted-foreground">{etiqueta}</span>
       <div className="flex items-center gap-2">
-        <Button
+        <StudioButton
             variant="ghost"
           type="button"
           className={botonCls}
@@ -112,7 +111,7 @@ function Stepper({
           onClick={() => onValor(ajustar(valor, -delta, decimal ? 0 : 1))}
         >
           −{pasoTxt}
-        </Button>
+        </StudioButton>
         <label className="flex min-h-[72px] flex-1 flex-col items-center justify-center rounded-2xl border-[1.5px] border-border px-2">
           <Input
             data-testid={testId}
@@ -127,7 +126,7 @@ function Stepper({
           />
           <span className="text-sm text-muted-foreground">{unidad}</span>
         </label>
-        <Button
+        <StudioButton
             variant="ghost"
           type="button"
           className={botonCls}
@@ -136,7 +135,7 @@ function Stepper({
           onClick={() => onValor(ajustar(valor, delta, decimal ? 0 : 1))}
         >
           +{pasoTxt}
-        </Button>
+        </StudioButton>
       </div>
     </div>
   );
@@ -372,7 +371,8 @@ export function RankingMovil({
 
   const fila = (item: RankingCalculadoItem, sinClasificar = false) => (
     <li key={item.alumno_id}>
-      <Button
+      <StudioButton
+        plano
             variant="ghost"
         type="button"
         data-testid={`ranking-movil-fila-${item.alumno_id}`}
@@ -415,7 +415,7 @@ export function RankingMovil({
             </span>
           )}
         </span>
-      </Button>
+      </StudioButton>
     </li>
   );
 
@@ -621,7 +621,8 @@ export function RankingMovil({
                     const sin = !acts.includes(actividad);
                     return (
                       <li key={a.id}>
-                        <Button
+                        <StudioButton
+                          plano
             variant="ghost"
                           type="button"
                           data-testid={`ranking-movil-alumno-${a.id}`}
@@ -643,7 +644,7 @@ export function RankingMovil({
                               Sin {nombreActividad}
                             </span>
                           )}
-                        </Button>
+                        </StudioButton>
                       </li>
                     );
                   })}

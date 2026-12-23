@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { StudioButton } from "@/components/coach/glass";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dumbbell, LogOut, Plus, Smartphone } from "@/components/ui/icons";
 import { GRUPOS_STUDIO, SECCIONES_STUDIO, seccionDeRuta } from "@/lib/secciones-studio";
@@ -64,7 +64,7 @@ export function HojaMasStudio({
 
           {/* Accesos rápidos */}
           <div className="s-mas__acciones">
-            <Button
+            <StudioButton
               size="lg"
               block
               onClick={() => {
@@ -74,7 +74,7 @@ export function HojaMasStudio({
             >
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               <span>Alta de alumno</span>
-            </Button>
+            </StudioButton>
             <Link href="/athlete" prefetch={false} onClick={cerrar} className="s-btn s-btn--contorno s-btn--lg s-btn--bloque">
               <StudioNavLinkIcon icon={tambienEntrena ? Dumbbell : Smartphone} className="s-ic s-ic-16" />
               <span>{tambienEntrena ? "Mi entrenamiento" : "Vista del alumno"}</span>
@@ -88,7 +88,7 @@ export function HojaMasStudio({
               <ThemeToggle />
             </div>
             {onTambienEntrena && (
-              <Button
+              <StudioButton
                 variant="outline"
                 size="lg"
                 block
@@ -100,9 +100,9 @@ export function HojaMasStudio({
               >
                 <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
                 <span>También entreno…</span>
-              </Button>
+              </StudioButton>
             )}
-            <Button
+            <StudioButton
               variant="destructive-soft"
               size="lg"
               block
@@ -111,7 +111,7 @@ export function HojaMasStudio({
             >
               <LogOut className="s-ic s-ic-16" aria-hidden="true" />
               <span>Cerrar sesión</span>
-            </Button>
+            </StudioButton>
           </div>
         </div>
       </SheetContent>

@@ -39,14 +39,15 @@ import {
 } from "@/lib/navegacion-studio";
 import { useRutaStudio } from "@/components/coach/secciones/use-ruta-studio";
 import {
+  StudioButton,
   StudioIconButton,
   StudioRail,
-  StudioSearch,
-  StudioThemeToggle,
-  useVidrio,
   type StudioRailGrupo,
+  StudioSearch,
   type StudioSearchItem,
   type StudioSearchLayer,
+  StudioThemeToggle,
+  useVidrio,
 } from "@/components/coach/glass";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -67,7 +68,6 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { BottomNavButton } from "@/components/ui/bottom-nav-button";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
@@ -978,9 +978,9 @@ export function StudioShell({
                 const selectedAlumno = idAlumnoUrl ? alumnosList.find((a) => a.id === idAlumnoUrl) ?? null : null;
                 return selectedAlumno ? (
               <nav aria-label="Breadcrumb" className="s-migas">
-                <Button variant="link" size="sm" onClick={cerrarFichaEnUrl}>
+                <StudioButton variant="link" size="sm" onClick={cerrarFichaEnUrl}>
                   Alumnos
-                </Button>
+                </StudioButton>
                 <ChevronRight className="s-ic s-ic-16 s-c-3" aria-hidden="true" />
                 <span aria-current="page" className="truncate">
                   {selectedAlumno.nombre_completo}
@@ -1117,7 +1117,7 @@ export function StudioShell({
             {Novedades ? <Novedades testIdPrefijo="mobile-novedades" /> : huecoNovedades}
 
             {/* Buscador rápido móvil: abre su hoja */}
-            <IconButton
+            <StudioIconButton
               variant="outline"
               onClick={abrirBuscar}
               onPointerDown={() => void cargarHojaBuscar().catch(() => {})}
@@ -1126,7 +1126,7 @@ export function StudioShell({
               aria-label="Buscar alumno"
             >
               <Search className="s-ic s-ic-20" aria-hidden="true" />
-            </IconButton>
+            </StudioIconButton>
 
             {/* Iniciales: abre la hoja «Más» */}
             <IconButton

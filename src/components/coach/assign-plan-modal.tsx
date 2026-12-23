@@ -1,6 +1,5 @@
 import * as React from "react";
 import type { Perfil } from "@/types/database.types";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
@@ -112,7 +111,8 @@ export function AssignPlanModal({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
+                  <StudioButton
+                    plano
                     type="button"
                     variant="default"
                     size="sm"
@@ -122,8 +122,9 @@ export function AssignPlanModal({
                     className="flex-1 sm:flex-none"
                   >
                     {loadingId === alumno.id ? "Asignando…" : "Asignar rutina"}
-                  </Button>
-                  <Button
+                  </StudioButton>
+                  <StudioButton
+                    plano
                     type="button"
                     variant="outline"
                     size="sm"
@@ -134,7 +135,7 @@ export function AssignPlanModal({
                     className="flex-1 sm:flex-none"
                   >
                     Ver ficha
-                  </Button>
+                  </StudioButton>
                 </div>
               </Card>
             ))

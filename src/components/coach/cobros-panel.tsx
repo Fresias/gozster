@@ -3,7 +3,6 @@
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import {
@@ -41,12 +40,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -958,7 +951,6 @@ export function CobrosPanel({
           const esPagado = row.estado === "PAGADO";
           // GOZS-1696: con la cuota vencida la acción directa es «Renovar» (mismo modal, alumno cargado).
           const esVencido = !esPagado && esCobroVencido(row, hoyIso);
-          const etiquetaPago = esVencido ? "Renovar" : "Registrar pago";
           return (
             <div
               className="flex items-center justify-end gap-2"
@@ -970,6 +962,8 @@ export function CobrosPanel({
                 nombres
                 aria-label={`Acciones para ${row.alumnoNombre}`}
                 etiquetaMenu={`Más acciones para ${row.alumnoNombre}`}
+                menuTestId="cobro-acciones-menu-btn"
+                menuAbierto={initialRowMenuOpen}
                 acciones={[
                   esPagado
                     ? {
@@ -977,18 +971,37 @@ export function CobrosPanel({
                         etiqueta: "Ver recibo",
                         icono: <Receipt aria-hidden="true" />,
                         onSelect: () => abrirComprobante(row.contratacionId),
+                        "aria-label": "Ver comprobante",
                         "data-testid": "ver-recibo-btn",
                       }
                     : {
                         id: "pago",
-                        etiqueta: etiquetaPago,
+                        etiqueta: esVencido ? "Renovar" : "Registrar pago",
                         icono: <CreditCard aria-hidden="true" />,
+                        principal: esVencido,
                         deshabilitada: accionEnCurso === row.contratacionId,
-                        onSelect: () => abrirModalPago(row),
+                        onSelect: (e) => abrirModalPago(row, e?.currentTarget),
+                        "aria-label": esVencido ? `Renovar cuota de ${row.alumnoNombre}` : undefined,
+                        "data-accion": esVencido ? "renovar" : "registrar",
                         "data-testid": "registrar-pago-btn",
                       },
                 ]}
                 menu={[
+                  esPagado
+                    ? {
+                        id: "comprobante",
+                        etiqueta: "Ver comprobante",
+                        onSelect: () => abrirComprobante(row.contratacionId),
+                        "aria-label": "Ver comprobante",
+                        "data-testid": "menu-item-ver-comprobante",
+                      }
+                    : {
+                        id: "registrar",
+                        etiqueta: "Registrar pago",
+                        deshabilitada: accionEnCurso === row.contratacionId,
+                        onSelect: (e) => abrirModalPago(row, e?.currentTarget),
+                        "data-testid": "menu-item-registrar-pago",
+                      },
                   {
                     id: "historial",
                     etiqueta: "Historial de cobros",
@@ -1002,72 +1015,7 @@ export function CobrosPanel({
                     "data-testid": "btn-cambiar-plan-cobros",
                   },
                 ]}
-              >
-              {esPagado ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => abrirComprobante(row.contratacionId)}
-                  data-testid="ver-recibo-btn"
-                  aria-label="Ver comprobante"
-                >
-                  Ver recibo
-                </Button>
-              ) : (
-                <Button
-                  variant={esVencido ? "default" : "outline"}
-                  size="sm"
-                  disabled={accionEnCurso === row.contratacionId}
-                  onClick={(e) => abrirModalPago(row, e.currentTarget)}
-                  data-testid="registrar-pago-btn"
-                  data-accion={esVencido ? "renovar" : "registrar"}
-                  aria-label={esVencido ? `Renovar cuota de ${row.alumnoNombre}` : undefined}
-                >
-                  {etiquetaPago}
-                </Button>
-              )}
-
-              <DropdownMenu open={initialRowMenuOpen}>
-                <DropdownMenuTrigger
-                  className="s-icon-btn"
-                  aria-label={`Más acciones para ${row.alumnoNombre}`}
-                  data-testid="cobro-acciones-menu-btn"
-                >
-                  <MoreHorizontal className="s-ic s-ic-20" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {esPagado ? (
-                    <DropdownMenuItem
-                      onClick={() => abrirComprobante(row.contratacionId)}
-                      data-testid="menu-item-ver-comprobante"
-                      aria-label="Ver comprobante"
-                    >
-                      Ver comprobante
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem
-                      onClick={(e) => abrirModalPago(row, e.currentTarget)}
-                      disabled={accionEnCurso === row.contratacionId}
-                      data-testid="menu-item-registrar-pago"
-                    >
-                      Registrar pago
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    onClick={() => verHistorial(row.alumnoId)}
-                    data-testid="ver-historial-btn"
-                  >
-                    Historial de cobros
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => abrirAsignarPlan(row)}
-                    data-testid="btn-cambiar-plan-cobros"
-                  >
-                    Cambiar o asignar plan
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              </StudioRowActions>
+              />
             </div>
           );
         },
@@ -1310,7 +1258,8 @@ export function CobrosPanel({
                       <span>{nota}</span>
                     </p>
 
-                    <Button
+                    <StudioButton
+                      plano
                       variant="outline"
                       size="sm"
                       block
@@ -1318,7 +1267,7 @@ export function CobrosPanel({
                       data-testid="recuperar-monto-btn"
                     >
                       Recuperar monto lista ({formatearDinero(lista)})
-                    </Button>
+                    </StudioButton>
                   </Card>
                 );
               })}
@@ -1624,7 +1573,8 @@ export function CobrosPanel({
                           no entraba en el diálogo y «Eliminar» quedaba fuera de la tarjeta. */}
                       <TableCell className="s-tabla__accion w-px whitespace-nowrap text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <Button
+                          <StudioButton
+                            plano
                             type="button"
                             size="sm"
                             variant="outline"
@@ -1635,8 +1585,9 @@ export function CobrosPanel({
                             data-testid={`btn-editar-plan-${p.id}`}
                           >
                             <Pencil className="s-ic s-ic-16" aria-hidden="true" />
-                          </Button>
-                          <Button
+                          </StudioButton>
+                          <StudioButton
+                            plano
                             type="button"
                             size="sm"
                             variant="destructive-soft"
@@ -1647,7 +1598,7 @@ export function CobrosPanel({
                             data-testid={`btn-eliminar-plan-${p.id}`}
                           >
                             <Trash2 className="s-ic s-ic-16" aria-hidden="true" />
-                          </Button>
+                          </StudioButton>
                         </div>
                       </TableCell>
                     </TableRow>

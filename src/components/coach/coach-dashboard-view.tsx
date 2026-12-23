@@ -19,7 +19,7 @@ import type { Perfil } from "@/types/database.types";
 import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload-feed";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { StudioButton } from "@/components/coach/glass";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, CloudOff } from "@/components/ui/icons";
 import { FilterBar } from "@/components/ui/toolbar";
@@ -358,9 +358,9 @@ export function CoachDashboardView({
             <ul className="s-t-body mt-2 space-y-1 text-foreground">
               {estancados.map((e) => (
                 <li key={e.alumnoId} className="flex flex-wrap items-center gap-1.5">
-                  <Button variant="link" onClick={() => handleSelectAlumno(e.alumnoId)}>
+                  <StudioButton plano variant="link" onClick={() => handleSelectAlumno(e.alumnoId)}>
                     {alumnos.find((a) => a.id === e.alumnoId)?.nombre_completo ?? "Alumno"}
-                  </Button>
+                  </StudioButton>
                   <ActivityLabels labels={getLabelsAlumno(e.alumnoId)} />
                   <span className="s-t-sec tabular-nums text-muted-foreground">· {e.diasSinPR} días sin PR</span>
                 </li>

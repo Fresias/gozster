@@ -1,7 +1,6 @@
 import * as React from "react";
 import type { AlertaSobrecargaProgresiva } from "@/store/use-coach-studio";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChipButton } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -151,9 +150,9 @@ export function ProgressiveOverloadFeed({
                       <PersonaAvatar nombre={alerta.alumnoNombre} size="lg" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <Button variant="link" onClick={() => onSelectAlumno(alerta.alumnoId)}>
+                          <StudioButton plano variant="link" onClick={() => onSelectAlumno(alerta.alumnoId)}>
                             {alerta.alumnoNombre}
-                          </Button>
+                          </StudioButton>
                           {getLabelsAlumno && <ActivityLabels labels={getLabelsAlumno(alerta.alumnoId)} />}
                         </div>
                         <p className="s-t-sec text-muted-foreground">
@@ -236,14 +235,15 @@ export function ProgressiveOverloadFeed({
 
                   {/* Actions buttons */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2.5 pt-1">
-                    <Button
+                    <StudioButton
+                      plano
                       type="button"
                       variant="outline"
                       onClick={() => onOpenHistoricalLoads(alerta.alumnoId)}
                     >
                       <BarChart3 className="s-ic s-ic-16" aria-hidden="true" />
                       Ver historial de cargas
-                    </Button>
+                    </StudioButton>
                     <a
                       href={getWhatsAppCongratsUrl(alerta)}
                       target="_blank"

@@ -3,7 +3,6 @@
 import * as React from "react";
 import { supabase } from "@/lib/supabase/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Chip, ChipButton } from "@/components/ui/chip";
@@ -41,7 +40,6 @@ import {
   Wrench,
   X,
 } from "@/components/ui/icons";
-import { Segmented } from "@/components/ui/segmented";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { copiarDiaARutina, guardarRutinaConArbol, type RutinaGuardada } from "@/services/rutinas-service";
@@ -1279,13 +1277,14 @@ function RoutineBuilderEditor({
               #{index + 1}
             </span>
             <h4 className="s-t-bs text-foreground">
-              <Button
+              <StudioButton
+                plano
                 variant="link"
                 onClick={() => abrirPreviewRutina(ej)}
                 data-testid={`preview-ejercicio-${ej.id}`}
               >
                 {ej.nombre}
-              </Button>
+              </StudioButton>
             </h4>
             {esArchivado && (
               <Chip variant="warning" data-testid={`badge-archivado-${ej.id}`}>
@@ -1329,7 +1328,8 @@ function RoutineBuilderEditor({
                 RPE obligatorio
               </Chip>
             )}
-            <Button
+            <StudioButton
+              plano
               variant="link"
               size="sm"
               onClick={() => abrirPreviewRutina(ej)}
@@ -1338,9 +1338,10 @@ function RoutineBuilderEditor({
             >
               <Video className="s-ic s-ic-16" aria-hidden="true" />
               Ver técnica
-            </Button>
+            </StudioButton>
             {!soloLectura && (
-              <Button
+              <StudioButton
+                plano
                 variant="ghost"
                 size="sm"
                 onClick={() => setSustituirTarget(ej)}
@@ -1349,10 +1350,11 @@ function RoutineBuilderEditor({
               >
                 <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
                 Sustituir
-              </Button>
+              </StudioButton>
             )}
             {!soloLectura && (
-              <Button
+              <StudioButton
+                plano
                 variant="ghost"
                 size="sm"
                 onClick={() => setSwapTarget(ej)}
@@ -1361,7 +1363,7 @@ function RoutineBuilderEditor({
               >
                 <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
                 Por molestia
-              </Button>
+              </StudioButton>
             )}
             <Ayuda texto="Indicar si el ejercicio se realiza de forma unilateral (ambos lados se registrarán unificados en la app)">
               <ChipButton
@@ -1455,7 +1457,8 @@ function RoutineBuilderEditor({
               label={ej.tipo_medicion === "TIEMPO" ? "Tiempo (s):" : "Reps:"}
               error={errorDe(claveReps)}
               labelAccessory={
-                <Segmented
+                <StudioTabs
+                  plano
                   size="sm"
                   value={ej.tipo_medicion === "TIEMPO" ? "TIEMPO" : "REPS"}
                   onChange={(tipo) => handleUpdateMedicion(ej.id, tipo)}
@@ -1602,7 +1605,8 @@ function RoutineBuilderEditor({
           </Field>
 
           <div className="flex flex-col justify-end gap-2">
-            <Button
+            <StudioButton
+              plano
               variant={isSuperset ? "default" : "outline"}
               block
               aria-pressed={isSuperset}
@@ -1622,7 +1626,7 @@ function RoutineBuilderEditor({
                   Superserie
                 </>
               )}
-            </Button>
+            </StudioButton>
             {openCircuit === null && otros.length > 0 && (
               <Select
                 size="sm"

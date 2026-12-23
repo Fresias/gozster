@@ -3,7 +3,6 @@
 import * as React from "react";
 import { addTransitionType, ViewTransition } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import {
@@ -39,13 +38,6 @@ import {
   extractYouTubeVideoId,
   getYouTubeThumbnailUrl,
 } from "@/lib/youtube";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -69,7 +61,17 @@ import {
   X,
 } from "@/components/ui/icons";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
-import { StudioButton, StudioIconButton, StudioInput } from "@/components/coach/glass";
+import {
+  StudioButton,
+  StudioIconButton,
+  StudioInput,
+  StudioMenu,
+  StudioMenuContent,
+  StudioMenuItem,
+  StudioMenuSeparator,
+  StudioMenuTrigger,
+  StudioSelect,
+} from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { CargarMas } from "@/components/coach/cargar-mas";
 import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
@@ -773,20 +775,20 @@ export function EjerciciosLibraryTab({
               testIdPrefix="biblioteca"
             />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="biblioteca-secundarios">
-              <Select
+              <StudioSelect
                 size="sm"
                 aria-label="Filtrar por grupo muscular"
                 value={grupoMuscular === "Todos" ? "" : grupoMuscular}
-                onChange={(e) => setGrupoMuscular(e.target.value || "Todos")}
+                onValueChange={(v) => setGrupoMuscular(v || "Todos")}
                 placeholder="Todos los grupos musculares"
                 options={GRUPOS_MUSCULARES_MACRO_V12}
                 data-testid="biblioteca-filtro-grupo"
               />
-              <Select
+              <StudioSelect
                 size="sm"
                 aria-label="Filtrar por equipamiento"
                 value={equipamientoFiltro}
-                onChange={(e) => setEquipamientoFiltro(e.target.value)}
+                onValueChange={setEquipamientoFiltro}
                 placeholder="Todo el equipamiento"
                 options={EQUIPAMIENTO_TAGS_V12}
                 data-testid="biblioteca-filtro-equipamiento"
@@ -801,13 +803,13 @@ export function EjerciciosLibraryTab({
           className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5"
           data-testid="ejercicios-filtros-v12"
         >
-          <Select
+          <StudioSelect
             size="sm"
             aria-label="Filtrar por bloque"
             value={bloqueFiltro}
-            onChange={(e) =>
+            onValueChange={(v) =>
               aplicarFiltro(() => {
-                setBloqueFiltro(e.target.value);
+                setBloqueFiltro(v);
                 setFamiliaFiltro("");
               })
             }
@@ -818,38 +820,38 @@ export function EjerciciosLibraryTab({
             }))}
             data-testid="filtro-bloque"
           />
-          <Select
+          <StudioSelect
             size="sm"
             aria-label="Filtrar por familia"
             value={familiaFiltro}
-            onChange={(e) => aplicarFiltro(() => setFamiliaFiltro(e.target.value))}
+            onValueChange={(v) => aplicarFiltro(() => setFamiliaFiltro(v))}
             placeholder="Todas las familias"
             options={familiasDisponibles}
             data-testid="filtro-familia"
           />
-          <Select
+          <StudioSelect
             size="sm"
             aria-label="Filtrar por equipamiento"
             value={equipamientoFiltro}
-            onChange={(e) => aplicarFiltro(() => setEquipamientoFiltro(e.target.value))}
+            onValueChange={(v) => aplicarFiltro(() => setEquipamientoFiltro(v))}
             placeholder="Todo el equipamiento (12)"
             options={EQUIPAMIENTO_TAGS_V12}
             data-testid="filtro-equipamiento"
           />
-          <Select
+          <StudioSelect
             size="sm"
             aria-label="Filtrar por nivel"
             value={nivelFiltro}
-            onChange={(e) => aplicarFiltro(() => setNivelFiltro(e.target.value))}
+            onValueChange={(v) => aplicarFiltro(() => setNivelFiltro(v))}
             placeholder="Todos los niveles"
             options={NIVELES_CATALOGO_V12}
             data-testid="filtro-nivel"
           />
-          <Select
+          <StudioSelect
             size="sm"
             aria-label="Excluir ejercicios según molestia"
             value={molestiaExcluida}
-            onChange={(e) => aplicarFiltro(() => setMolestiaExcluida(e.target.value))}
+            onValueChange={(v) => aplicarFiltro(() => setMolestiaExcluida(v))}
             placeholder="Sin exclusión por molestia"
             options={MOLESTIAS_EXCLUSION_V12.map((m) => ({
               value: m,
@@ -1040,7 +1042,8 @@ export function EjerciciosLibraryTab({
                     <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-3">
                       <div>
                         {tieneVideo ? (
-                          <Button
+                          <StudioButton
+                            plano
                             variant="ghost"
                             size="sm"
                             onClick={() => abrirVisor(ej)}
@@ -1048,7 +1051,7 @@ export function EjerciciosLibraryTab({
                           >
                             <Video className="s-ic s-ic-16" aria-hidden="true" />
                             Video de YouTube
-                          </Button>
+                          </StudioButton>
                         ) : (
                           <span className="s-t-sec text-subtle-foreground">Sin video</span>
                         )}
@@ -1057,35 +1060,35 @@ export function EjerciciosLibraryTab({
                       {/* Editar y Eliminar van en un menú «⋯»: como botones con texto no entraban en la
                           tarjeta angosta (tres columnas) y «Eliminar» quedaba fuera del borde. */}
                       {(!puedeEditar || puedeEditar(ej)) && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          className="s-icon-btn s-icon-btn--sm shrink-0"
+                      <StudioMenu plano>
+                        <StudioMenuTrigger
+                          claseClasica="s-icon-btn s-icon-btn--sm shrink-0"
                           aria-label={`Acciones para ${ej.nombre}`}
                           data-testid={`btn-acciones-ejercicio-${ej.id}`}
                         >
                           <MoreHorizontal className="s-ic s-ic-16" aria-hidden="true" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem
-                            onClick={() => handleOpenEdit(ej)}
+                        </StudioMenuTrigger>
+                        <StudioMenuContent align="end" className="w-44">
+                          <StudioMenuItem
+                            onSelect={() => handleOpenEdit(ej)}
                             data-testid={`btn-editar-ejercicio-${ej.id}`}
                             aria-label={`Editar ejercicio ${ej.nombre}`}
                           >
                             <Pencil className="s-ic s-ic-16" aria-hidden="true" />
                             Editar
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
+                          </StudioMenuItem>
+                          <StudioMenuSeparator />
+                          <StudioMenuItem
                             variant="destructive"
-                            onClick={() => handleOpenDelete(ej)}
+                            onSelect={() => handleOpenDelete(ej)}
                             data-testid={`btn-eliminar-ejercicio-${ej.id}`}
                             aria-label={`Eliminar ejercicio ${ej.nombre}`}
                           >
                             <Trash2 className="s-ic s-ic-16" aria-hidden="true" />
                             Eliminar
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                          </StudioMenuItem>
+                        </StudioMenuContent>
+                      </StudioMenu>
                       )}
                     </div>
                   </Card>

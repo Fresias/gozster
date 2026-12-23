@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { flushSync } from "react-dom";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +15,7 @@ import { MoreHorizontal } from "@/components/ui/icons-iniciales";
 import { cn } from "@/lib/utils";
 import { useModuloVidrio } from "./contexto";
 import { AMBITO_VIDRIO } from "./interruptor";
-import type { StudioRowActionsProps } from "./tipos";
+import type { StudioRowActionsProps, StudioRowMenuItem } from "./tipos";
 
 /** Fila que contiene a las acciones: la que se señala o enfoca para montarlas. */
 const SELECTOR_FILA = "tr, li, [data-fila]";
@@ -27,44 +28,75 @@ function AccionesClasicas({
   acciones,
   menu,
   etiquetaMenu = "Más acciones",
+  menuTestId,
+  menuAbierto,
+  nombres = false,
   className,
   "data-testid": dataTestId,
 }: StudioRowActionsProps) {
   const destructivas = menu?.filter((m) => m.destructiva) ?? [];
   const comunes = menu?.filter((m) => !m.destructiva) ?? [];
+  const item = (m: StudioRowMenuItem) => (
+    <DropdownMenuItem
+      key={m.id}
+      variant={m.destructiva ? "destructive" : undefined}
+      disabled={m.deshabilitada}
+      aria-label={m["aria-label"]}
+      data-testid={m["data-testid"]}
+      onClick={m.onSelect}
+    >
+      {m.icono}
+      {m.etiqueta}
+    </DropdownMenuItem>
+  );
   return (
-    <div role="group" aria-label={ariaLabel} data-testid={dataTestId} className={cn("s-acciones-fila", className)}>
-      {acciones.map((a) => (
-        <IconButton
-          key={a.id}
-          size="sm"
-          aria-label={a.etiqueta}
-          title={a.etiqueta}
-          data-testid={a["data-testid"]}
-          onClick={a.onSelect}
-        >
-          {a.icono}
-        </IconButton>
-      ))}
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      data-testid={dataTestId}
+      className={cn("s-acciones-fila", nombres && "s-acciones-fila--nombres", className)}
+    >
+      {acciones.map((a) =>
+        nombres ? (
+          <Button
+            key={a.id}
+            size="sm"
+            variant={a.principal ? "default" : "outline"}
+            disabled={a.deshabilitada}
+            aria-label={a["aria-label"]}
+            data-accion={a["data-accion"]}
+            data-testid={a["data-testid"]}
+            onClick={a.onSelect}
+          >
+            {a.etiqueta}
+          </Button>
+        ) : (
+          <IconButton
+            key={a.id}
+            size="sm"
+            disabled={a.deshabilitada}
+            aria-label={a["aria-label"] ?? a.etiqueta}
+            title={a.etiqueta}
+            data-testid={a["data-testid"]}
+            onClick={a.onSelect}
+          >
+            {a.icono}
+          </IconButton>
+        ),
+      )}
       {menu && menu.length > 0 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label={etiquetaMenu} className="s-icon-btn s-icon-btn--sm">
-            <MoreHorizontal className="s-ic s-ic-16" />
+        <DropdownMenu open={menuAbierto}>
+          <DropdownMenuTrigger
+            aria-label={etiquetaMenu}
+            data-testid={menuTestId}
+            className={nombres ? "s-icon-btn" : "s-icon-btn s-icon-btn--sm"}
+          >
+            <MoreHorizontal className={nombres ? "s-ic s-ic-20" : "s-ic s-ic-16"} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {comunes.map((m) => (
-              <DropdownMenuItem key={m.id} data-testid={m["data-testid"]} onClick={m.onSelect}>
-                {m.icono}
-                {m.etiqueta}
-              </DropdownMenuItem>
-            ))}
+            {comunes.map(item)}
             {comunes.length > 0 && destructivas.length > 0 ? <DropdownMenuSeparator /> : null}
-            {destructivas.map((m) => (
-              <DropdownMenuItem key={m.id} variant="destructive" data-testid={m["data-testid"]} onClick={m.onSelect}>
-                {m.icono}
-                {m.etiqueta}
-              </DropdownMenuItem>
-            ))}
+            {destructivas.map(item)}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
@@ -82,8 +114,8 @@ function AccionesClasicas({
  * aparece el grupo con el foco en su primera acción, así que el teclado alcanza todas las filas.
  * Con un toque la fila no cambia: se usan las acciones en reposo, que responden al primer toque.
  *
- * Con `children` (las acciones que la fila ya tenía), eso es lo que se dibuja con el vidrio apagado y
- * en las filas en reposo: el HTML de siempre no cambia.
+ * Con `nombres` las acciones llevan su palabra, así que en reposo quedan a la vista (sin vidrio) en vez del
+ * botón de tres puntos. Con `children` (solo Alumnos, excepción temporal) en reposo se dibuja eso.
  */
 export function StudioRowActions(props: StudioRowActionsProps) {
   const vidrio = useModuloVidrio();
@@ -165,12 +197,14 @@ export function StudioRowActions(props: StudioRowActionsProps) {
       data-montado={montado || undefined}
       className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-acciones", className)}
       // Reserva el ancho del grupo en reposo para que la fila no salte al montarlo.
-      style={children === undefined ? ({ "--s-vidrio-n": cantidad } as React.CSSProperties) : undefined}
+      style={children === undefined && !resto.nombres ? ({ "--s-vidrio-n": cantidad } as React.CSSProperties) : undefined}
     >
       {montado ? (
         <vidrio.AccionesFilaVidrio {...resto} onMenuAbierto={setMenuAbierto} />
       ) : children !== undefined ? (
         children
+      ) : resto.nombres ? (
+        <AccionesClasicas {...resto} />
       ) : (
         <IconButton
           size="sm"

@@ -39,8 +39,8 @@ vi.mock("@/store/use-coach-studio", async (importOriginal) => {
   return { ...mod, useCoachStudioStore: hook };
 });
 
-import { ClassAgenda, VidrioAlAbrir } from "@/components/coach/class-agenda";
-import { ProveedorVidrio, StudioSelect, precargarVidrio } from "@/components/coach/glass";
+import { ClassAgenda } from "@/components/coach/class-agenda";
+import { ProveedorVidrio, StudioButton, VidrioAlAbrir, precargarVidrio } from "@/components/coach/glass";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
@@ -48,7 +48,7 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
  * Vidrio de Studio (Liquid Glass) · Agenda.
  *
  * Con el vidrio prendido la Agenda cambia de comportamiento (el detalle se abre solo al elegir una
- * clase, la semana no lleva el lápiz flotante, los diálogos usan campos de vidrio desde que se abren). Con el vidrio
+ * clase, la semana no lleva el lápiz flotante, los botones de los diálogos son de vidrio desde que se abren). Con el vidrio
  * apagado queda como estaba: estas pruebas fijan las dos mitades.
  */
 const FECHA = new Date("2026-11-20T12:00:00-03:00");
@@ -108,43 +108,52 @@ describe("Agenda con el vidrio prendido", () => {
     expect(html).toContain('data-testid="edit-class-dialog-btn"');
   });
 
-  it("con un diálogo abierto, sus campos son de vidrio y conservan su data-testid", () => {
+  /** El tramo de un diálogo, desde su `data-testid` hasta el botón que lo envía. */
+  const dialogo = (html: string, id: string, envio: string) => {
+    const desde = html.indexOf(`data-testid="${id}"`);
+    const hasta = html.indexOf(`data-testid="${envio}"`, desde);
+    expect(desde).toBeGreaterThan(-1);
+    expect(hasta).toBeGreaterThan(desde);
+    return html.slice(desde, html.indexOf("</button>", hasta));
+  };
+
+  it("con un diálogo abierto, el formulario es plano y sus botones son de vidrio", () => {
     const clase = useClasesStore.getState().clases[0]!;
-    const html = agenda(true, { initialClaseId: clase.id, initialEditDialogOpen: true });
-    expect(html).not.toMatch(/<select[^>]*id="edit-duracion"/);
-    for (const id of ["edit-class-activity", "edit-class-date", "edit-class-time", "edit-class-duration"]) {
-      expect(html, id).toContain(`data-testid="${id}"`);
-    }
+    const editar = dialogo(
+      agenda(true, { initialClaseId: clase.id, initialEditDialogOpen: true }),
+      "edit-class-dialog",
+      "edit-class-submit",
+    );
+    expect(editar).toMatch(/<select[^>]*data-testid="edit-class-activity"/);
+    expect(editar).toMatch(/<select[^>]*data-testid="edit-class-duration"/);
+    expect(editar).toMatch(/<input[^>]*data-testid="edit-class-date"/);
+    expect(editar).toMatch(/<input[^>]*data-testid="edit-class-time"/);
+    expect(editar).not.toContain("s-vidrio-campo");
+    expect(editar).not.toContain("s-vidrio-selector");
+    expect(editar.match(/s-vidrio-boton/g)).toHaveLength(2);
   });
 
-  it("un diálogo que nunca se abrió no monta vidrio: dibuja el control de siempre, oculto", () => {
-    const html = agenda(true);
-    expect(html).toMatch(/<select[^>]*id="crear-actividad"/);
-    expect(html).toMatch(/<input[^>]*id="crear-fecha"/);
-    expect(html).toMatch(/<select[^>]*id="edit-duracion"/);
+  it("un diálogo que nunca se abrió no monta vidrio: ni sus botones", () => {
+    const crear = dialogo(agenda(true), "create-class-dialog", "create-class-submit");
+    expect(crear).toMatch(/<select[^>]*id="crear-actividad"/);
+    expect(crear).toMatch(/<input[^>]*id="crear-fecha"/);
+    expect(crear).not.toContain("data-glass-host");
+    expect(crear).not.toContain("s-vidrio");
   });
 
   it("VidrioAlAbrir: de vidrio desde que se abre; con el vidrio apagado, nunca", () => {
-    const campo = (vidrio: boolean, abierto: boolean) =>
+    const boton = (vidrio: boolean, abierto: boolean) =>
       renderToStaticMarkup(
         <ProveedorVidrio activo={vidrio}>
           <VidrioAlAbrir abierto={abierto}>
-            <StudioSelect
-              aria-label="Actividad"
-              value="FUNCIONAL"
-              onValueChange={() => {}}
-              options={[{ value: "FUNCIONAL", label: "Funcional" }]}
-              data-testid="campo-de-prueba"
-            >
-              <select id="control-de-siempre" />
-            </StudioSelect>
+            <StudioButton data-testid="boton-de-prueba">Guardar</StudioButton>
           </VidrioAlAbrir>
         </ProveedorVidrio>,
       );
-    expect(campo(true, false)).toContain('id="control-de-siempre"');
-    expect(campo(true, true)).not.toContain('id="control-de-siempre"');
-    expect(campo(true, true)).toContain('data-testid="campo-de-prueba"');
-    expect(campo(false, true)).toContain('id="control-de-siempre"');
+    expect(boton(true, false)).not.toContain("s-vidrio");
+    expect(boton(true, true)).toContain("s-vidrio-boton");
+    expect(boton(true, true)).toContain('data-testid="boton-de-prueba"');
+    expect(boton(false, true)).not.toContain("s-vidrio");
   });
 });
 
