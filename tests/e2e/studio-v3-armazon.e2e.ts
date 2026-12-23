@@ -110,7 +110,9 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
 
     // GOZS-1296: la entrada de la página la hace <ViewTransition> (13-transiciones-vista.css, punto 6);
     // la cascada M5 de 08-movimiento.css queda anulada para que no se acumulen dos entradas.
-    const { animaciones } = await cambiarDeSeccion(page, "/studio/rutinas");
+    // GOZS-1598: el destino es una ruta que remonta `<main>`. Entre secciones cliente (Inicio, Agenda, Rutinas,
+    // Cobros, Auditoría) la `key` no cambia desde GOZS-1567 y no hay transición de página.
+    const { animaciones } = await cambiarDeSeccion(page, "/studio/documentacion");
     expect(animaciones.some((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y")).toBe(true);
     const sinSube = await page.evaluate(() => {
       const primero = document.querySelector("main.s-pagina > *")!;
