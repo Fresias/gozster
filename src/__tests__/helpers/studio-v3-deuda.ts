@@ -123,6 +123,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L08 · Constructor
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
+  "src/components/coach/routine-builder/dia-repetible.tsx": "L08",
   // L09 · Ranking, métricas, ingresos, documentación, auditoría
   "src/app/(coach)/studio/ranking-funcional/page.tsx": "L09",
   "src/app/(coach)/studio/dashboard/page.tsx": "L09",
