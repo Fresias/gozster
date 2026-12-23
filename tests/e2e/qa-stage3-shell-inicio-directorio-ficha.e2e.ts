@@ -188,11 +188,14 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(paraRevisar).toBeVisible();
     await expect(page.getByTestId("revisar-item-molestia").first()).toBeVisible();
 
-    // D. Bloque 'Clases de hoy' y atajos de chat
+    // D. Bloque 'Clases de hoy'; escribirle a quien no entrena está en «Para revisar hoy»
     const clasesHoy = page.getByTestId("clases-hoy-container");
     await expect(clasesHoy).toBeVisible();
     await expect(page.getByTestId("clase-hoy-card").first()).toBeVisible();
-    await expect(page.getByTestId("quick-contact-btn").first()).toBeVisible();
+    await expect(page.getByTestId("clases-hoy-nueva")).toHaveAttribute("href", "/studio/agenda");
+    await page.getByTestId("revisar-filtro-sin_entrenar").click();
+    await expect(paraRevisar.getByTestId("revisar-item-sin-entrenar").first()).toBeVisible();
+    await expect(paraRevisar.getByTestId("revisar-accion-sin_entrenar").first()).toBeVisible();
 
     // E. Ausencia de scroll horizontal y ruido técnico
     await verificarSinScrollHorizontal(page);
@@ -206,27 +209,18 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await page.goto("/studio");
     await esperarSeccionRevelada(page);
 
-    // A. Directorio abierto por defecto. GOZS-1445 (T-21a): la lista llega por páginas de 50 desde
-    // `vista_alumnos` y las siguientes con scroll; con 40 alumnos llegan todos, sin paginador.
-    // GOZS-1571: de lo cargado se montan tramos de 10 filas; el scroll (o «Ver más alumnos») suma el resto.
+    // A. Directorio siempre abierto, con 8 filas y la cuenta de la base; el resto se ve en Alumnos.
     const directorio = page.getByTestId("alumnos-directory");
     await expect(directorio).toBeVisible({ timeout: 45_000 });
-    await expect(directorio.locator("button").first()).toHaveAttribute("aria-expanded", "true");
 
     const tableRows = directorio.locator("tbody tr");
-    await expect(tableRows).toHaveCount(10);
-    await expect(page.getByRole("button", { name: "Página siguiente" })).toHaveCount(0);
-    // Al bajar hasta el final (el sentinela entra en pantalla y suma tramos) aparecen los 40.
-    const recorrerHasta = (total: number) =>
-      expect(async () => {
-        const mas = page.getByTestId("directorio-mas-alumnos");
-        if (await mas.count()) await mas.scrollIntoViewIfNeeded();
-        await expect(tableRows).toHaveCount(total, { timeout: 1_000 });
-      }).toPass();
-    await recorrerHasta(40);
+    const mostrando = directorio.getByTestId("directorio-mostrando");
+    await expect(tableRows).toHaveCount(8);
+    await expect(mostrando).toHaveText("Mostrando 8 de 40");
 
-    // B. Sin más alumnos: ni paginador ni «Ver más alumnos».
-    await expect(page.getByTestId("btn-cargar-mas-alumnos")).toHaveCount(0);
+    // B. Sin paginador ni botón para sumar filas: la salida es «Ver todos los alumnos».
+    await expect(page.getByRole("button", { name: "Página siguiente" })).toHaveCount(0);
+    await expect(directorio.getByRole("button", { name: "Ver más alumnos" })).toHaveCount(0);
 
     // C. Toolbar unificada: buscador en vivo
     const searchInput = directorio.getByPlaceholder("Buscar alumno", { exact: true });
@@ -234,40 +228,41 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(directorio.locator("tbody tr")).toHaveCount(1);
     await expect(directorio).toContainText("Facundo Medina");
     await searchInput.fill("");
+    await expect(tableRows).toHaveCount(8);
 
     // D. Filtros por estado de cuota ("Al día", "Todos")
     const btnAlDia = page.getByTestId("chip-filtro-al-dia");
     await expect(btnAlDia).toContainText(/Al día\s*32/i);
     await btnAlDia.click();
-    // El chip filtra en la base: llegan los 32 al día (antes, 15 por página del paginador); se montan de a 10.
-    await expect(directorio.locator("tbody tr")).toHaveCount(10);
-    await recorrerHasta(32);
+    // El chip filtra en la base: el pie dice los 32 al día.
+    await expect(mostrando).toHaveText("Mostrando 8 de 32");
+    await expect(tableRows).toHaveCount(8);
 
     const btnTodos = page.getByTestId("chip-filtro-todos");
     await expect(btnTodos).toContainText(/Todos\s*40/i);
     await btnTodos.click();
+    await expect(mostrando).toHaveText("Mostrando 8 de 40");
 
     // E. Badges semánticos con texto legible
     await expect(page.getByTestId("columna-cuota-actividad").first()).toBeVisible();
     await expect(directorio.locator("tbody").getByText("Funcional").first()).toBeVisible();
 
-    // F. Persistencia de apertura/colapso en localStorage
-    const toggleDirectorio = directorio.locator("button").first();
-    await toggleDirectorio.click();
-    await expect(toggleDirectorio).toHaveAttribute("aria-expanded", "false");
-
-    const savedState = await page.evaluate(() =>
-      window.localStorage.getItem("gozster_directorio_alumnos_expanded")
-    );
-    expect(savedState).toBe("false");
-
-    // Re-abrir para dejar el estado restaurado
-    await toggleDirectorio.click();
-    await expect(toggleDirectorio).toHaveAttribute("aria-expanded", "true");
-
-    // G. Ausencia de scroll horizontal y ruido técnico
+    // F. Ausencia de scroll horizontal y ruido técnico
     await verificarSinScrollHorizontal(page);
     await verificarSinRuidoTecnico(page);
+
+    // G. Los 40 están en Alumnos, a un toque y con el mismo filtro
+    await btnAlDia.click();
+    await expect(mostrando).toHaveText("Mostrando 8 de 32");
+    await directorio.getByTestId("directorio-ver-todos").click();
+    await expect(page).toHaveURL(/\/studio\/alumnos\?pago=al_dia$/, { timeout: 30_000 });
+    const filasGestion = page.locator('[data-testid^="gestion-fila-"]');
+    await expect(filasGestion).toHaveCount(10, { timeout: 30_000 });
+    for (const total of [20, 30, 32]) {
+      await page.getByTestId("gestion-cargar-mas").click();
+      await expect(filasGestion).toHaveCount(total);
+    }
+    await expect(page.getByTestId("gestion-cargar-mas")).toHaveCount(0);
   });
 
   test("4. Ficha (UX-Ficha Base): Cabecera limpia con 'Enviar mensaje', menú ⋯ y layout 2 columnas", async ({

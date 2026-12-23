@@ -54,16 +54,9 @@ async function abrirStudio(page: Page, ruta = "/studio") {
   await page.waitForLoadState("domcontentloaded");
 }
 
-async function expandirDirectorioSiCerrado(page: Page) {
-  const dir = page.getByTestId("alumnos-directory");
-  await expect(dir).toBeVisible({ timeout: 60_000 });
-  const toggleBtn = dir.locator("button[aria-expanded]").first();
-  if ((await toggleBtn.count()) > 0) {
-    const expanded = await toggleBtn.getAttribute("aria-expanded");
-    if (expanded === "false") {
-      await toggleBtn.click();
-    }
-  }
+/** El directorio de Inicio está siempre abierto (ya no se pliega). */
+async function esperarDirectorio(page: Page) {
+  await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 60_000 });
 }
 
 test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (GOZS-391)", () => {
@@ -79,7 +72,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await abrirStudio(page, "/studio");
 
     // 1. Acceder a la ficha de Martina Gómez (alumna con reporte de dolor activo en Rodilla)
-    await expandirDirectorioSiCerrado(page);
+    await esperarDirectorio(page);
     const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
     await buscador.fill("Martina Gómez");
     const filaMartina = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Martina Gómez" });
@@ -144,7 +137,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
   }) => {
     await abrirStudio(page, "/studio");
 
-    await expandirDirectorioSiCerrado(page);
+    await esperarDirectorio(page);
     const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
     await buscador.fill("Ezequiel Paredes");
     const filaEzequiel = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Ezequiel Paredes" });
@@ -201,7 +194,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(bandeja.getByTestId("revisar-item-molestia").filter({ hasText: "Cecilia Godoy" })).toHaveCount(0);
 
     // 2. Ficha de Martina (ATENDIDO): muestra estado real Atendida sin datos demo
-    await expandirDirectorioSiCerrado(page);
+    await esperarDirectorio(page);
     const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
     await buscador.fill("Martina Gómez");
     const filaMartina = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Martina Gómez" });
@@ -217,7 +210,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
 
     // 3. Volver y abrir ficha de Cecilia (RESUELTO): muestra alert-salud-empty sin inventar dolor
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
-    await expandirDirectorioSiCerrado(page);
+    await esperarDirectorio(page);
     await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill("Cecilia Godoy");
     const filaCecilia = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Cecilia Godoy" });
     await expect(filaCecilia).toBeVisible({ timeout: 15_000 });

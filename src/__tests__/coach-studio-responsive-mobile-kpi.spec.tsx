@@ -1,4 +1,5 @@
 import * as React from "react";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -96,10 +97,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
   });
 
   describe("2. ColumnsAlumnos en coach-studio-view.tsx", () => {
-    const viewSource = fs.readFileSync(
-      path.join(repoRoot, "src/components/coach/coach-studio-view.tsx"),
-      "utf-8",
-    );
+    const viewSource = fuenteInicio();
 
     it("GIVEN columnsAlumnos THEN declara slots mobile (title, meta, action)", () => {
       expect(viewSource).toContain('id: "atleta"');
@@ -115,7 +113,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
 
     it("GIVEN columna atleta THEN botón de alumno incluye clase min-h-target", () => {
       // K29 (GOZS-1222): la celda del alumno es una fila accionable `ListRow` (botón en el DOM).
-      expect(viewSource).toMatch(/<ListRow\s+onClick=\{\(\) => abrirFichaEnUrl\(alumno\.id\)\}/);
+      expect(viewSource).toMatch(/<ListRow\s+onClick=\{\(e\) => \{[\s\S]{0,160}?c\.abrirFicha\(alumno\);/);
     });
 
     it("GIVEN columna alertas THEN contenedor usa md:min-w-[130px] md:max-w-[190px]", () => {

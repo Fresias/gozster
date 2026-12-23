@@ -42,7 +42,7 @@ const TIPOS = ["ficha-entra", "ficha-sale", "revela"];
 /** Bloques de la ficha con el layout por defecto y su retardo de entrada (ficha 17). */
 const CASCADA: Array<[string, number]> = [
   ["s-vt-ficha-cabecera", 130],
-  ["s-vt-ficha-timeline", 170],
+  ["s-vt-ficha-resumen", 170],
   ["s-vt-ficha-routine_workbench", 210],
   ["s-vt-ficha-salud_anamnesis", 250],
   ["s-vt-ficha-metricas_1rm", 290],

@@ -94,7 +94,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
   // =========================================================================
   describe("1. Mover Elementos (Reordenamiento por Asa y Matriz de Filas)", () => {
     it("1.1 Fuera de Personalizar no se renderizan asas ni flechas visibles en las 6 islas", () => {
-      const html = renderDefaultStudentDetail();
+      const html = renderDefaultStudentDetail({ activeTab: "registros_sesiones" });
 
       expect(html).toContain('data-testid="isla-timeline-ribbon"');
       expect(html).toContain('data-testid="isla-activity-feed"');
@@ -401,7 +401,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
   // =========================================================================
   describe("5. Tocar Elementos (Colapso y Preservación de Estado)", () => {
     it("5.1 Cada isla cuenta con su botón de colapso explícito [-] / [+]", () => {
-      const html = renderDefaultStudentDetail();
+      const html = renderDefaultStudentDetail({ activeTab: "registros_sesiones" });
 
       expect(html).toContain('data-testid="collapse-btn-timeline"');
       expect(html).toContain('data-testid="collapse-btn-activity_feed"');
@@ -475,15 +475,30 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
         <IslaSaludAnamnesis
           isCollapsed={false}
           onToggleCollapse={vi.fn()}
+          anamnesisData={{ objetivo: "Volver a correr" }}
         />
       );
 
+      expect(html).toContain("Volver a correr");
+      // Los tres que faltan se muestran como «—».
+      expect(html.match(/<dd[^>]*>—<\/dd>/g)).toHaveLength(3);
       expect(html).toContain("Objetivo");
       expect(html).toContain("Frecuencia");
       expect(html).toContain("Molestia previa");
       expect(html).toContain("Cirugías");
       expect(html).not.toContain("Hipertrofia &amp; Fuerza");
       expect(html).not.toContain("4 días / semana");
+
+      // Sin ningún dato no hay cuadro de rayas: una línea dice el estado del cuestionario.
+      const vacio = renderToStaticMarkup(
+        <IslaSaludAnamnesis
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          estadoCuestionario="Cuestionario inicial sin respuestas"
+        />
+      );
+      expect(vacio).toContain("Cuestionario inicial sin respuestas");
+      expect(vacio).not.toContain("<dd");
     });
   });
 

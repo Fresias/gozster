@@ -210,7 +210,8 @@ describe("GOZS-1423 · Inicio y sidebar en una sesión nueva cuentan las cuotas 
 
     // Directorio: los dos alumnos de las cuotas vencidas figuran con cuota vencida; la alumna al día, no.
     const inicio = renderInicio();
-    const badgesVencida = textoVisible(inicio).match(/ Vencida /g) ?? [];
+    // Solo las filas de la tabla: el filtro «Vencida» también lleva la palabra.
+    const badgesVencida = textoVisible(inicio.slice(inicio.indexOf("<tbody"))).match(/ Vencida /g) ?? [];
     expect(badgesVencida).toHaveLength(2);
   });
 });

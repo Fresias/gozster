@@ -201,7 +201,7 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
 
       // Renderizar CoachStudioView con la tabla expandida y el alumno cargado en store
       useCoachStudioStore.setState({ alumnos: DEMO_ALUMNOS });
-      const html = renderToStaticMarkup(<CoachStudioView initialAlumnosExpanded={true} />);
+      const html = renderToStaticMarkup(<CoachStudioView />);
 
       expect(html).toContain('data-testid="columna-cuota-actividad"');
       expect(html).toContain('data-testid="badges-planes-apilados"');

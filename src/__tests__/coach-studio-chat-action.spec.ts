@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -11,10 +12,6 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones del alumno", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
   const studentCardPath = path.resolve(
     __dirname,
     "../components/coach/student-card.tsx"
@@ -28,7 +25,7 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     "../components/coach/chat-fab.tsx"
   );
 
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
+  const viewContent = fuenteInicio();
   const cardContent = fs.readFileSync(studentCardPath, "utf-8");
   const detailContent = fs.readFileSync(studentDetailPath, "utf-8");
   const chatFabContent = fs.readFileSync(chatFabPath, "utf-8");
@@ -100,7 +97,10 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     });
 
     it("en la lista de acciones de la tabla, el botón de WhatsApp está condicionado a isWhatsAppEnabled", () => {
-      expect(viewContent).toContain("isWhatsAppEnabled && (");
+      // La tabla solo muestra la acción si recibe `enviarWhatsApp`, y Inicio lo pasa solo con el toggle prendido.
+      expect(viewContent).toContain("enviarWhatsApp: isWhatsAppEnabled ? (alumno) => handleOpenWhatsAppModal(alumno) : undefined");
+      expect(viewContent).toContain("c.enviarWhatsApp && (");
+      expect(viewContent).toMatch(/\.\.\.\(c\.enviarWhatsApp\s*\?/);
       expect(viewContent).toContain("btn-whatsapp-${alumno.id}");
     });
 

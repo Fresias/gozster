@@ -1,4 +1,5 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, beforeEach, vi } from "vitest";
@@ -48,6 +49,9 @@ import { StudioShell } from "@/components/coach/studio-shell";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
+import { GestionAlumnos } from "@/components/coach/gestion-alumnos";
+import type { DolorActivo } from "@/lib/dolor";
+import { resolverEstadoCuotaDirectorio } from "@/lib/estado-cuota-directorio";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
@@ -58,6 +62,7 @@ import {
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
 import {
+  DEMO_ALUMNO_ACTIVIDADES,
   DEMO_GIMNASIO,
   DEMO_KPIS_NEGOCIO,
 } from "@/__tests__/fixtures/coach-demo-dataset";
@@ -269,15 +274,14 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
           molestias={[
             {
               id: "mol-stage3-1",
-              alumnoId: "a-1",
-              alumnoNombre: "Cecilia Godoy",
-              zonaArticular: "Rodilla",
-              ejercicioNombre: "Sentadilla",
+              alumno_id: "a-1",
+              alumno_nombre: "Cecilia Godoy",
+              zona_articular: "Rodilla",
+              ejercicio_nombre: "Sentadilla",
               eva: 8,
               severidad: "CRITICA",
-              esSintomaAlarma: true,
-              fecha: "Hoy, 10:45",
-            },
+              fecha_reporte: "Hoy, 10:45",
+            } as DolorActivo,
           ]}
           onSelectAlumno={vi.fn()}
         />
@@ -294,7 +298,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       expect(indexMolestia).toBeLessThan(indexCuota);
     });
 
-    it("GIVEN el bloque 'Clases de hoy' THEN visualiza cupos de clases y atajos de contacto para atletas en riesgo", () => {
+    it("GIVEN el bloque 'Clases de hoy' THEN visualiza cupos de clases y «Para revisar hoy» el contacto con atletas en riesgo", () => {
       const html = renderToStaticMarkup(
         <ClasesHoyAtajosChat
           clases={[
@@ -312,15 +316,24 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
             },
           ]}
           fechaReferencia="2026-11-02T12:00:00-03:00"
-          alumnosSinEntrenar={[{ id: "a-1", nombreCompleto: "Juan Pérez" }]}
-          onOpenChat={vi.fn()}
         />
       );
 
       expect(html).toContain('data-testid="clases-hoy-container"');
       expect(html).toContain('data-testid="clase-hoy-card"');
-      expect(html).toContain('data-testid="seccion-sin-entrenar"');
-      expect(html).toContain('data-testid="quick-contact-btn"');
+      expect(html).toContain("0/10");
+
+      const revisar = renderToStaticMarkup(
+        <ParaRevisarHoy
+          molestias={[]}
+          cuotasVencidas={[]}
+          sinEntrenar={[{ alumnoId: "a-1", alumnoNombre: "Juan Pérez" }]}
+          onEscribirle={vi.fn()}
+        />
+      );
+      expect(revisar).toContain('data-testid="revisar-item-sin-entrenar"');
+      expect(revisar).toContain('data-testid="revisar-accion-sin_entrenar"');
+      expect(revisar).toContain('aria-label="Escribirle a Juan Pérez"');
     });
   });
 
@@ -336,44 +349,59 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       ejercicios: DEMO_GIMNASIO.ejercicios,
     };
 
-    it("GIVEN primer ingreso THEN el directorio se abre por defecto con 15 filas y paginación DataTable", () => {
+    it("GIVEN primer ingreso THEN el directorio está abierto con 8 filas y la salida a Alumnos", () => {
       const html = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} />);
 
       expect(html).toContain('data-testid="alumnos-directory"');
-      expect(html).toContain('aria-expanded="true"');
+      expect(html).not.toContain('aria-controls="directorio-alumnos-body"');
 
-      // Exactamente 15 filas en la primera página
+      // Exactamente 8 filas
       const tbodyMatch = html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/);
       expect(tbodyMatch).toBeTruthy();
       const trMatches = tbodyMatch && tbodyMatch[1] ? tbodyMatch[1].match(/<tr/g) || [] : [];
-      expect(trMatches.length).toBe(15);
+      expect(trMatches.length).toBe(8);
 
       // Leyenda accesible
-      expect(html).toContain("Mostrando 15 de 40");
-      expect(html).toContain("Página 1 de 3");
+      expect(html).toContain("Mostrando 8 de 40");
+      expect(html).not.toContain("Página 1 de");
+      expect(html).toContain('data-testid="directorio-ver-todos"');
     });
 
-    it("GIVEN la toolbar unificada THEN expone búsqueda, filtros de estado, chips de actividad y botón constructor", () => {
+    it("GIVEN la toolbar unificada THEN expone búsqueda, filtros de estado y botón constructor; la modalidad se filtra en Alumnos", () => {
       const html = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} />);
 
       // Búsqueda por texto
       expect(html).toContain('placeholder="Buscar alumno"');
       // Filtros de estado de cuota
       // Chips "Etiqueta {n}" con el número en gris (objetivo Inicio.html)
-      expect(html).toMatch(/Al día <span[^>]*>32<\/span>/);
-      expect(html).toMatch(/Sin pagar <span[^>]*>3<\/span>/);
+      // Cada cuenta sale del mismo criterio que la columna Cuota y es la del filtro aplicado (el pie).
+      const enEstado = (estado: string) =>
+        dataset.alumnos.filter((a) => resolverEstadoCuotaDirectorio(a, null, null) === estado).length;
+      for (const [rotulo, estado, param] of [
+        ["Al día", "AL_DIA", "al_dia"],
+        ["Por vencer", "PENDIENTE", "pago_pendiente"],
+        ["Vencida", "VENCIDA", "vencida"],
+      ] as const) {
+        const n = enEstado(estado);
+        expect(n, rotulo).toBeGreaterThan(0);
+        expect(html).toMatch(new RegExp(`${rotulo} <span[^>]*>${n}</span>`));
+        const filtrado = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} initialEstado={param} />);
+        expect(filtrado).toContain(`Mostrando ${Math.min(8, n)} de ${n}<`);
+      }
       expect(html).toContain("Nuevos");
-      // Chips de actividad
-      expect(html).toContain('data-testid="filtro-actividad-chips"');
-      expect(html).toContain('data-testid="filtro-actividad-funcional"');
-      expect(html).toContain('data-testid="filtro-actividad-boxeo"');
-      expect(html).toContain('data-testid="filtro-actividad-rutinas"');
+      // Las fichas de modalidad están en Alumnos
+      const alumnos = renderToStaticMarkup(<GestionAlumnos userId={null} />);
+      expect(alumnos).toContain('data-testid="gestion-modalidad-FUNCIONAL"');
+      expect(alumnos).toContain('data-testid="gestion-modalidad-BOXEO"');
+      expect(alumnos).toContain('data-testid="gestion-modalidad-RUTINAS"');
       // Botón constructor
       expect(html).toContain('data-testid="open-routine-builder-btn"');
     });
 
     it("GIVEN badges semánticos con texto THEN no existen indicadores ambiguos sin etiqueta legible", () => {
-      const html = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} />);
+      const html = renderToStaticMarkup(
+        <CoachStudioView initialDataset={{ ...dataset, alumnoActividades: DEMO_ALUMNO_ACTIVIDADES }} />
+      );
 
       // Badges semánticos con texto
       expect(html).toContain("Funcional");
@@ -384,13 +412,10 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       expect(html).toContain('role="status"');
     });
 
-    it("GIVEN persistencia en localStorage THEN guarda 'gozster_directorio_alumnos_expanded'", () => {
-      const viewSource = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-        "utf-8"
-      );
-      expect(viewSource).toContain('localStorage.setItem("gozster_directorio_alumnos_expanded"');
-      expect(viewSource).toContain('localStorage.getItem("gozster_directorio_alumnos_expanded")');
+    it("GIVEN el directorio sin plegado THEN no queda la preferencia 'gozster_directorio_alumnos_expanded'", () => {
+      const viewSource = fuenteInicio();
+      expect(viewSource).not.toContain("gozster_directorio_alumnos_expanded");
+      expect(viewSource).not.toContain("isAlumnosExpanded");
     });
   });
 

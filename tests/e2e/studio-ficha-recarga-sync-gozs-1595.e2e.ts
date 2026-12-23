@@ -19,7 +19,7 @@ const DIA_ID = "50000002-0000-4000-8000-000000001595";
 const SESION_ID = "60000001-0000-4000-8000-000000001595";
 const NOMBRE_RUTINA = "Fuerza Recarga 1595";
 const NOMBRE_DIA = "Día 1595 — Empuje";
-const SIN_RUTINA = "El alumno no cuenta con una rutina activa";
+const SIN_RUTINA = "El alumno no tiene una rutina activa";
 const CERO_SESIONES = /(^|\D)0 en total/;
 
 type Fila = Record<string, unknown>;
@@ -33,10 +33,10 @@ test.describe("GOZS-1595 · ficha → mutación → recarga de /studio", () => {
         w.__gozs1595 = { vista: false, volvio: null };
         const cuadro = () => {
           const ficha = document.body?.textContent ?? "";
-          const ribbon = document.querySelector('[data-testid="isla-timeline-ribbon"]')?.textContent ?? "";
+          const resumen = document.querySelector('[data-testid="ficha-resumen-sesion"]')?.textContent ?? "";
           if (ficha.includes(dia)) w.__gozs1595.vista = true;
           else if (w.__gozs1595.vista && !w.__gozs1595.volvio && ficha.includes(sinRutina)) w.__gozs1595.volvio = "sin rutina";
-          if (w.__gozs1595.vista && !w.__gozs1595.volvio && /(^|\D)0 en total/.test(ribbon)) w.__gozs1595.volvio = "0 en total";
+          if (w.__gozs1595.vista && !w.__gozs1595.volvio && /(^|\D)0 en total/.test(resumen)) w.__gozs1595.volvio = "0 en total";
           requestAnimationFrame(cuadro);
         };
         requestAnimationFrame(cuadro);
@@ -58,8 +58,8 @@ test.describe("GOZS-1595 · ficha → mutación → recarga de /studio", () => {
     const alumnoId = alumno!.id;
 
     await abrirStudio(page, `/studio?alumno=${alumnoId}`);
-    const ribbon = page.getByTestId("isla-timeline-ribbon");
-    await expect(ribbon).toContainText(CERO_SESIONES, { timeout: 45_000 });
+    const resumen = page.getByTestId("ficha-resumen-sesion");
+    await expect(resumen).toContainText(CERO_SESIONES, { timeout: 45_000 });
     await expect(page.getByText(SIN_RUTINA)).toBeVisible();
     // El snapshot local ya existe: la recarga pinta desde él (ahí estaba el defecto).
     await expect
@@ -116,7 +116,7 @@ test.describe("GOZS-1595 · ficha → mutación → recarga de /studio", () => {
     await page.reload();
     const t0 = Date.now();
     await expect(page.getByText(NOMBRE_DIA).first()).toBeVisible({ timeout: 3_000 });
-    await expect(ribbon).toContainText(/(^|\D)1 en total/, { timeout: Math.max(1, 3_000 - (Date.now() - t0)) });
+    await expect(resumen).toContainText(/(^|\D)1 en total/, { timeout: Math.max(1, 3_000 - (Date.now() - t0)) });
 
     soltarSync();
     const respuesta = await syncRecarga;
@@ -126,7 +126,7 @@ test.describe("GOZS-1595 · ficha → mutación → recarga de /studio", () => {
 
     await expect(page.getByText(NOMBRE_DIA).first()).toBeVisible();
     await expect(page.getByText(SIN_RUTINA)).toHaveCount(0);
-    await expect(ribbon).toContainText(/(^|\D)1 en total/);
+    await expect(resumen).toContainText(/(^|\D)1 en total/);
     expect(await page.evaluate(() => (window as unknown as { __gozs1595: { volvio: string | null } }).__gozs1595.volvio)).toBeNull();
   });
 });

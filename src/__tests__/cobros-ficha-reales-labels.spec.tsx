@@ -270,7 +270,6 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
 
       const ui = render(
         <CoachStudioView
-          initialAlumnosExpanded={true}
           initialDataset={{
             alumnos: [alumno],
             planes: [],
@@ -286,8 +285,12 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       );
 
       expect(cargarCobrosSpy).not.toHaveBeenCalled();
-      expect(ui.container.textContent).toContain("Sin alumnos encontrados");
-      expect(ui.container.textContent).toContain("Mostrando 0 de 0");
+      // La modalidad se filtra en Alumnos: `filtroActividad` (Métricas y Cobros) no recorta Inicio, y las 0 filas
+      // de actividades reales no se completan con las de DEMO_*.
+      const fila = ui.container.querySelector("tbody tr")!;
+      expect(fila.textContent).toContain("Ana Real");
+      expect(fila.textContent).not.toMatch(/Funcional|Boxeo|Rutina online/);
+      expect(ui.container.textContent).toContain("Mostrando 1 de 1");
     });
 
     it("ModalAsignarPlan e InviteStudentModal bloquean doble clic / doble submit mientras asignar_suscripcion_y_cobro está en curso", async () => {
@@ -837,7 +840,6 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       // Dashboard
       const htmlDashboard = renderToStaticMarkup(
         <CoachStudioView
-          initialAlumnosExpanded={true}
           initialDataset={{
             alumnos: [alumno],
             planes: [rutina],

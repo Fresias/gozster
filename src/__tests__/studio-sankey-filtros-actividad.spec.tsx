@@ -1,4 +1,5 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,10 +20,8 @@ import {
 } from "@/__tests__/fixtures/coach-demo-dataset";
 import { alumnoTieneActividad, obtenerActividadesAlumno } from "@/lib/alumno-actividades";
 
-const viewSource = fs.readFileSync(
-  path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-  "utf-8",
-);
+const viewSource = fuenteInicio();
+const gestionSource = fs.readFileSync(path.resolve(__dirname, "../components/coach/gestion-alumnos.tsx"), "utf-8");
 
 describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros de Actividad en Lista de Alumnos", () => {
   beforeEach(() => {
@@ -169,14 +168,15 @@ describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros 
   });
 
   describe("Criterio 3: Filtros rápidos por actividad en la tabla inferior de alumnos", () => {
-    it("GIVEN la tabla inferior de atletas en /studio WHEN el entrenador visualiza los controles THEN existen los chips para Funcional, Boxeo y Rutina online", () => {
-      expect(viewSource).toContain('data-testid="filtro-actividad-chips"');
-      // Opciones del chip "+ Actividad" (objetivo Inicio.html): id, testid y etiqueta
-      expect(viewSource).toContain('{ id: "TODAS", testId: "filtro-actividad-todas", label: "Todas" }');
-      expect(viewSource).toContain('{ id: "FUNCIONAL", testId: "filtro-actividad-funcional", label: "Funcional" }');
-      expect(viewSource).toContain('{ id: "BOXEO", testId: "filtro-actividad-boxeo", label: "Boxeo" }');
-      expect(viewSource).toContain('{ id: "RUTINAS", testId: "filtro-actividad-rutinas", label: "Rutina online" }');
-      expect(viewSource).toContain("data-testid={op.testId}");
+    it("GIVEN el directorio WHEN el entrenador quiere filtrar por modalidad THEN las fichas Funcional, Boxeo y Rutina online están en Alumnos, a un toque de Inicio", () => {
+      expect(viewSource).not.toContain("filtro-actividad");
+      expect(viewSource).toContain('data-testid="directorio-ver-todos"');
+
+      expect(gestionSource).toContain('testId="gestion-modalidad"');
+      expect(gestionSource).toContain('{ id: "FUNCIONAL", label: "Funcional" }');
+      expect(gestionSource).toContain('{ id: "BOXEO", label: "Boxeo" }');
+      expect(gestionSource).toContain('{ id: "RUTINAS", label: "Rutina online" }');
+      expect(gestionSource).toContain('"data-testid": `${testId}-${o.id}`');
     });
 
     it("WHEN el entrenador pulsa el chip Funcional THEN se filtran los alumnos mostrando aquellos con Funcional (incluyendo Sofía Benítez)", () => {

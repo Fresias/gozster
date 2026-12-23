@@ -1,4 +1,5 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,11 +68,7 @@ import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en Atleta y Drawer Historial en Cobros", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
+  const viewContent = fuenteInicio();
 
   beforeEach(() => {
     mockPush.mockClear();
@@ -89,7 +86,8 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
       expect(viewContent).toContain("btn-enviar-mensaje-${alumno.id}");
       expect(viewContent).toContain('title="Enviar mensaje"');
       expect(viewContent).toContain("aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}");
-      expect(viewContent).toContain("openChatForAlumno(alumno.id)");
+      expect(viewContent).toContain("c.abrirChat(alumno.id)");
+      expect(viewContent).toContain("abrirChat: openChatForAlumno");
     });
 
     it("WHEN el coach toca el botón de mensaje en la fila de un atleta THEN se abre de inmediato el drawer de chat vinculado a ese alumno", () => {
