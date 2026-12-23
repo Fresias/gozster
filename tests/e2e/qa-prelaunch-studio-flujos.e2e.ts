@@ -207,7 +207,7 @@ test.describe("@smoke QA pre-lanzamiento · Coach Studio (GOZS-813)", () => {
           );
     });
 
-    await abrirFicha(page, /Nivel de Vista/);
+    await abrirFicha(page, /Nivel de vista/);
     const panel = page.getByTestId("reset-password-alumno");
     await panel.scrollIntoViewIfNeeded();
 
