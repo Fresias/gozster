@@ -16,8 +16,6 @@ export type StudioTabsProps<T extends string = string> = SegmentedProps<T> & {
 export interface StudioKpiProps extends KpiCardProps {
   /** El indicador destacado de la fila: fondo de tinta (`--s-primary`). Uno solo por fila. */
   destacado?: boolean;
-  /** Contenido libre debajo de la cifra. Solo se dibuja con el vidrio prendido. */
-  children?: React.ReactNode;
 }
 
 export interface StudioMenuProps {

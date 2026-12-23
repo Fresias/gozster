@@ -71,6 +71,12 @@
 .theme-studio[data-v3] .s-kpi__rotulo { font-size: 0.875rem; font-weight: 500; color: var(--s-fg-2); }
 .theme-studio[data-v3] .s-kpi__periodo { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-kpi__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+/* Indicador ancho, solo en su fila: lo que lleva debajo de la cifra pasa a la derecha desde 640 px.
+   Vale igual para el plano y el de vidrio: la clase la pone la pantalla en `StudioKpi`. */
+@media (min-width: 640px) {
+  .theme-studio[data-v3] .s-kpi--ancho { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+  .theme-studio[data-v3] .s-kpi--ancho > .s-kpi__lado { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+}
 .theme-studio[data-v3] .s-kpi--error .s-t-metric { color: var(--s-error-fg); }
 .theme-studio[data-v3] .s-kpi__delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .theme-studio[data-v3] .s-kpi__delta--sube { color: var(--s-ok-fg); }

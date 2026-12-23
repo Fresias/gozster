@@ -19,6 +19,7 @@ export const CLASES_DE_PANTALLAS = [
   "gap-1.5",
   "gap-2",
   "gap-x-2",
+  "h-8",
   "h-9",
   "items-center",
   "justify-between",
@@ -41,6 +42,7 @@ export const CLASES_DE_PANTALLAS = [
   "text-danger-soft-foreground",
   "text-foreground",
   "touch-manipulation",
+  "w-16",
   "w-56",
   "w-full",
 ] as const;

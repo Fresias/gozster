@@ -43,8 +43,13 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
     // Studio v3 (L02-P03, GOZS-1222): grilla `s-grilla-kpi` (2×2 bajo 1024, 4 en fila desde 1024),
     // tarjeta `s-kpi` (K5) y cifra `s-t-metric`.
     expect(strip).toContain('"s-grilla-kpi grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"');
-    expect(strip).toContain('"s-kpi flex flex-col gap-1 p-4 rounded-2xl border border-border bg-card text-card-foreground');
-    expect(strip).toContain('"s-t-metric text-2xl font-semibold tabular-nums md:text-3xl"');
+    // La tarjeta es la única de Studio (`StudioKpi`, que sin vidrio es `KpiCard`).
+    expect(strip.match(/<StudioKpi\b/g)).toHaveLength(4);
+    const tarjeta = read("../components/ui/kpi-card.tsx");
+    expect(tarjeta).toContain("rounded-xl border border-border bg-card text-card-foreground shadow-none");
+    expect(tarjeta).toContain('"s-kpi"');
+    expect(tarjeta).toMatch(/font-semibold[^"]*tabular-nums s-t-metric"/);
+    expect(tarjeta).not.toMatch(/(emerald|green|lime|teal|red|rose|amber)-\d/);
     expect(strip).toContain('Intl.NumberFormat("es-AR"');
     expect(strip).not.toMatch(/(emerald|green|lime|teal|red|rose|amber)-\d/);
   });

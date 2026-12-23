@@ -345,6 +345,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.w-12):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 12);
 }
+:is(.w-16):where(.s-vidrio, .s-vidrio *) {
+  width: calc(var(--spacing) * 16);
+}
 :is(.w-56):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 56);
 }

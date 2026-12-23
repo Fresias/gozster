@@ -148,6 +148,8 @@ export function KpiVidrio({
   children,
 }: StudioKpiProps) {
   const accion = Boolean(onClick);
+  // Sin dato («—») la tarjeta no va de tinta: no hay cifra que destacar.
+  const deTinta = destacado && tone !== "muted";
   const cifraSimple = typeof value === "string" || typeof value === "number";
   return (
     <>
@@ -172,10 +174,11 @@ export function KpiVidrio({
       className={cn(
         AMBITO_VIDRIO,
         "s-vidrio-kpi rounded-2xl px-4 py-3.5",
-        destacado ? TINTA : SUPERFICIE,
-        destacado && "s-vidrio-kpi--tinta",
+        deTinta ? TINTA : SUPERFICIE,
+        deTinta && "s-vidrio-kpi--tinta",
         compact && "s-vidrio-kpi--compacto",
         tone === "danger" && "s-vidrio-kpi--peligro",
+        tone === "muted" && "s-vidrio-kpi--sin-dato",
         accion && "cursor-pointer",
         className,
       )}

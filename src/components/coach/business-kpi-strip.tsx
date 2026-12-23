@@ -4,7 +4,7 @@ import { claveDia } from "@/lib/hora-gimnasio";
 import { mesCortoAr } from "@/lib/fechas-ar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, ArrowRight } from "@/components/ui/icons-iniciales";
-import { StudioButton, StudioKpi, useVidrio } from "@/components/coach/glass";
+import { StudioButton, StudioKpi } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import {
   crearKpisNegocioVacios,
@@ -61,89 +61,6 @@ export interface BusinessKpiStripProps {
 
 const pesos = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const money = (n: number) => `$${pesos.format(n)}`;
-
-/**
- * Studio v3 (K5): cada tarjeta es un indicador `s-kpi`. Las clases base dejan la tarjeta legible fuera del
- * ámbito; dentro, `s-kpi` pone radio 16, relleno 16 y elevación 1.
- */
-function KpiCard({
-  "data-testid": testId,
-  label,
-  periodo,
-  valueTestId,
-  value,
-  error,
-  onClick,
-  destacado,
-  children,
-}: {
-  "data-testid": string;
-  label: string;
-  periodo: React.ReactNode;
-  valueTestId?: string;
-  value: React.ReactNode;
-  error?: boolean;
-  onClick?: () => void;
-  /** Con el vidrio prendido, el indicador de tinta de la fila (uno solo). */
-  destacado?: boolean;
-  children: React.ReactNode;
-}) {
-  const vidrio = useVidrio();
-  // P04: en error la tarjeta deja de ser control; «Reintentar» queda fuera de cualquier control.
-  const interactiva = !error && Boolean(onClick);
-  if (vidrio) {
-    return (
-      <StudioKpi
-        testId={testId}
-        label={label}
-        periodo={periodo}
-        valueTestId={valueTestId}
-        value={value}
-        onClick={interactiva ? onClick : undefined}
-        destacado={destacado && !error}
-      >
-        {children}
-      </StudioKpi>
-    );
-  }
-  return (
-    <div
-      role={interactiva ? "button" : undefined}
-      tabIndex={interactiva ? 0 : undefined}
-      onClick={interactiva ? onClick : undefined}
-      onKeyDown={
-        interactiva
-          ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick?.();
-              }
-            }
-          : undefined
-      }
-      data-testid={testId}
-      className={cn(
-        "s-kpi flex flex-col gap-1 p-4 rounded-2xl border border-border bg-card text-card-foreground text-left min-w-0 lg:p-5",
-        interactiva && "s-card--accion cursor-pointer",
-      )}
-    >
-      <div className="s-kpi__cab flex items-center justify-between gap-2">
-        <span className="s-kpi__rotulo s-t-body text-sm text-muted-foreground">{label}</span>
-        <span className="s-kpi__periodo s-t-sec text-xs text-subtle-foreground">{periodo}</span>
-      </div>
-      <div
-        data-testid={valueTestId}
-        className={cn(
-          "s-t-metric text-2xl font-semibold tabular-nums md:text-3xl",
-          error ? "text-subtle-foreground" : "text-foreground",
-        )}
-      >
-        {value}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 /** GOZS-1389: hueco de la cifra mientras no hay dato (nunca un número). */
 function CifraCargando() {
@@ -326,8 +243,8 @@ export function BusinessKpiStrip({
       className={cn("s-grilla-kpi grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4", className)}
     >
       {/* 1. Tarjeta 'Cobrado' (con por cobrar y cuotas) */}
-      <KpiCard
-        data-testid="kpi-ingresos"
+      <StudioKpi
+        testId="kpi-ingresos"
         destacado
         label="Cobrado"
         periodo={mesBadge}
@@ -341,8 +258,9 @@ export function BusinessKpiStrip({
             </span>
           )
         }
-        error={error}
-        onClick={onIngresosClick}
+        tone={error ? "muted" : "default"}
+        // P04: en error la tarjeta deja de ser control; «Reintentar» queda fuera de cualquier control.
+        onClick={error ? undefined : onIngresosClick}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
@@ -405,16 +323,16 @@ export function BusinessKpiStrip({
             )}
           </>
         )}
-      </KpiCard>
+      </StudioKpi>
 
       {/* 2. Tarjeta 'Alumnos al día' (con altas/bajas del período) */}
-      <KpiCard
-        data-testid="kpi-activos"
+      <StudioKpi
+        testId="kpi-activos"
         label="Alumnos al día"
         periodo="hoy"
         valueTestId="kpi-alumnos-al-dia"
         value={error ? "—" : displayActivos}
-        error={error}
+        tone={error ? "muted" : "default"}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
@@ -426,10 +344,16 @@ export function BusinessKpiStrip({
             {LEYENDA_PERIODO[periodo] ?? "este mes"}
           </p>
         )}
-      </KpiCard>
+      </StudioKpi>
 
       {/* 3. Tarjeta 'Sin rutina' */}
-      <KpiCard data-testid="kpi-sin-rutina" label="Sin rutina" periodo="hoy" value={error ? "—" : sinRutina} error={error}>
+      <StudioKpi
+        testId="kpi-sin-rutina"
+        label="Sin rutina"
+        periodo="hoy"
+        value={error ? "—" : sinRutina}
+        tone={error ? "muted" : "default"}
+      >
         {error ? (
           <LineaError onRetry={onRetry} />
         ) : (
@@ -452,16 +376,16 @@ export function BusinessKpiStrip({
             )}
           </div>
         )}
-      </KpiCard>
+      </StudioKpi>
 
       {/* 4. Tarjeta 'Sin entrenar +7 días' */}
-      <KpiCard
-        data-testid="kpi-sin-entrenar"
+      <StudioKpi
+        testId="kpi-sin-entrenar"
         label="Sin entrenar"
         periodo="+7 días"
         value={error ? "—" : cargando ? <CifraCargando /> : sinEntrenarTotal}
-        error={error}
-        onClick={onSinEntrenarClick}
+        tone={error ? "muted" : "default"}
+        onClick={error ? undefined : onSinEntrenarClick}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
@@ -479,7 +403,7 @@ export function BusinessKpiStrip({
             )}
           </p>
         )}
-      </KpiCard>
+      </StudioKpi>
     </div>
   );
 }

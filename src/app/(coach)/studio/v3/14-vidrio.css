@@ -52,6 +52,7 @@
 .theme-studio[data-v3] .s-vidrio-kpi .s-vidrio-kpi__cifra { color: inherit; }
 .theme-studio[data-v3] .s-vidrio-kpi--compacto .s-vidrio-kpi__cifra { font-size: 1.25rem; line-height: 1.5rem; }
 .theme-studio[data-v3] .s-vidrio-kpi--peligro .s-vidrio-kpi__cifra { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-vidrio-kpi--sin-dato .s-vidrio-kpi__cifra { color: var(--s-fg-3); }
 /* De tinta: todo el texto toma el color de la tarjeta (--s-on-primary) y la jerarquía va por opacidad. */
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__rotulo,
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__pie { color: inherit; opacity: 0.8; }

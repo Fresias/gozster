@@ -13,11 +13,15 @@ export interface KpiCardProps {
   title?: string;
   /** Studio v3 (K5): cifra de 20 px para grillas densas. */
   compact?: boolean;
-  /** Studio v3 (K5): `danger` solo si la cifra es el estado (C8). */
-  tone?: "default" | "danger";
+  /** Studio v3 (K5): `danger` solo si la cifra es el estado (C8); `muted` si no hay cifra que mostrar («—»). */
+  tone?: "default" | "danger" | "muted";
+  /** Contenido propio debajo de la cifra, con sus clases (`subtitle` es la línea de apoyo de siempre). */
+  children?: React.ReactNode;
 }
 
 /**
+ * Indicador plano de Coach Studio: lo que dibuja `StudioKpi` con el vidrio apagado. Las pantallas usan
+ * `StudioKpi` (components/coach/glass), nunca esta tarjeta.
  * Tarjeta de KPI unificada para Coach Studio (08 §3, §4.1, §4.3, FIX-06, P08).
  * Sin íconos de color, sin barras de progreso.
  * Estructura: etiqueta 13px + período 12px arriba a la derecha, cifra 28/600 tabular-nums y subtítulo 13px.
@@ -34,16 +38,17 @@ export function KpiCard({
   title,
   compact = false,
   tone = "default",
+  children,
 }: KpiCardProps) {
   const isInteractive = Boolean(onClick);
 
   return (
     <div
+      role={isInteractive ? "button" : undefined}
+      tabIndex={isInteractive ? 0 : undefined}
       data-testid={testId}
       title={title}
       onClick={onClick}
-      role={isInteractive ? "button" : undefined}
-      tabIndex={isInteractive ? 0 : undefined}
       onKeyDown={
         isInteractive
           ? (e) => {
@@ -72,7 +77,10 @@ export function KpiCard({
       </div>
       <div
         data-testid={valueTestId}
-        className="text-[28px] leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground s-t-metric"
+        className={cn(
+          "text-[28px] leading-[32px] font-semibold tracking-[-0.02em] tabular-nums s-t-metric",
+          tone === "muted" ? "text-subtle-foreground" : "text-foreground",
+        )}
       >
         {value}
       </div>
@@ -81,6 +89,7 @@ export function KpiCard({
           {subtitle}
         </div>
       )}
+      {children}
     </div>
   );
 }

@@ -170,7 +170,7 @@ describe("Fase 3 · envoltorios con la pieza de siempre como hijo", () => {
     expect(prendido).not.toContain("inline-flex h-9 w-9");
   });
 
-  it("StudioKpi: el contenido libre se dibuja debajo de la cifra con el vidrio prendido", () => {
+  it("StudioKpi: el contenido libre se dibuja debajo de la cifra, con y sin vidrio", () => {
     const kpi = (
       <StudioKpi destacado label="Cobrado" value="$800.000" testId="kpi">
         <p className="text-muted-foreground">$195.000 por cobrar</p>
@@ -179,8 +179,9 @@ describe("Fase 3 · envoltorios con la pieza de siempre como hijo", () => {
     const prendido = conVidrio(kpi);
     expect(prendido).toContain("s-vidrio-kpi--tinta");
     expect(prendido).toContain("$195.000 por cobrar");
-    // Apagado es `KpiCard`, que no tiene contenido libre: nada cambia en el HTML de siempre.
-    expect(sinVidrio(kpi)).not.toContain("por cobrar");
+    // Apagado es `KpiCard`, con el mismo contenido: es un solo indicador, no uno por modo.
+    expect(sinVidrio(kpi)).toContain("$195.000 por cobrar");
+    expect(sinVidrio(kpi)).not.toContain("s-vidrio");
   });
 });
 
@@ -192,10 +193,11 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
   it("botones, pestañas e indicadores de página pasan por Studio*", () => {
     expect(cuenta(/<StudioButton\b/g)).toBeGreaterThan(150);
     expect(cuenta(/<StudioTabs\b/g)).toBeGreaterThanOrEqual(12);
-    expect(cuenta(/<StudioKpi\b/g)).toBeGreaterThanOrEqual(14);
+    expect(cuenta(/<StudioKpi\b/g)).toBeGreaterThanOrEqual(21);
     expect(cuenta(/<StudioIconButton\b/g)).toBeGreaterThanOrEqual(5);
-    // Ya no queda ningún `KpiCard` ni `Segmented` de página suelto: los que quedan están en filas.
-    expect(cuenta(/<KpiCard\b/g)).toBe(4); // la tarjeta local de la tira de Inicio, que adentro usa StudioKpi
+    // Un solo indicador: ninguna pantalla usa `KpiCard`, arma el suyo ni escribe la tarjeta `s-kpi` a mano.
+    expect(cuenta(/\bKpiCard\b/g)).toBe(0);
+    expect(cuenta(/["'`\s]s-kpi(?=["'`\s])/g)).toBe(0);
   });
 
   it("lo que se repite por fila no lleva vidrio: ningún Studio* dentro de un .map ni de una celda de tabla", () => {
