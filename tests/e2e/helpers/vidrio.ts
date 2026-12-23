@@ -44,6 +44,18 @@ export async function esperarPestanaElegida(opcion: Locator, elegida = true): Pr
   await expect(opcion).toHaveAttribute(PESTANA_ELEGIDA, String(elegida));
 }
 
+/** Elige una opción de un filtro (`StudioSelect`): con vidrio no es un `<select>`, se abre y se toca la opción. */
+export async function elegirEnFiltro(page: Page, testId: string, opcion: string): Promise<void> {
+  const filtro = page.getByTestId(testId);
+  if (!VIDRIO) {
+    await filtro.selectOption(opcion);
+    return;
+  }
+  await filtro.getByRole("combobox").click();
+  await page.getByRole("option", { name: opcion, exact: true }).click();
+  await expect(filtro).toContainText(opcion);
+}
+
 /** Menú de cuenta ya abierto. Sin vidrio va en la capa `#s-capas`; con vidrio, junto a su botón (el riel no recorta). */
 export function menuCuenta(page: Page): Locator {
   return VIDRIO
