@@ -159,6 +159,11 @@
 .theme-studio[data-v3] .s-rielv__cuenta { display: grid; justify-items: start; }
 .theme-studio[data-v3] .s-rielv[data-fijo="true"] .s-rielv__cuenta { justify-items: stretch; }
 .theme-studio[data-v3] .s-rielv__fijar { margin-inline-start: 8px; }
+/* Con dedo (iPad), 44 px como mínimo en cada destino, la marca y la cuenta: el armazón los fija en 40 con `!important`. */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-rielv [role="toolbar"] :is(a, button) { height: 44px !important; min-width: 44px !important; }
+  .theme-studio[data-v3] .s-rielv__marca { block-size: 44px; }
+}
 
 /* Barra superior fija y transparente: el contenido pasa por debajo de su vidrio. Sin fondo propio,
    el título va en una pastilla del color de la página para leerse sobre lo que pasa por detrás. */
