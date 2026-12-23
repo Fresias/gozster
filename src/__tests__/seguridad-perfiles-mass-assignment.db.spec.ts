@@ -3,9 +3,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { crearDbMigrada } from "./helpers/pglite-migrada";
-import { como } from "./helpers/rls-conjuntos";
+import { como, sqlMigracion } from "./helpers/rls-conjuntos";
 import { H, MIGRACION_1713, SEMILLA_1713, aplicarHardening, intentar } from "./helpers/hardening-1713";
-import { sqlMigracion } from "./helpers/rls-conjuntos";
 
 let db: PGlite;
 
