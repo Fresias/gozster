@@ -41,6 +41,29 @@ export const METRICAS = {
   sombraFueraDeEscala: /\bshadow-(?:sm|md|lg|xl|2xl|inner|\[)/g,
 } as const satisfies Record<string, RegExp>;
 
+/**
+ * F · radio fuera de la escala de Studio (docs/DESIGN_SYSTEM.md, «Radios de Studio»): `rounded`, `-sm`, `-lg`,
+ * `-2xl`, `-3xl` y los arbitrarios. Va aparte de METRICAS porque los lotes ya listos todavía los usan: tiene
+ * su propia base y sus propios lotes en cero hasta que el barrido de pantallas la termine.
+ */
+export const RADIO_FUERA_DE_ESCALA =
+  /(?<![\w-])rounded(?:-(?:[trblse]|tl|tr|bl|br|ss|se|es|ee))?(?:-(?:sm|lg|2xl|3xl)|-\[[^\]]+\])?(?![\w-])/g;
+export const RUTA_BASE_RADIOS = "src/__tests__/fixtures/studio-v3-radios-base.json";
+/** Lotes que ya respetan la escala de radios: en 0. */
+export const LOTES_RADIOS_LISTOS: ReadonlySet<string> = new Set<string>(["L11"]);
+
+/** Radios fuera de escala por archivo de Studio, sin `ui/` (sus utilidades también visten a athlete). */
+export function medirRadios(root = process.cwd()): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of archivosStudio(root)) {
+    if (a.startsWith("src/components/ui/")) continue;
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    const n = src.match(RADIO_FUERA_DE_ESCALA)?.length ?? 0;
+    if (n > 0) out[a] = n;
+  }
+  return out;
+}
+
 export type Metrica = keyof typeof METRICAS;
 export const NOMBRES_METRICAS = Object.keys(METRICAS) as Metrica[];
 

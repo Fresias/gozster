@@ -41,14 +41,21 @@ const COLOR_BOTON: Record<NonNullable<StudioButtonProps["variant"]>, string> = {
   link: SUPERFICIE,
 };
 
-/* Altos de la librería: 32, 40 y 48 px. Los de 36 y 40 de Studio pasan a 40; los táctiles, a 48. */
-const TAM_BOTON: Record<NonNullable<StudioButtonProps["size"]>, "sm" | "md" | "lg"> = {
+/* El alto lo ponen los tokens de Studio (`data-alto` en 14-vidrio.css): 32, 36 y 40 px con mouse, 48 con
+   dedo, como en `s-btn`. De la librería queda el resto de su talla (relleno, texto, íconos). */
+const ALTO_BOTON: Record<NonNullable<StudioButtonProps["size"]>, "sm" | "md" | "lg"> = {
   sm: "sm",
   default: "md",
-  lg: "md",
   icon: "md",
+  lg: "lg",
   quick: "lg",
   touch: "lg",
+};
+
+const ALTO_CAMPO: Record<NonNullable<StudioInputProps["size"]>, string> = {
+  sm: "s-vidrio-campo--sm",
+  md: "s-vidrio-campo--md",
+  lg: "s-vidrio-campo--lg",
 };
 
 export function BotonVidrio({
@@ -70,16 +77,18 @@ export function BotonVidrio({
       {...(resto as Record<string, unknown>)}
       type={type}
       material="tinted"
-      size={TAM_BOTON[size]}
+      size={ALTO_BOTON[size] === "sm" ? "sm" : "md"}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       data-hecho={done || undefined}
       data-variante={variant}
+      data-alto={ALTO_BOTON[size]}
+      data-cuadrado={size === "icon" || undefined}
       className={cn(
         AMBITO_VIDRIO,
         "s-vidrio-boton",
         COLOR_BOTON[variant],
-        size === "icon" && "w-10 px-0",
+        size === "icon" && "px-0",
         block && "w-full",
         className,
       )}
@@ -116,7 +125,7 @@ export function PestanasVidrio<T extends string = string>({
     };
   });
   return (
-    <div data-testid={dataTestId} className={cn(AMBITO_VIDRIO, "s-vidrio-caja", className)}>
+    <div data-testid={dataTestId} data-alto={size} className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-pestanas", className)}>
       <HojaVidrio />
       <GlassTabs<T>
         aria-label={ariaLabel ?? ""}
@@ -173,7 +182,7 @@ export function KpiVidrio({
       }
       className={cn(
         AMBITO_VIDRIO,
-        "s-vidrio-kpi rounded-2xl px-4 py-3.5",
+        "s-vidrio-kpi rounded-xl px-4 py-3.5",
         deTinta ? TINTA : SUPERFICIE,
         deTinta && "s-vidrio-kpi--tinta",
         compact && "s-vidrio-kpi--compacto",
@@ -218,7 +227,8 @@ export function CampoVidrio({
       clearable={busqueda}
       clearLabel={clearLabel}
       start={busqueda ? <Search className="size-4 opacity-60" /> : undefined}
-      className={cn(AMBITO_VIDRIO, SUPERFICIE, className)}
+      // Lo que no es `className` va al <input> de adentro: el alto del cuerpo se elige por clase.
+      className={cn(AMBITO_VIDRIO, "s-vidrio-campo", ALTO_CAMPO[size], SUPERFICIE, className)}
       />
     </>
   );
@@ -236,7 +246,7 @@ export function SelectorVidrio({
   "data-testid": dataTestId,
 }: Omit<StudioSelectProps, "children">) {
   return (
-    <div data-testid={dataTestId} className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-caja--llena", className)}>
+    <div data-testid={dataTestId} data-alto="md" className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-caja--llena s-vidrio-selector", className)}>
       <HojaVidrio />
       <GlassSelect
         label={<span className="sr-only">{ariaLabel}</span>}
@@ -248,8 +258,8 @@ export function SelectorVidrio({
         placeholder={placeholder}
         disabled={disabled}
         name={name}
-        // Fila de 40 px (decisión de diseño): la librería trae el selector en 48.
-        className="w-full gap-0! text-[var(--s-fg)] [&_[data-glass-host]]:h-10! [&_[data-glass-host]]:text-sm! [&_[data-glass-host]]:font-semibold!"
+        // La librería trae el selector en 48 px: el alto sale de `data-alto`.
+        className="w-full gap-0! text-[var(--s-fg)] [&_[data-glass-host]]:text-sm! [&_[data-glass-host]]:font-semibold!"
       />
     </div>
   );

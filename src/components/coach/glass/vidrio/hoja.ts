@@ -3,20 +3,17 @@
 export const HOJA_VIDRIO = String.raw`
 @layer properties;
 :where(.s-vidrio) {
-  --color-red-400: oklch(70.4% 0.191 22.216);
+  --color-red-400: #F87171;
   --color-red-600: oklch(57.7% 0.245 27.325);
-  --color-sky-500: oklch(68.5% 0.169 237.323);
-  --color-blue-500: oklch(62.3% 0.214 259.815);
-  --color-blue-600: oklch(54.6% 0.245 262.881);
-  --color-neutral-300: oklch(87% 0 none);
+  --color-neutral-300: #D4D4D8;
   --color-neutral-400: oklch(70.8% 0 none);
   --color-neutral-500: oklch(55.6% 0 none);
   --color-neutral-600: oklch(43.9% 0 none);
   --color-neutral-700: oklch(37.1% 0 none);
-  --color-neutral-800: oklch(26.9% 0 none);
-  --color-neutral-900: oklch(20.5% 0 none);
+  --color-neutral-800: #18181B;
+  --color-neutral-900: #09090B;
   --color-black: #000;
-  --color-white: #fff;
+  --color-white: #FAFAFA;
   --spacing: 0.25rem;
   --container-xl: 36rem;
   --text-xs: 0.75rem;
@@ -33,9 +30,11 @@ export const HOJA_VIDRIO = String.raw`
   --tracking-wide: 0.025em;
   --leading-snug: 1.375;
   --leading-relaxed: 1.625;
-  --radius-lg: 0.5rem;
-  --radius-2xl: 1rem;
-  --radius-3xl: 1.5rem;
+  --radius-md: var(--s-r-sm);
+  --radius-lg: var(--s-r-sm);
+  --radius-xl: var(--s-r-md);
+  --radius-2xl: var(--s-r-md);
+  --radius-3xl: var(--s-r-lg);
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --blur-md: 12px;
@@ -336,12 +335,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.w-0):where(.s-vidrio, .s-vidrio *) {
   width: 0px;
 }
-:is(.w-8):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 8);
-}
-:is(.w-10):where(.s-vidrio, .s-vidrio *) {
-  width: calc(var(--spacing) * 10);
-}
 :is(.w-12):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 12);
 }
@@ -616,8 +609,14 @@ export const HOJA_VIDRIO = String.raw`
 :is(.rounded-lg):where(.s-vidrio, .s-vidrio *) {
   border-radius: var(--radius-lg);
 }
+:is(.rounded-md):where(.s-vidrio, .s-vidrio *) {
+  border-radius: var(--radius-md);
+}
 :is(.rounded-none):where(.s-vidrio, .s-vidrio *) {
   border-radius: 0;
+}
+:is(.rounded-xl):where(.s-vidrio, .s-vidrio *) {
+  border-radius: var(--radius-xl);
 }
 :is(.rounded-t-2xl):where(.s-vidrio, .s-vidrio *) {
   border-top-left-radius: var(--radius-2xl);
@@ -636,22 +635,22 @@ export const HOJA_VIDRIO = String.raw`
   border-bottom-width: 1px;
 }
 :is(.border-black\/8):where(.s-vidrio, .s-vidrio *) {
-  border-color: color-mix(in srgb, #000 8%, transparent);
+  border-color: color-mix(in srgb, var(--s-fg) 8%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    border-color: color-mix(in oklab, var(--color-black) 8%, transparent);
+    border-color: color-mix(in oklab, var(--s-fg) 8%, transparent);
   }
 }
 :is(.border-black\/10):where(.s-vidrio, .s-vidrio *) {
-  border-color: color-mix(in srgb, #000 10%, transparent);
+  border-color: color-mix(in srgb, var(--s-fg) 10%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    border-color: color-mix(in oklab, var(--color-black) 10%, transparent);
+    border-color: color-mix(in oklab, var(--s-fg) 10%, transparent);
   }
 }
 :is(.border-transparent):where(.s-vidrio, .s-vidrio *) {
   border-color: transparent;
 }
 :is(.bg-\[\#CE2C3C1F\]):where(.s-vidrio, .s-vidrio *) {
-  background-color: #CE2C3C1F;
+  background-color: var(--s-error-bg);
 }
 :is(.bg-\[var\(--s-error\)\]):where(.s-vidrio, .s-vidrio *) {
   background-color: var(--s-error);
@@ -672,16 +671,10 @@ export const HOJA_VIDRIO = String.raw`
   background-color: var(--s-surface-2);
 }
 :is(.bg-black\/\[0\.05\]):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #000 5%, transparent);
+  background-color: color-mix(in srgb, var(--s-fg) 5%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-black) 5%, transparent);
+    background-color: color-mix(in oklab, var(--s-fg) 5%, transparent);
   }
-}
-:is(.bg-blue-500):where(.s-vidrio, .s-vidrio *) {
-  background-color: var(--color-blue-500);
-}
-:is(.bg-blue-600):where(.s-vidrio, .s-vidrio *) {
-  background-color: var(--color-blue-600);
 }
 :is(.bg-current):where(.s-vidrio, .s-vidrio *) {
   background-color: currentcolor;
@@ -698,43 +691,40 @@ export const HOJA_VIDRIO = String.raw`
     background-color: color-mix(in oklab, currentcolor 15%, transparent);
   }
 }
-:is(.bg-sky-500):where(.s-vidrio, .s-vidrio *) {
-  background-color: var(--color-sky-500);
-}
 :is(.bg-transparent):where(.s-vidrio, .s-vidrio *) {
   background-color: transparent;
 }
 :is(.bg-white):where(.s-vidrio, .s-vidrio *) {
-  background-color: var(--color-white);
+  background-color: var(--s-surface);
 }
 :is(.bg-white\/\(--glass-accordion-tint\)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #fff;
+  background-color: var(--s-surface);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) var(--glass-accordion-tint), transparent);
+    background-color: color-mix(in oklab, var(--s-surface) var(--glass-accordion-tint), transparent);
   }
 }
 :is(.bg-white\/\(--glass-card-tint\)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #fff;
+  background-color: var(--s-surface);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) var(--glass-card-tint), transparent);
+    background-color: color-mix(in oklab, var(--s-surface) var(--glass-card-tint), transparent);
   }
 }
 :is(.bg-white\/\(--glass-toast-tint\)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #fff;
+  background-color: var(--s-surface);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) var(--glass-toast-tint), transparent);
+    background-color: color-mix(in oklab, var(--s-surface) var(--glass-toast-tint), transparent);
   }
 }
 :is(.bg-white\/60):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #fff 60%, transparent);
+  background-color: color-mix(in srgb, var(--s-surface) 60%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) 60%, transparent);
+    background-color: color-mix(in oklab, var(--s-surface) 60%, transparent);
   }
 }
 :is(.bg-white\/70):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #fff 70%, transparent);
+  background-color: color-mix(in srgb, var(--s-surface) 70%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) 70%, transparent);
+    background-color: color-mix(in oklab, var(--s-surface) 70%, transparent);
   }
 }
 :is(.p-0):where(.s-vidrio, .s-vidrio *) {
@@ -967,7 +957,7 @@ export const HOJA_VIDRIO = String.raw`
   white-space: pre;
 }
 :is(.text-\[\#A12D39\]):where(.s-vidrio, .s-vidrio *) {
-  color: #A12D39;
+  color: var(--s-error-fg);
 }
 :is(.text-\[var\(--s-error-fg\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-error-fg);
@@ -1000,16 +990,13 @@ export const HOJA_VIDRIO = String.raw`
   color: inherit;
 }
 :is(.text-neutral-500):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-500);
+  color: var(--s-fg-3);
 }
 :is(.text-neutral-600):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-600);
+  color: var(--s-fg-2);
 }
 :is(.text-neutral-900):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-900);
-}
-:is(.text-white):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-white);
+  color: var(--s-fg);
 }
 :is(.lowercase):where(.s-vidrio, .s-vidrio *) {
   text-transform: lowercase;
@@ -1067,9 +1054,9 @@ export const HOJA_VIDRIO = String.raw`
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }
 :is(.ring-black\/8):where(.s-vidrio, .s-vidrio *) {
-  --tw-ring-color: color-mix(in srgb, #000 8%, transparent);
+  --tw-ring-color: color-mix(in srgb, var(--s-fg) 8%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    --tw-ring-color: color-mix(in oklab, var(--color-black) 8%, transparent);
+    --tw-ring-color: color-mix(in oklab, var(--s-fg) 8%, transparent);
   }
 }
 :is(.outline):where(.s-vidrio, .s-vidrio *) {
@@ -1471,7 +1458,7 @@ export const HOJA_VIDRIO = String.raw`
     color: var(--s-fg);
   }
   :is(.hover\:text-neutral-900:hover):where(.s-vidrio, .s-vidrio *) {
-    color: var(--color-neutral-900);
+    color: var(--s-fg);
   }
   :is(.hover\:underline:hover):where(.s-vidrio, .s-vidrio *) {
     text-decoration-line: underline;
@@ -1488,7 +1475,7 @@ export const HOJA_VIDRIO = String.raw`
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }
 :is(.focus-visible\:ring-\[\#3291FF\]:focus-visible):where(.s-vidrio, .s-vidrio *) {
-  --tw-ring-color: #3291FF;
+  --tw-ring-color: var(--s-fg);
 }
 :is(.focus-visible\:ring-offset-2:focus-visible):where(.s-vidrio, .s-vidrio *) {
   --tw-ring-offset-width: 2px;
@@ -1505,7 +1492,7 @@ export const HOJA_VIDRIO = String.raw`
   outline-offset: 2px;
 }
 :is(.focus-visible\:outline-\[\#3291FF\]:focus-visible):where(.s-vidrio, .s-vidrio *) {
-  outline-color: #3291FF;
+  outline-color: var(--s-fg);
 }
 :is(.active\:scale-\[0\.92\]:active):where(.s-vidrio, .s-vidrio *) {
   scale: 0.92;
@@ -1545,7 +1532,7 @@ export const HOJA_VIDRIO = String.raw`
   visibility: hidden;
 }
 :is(.data-\[destructive\]\:text-red-600[data-destructive]):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-red-600);
+  color: var(--s-error-fg);
 }
 :is(:is(:where(.group\/glass)[data-glass-tone="dark"] .group-data-\[glass-tone\=dark\]\/glass\:data-\[destructive\]\:text-red-400)[data-destructive]):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-red-400);
@@ -1582,9 +1569,9 @@ export const HOJA_VIDRIO = String.raw`
   color: var(--color-neutral-900);
 }
 :is(.data-\[highlighted\]\:bg-black\/8[data-highlighted]):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #000 8%, transparent);
+  background-color: color-mix(in srgb, var(--s-fg) 8%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-black) 8%, transparent);
+    background-color: color-mix(in oklab, var(--s-fg) 8%, transparent);
   }
 }
 :is(.data-\[highlighted\]\:bg-current\/10[data-highlighted]):where(.s-vidrio, .s-vidrio *) {
@@ -1776,96 +1763,93 @@ export const HOJA_VIDRIO = String.raw`
   scale: var(--tw-scale-x) var(--tw-scale-y);
 }
 :is(.dark\:border-white\/8:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  border-color: color-mix(in srgb, #fff 8%, transparent);
+  border-color: color-mix(in srgb, var(--s-fg) 8%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    border-color: color-mix(in oklab, var(--color-white) 8%, transparent);
+    border-color: color-mix(in oklab, var(--s-fg) 8%, transparent);
   }
 }
 :is(.dark\:border-white\/15:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  border-color: color-mix(in srgb, #fff 15%, transparent);
+  border-color: color-mix(in srgb, var(--s-fg) 15%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    border-color: color-mix(in oklab, var(--color-white) 15%, transparent);
+    border-color: color-mix(in oklab, var(--s-fg) 15%, transparent);
   }
 }
 :is(.dark\:border-white\/45:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  border-color: color-mix(in srgb, #fff 45%, transparent);
+  border-color: color-mix(in srgb, var(--s-fg) 45%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    border-color: color-mix(in oklab, var(--color-white) 45%, transparent);
+    border-color: color-mix(in oklab, var(--s-fg) 45%, transparent);
   }
 }
 :is(.dark\:bg-\[\#282828\]\/\(--glass-card-tint-dark\):where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #282828;
+  background-color: var(--s-surface);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, #282828 var(--glass-card-tint-dark), transparent);
+    background-color: color-mix(in oklab, var(--s-surface) var(--glass-card-tint-dark), transparent);
   }
 }
 :is(.dark\:bg-\[\#FF5C6C29\]:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #FF5C6C29;
+  background-color: var(--s-error-bg);
 }
 :is(.dark\:bg-black\/\(--glass-accordion-tint\):where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #000;
+  background-color: var(--s-surface);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-black) var(--glass-accordion-tint), transparent);
+    background-color: color-mix(in oklab, var(--s-surface) var(--glass-accordion-tint), transparent);
   }
 }
 :is(.dark\:bg-black\/\(--glass-toast-tint\):where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: #000;
+  background-color: var(--s-surface);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-black) var(--glass-toast-tint), transparent);
+    background-color: color-mix(in oklab, var(--s-surface) var(--glass-toast-tint), transparent);
   }
 }
 :is(.dark\:bg-neutral-700:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: var(--color-neutral-700);
+  background-color: var(--s-lens);
 }
 :is(.dark\:bg-neutral-900\/70:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, oklch(20.5% 0 none) 70%, transparent);
+  background-color: color-mix(in srgb, var(--s-surface) 70%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-neutral-900) 70%, transparent);
+    background-color: color-mix(in oklab, var(--s-surface) 70%, transparent);
   }
 }
 :is(.dark\:bg-white\/10:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #fff 10%, transparent);
+  background-color: color-mix(in srgb, var(--s-fg) 10%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) 10%, transparent);
+    background-color: color-mix(in oklab, var(--s-fg) 10%, transparent);
   }
 }
 :is(.dark\:bg-white\/\[0\.08\]:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #fff 8%, transparent);
+  background-color: color-mix(in srgb, var(--s-fg) 8%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) 8%, transparent);
+    background-color: color-mix(in oklab, var(--s-fg) 8%, transparent);
   }
 }
 :is(.dark\:text-\[\#FFA3AC\]:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: #FFA3AC;
+  color: var(--s-error-fg);
 }
 :is(.dark\:text-neutral-400:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-400);
+  color: var(--s-fg-3);
 }
 :is(.dark\:text-white:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-white);
+  color: var(--s-fg);
 }
 :is(.dark\:ring-white\/8:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  --tw-ring-color: color-mix(in srgb, #fff 8%, transparent);
+  --tw-ring-color: color-mix(in srgb, var(--s-fg) 8%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    --tw-ring-color: color-mix(in oklab, var(--color-white) 8%, transparent);
+    --tw-ring-color: color-mix(in oklab, var(--s-fg) 8%, transparent);
   }
 }
 @media (hover: hover) {
   :is(.dark\:hover\:text-white:where(.dark, .dark *):hover):where(.s-vidrio, .s-vidrio *) {
-    color: var(--color-white);
+    color: var(--s-fg);
   }
 }
 :is(.dark\:data-\[highlighted\]\:bg-white\/12:where(.dark, .dark *)[data-highlighted]):where(.s-vidrio, .s-vidrio *) {
-  background-color: color-mix(in srgb, #fff 12%, transparent);
+  background-color: color-mix(in srgb, var(--s-fg) 12%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--color-white) 12%, transparent);
+    background-color: color-mix(in oklab, var(--s-fg) 12%, transparent);
   }
 }
 :is(.data-\[glass-tone\=dark\]\:\[\&_\[data-destructive\]\]\:text-red-400[data-glass-tone="dark"] [data-destructive]):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-red-400);
-}
-:is(.\[\&_\[data-glass-host\]\]\:h-10\! [data-glass-host]):where(.s-vidrio, .s-vidrio *) {
-  height: calc(var(--spacing) * 10) !important;
 }
 :is(.\[\&_\[data-glass-host\]\]\:text-sm\! [data-glass-host]):where(.s-vidrio, .s-vidrio *) {
   font-size: var(--text-sm) !important;
@@ -1924,10 +1908,10 @@ export const HOJA_VIDRIO = String.raw`
   transition-property: none;
 }
 :is([data-glass-traveling] .\[\[data-glass-traveling\]_\&\]\:text-neutral-500):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-500);
+  color: var(--s-fg-3);
 }
 :is([data-glass-traveling] .dark\:\[\[data-glass-traveling\]_\&\]\:text-neutral-400:where(.dark, .dark *)):where(.s-vidrio, .s-vidrio *) {
-  color: var(--color-neutral-400);
+  color: var(--s-fg-3);
 }
 :is([data-open] + .\[\[data-open\]\+\&\]\:rounded-t-\[18px\]):where(.s-vidrio, .s-vidrio *) {
   border-top-left-radius: 18px;

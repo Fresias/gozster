@@ -187,7 +187,9 @@ export function RielVidrio({
           title={fijo ? "Ocultar nombres" : "Fijar nombres"}
           data-testid="sidebar-toggle-btn"
           onClick={() => onFijoChange(!fijo)}
-          className="s-rielv__fijar w-8 px-0 bg-[var(--s-surface)] text-[var(--s-fg-2)]"
+          data-alto="sm"
+          data-cuadrado=""
+          className="s-vidrio-boton s-rielv__fijar px-0 bg-[var(--s-surface)] text-[var(--s-fg-2)]"
         >
           {fijo ? <ChevronsLeft className="size-4" /> : <ChevronsRight className="size-4" />}
         </GlassButton>
@@ -215,7 +217,9 @@ export function BotonIconoVidrio({
         type={type}
         material="tinted"
         size={chico ? "sm" : "md"}
-        className={cn(AMBITO_VIDRIO, "s-vidrio-boton px-0", chico ? "w-8" : "w-10", SUPERFICIE, className)}
+        data-alto={chico ? "sm" : "md"}
+        data-cuadrado=""
+        className={cn(AMBITO_VIDRIO, "s-vidrio-boton px-0", SUPERFICIE, className)}
       >
         {children}
       </GlassButton>
@@ -239,7 +243,9 @@ export function TemaVidrio({ className }: StudioThemeToggleProps) {
         title={noche ? "Cambiar a Modo Día" : "Cambiar a Modo Noche"}
         data-testid="theme-toggle"
         data-theme={noche ? "dark" : "light"}
-        className={cn(AMBITO_VIDRIO, "s-vidrio-boton w-10 px-0", SUPERFICIE, className)}
+        data-alto="md"
+        data-cuadrado=""
+        className={cn(AMBITO_VIDRIO, "s-vidrio-boton px-0", SUPERFICIE, className)}
       >
         <GlassSwap>{noche ? <Moon key="noche" /> : <Sun key="dia" />}</GlassSwap>
       </GlassButton>

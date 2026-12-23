@@ -7,3 +7,4 @@ export function generar(): string;
 export const CLASES_PANTALLAS: string;
 export function clasesDePantallas(): string[];
 export function moduloClases(): string;
+export function tokenDe(selector: string, propiedad: string, color: string): string | null;

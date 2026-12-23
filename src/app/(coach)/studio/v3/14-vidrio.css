@@ -12,6 +12,28 @@
 /* El selector ocupa el ancho que le da quien lo usa, como el <select> de siempre. */
 :where(.theme-studio[data-v3] .s-vidrio-caja--llena) { display: flex; width: 100%; }
 
+/* Alto de control: el de Studio, no el de la librería (que trae 40 y 48). `data-alto` lo pone el envoltorio;
+   los tokens suben solos a 48 px con dedo (R3). En el campo la librería escribe el alto en `style`: por eso
+   los `!important`. */
+.theme-studio[data-v3] .s-vidrio[data-alto="sm"], .theme-studio[data-v3] .s-vidrio [data-alto="sm"], .theme-studio[data-v3] .s-vidrio-campo--sm { --s-vidrio-alto: var(--s-h-sm); }
+.theme-studio[data-v3] .s-vidrio[data-alto="md"], .theme-studio[data-v3] .s-vidrio [data-alto="md"], .theme-studio[data-v3] .s-vidrio-campo--md { --s-vidrio-alto: var(--s-h-md); }
+.theme-studio[data-v3] .s-vidrio[data-alto="lg"], .theme-studio[data-v3] .s-vidrio [data-alto="lg"], .theme-studio[data-v3] .s-vidrio-campo--lg { --s-vidrio-alto: var(--s-h-lg); }
+.theme-studio[data-v3] .s-vidrio-boton[data-alto] { height: var(--s-vidrio-alto); }
+.theme-studio[data-v3] .s-vidrio-boton[data-cuadrado] { width: var(--s-vidrio-alto); }
+.theme-studio[data-v3] .s-vidrio-campo { height: var(--s-vidrio-alto) !important; }
+.theme-studio[data-v3] .s-vidrio-campo > button { width: var(--s-vidrio-alto) !important; height: var(--s-vidrio-alto) !important; }
+.theme-studio[data-v3] .s-vidrio-selector [data-glass-host] { height: var(--s-vidrio-alto); }
+/* Pestañas: el riel suma 4 px arriba y abajo de cada opción. */
+.theme-studio[data-v3] .s-vidrio-pestanas [role="radio"] { height: calc(var(--s-vidrio-alto) - 8px); }
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-vidrio-pestanas [role="radio"] { height: 44px; }
+}
+
+/* Menús y listas sin WebGL: la superficie de menú de Studio en lugar del blanco y el gris de la librería. */
+.theme-studio[data-v3] [data-glass-popup][data-glass-off] {
+  background: color-mix(in srgb, var(--s-surface-menu) 92%, transparent); border-color: var(--s-line);
+}
+
 /* Los botones de vidrio toman el acomodo que Studio da a `.s-btn` según dónde están (pie de diálogo,
    error de ruta, barra de acciones fija): mismas reglas, mismos cortes. */
 @media (max-width: 767px) {
@@ -138,7 +160,7 @@
    que lo nombra. Elegida: el mismo color más cargado y un anillo (antes se pintaba de negro y perdía
    justo el dato que el color daba). */
 .theme-studio[data-v3][data-glass="on"] .s-agenda-bloque {
-  padding: 7px 10px; border-radius: 14px;
+  padding: 7px 10px; border-radius: var(--s-r-md);
   border-color: color-mix(in srgb, var(--s-act) 30%, transparent);
   background: color-mix(in srgb, var(--s-act) 10%, var(--s-surface));
   color: var(--s-fg);
@@ -190,7 +212,7 @@
 .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__rot { padding: 0 0 2px; border: 0; }
 .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia {
   min-height: 104px; padding: 8px; gap: 5px;
-  border: 1px solid var(--s-line-soft); border-radius: 14px;
+  border: 1px solid var(--s-line-soft); border-radius: var(--s-r-md);
   background-color: var(--s-surface-2);
   box-shadow: inset 0 1px 0 var(--s-ag-brillo);
   transition: box-shadow var(--s-mo-efecto), background-color var(--s-mo-efecto), border-color var(--s-mo-efecto);
@@ -214,7 +236,7 @@
 .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev:not([data-actividad]) { padding-inline: 0; background: transparent; font-weight: 500; }
 @media (max-width: 767px) {
   .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes { gap: 3px; }
-  .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia { min-height: 60px; padding: 6px 2px; border-radius: 10px; }
+  .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia { min-height: 60px; padding: 6px 2px; border-radius: var(--s-r-sm); }
   .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev { padding: 0; background: transparent; }
   /* En celdas de ~45 px el rótulo «Hoy» no entra: el día ya se distingue por el círculo y el borde. */
   .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia[aria-current="date"] .s-t-sec { display: none; }

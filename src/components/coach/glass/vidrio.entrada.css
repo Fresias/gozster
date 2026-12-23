@@ -16,6 +16,8 @@
 @source "./vidrio";
 /* La hoja generada no se lee a sí misma: si no, cada corrida sumaría las clases de la anterior. */
 @source not "./vidrio/hoja.ts";
+/* Clases que la librería nombra solo en los ejemplos de sus comentarios. */
+@source not inline("bg-blue-500 bg-blue-600 bg-sky-500 text-white");
 
 /* El modo noche de Studio cuelga de la clase `.dark` de <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -23,4 +25,19 @@
 @theme {
   --font-sans: var(--s-f-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--s-f-mono), ui-monospace, Menlo, monospace;
+  /* Colores que siguen el tono de lo que hay debajo del vidrio (`data-glass-tone`), no el tema: por eso no
+     pueden ser tokens. Valen lo mismo que la tinta, el texto invertido y el error de Studio (01-tokens-base.css);
+     el resto de la paleta de la librería la traduce scripts/glass-css.mjs. */
+  --color-white: #FAFAFA;
+  --color-neutral-900: #09090B;
+  --color-neutral-800: #18181B;
+  --color-neutral-300: #D4D4D8;
+  --color-red-400: #F87171;
+  /* Radios: la escala de Studio (docs/DESIGN_SYSTEM.md, «Radios de Studio»). `md` y `xl` valen lo mismo que en
+     las pantallas; `lg`, `2xl` y `3xl` los escribe la librería. */
+  --radius-md: var(--s-r-sm);
+  --radius-lg: var(--s-r-sm);
+  --radius-xl: var(--s-r-md);
+  --radius-2xl: var(--s-r-md);
+  --radius-3xl: var(--s-r-lg);
 }

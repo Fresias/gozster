@@ -53,10 +53,12 @@ export function MenuDisparadorVidrio({
   return (
     <GlassMenuTrigger
       {...resto}
-      // Fila de 40 px (decisión de diseño): la librería trae el disparador en 48.
+      // La librería trae el disparador en 48 px: el alto sale de `data-alto`.
+      data-alto="md"
+      data-cuadrado={forma === "icono" || undefined}
       className={cn(
-        "h-10! text-sm! text-[var(--s-fg)]",
-        forma === "icono" ? "w-10 px-0!" : "px-4!",
+        "s-vidrio-boton text-sm! text-[var(--s-fg)]",
+        forma === "icono" ? "px-0!" : "px-4!",
         className,
       )}
     >

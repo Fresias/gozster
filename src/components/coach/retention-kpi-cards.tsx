@@ -59,7 +59,7 @@ export function RetentionKpiCards({
       }
     >
       {metricas.cantSinPlanEntrenamiento > 0 && (
-        <div className="s-kpi__lado s-aviso s-aviso--aviso !flex !items-center justify-between gap-3 rounded-2xl border border-warning-soft-border bg-warning-soft py-2 pl-3 pr-2">
+        <div className="s-kpi__lado s-aviso s-aviso--aviso !flex !items-center justify-between gap-3 rounded-xl border border-warning-soft-border bg-warning-soft py-2 pl-3 pr-2">
           <span className="s-t-strong text-sm font-semibold text-warning-soft-foreground">
             <span className="tabular-nums">{metricas.cantSinPlanEntrenamiento}</span> sin rutina
           </span>

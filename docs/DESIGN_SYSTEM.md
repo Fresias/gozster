@@ -164,6 +164,17 @@ La fuente de verdad es el archivo real: [`tailwind.config.ts`](../tailwind.confi
 - **Colores** (todos `hsl(var(--token))`): `border`, `border-subtle`, `input`, `ring`, `background`, `foreground`, `subtle-foreground`, `sidebar`, `popover`, `primary`, `secondary`, `destructive`, `muted`, `accent`, `card`, `surface` (+ `container`, `container-low/high/highest`), `success`, `warning`, `success-soft`, `warning-soft` (+ `strong`), `danger-soft` / `destructive-soft`, `neutral-soft`, `act-funcional`, `act-boxeo`, `rest-timer`.
 - **No existe** el color `info` (se usaba en versiones anteriores de este doc).
 - **Radios:** `sm`…`3xl` derivados de `--radius` (`0.5rem` en `:root`; `0.75rem` en `.theme-studio[data-v3]`).
+- **Radios de Studio (escala única):** cada forma tiene un solo valor, se escriba como token o como utilidad. `rounded-lg` valía 12 px en las pantallas y 8 px dentro del vidrio, y ninguno de los dos es un paso de la escala.
+
+  | Uso | px | Token (hojas) | Utilidad (TSX) |
+  |---|---|---|---|
+  | Ítem de menú, etiqueta, marca chica | 6 | `--s-r-xs` | — |
+  | Campo, celda, aviso, bloque dentro de una tarjeta | 10 | `--s-r-sm` | `rounded-md` |
+  | Tarjeta, indicador, panel, clase de la Agenda | 16 | `--s-r-md` | `rounded-xl` |
+  | Ventana, hoja inferior, menú de vidrio | 24 | `--s-r-lg` | — (la pone la hoja) |
+  | Botón, chip, pestaña, avatar | total | `--s-r-full` | `rounded-full` |
+
+  Fuera de la escala: `rounded` (4), `rounded-sm` (8), `rounded-lg` (12), `rounded-2xl` (20) y `rounded-3xl` (28). No se agregan usos nuevos: los cuenta por archivo `src/__tests__/studio-v3-radios.spec.ts`. Dentro del vidrio las utilidades de la librería ya apuntan a estos tokens (`vidrio.entrada.css`).
 - **Sombras:** `m3-1`, `m3-2`, `m3-3` en Tailwind (no `elevation-1/2`); dentro de los ámbitos de producto se usan `--a-elev-1..3` (`v7/`) y `--s-elev-1..3` (`v3/`).
 - **Spacing semántico:** `target-sm`, `target`, `target-lg`, `target-quick`, `landing-header`, `landing-chapter`.
 

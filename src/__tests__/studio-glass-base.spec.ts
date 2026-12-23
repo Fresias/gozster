@@ -12,6 +12,7 @@ import {
   clasesDePantallas,
   generar,
   moduloClases,
+  tokenDe,
 } from "../../scripts/glass-css.mjs";
 import { CABECERA, DESTINO, EN_USO } from "../../scripts/glass-vendor.mjs";
 import { AMBITO, partirSelectores, reglasCss, tokensStudioV3, leerCssStudioV3 } from "./helpers/studio-v3-css";
@@ -192,6 +193,36 @@ describe("Vidrio de Studio · Fase 0 · hoja de Tailwind v4, aparte y acotada", 
       .flatMap((r) => r.selectores)
       .filter((s) => /^(?::is\()?(?:html|body|\*)\b/.test(s));
     expect(globales).toEqual([]);
+  });
+
+  it("los colores son los tokens de Studio: de la librería solo quedan los que siguen el tono del fondo", () => {
+    expect(hoja).not.toMatch(/^\s+[\w-]+:[^;{]*#3291FF/im); // el foco azul: queda en el nombre de la clase, no en su valor
+    const fijos = reglasCss(hoja)
+      .filter((r) => !r.selectores.every((s) => /glass-tone|^:where\(\.s-vidrio\)$/.test(s)))
+      .filter((r) => /(?:^|[;{\s])(?:color|background-color|border-color|outline-color|--tw-ring-color):[^;]*(?:var\(--color-|#[0-9a-f]{3,8}\b)/i.test(r.cuerpo))
+      .map((r) => r.selectores.join(", "));
+    expect(fijos).toEqual([]);
+
+    // Los fijos valen lo mismo que los tokens de Studio.
+    const css = leerCssStudioV3();
+    const [dia, noche] = [tokensStudioV3(css, "dia"), tokensStudioV3(css, "noche")];
+    const fijo = (n: string) => new RegExp(`--color-${n}: ([^;]+);`).exec(entrada)?.[1];
+    expect(fijo("white")).toBe(noche["--s-fg"]);
+    expect(fijo("neutral-900")).toBe(dia["--s-fg"]);
+    expect(fijo("neutral-800")).toBe(noche["--s-surface"]);
+    expect(fijo("neutral-300")).toBe(noche["--s-fg-2"]);
+    expect(fijo("red-400")).toBe(noche["--s-error-fg"]);
+  });
+
+  it("traduce por lo que el color pinta y por el tema, no por su nombre", () => {
+    const NOCHE = ".x:where(.dark, .dark *)";
+    expect(tokenDe(".x", "outline-color", "#3291FF")).toBe("var(--s-fg)");
+    expect(tokenDe(".x", "background-color", "var(--color-white)")).toBe("var(--s-surface)");
+    expect(tokenDe(NOCHE, "background-color", "var(--color-white)")).toBe("var(--s-fg)");
+    expect(tokenDe(".x", "color", "var(--color-neutral-900)")).toBe("var(--s-fg)");
+    expect(tokenDe(NOCHE, "background-color", "var(--color-neutral-900)")).toBe("var(--s-surface)");
+    expect(tokenDe(NOCHE, "border-color", "var(--color-white)")).toBe("var(--s-fg)");
+    expect(tokenDe('.x[data-glass-tone="dark"]', "color", "var(--color-white)")).toBeNull();
   });
 
   it("las @property que comparte con v3 no restringen el valor (salvo las ya compatibles)", () => {
