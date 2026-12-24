@@ -184,7 +184,7 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
       expect(html).toContain("Personalizar");
       expect(html).toContain('data-testid="btn-modo-canvas"');
       expect(html).toContain('title="Personalizar"');
-      expect(html).toContain('aria-label="Personalizar el orden de las islas"');
+      expect(html).toContain('aria-label="Personalizar el orden de los paneles"');
     });
 
     it("GIVEN el modo 'Personalizar' desactivado THEN fuera de Personalizar no se renderiza asa ⠿, flechas visibles ni ícono delante del título", () => {

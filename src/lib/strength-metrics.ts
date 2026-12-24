@@ -427,9 +427,14 @@ export function generateWhatsAppReactivationUrl(params: {
   const cleanPhone = (params.phone || '').replace(/\D/g, '');
   const coach = params.coachName || 'tu Coach';
   const routine = params.routineName ? ` de "${params.routineName}"` : '';
-  const days = params.daysInactive || 7;
+  const days = params.daysInactive;
+  const saludo = `Hola ${params.studentName}! Te escribe ${coach} de GOZSter.`;
 
-  const message = `Hola ${params.studentName}! Te escribe ${coach} de GOZSter. Vi que pasaron ${days} días desde tu última sesión${routine}. ¿Cómo viene esa semana? ¿Querés que adaptemos la carga o los días para retomarlo con todo hoy?`;
+  // Los días solo se mencionan si se saben y si hubo una pausa (entrenó hoy o ayer: no hay nada que retomar).
+  const message =
+    days !== undefined && days >= 2
+      ? `${saludo} Vi que pasaron ${days} días desde tu última sesión${routine}. ¿Cómo viene esa semana? ¿Querés que adaptemos la carga o los días para retomarlo con todo hoy?`
+      : `${saludo} ¿Cómo venís con los entrenamientos? ¿Querés que ajustemos la carga o los días?`;
 
   const encodedMsg = encodeURIComponent(message);
   if (cleanPhone) {

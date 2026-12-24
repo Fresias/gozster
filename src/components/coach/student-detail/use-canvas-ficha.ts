@@ -5,7 +5,6 @@ import {
   leerCanvasLayoutEntrenador,
   parsearCanvasLayout,
 } from "@/lib/canvas-layout-entrenador";
-import type { Perfil } from "@/types/database.types";
 
 const CANVAS_LAYOUT_DEBOUNCE_MS = 800;
 
@@ -28,26 +27,26 @@ const DEFAULT_ISLAND_ORDER = [
   "activity_feed",
 ];
 
-interface CanvasRow {
-  id: string;
-  items: string[];
-  widths?: Record<string, number>;
-}
-
-const DEFAULT_CANVAS_ROWS: CanvasRow[] = [
-  { id: "row-timeline", items: ["timeline"] },
-  { id: "row-left", items: ["routine_workbench", "metricas_1rm"] },
-  { id: "row-right", items: ["salud_anamnesis", "administracion", "activity_feed"] },
-];
+/** Cómo se llama cada panel en la pantalla. */
+export const NOMBRE_PANEL: Readonly<Record<string, string>> = {
+  timeline: "Sesiones",
+  activity_feed: "Actividad",
+  routine_workbench: "Rutina",
+  metricas_1rm: "Cargas y 1RM",
+  salud_anamnesis: "Salud y molestias",
+  administracion: "Gestión administrativa",
+};
 
 /** Disposición, orden y visibilidad de las islas de la ficha, con su persistencia. */
-export function useCanvasFicha(alumno: Perfil) {
+export function useCanvasFicha(viewerId: string | null) {
   "use no memo"; // Igual que la ficha antes de partirla: sin React Compiler.
 
   // Canvas State & Persistence v2 (GOZS-395 / Issue #355 / Página 5 PDF)
-  const coachId = (alumno as any).entrenador_id || (alumno as any).coach_id || "default";
-  const storageKeyV1 = `gozster_canvas_layout_${coachId}`;
-  const storageKeyV2 = `gozster_canvas_layout_v2_${coachId}`;
+  // La disposición es de quien mira la ficha, no del entrenador del alumno: con otra clave, dos personas en el
+  // mismo navegador se veían (y se subían) el orden de la otra. Sin sesión (demo) queda en «default».
+  const duenio = viewerId ?? "default";
+  const storageKeyV1 = `gozster_canvas_layout_${duenio}`;
+  const storageKeyV2 = `gozster_canvas_layout_v2_${duenio}`;
 
   const [isPersonalizing, setIsPersonalizing] = React.useState(false);
 
@@ -57,36 +56,6 @@ export function useCanvasFicha(alumno: Perfil) {
   }, []);
 
   const [layoutColumns, setLayoutColumns] = React.useState<LayoutColumns>(DEFAULT_LAYOUT_COLUMNS_V2);
-
-  const canvasRows = React.useMemo<CanvasRow[]>(() => [
-    { id: "row-timeline", items: ["timeline"] },
-    { id: "row-left", items: layoutColumns.left },
-    { id: "row-right", items: layoutColumns.right },
-  ], [layoutColumns]);
-
-  const setCanvasRows = React.useCallback((rowsOrUpdater: CanvasRow[] | ((prev: CanvasRow[]) => CanvasRow[])) => {
-    if (typeof rowsOrUpdater === "function") {
-      const nextRows = rowsOrUpdater(canvasRows);
-      const leftRow = nextRows.find((r) => r.id === "row-left" || r.id.includes("left"));
-      const rightRow = nextRows.find((r) => r.id === "row-right" || r.id.includes("right"));
-      setLayoutColumns({
-        left: leftRow ? leftRow.items : DEFAULT_LAYOUT_COLUMNS_V2.left,
-        right: rightRow ? rightRow.items : DEFAULT_LAYOUT_COLUMNS_V2.right,
-      });
-    } else {
-      const leftRow = rowsOrUpdater.find((r) => r.id === "row-left" || r.id.includes("left"));
-      const rightRow = rowsOrUpdater.find((r) => r.id === "row-right" || r.id.includes("right"));
-      setLayoutColumns({
-        left: leftRow ? leftRow.items : DEFAULT_LAYOUT_COLUMNS_V2.left,
-        right: rightRow ? rightRow.items : DEFAULT_LAYOUT_COLUMNS_V2.right,
-      });
-    }
-  }, [canvasRows]);
-
-  const islandOrder = React.useMemo(
-    () => ["timeline", ...layoutColumns.left, ...layoutColumns.right],
-    [layoutColumns]
-  );
 
   const [collapsedIslands, setCollapsedIslands] = React.useState<Record<string, boolean>>({
     timeline: false,
@@ -131,17 +100,11 @@ export function useCanvasFicha(alumno: Perfil) {
 
   const saveLayoutToStorage = React.useCallback(
     (
-      columnsOrRows: LayoutColumns | CanvasRow[],
+      cols: LayoutColumns,
       collapsed: Record<string, boolean>,
       feedRail: boolean,
       visible?: Record<string, boolean>
     ) => {
-      const cols: LayoutColumns = Array.isArray(columnsOrRows)
-        ? {
-            left: columnsOrRows.find((r) => r.id === "row-left")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.left,
-            right: columnsOrRows.find((r) => r.id === "row-right")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.right,
-          }
-        : columnsOrRows;
       const payload: CanvasLayoutV2 = {
         version: 2,
         leftColumn: cols.left,
@@ -198,7 +161,7 @@ export function useCanvasFicha(alumno: Perfil) {
       visible: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, true])),
       feedRail: false,
     });
-    announce("Disposición de islas restablecida al layout v2 predeterminado");
+    announce("Orden de los paneles restablecido");
   };
 
   const [isFeedRailCollapsed, setIsFeedRailCollapsed] = React.useState(false);
@@ -320,7 +283,7 @@ export function useCanvasFicha(alumno: Perfil) {
           nextLeft[idx] = temp;
           const next = { ...prev, left: nextLeft };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia arriba`);
+          announce(`Panel ${NOMBRE_PANEL[id] ?? ""} movido hacia arriba`);
           return next;
         }
         return prev;
@@ -334,7 +297,7 @@ export function useCanvasFicha(alumno: Perfil) {
           nextRight[idx] = temp;
           const next = { ...prev, right: nextRight };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia arriba`);
+          announce(`Panel ${NOMBRE_PANEL[id] ?? ""} movido hacia arriba`);
           return next;
         }
         return prev;
@@ -354,7 +317,7 @@ export function useCanvasFicha(alumno: Perfil) {
           nextLeft[idx] = temp;
           const next = { ...prev, left: nextLeft };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia abajo`);
+          announce(`Panel ${NOMBRE_PANEL[id] ?? ""} movido hacia abajo`);
           return next;
         }
         return prev;
@@ -368,7 +331,7 @@ export function useCanvasFicha(alumno: Perfil) {
           nextRight[idx] = temp;
           const next = { ...prev, right: nextRight };
           saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia abajo`);
+          announce(`Panel ${NOMBRE_PANEL[id] ?? ""} movido hacia abajo`);
           return next;
         }
         return prev;
@@ -384,7 +347,7 @@ export function useCanvasFicha(alumno: Perfil) {
         const nextLeft = [...prev.left, id];
         const next = { left: nextLeft, right: nextRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${id} movido a la columna izquierda`);
+        announce(`Panel ${NOMBRE_PANEL[id] ?? ""} movido a la columna izquierda`);
         return next;
       }
       return prev;
@@ -398,7 +361,7 @@ export function useCanvasFicha(alumno: Perfil) {
         const nextRight = [...prev.right, id];
         const next = { left: nextLeft, right: nextRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${id} movido a la columna derecha`);
+        announce(`Panel ${NOMBRE_PANEL[id] ?? ""} movido a la columna derecha`);
         return next;
       }
       return prev;
@@ -406,7 +369,7 @@ export function useCanvasFicha(alumno: Perfil) {
   };
 
   const separateIslandToOwnRow = (id: string) => {
-    announce(`Panel ${id} expandido a ancho completo`);
+    announce(`Panel ${NOMBRE_PANEL[id] ?? ""} expandido a ancho completo`);
   };
 
   const resizeIslandWidth = (id: string, delta: number) => {
@@ -417,7 +380,7 @@ export function useCanvasFicha(alumno: Perfil) {
     setVisibleIslands((prev) => {
       const next = { ...prev, [id]: !prev[id] };
       saveLayoutToStorage(layoutColumns, collapsedIslands, isFeedRailCollapsed, next);
-      announce(`Panel ${id} ${next[id] ? "visible" : "oculto"}`);
+      announce(`Panel ${NOMBRE_PANEL[id] ?? ""} ${next[id] ? "visible" : "oculto"}`);
       return next;
     });
   };
@@ -426,7 +389,7 @@ export function useCanvasFicha(alumno: Perfil) {
     setCollapsedIslands((prev) => {
       const next = { ...prev, [id]: !prev[id] };
       saveLayoutToStorage(layoutColumns, next, isFeedRailCollapsed);
-      announce(`Panel ${id} ${next[id] ? "colapsado" : "expandido"}`);
+      announce(`Panel ${NOMBRE_PANEL[id] ?? ""} ${next[id] ? "colapsado" : "expandido"}`);
       return next;
     });
   };
@@ -435,7 +398,7 @@ export function useCanvasFicha(alumno: Perfil) {
     setIsFeedRailCollapsed((prev) => {
       const next = !prev;
       saveLayoutToStorage(layoutColumns, collapsedIslands, next);
-      announce(`Riel lateral de bitácora ${next ? "colapsado" : "expandido"}`);
+      announce(`Panel Actividad ${next ? "plegado al costado" : "expandido"}`);
       return next;
     });
   };
@@ -479,7 +442,7 @@ export function useCanvasFicha(alumno: Perfil) {
         nextLeft.splice(tIdx + 1, 0, sourceId);
         const next = { left: nextLeft, right: cleanRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${sourceId} movido en columna izquierda`);
+        announce(`Panel ${NOMBRE_PANEL[sourceId] ?? ""} movido en columna izquierda`);
         return next;
       }
 
@@ -489,7 +452,7 @@ export function useCanvasFicha(alumno: Perfil) {
         nextRight.splice(tIdx + 1, 0, sourceId);
         const next = { left: cleanLeft, right: nextRight };
         saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${sourceId} movido en columna derecha`);
+        announce(`Panel ${NOMBRE_PANEL[sourceId] ?? ""} movido en columna derecha`);
         return next;
       }
 
@@ -510,7 +473,7 @@ export function useCanvasFicha(alumno: Perfil) {
       administracion: true,
     };
     setVisibleIslands(allVisible);
-    saveLayoutToStorage(canvasRows, collapsedIslands, isFeedRailCollapsed, allVisible);
+    saveLayoutToStorage(layoutColumns, collapsedIslands, isFeedRailCollapsed, allVisible);
   };
 
   /** Lo que toda isla recibe del canvas: plegado, arrastre, movimiento y ancho. */

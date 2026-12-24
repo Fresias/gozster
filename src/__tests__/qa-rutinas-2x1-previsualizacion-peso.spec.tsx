@@ -87,7 +87,7 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
 
       // Banner superior con el texto exacto requerido
       expect(html).toContain('data-testid="banner-modo-entrenador"');
-      expect(html).toContain("Vista previa de");
+      expect(html).toContain("Ver como alumno");
       expect(html).toContain("Alumno Sintetico 1");
       expect(html).toContain("Volver a Studio");
       expect(html).toContain('data-testid="return-to-studio-btn"');

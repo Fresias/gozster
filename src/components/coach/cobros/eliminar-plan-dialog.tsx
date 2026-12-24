@@ -12,7 +12,7 @@ export function EliminarPlanDialog({ eliminacion }: { eliminacion: EliminacionPl
       open={abierto}
       onOpenChange={(sigueAbierto) => !sigueAbierto && cerrar()}
       forceMount
-      title={plan ? `¿Estás seguro de eliminar el plan ${plan.nombre}?` : "¿Estás seguro de eliminar el plan?"}
+      title={plan ? `¿Eliminar el plan «${plan.nombre}»?` : "¿Eliminar el plan?"}
       titleId="eliminar-plan-titulo"
       description={
         tieneAlumnosActivos

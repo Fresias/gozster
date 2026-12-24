@@ -4,12 +4,12 @@ import * as path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
 import { crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
-import { diasSinPR, estaEstancado } from "@/lib/estancamiento";
+import { diasSinPR, estaEstancado } from "./helpers/estancamiento";
 import type { SerieHistorica } from "@/lib/historial-ejercicio";
 import { fetchAlumnosEstancados } from "@/services/alumnos-service";
 
 // GOZS-1256: «estancados» pasa de paginar registro_series en JS a una RPC agregada
-// SECURITY INVOKER. Paridad con src/lib/estancamiento.ts sobre el mismo fixture y RLS.
+// SECURITY INVOKER. Paridad con helpers/estancamiento.ts sobre el mismo fixture y RLS.
 
 const MIGRACION = "20261208010000_rpc_obtener_alumnos_estancados.sql";
 

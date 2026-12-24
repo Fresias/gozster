@@ -15,6 +15,7 @@ import type { FichaFinanzas } from "@/components/coach/student-detail/use-ficha-
 import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
 import { Badge } from "@/components/ui/badge";
 import { LayoutGrid, MessageSquare, MoreHorizontal } from "@/components/ui/icons";
+import { diasCalendarioAr } from "@/lib/fechas-ar";
 import { generateWhatsAppReactivationUrl } from "@/lib/strength-metrics";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
@@ -23,6 +24,7 @@ interface CabeceraFichaProps
     StudentDetailProps,
     | "alumno"
     | "rutinaActiva"
+    | "historialCargas"
     | "isOffline"
     | "onBack"
     | "onTabChange"
@@ -46,10 +48,22 @@ interface CabeceraFichaProps
   setDarDeBajaAbierto: (abierto: boolean) => void;
 }
 
+/** Días desde la última sesión real: la más nueva entre la del perfil y las cargadas. Sin ninguna, no hay dato. */
+function diasDesdeUltimaSesion(
+  alumno: StudentDetailProps["alumno"],
+  historialCargas: StudentDetailProps["historialCargas"],
+): number | undefined {
+  const dias = [alumno.ultimo_entreno_at, ...(historialCargas ?? []).map((e) => e.sesion.fecha)]
+    .map((fecha) => diasCalendarioAr(fecha))
+    .filter((d): d is number => d !== null && d >= 0);
+  return dias.length > 0 ? Math.min(...dias) : undefined;
+}
+
 /** Identidad del alumno, acciones principales y menú «Más». */
 export function CabeceraFicha({
   alumno,
   rutinaActiva,
+  historialCargas,
   isOffline,
   onBack,
   onTabChange,
@@ -114,8 +128,7 @@ export function CabeceraFicha({
   const whatsappUrl = generateWhatsAppReactivationUrl({
     phone: alumno.telefono,
     studentName: alumno.nombre_completo,
-    daysInactive: rutinaActiva ? 4 : 8,
-    routineName: rutinaActiva?.nombre,
+    daysInactive: diasDesdeUltimaSesion(alumno, historialCargas),
   });
 
   return (
@@ -185,7 +198,7 @@ export function CabeceraFicha({
           data-testid="btn-modo-canvas"
           data-personalizar="true"
           aria-pressed={isPersonalizing}
-          aria-label="Personalizar el orden de las islas"
+          aria-label="Personalizar el orden de los paneles"
           title="Personalizar"
         >
           <LayoutGrid className="s-ic s-ic-16" aria-hidden="true" />
@@ -243,7 +256,7 @@ export function CabeceraFicha({
               className="cursor-pointer"
             >
               <span>
-                Configurar islas ({Object.values(visibleIslands).filter(Boolean).length}/6)
+                Personalizar paneles ({Object.values(visibleIslands).filter(Boolean).length}/6)
               </span>
             </StudioMenuItem>
             <StudioMenuItem

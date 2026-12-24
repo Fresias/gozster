@@ -228,7 +228,7 @@ export function StudentDetail({
     fechaFinReal,
     montoReal,
   } = finanzas;
-  const canvas = useCanvasFicha(alumno);
+  const canvas = useCanvasFicha(currentUserId);
 
   // GOZS-1374: «Editar perfil» abre la hoja propia salvo que el padre inyecte otra acción.
   const [editarPerfilAbierto, setEditarPerfilAbierto] = React.useState(false);
@@ -249,6 +249,8 @@ export function StudentDetail({
     return historialCargas && historialCargas.length > 0 ? historialCargas : [];
   }, [historialCargas]);
 
+  // La ficha trae solo las últimas sesiones; el resto llega por páginas (el mismo cursor de «Cargas históricas»).
+  const paginasHistorial = useCoachStudioStore((s) => s.fichaAlumno[alumno.id]);
   const activityFeedItems = React.useMemo<ActivityFeedItem[]>(
     () => armarActividadFicha(effectiveHistorialCargas, chatActivePainAlert),
     [effectiveHistorialCargas, chatActivePainAlert],
@@ -347,6 +349,10 @@ export function StudentDetail({
             isRailCollapsed={canvas.isFeedRailCollapsed}
             onToggleRail={canvas.toggleFeedRail}
             items={activityFeedItems}
+            hayMas={Boolean(paginasHistorial?.siguiente)}
+            cargandoMas={paginasHistorial?.cargandoMas === true}
+            errorMas={paginasHistorial?.errorMas === true}
+            onCargarMas={() => void useCoachStudioStore.getState().cargarMasHistorial(alumno.id)}
           />
         );
 
@@ -561,6 +567,7 @@ export function StudentDetail({
       <CabeceraFicha
         alumno={alumno}
         rutinaActiva={rutinaActiva}
+        historialCargas={historialCargas}
         isOffline={isOffline}
         onBack={onBack}
         onTabChange={onTabChange}
@@ -626,12 +633,12 @@ export function StudentDetail({
       {canvas.isPersonalizing && (
         <div
           data-testid="banner-modo-canvas"
-          className="flex items-center justify-between s-bloque border border-primary bg-accent s-t-sec"
+          className="flex flex-wrap items-center justify-between gap-3 s-bloque border border-primary bg-accent s-t-sec"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
             <Settings className="s-ic s-ic-16" aria-hidden="true" />
             <span>
-              <strong>Estás personalizando la ficha.</strong> Arrastrá los paneles desde su asa para reordenarlos o usá el botón de colapsar para achicarlos. La disposición se guarda automáticamente en este dispositivo.
+              <strong>Estás personalizando la ficha.</strong> Arrastrá los paneles desde su asa o achicalos con el botón de colapsar. Se guarda solo en tu cuenta, para todas las fichas.
             </span>
           </div>
           <div className="flex items-center gap-2">

@@ -272,8 +272,8 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
       expect(viewContent).toContain("<CuotaBadge\n              estado={estadoVisible}");
       expect(viewContent).toContain('role="status"');
 
-      // Vigencia: micro-pill pura
-      expect(viewContent).toContain("h-2.5 w-10 rounded-full");
+      // Vigencia: el detalle sale de la fecha de la rutina
+      expect(viewContent).toContain("getRutinaVigenciaInfo(planConFechas)");
 
       // Actividad: dot puro de 12px
       expect(viewContent).toContain("recenciaDotColor");

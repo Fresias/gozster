@@ -25,7 +25,7 @@ import { estaDeBaja, formatearFechaBaja } from "@/lib/baja-alumno";
 import { etiquetaNivelDolor, nivelDesdeEva, tonoNivelDolor, type DolorActivo } from "@/lib/dolor";
 import { esEntrenadorDeApoyo } from "@/lib/entrenador-apoyo";
 import { estadoCuotaDe, type EstadoCuota } from "@/lib/estado-cuota";
-import type { EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
+import { DIAS_POR_VENCER, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import { diasCalendarioAr, etiquetaRecenciaEntrenoAr, fechaCorta } from "@/lib/fechas-ar";
 import { derivarBadgePlan } from "@/lib/planes";
 import { getRutinaVigenciaInfo } from "@/lib/rutina-vigencia";
@@ -185,7 +185,7 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
         let cuotaTooltip = isAlDia
           ? "Cuota al día"
           : isPendiente
-          ? "Vence en 3 días o menos"
+          ? `Vence en ${DIAS_POR_VENCER} días o menos`
           : "Cuota vencida o inactiva";
 
         if (usaFuenteComercial) {
@@ -206,7 +206,7 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
         } else if (alumno.fecha_vencimiento_cuota) {
           const diasAtraso = diasCalendarioAr(alumno.fecha_vencimiento_cuota);
           const diffDays = diasAtraso === null ? 0 : -diasAtraso;
-          if (diffDays > 3) {
+          if (diffDays > DIAS_POR_VENCER) {
             isPendiente = false;
             cuotaTooltip = `Cuota al día (vence en ${diffDays} días)`;
           } else if (diffDays >= 0) {
@@ -221,12 +221,6 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
             cuotaTooltip = `Cuota vencida hace ${diasVencida} ${diasVencida === 1 ? "día" : "días"}`;
           }
         }
-
-        const cuotaDotColor = isAlDia
-          ? "border-success-soft-border text-success-soft-foreground"
-          : isPendiente
-          ? "border-warning-soft-border text-warning-soft-foreground"
-          : "border-danger-soft-border text-danger-soft-foreground";
 
         const contratacionesAlumno = c.contratacionesDe?.(alumno.id) ?? [];
         const badgesPlanes = contratacionesAlumno.map((contratacion) => {
@@ -267,7 +261,6 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
 
         return (
           <div className="flex flex-col items-start gap-1" data-testid="columna-cuota-actividad">
-            <span className={`hidden ${cuotaDotColor}`} aria-hidden="true" />
             <CuotaBadge
               estado={estadoVisible}
               title={cuotaTooltip}
@@ -305,7 +298,6 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
         // La fila de vista_alumnos trae solo id y nombre: sin fechas no hay vigencia que calcular.
         const planConFechas = planActivo && "alumno_id" in planActivo ? planActivo : null;
         const vigenciaInfo = getRutinaVigenciaInfo(planConFechas);
-        const rutinaPillColor = vigenciaInfo.pillColorClass;
         const rutinaTooltip = planActivo && !planConFechas ? "Rutina vigente: " + planActivo.nombre : vigenciaInfo.tooltip;
         const nombrePlan = planActivo ? planActivo.nombre : "Sin rutina";
         const diasRestantes = (vigenciaInfo as any).diasRestantes ?? null;
@@ -314,10 +306,6 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
         return (
           <div className="flex flex-col gap-0.5 text-left" title={rutinaTooltip} aria-label={rutinaTooltip}>
             {/* Vigencia Rutina micro-barra oculta para compatibilidad con suite coach-studio-v2-ui */}
-            <span
-              className={`hidden h-2.5 w-10 rounded-full ${rutinaPillColor}`}
-              aria-hidden="true"
-            />
             <span className={planActivo ? "text-sm text-foreground block truncate" : "text-sm text-subtle-foreground select-none"}>
               {nombrePlan}
             </span>

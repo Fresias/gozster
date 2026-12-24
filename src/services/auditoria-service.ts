@@ -96,10 +96,18 @@ export function normalizarFiltroAuditoria(params: { entidad?: string; accion?: s
 const MAX_CAMPOS = 6;
 const MAX_LARGO_VALOR = 60;
 
-function comoTexto(valor: Json | undefined): string {
+/** Lo que se lee cuando un id no está entre lo ya cargado (por ejemplo, alguien que ya no está en el equipo). */
+export const SIN_NOMBRE = "Nombre no disponible";
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+/** Nombre de cada persona, rutina o ejercicio por su id. */
+export type NombresPorId = ReadonlyMap<string, string>;
+
+function comoTexto(campo: string, valor: Json | undefined, nombres: NombresPorId): string {
   if (valor === undefined || valor === null) return "—";
+  if (typeof valor === "string" && /_(?:id|por)$/i.test(campo)) return nombres.get(valor) ?? SIN_NOMBRE;
   if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2}))?$/.test(valor)) return fechaHora(valor);
-  const texto = typeof valor === "string" ? valor : JSON.stringify(valor);
+  const texto = (typeof valor === "string" ? valor : JSON.stringify(valor)).replace(UUID, (id) => nombres.get(id) ?? SIN_NOMBRE);
   return texto.length > MAX_LARGO_VALOR ? `${texto.slice(0, MAX_LARGO_VALOR - 1)}…` : texto;
 }
 
@@ -107,15 +115,18 @@ function comoObjeto(valor: Json | null): Record<string, Json | undefined> {
   return valor && typeof valor === "object" && !Array.isArray(valor) ? valor : {};
 }
 
-/** Resumen acotado de los campos que cambiaron entre `valores_anteriores` y `valores_nuevos`. */
-export function resumirCambio(anteriores: Json | null, nuevos: Json | null): CampoCambiado[] {
+/**
+ * Resumen acotado de los campos que cambiaron entre `valores_anteriores` y `valores_nuevos`. Los ids se escriben
+ * con su nombre y el `id` de la propia fila no se muestra: no le dice nada al coach.
+ */
+export function resumirCambio(anteriores: Json | null, nuevos: Json | null, nombres: NombresPorId = new Map()): CampoCambiado[] {
   const antes = comoObjeto(anteriores);
   const despues = comoObjeto(nuevos);
   const campos = Array.from(new Set([...Object.keys(antes), ...Object.keys(despues)]));
   return campos
-    .filter((campo) => JSON.stringify(antes[campo] ?? null) !== JSON.stringify(despues[campo] ?? null))
+    .filter((campo) => campo !== "id" && JSON.stringify(antes[campo] ?? null) !== JSON.stringify(despues[campo] ?? null))
     .slice(0, MAX_CAMPOS)
-    .map((campo) => ({ campo, antes: comoTexto(antes[campo]), despues: comoTexto(despues[campo]) }));
+    .map((campo) => ({ campo, antes: comoTexto(campo, antes[campo], nombres), despues: comoTexto(campo, despues[campo], nombres) }));
 }
 
 /** Nombre legible de un campo para el coach: sin sufijo `_id`, sin guiones bajos, en mayúscula de oración. */

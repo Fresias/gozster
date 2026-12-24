@@ -325,7 +325,7 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
 
       const conv = chatStore.getConversation(unknownId);
       expect(conv.alumno_id).toBe(unknownId);
-      expect(conv.alumno_nombre).toBe("Atleta");
+      expect(conv.alumno_nombre).toBe("Alumno");
       expect(conv.mensajes).toEqual([]);
 
       const customConv = chatStore.getConversation(
@@ -535,6 +535,24 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
       expect(useCoachStudioStore.getState().isChatOpen).toBe(true);
       expect(useCoachStudioStore.getState().chatAlumnoId).toBe(targetAlumnoId);
       expect(useChatStore.getState().alumnoConversacionId).toBe(targetAlumnoId);
+    });
+  });
+});
+
+describe("Chat · nombre de respaldo guardado por una versión anterior", () => {
+  it("«Atleta» pasa a «Alumno» y los nombres reales quedan igual", () => {
+    const migrar = useChatStore.persist.getOptions().migrate!;
+    const antes = {
+      conversations: {
+        a: { alumno_nombre: "Atleta", mensajes: [{ remitente_nombre: "Atleta", contenido: "Atleta" }] },
+        b: { alumno_nombre: "Ana Paz", mensajes: [] },
+      },
+    };
+    expect(migrar(antes, 0)).toEqual({
+      conversations: {
+        a: { alumno_nombre: "Alumno", mensajes: [{ remitente_nombre: "Alumno", contenido: "Atleta" }] },
+        b: { alumno_nombre: "Ana Paz", mensajes: [] },
+      },
     });
   });
 });

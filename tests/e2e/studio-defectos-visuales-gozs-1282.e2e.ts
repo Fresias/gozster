@@ -130,7 +130,7 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
     }
     // Barra superior con el nombre de la sección y una sola miga (ninguna dentro de la página).
     await expect(page.locator("header.s-cab--escritorio .s-cab__titulo")).toHaveText("Cobros");
-    await expect(page.locator("main nav[aria-label='Breadcrumb']")).toHaveCount(0);
+    await expect(page.locator("main nav[aria-label='Ruta de navegación']")).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Cobros" })).toBeVisible();
   });
 });

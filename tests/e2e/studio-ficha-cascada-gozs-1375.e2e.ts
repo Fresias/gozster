@@ -221,7 +221,7 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     );
 
     const m = await medir(page, () =>
-      page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click(),
+      page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click(),
     );
     await expect(page.getByTestId("alumnos-directory")).toBeVisible();
     expect(m.tipos).toEqual(["ficha-sale"]);

@@ -9,7 +9,7 @@ import { Plus } from "@/components/ui/icons-iniciales";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
-import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
+import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA, tomarScrollAlumnos } from "@/lib/ficha-en-url";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
 import {
   cuentaPorVencer,
@@ -140,6 +140,13 @@ export function GestionAlumnos({
   React.useEffect(() => {
     if (faltanFilas) cargarMas();
   }, [faltanFilas, cargarMas]);
+
+  // Al volver de una ficha, la lista queda donde estaba: recién con sus filas hay alto para desplazarse.
+  const listaCompleta = !cargando && !faltanFilas;
+  React.useLayoutEffect(() => {
+    const y = listaCompleta ? tomarScrollAlumnos() : null;
+    if (y !== null) window.scrollTo(0, y);
+  }, [listaCompleta]);
 
   // Los dolores ya viajan en `sync_studio`: acá no se piden.
   const dolorSync = useInicioStudioSync((s) => (s.userId === userId ? s.dolorActivo : null)) as DolorActivo[] | null;

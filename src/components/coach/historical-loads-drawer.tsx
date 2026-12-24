@@ -7,6 +7,7 @@ import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { StudioButton } from "@/components/coach/glass";
 import {
   calculateBlockVolume,
@@ -443,16 +444,12 @@ export function HistoricalLoadsDrawer({
           {historial && historial.length > 0 && hayMasSesiones && (
             <div ref={centinelaRef} data-testid="cargas-historicas-mas" className="py-2 text-center">
               {errorMas ? (
-                <div role="alert" className="s-t-sec space-y-2 text-danger-soft-foreground">
-                  <p className="m-0">No pudimos traer más sesiones.</p>
-                  <StudioButton
-                    variant="outline"
-                    size="sm"
-                    onClick={() => alumnoId && void useCoachStudioStore.getState().cargarMasHistorial(alumnoId)}
-                  >
-                    Reintentar
-                  </StudioButton>
-                </div>
+                <ErrorSeccion
+                  className="text-left"
+                  titulo="No pudimos traer más sesiones."
+                  detalle={null}
+                  onReintentar={() => alumnoId && void useCoachStudioStore.getState().cargarMasHistorial(alumnoId)}
+                />
               ) : (
                 <p role="status" className="s-t-sec m-0 text-muted-foreground">
                   {cargandoMas ? "Cargando más sesiones…" : "Deslizá para ver sesiones anteriores"}

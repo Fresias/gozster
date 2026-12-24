@@ -102,7 +102,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       // Canvas contenedor presente
       expect(html).toContain('data-testid="student-detail-modular-canvas"');
       expect(html).toContain('data-testid="btn-modo-canvas"');
-      expect(html).toContain('aria-label="Personalizar el orden de las islas"');
+      expect(html).toContain('aria-label="Personalizar el orden de los paneles"');
 
       // «Últimas sesiones» vive en la pestaña Registros, con sus nodos cronológicos
       expect(html).toContain('data-testid="isla-timeline-ribbon"');
@@ -293,7 +293,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(source).toContain("gozster_canvas_layout_");
       expect(source).toContain("localStorage.setItem");
       expect(source).toContain("localStorage.getItem");
-      expect(source).toContain("islandOrder");
+      expect(source).toContain("layoutColumns");
       expect(source).toContain("collapsedIslands");
       expect(source).toContain("handleDrop");
       expect(source).toContain("data-testid=\"student-detail-modular-canvas\"");
@@ -397,9 +397,9 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       );
 
       expect(html).toContain('data-testid="btn-configurar-islas"');
-      expect(html).toContain("Configurar islas");
+      expect(html).toContain("Personalizar paneles");
       expect(html).toContain('data-testid="collapse-btn-timeline"');
-      expect(html).toContain('aria-label="Colapsar isla Últimas sesiones"');
+      expect(html).toContain('aria-label="Colapsar panel Últimas sesiones"');
     });
   });
 
@@ -422,12 +422,10 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
   });
 
   describe("Criterio 13: Canvas por Filas con Ancho 100% por Defecto, Split 50/50 y Resize Horizontal", () => {
-    it("student-detail.tsx implementa canvasRows con soporte de filas independientes y resize adaptable", () => {
+    it("la ficha implementa dos columnas con paneles que cambian de columna y de ancho", () => {
       const source = fuenteFicha();
 
-      // Verificación del modelo de filas CanvasRow
-      expect(source).toContain("DEFAULT_CANVAS_ROWS");
-      expect(source).toContain("canvasRows");
+      expect(source).toContain("DEFAULT_LAYOUT_COLUMNS_V2");
       expect(source).toContain("resizeIslandWidth");
       expect(source).toContain("separateIslandToOwnRow");
       expect(source).toContain("moveIslandLeft");

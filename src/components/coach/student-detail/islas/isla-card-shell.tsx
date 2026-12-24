@@ -120,9 +120,9 @@ export function IslaCardShell({
             <IconButton
               variant="ghost"
               size="sm"
-              aria-label={`Arrastrar isla ${title}`}
+              aria-label={`Arrastrar panel ${title}`}
               data-testid={`drag-handle-${id}`}
-              title="Arrastrar isla o usar flechas del teclado para reordenar"
+              title="Arrastrá el panel o usá las flechas del teclado para reordenarlo"
               onKeyDown={handleHandleKeyDown}
               className="shrink-0"
             >
@@ -140,11 +140,11 @@ export function IslaCardShell({
             variant="ghost"
             size="sm"
             onClick={onToggleCollapse}
-            aria-label={isCollapsed ? `Expandir isla ${title}` : `Colapsar isla ${title}`}
+            aria-label={isCollapsed ? `Expandir panel ${title}` : `Colapsar panel ${title}`}
             aria-expanded={!isCollapsed}
             data-testid={`collapse-btn-${id}`}
             data-discreto={!isCollapsed && !isCanvasMode}
-            title={isCollapsed ? "Expandir isla" : "Colapsar isla"}
+            title={isCollapsed ? "Expandir panel" : "Colapsar panel"}
             className="s-isla-plegar shrink-0"
           >
             <ChevronDown
