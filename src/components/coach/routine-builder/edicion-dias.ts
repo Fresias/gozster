@@ -1,3 +1,4 @@
+import type { ItemSuperserie } from "@/lib/superseries";
 import type { Ejercicio } from "@/types/database.types";
 import type { BuilderDay, BuilderExercise } from "./constructor-tipos";
 
@@ -82,4 +83,34 @@ export function conSeries(days: BuilderDay[], diaIdx: number, exId: string, valu
       ejercicios: d.ejercicios.map((e) => (e.id === exId ? { ...e, series: value } : e)),
     };
   });
+}
+
+const grupoDe = (e: ItemSuperserie) => (e.es_superserie ? e.grupo_superserie : null);
+
+/**
+ * Lleva `exId` al lugar de `destinoId` (arrastrar y soltar): al bajar queda después; al subir, antes.
+ * Ninguna superserie se parte, para que lo que se ve sea lo que se guarda: dentro de la suya el ejercicio se
+ * reordena, fuera de ella viaja la superserie entera, y una ajena se salta completa.
+ */
+export function llevarEjercicioA<T extends ItemSuperserie & { id: string }>(
+  lista: T[],
+  exId: string,
+  destinoId: string,
+): T[] {
+  const origen = lista.findIndex((e) => e.id === exId);
+  const destino = lista.findIndex((e) => e.id === destinoId);
+  if (origen < 0 || destino < 0 || origen === destino) return lista;
+  const grupo = grupoDe(lista[origen]!);
+  const grupoDestino = grupoDe(lista[destino]!);
+  const enSuGrupo = grupo !== null && grupo === grupoDestino;
+  const viajan = grupo === null || enSuGrupo ? [lista[origen]!] : lista.filter((e) => grupoDe(e) === grupo);
+  const resto = lista.filter((e) => !viajan.includes(e));
+
+  const paso = destino > origen ? 1 : -1;
+  let pos = resto.findIndex((e) => e.id === destinoId);
+  if (!enSuGrupo && grupoDestino !== null) {
+    while (resto[pos + paso] && grupoDe(resto[pos + paso]!) === grupoDestino) pos += paso;
+  }
+  resto.splice(paso === 1 ? pos + 1 : pos, 0, ...viajan);
+  return resto;
 }

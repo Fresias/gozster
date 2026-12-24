@@ -13,6 +13,8 @@ interface ArmazonDeSeccion {
   titulo?: string;
   descripcion?: string;
   indicadores?: number;
+  /** Página de servidor con su propio límite: el esqueleto del límite y el de la sección son uno solo, sin corte. */
+  sinMarcador?: boolean;
 }
 
 function Respaldo({ titulo, descripcion, indicadores }: ArmazonDeSeccion) {
@@ -24,18 +26,18 @@ function Respaldo({ titulo, descripcion, indicadores }: ArmazonDeSeccion) {
  * GOZS-1299: base compartida de las secciones de Studio que esperan el dataset del layout.
  * Cada sección vive en su propio módulo para que ninguna ruta arrastre el JS de las otras tres.
  */
-export function ConDatos({ children, ...armazon }: ArmazonDeSeccion & { children: React.ReactNode }) {
+export function ConDatos({ children, sinMarcador, ...armazon }: ArmazonDeSeccion & { children: React.ReactNode }) {
   return (
-    <ConDatosStudio respaldo={<Respaldo {...armazon} />} esperarDatos>
+    <ConDatosStudio respaldo={<Respaldo {...armazon} />} esperarDatos sinMarcador={sinMarcador}>
       {children}
     </ConDatosStudio>
   );
 }
 
 /** Límite de carga para páginas de servidor con `<Suspense>` propio (sin bloquear Server Components). */
-export function ConDatosServidor({ children, ...armazon }: ArmazonDeSeccion & { children: React.ReactNode }) {
+export function ConDatosServidor({ children, sinMarcador, ...armazon }: ArmazonDeSeccion & { children: React.ReactNode }) {
   return (
-    <ConDatosStudio respaldo={<Respaldo {...armazon} />} esperarDatos={false}>
+    <ConDatosStudio respaldo={<Respaldo {...armazon} />} esperarDatos={false} sinMarcador={sinMarcador}>
       {children}
     </ConDatosStudio>
   );

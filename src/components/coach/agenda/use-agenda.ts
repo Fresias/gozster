@@ -7,6 +7,7 @@ import { cambiarPanel, PANEL_AL_LADO } from "@/lib/transicion-panel";
 import { useCargaAgenda } from "./use-carga-agenda";
 import type { DatosAgenda } from "./use-datos-agenda";
 import { useFeriadosAgenda } from "./use-feriados-agenda";
+import { useReloj } from "./use-reloj";
 
 interface OpcionesAgenda {
   testAhora?: string | Date;
@@ -21,23 +22,22 @@ export function useAgenda(
   datos: DatosAgenda,
   { testAhora: testAhoraProp, initialClaseId, initialSheetOpen }: OpcionesAgenda,
 ) {
-  // La hora se lee en cada render. El compilador de React guardaría el primer `Date.now()` y «ahora» quedaría
-  // fijo desde el montaje (línea de ahora, clases pasadas, «Ausente» y «Ahora» del detalle).
+  // Sin compilador: guardaría el primer `Date.now()`. La hora que se muestra llega por `useReloj`: acá solo
+  // cambia el día, así que este hook (y la grilla) se vuelve a dibujar a medianoche y no cada minuto.
   "use no memo";
   const vidrio = useVidrio();
   const { store, clases, agendaReservas } = datos;
   const { vista, setVista, testAhora: testAhoraStore } = store;
   const testAhora = testAhoraProp ?? testAhoraStore;
 
-  const testAhoraMs = React.useMemo(() => {
+  const ahoraFijoMs = React.useMemo(() => {
     if (!testAhora) return null;
     const ms = new Date(testAhora).getTime();
     return Number.isFinite(ms) ? ms : null;
   }, [testAhora]);
-  const ahoraMs = testAhoraMs ?? Date.now();
-  const hoy = claveDia(new Date(ahoraMs));
+  const hoy = useReloj((ahoraMs) => claveDia(new Date(ahoraMs)), ahoraFijoMs);
 
-  const [fechaBase, setFechaBase] = React.useState<Date>(() => new Date(ahoraMs));
+  const [fechaBase, setFechaBase] = React.useState<Date>(() => new Date(ahoraFijoMs ?? Date.now()));
   const [dia, setDia] = React.useState(hoy);
   const [claseId, setClaseId] = React.useState<string | null>(initialClaseId ?? null);
   const [sheetDetalleAbierto, setSheetDetalleAbierto] = React.useState<boolean>(
@@ -77,11 +77,11 @@ export function useAgenda(
   );
 
   const irAHoy = React.useCallback(() => {
-    const instante = testAhoraMs !== null ? new Date(testAhoraMs) : new Date();
+    const instante = ahoraFijoMs !== null ? new Date(ahoraFijoMs) : new Date();
     if (vidrio) setClaseId(null);
     setFechaBase(instante);
     setDia(claveDia(instante));
-  }, [testAhoraMs, vidrio]);
+  }, [ahoraFijoMs, vidrio]);
 
   // Clases relevantes para la semana y para el día
   const setClavesSemana = React.useMemo(
@@ -146,15 +146,11 @@ export function useAgenda(
   /** Solo con el vidrio prendido: el panel al lado de la grilla lleva un botón para cerrarlo. */
   const cerrarDetalle = vidrio ? () => cambiarPanel(() => setClaseId(null)) : undefined;
 
-  const claseIniciada = seleccionada
-    ? new Date(seleccionada.inicio).getTime() <= ahoraMs
-    : false;
-
   return {
     vista,
     setVista,
     isOnline,
-    ahoraMs,
+    ahoraFijoMs,
     hoy,
     fechaBase,
     dia,
@@ -172,7 +168,6 @@ export function useAgenda(
     setClaseId,
     anotados,
     inscriptosClase,
-    claseIniciada,
     elegirClase,
     cerrarDetalle,
     sheetDetalleAbierto,

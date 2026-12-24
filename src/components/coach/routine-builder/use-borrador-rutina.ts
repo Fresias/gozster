@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import { DEFAULT_BUILDER_DAYS, type BuilderDay } from "./constructor-tipos";
-import { mapPlanToBuilderDays } from "./rutina-payload";
+import { mapPlanToBuilderDays, NOMBRE_SIN_CATALOGO } from "./rutina-payload";
 
 /** Lo que se está editando (nombre, comentarios, etiquetas, estado y días) y su línea base para saber si cambió. */
 export function useBorradorRutina({
@@ -71,14 +71,31 @@ export function useBorradorRutina({
     }
   };
 
+  /** El catálogo llegó con cambios ya escritos: completa los nombres que faltaban sin tocar el resto. */
+  const completarNombres = () =>
+    setDays((prev) =>
+      prev.map((d) => ({
+        ...d,
+        ejercicios: d.ejercicios.map((e) => {
+          if (e.nombre !== NOMBRE_SIN_CATALOGO) return e;
+          const ej = catalogoEjercicios.find((c) => c.id === e.ejercicio_id);
+          return ej ? { ...e, nombre: ej.nombre, url_video: ej.url_video } : e;
+        }),
+      }))
+    );
+
   const handleToggleTag = (tag: string) => {
     setSelectedTags((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
     );
   };
 
-  const difiereDeLaBase = () =>
-    JSON.stringify([planName, comentarios, selectedTags, days]) !== baselineRef.current;
+  const enPantalla = () => JSON.stringify([planName, comentarios, selectedTags, days]);
+  const difiereDeLaBase = () => enPantalla() !== baselineRef.current;
+  /** Lo que está en pantalla ya quedó guardado: pasa a ser la línea base. */
+  const marcarGuardado = () => {
+    baselineRef.current = enPantalla();
+  };
 
   return {
     planName, setPlanName,
@@ -89,7 +106,9 @@ export function useBorradorRutina({
     days, setDays,
     baselineLista, setBaselineLista,
     cargar,
+    completarNombres,
     difiereDeLaBase,
+    marcarGuardado,
   };
 }
 

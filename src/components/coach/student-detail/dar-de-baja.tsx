@@ -180,7 +180,7 @@ function InfoTipBaja() {
                 if (!toqueRef.current) setHover(true);
               }}
               onMouseLeave={() => setHover(false)}
-              className={`z-50 block rounded-xl border border-border bg-popover p-3.5 text-left text-sm font-normal text-popover-foreground shadow-m3-2 ${
+              className={`z-[var(--s-z-ayuda)] block rounded-xl border border-border bg-popover p-3.5 text-left text-sm font-normal text-popover-foreground shadow-m3-2 ${
                 capa ? "" : "absolute left-0 top-full mt-1.5 w-[min(22rem,calc(100vw-2rem))]"
               }`}
             >

@@ -29,7 +29,8 @@ import { esEjercicioArchivado, esEjercicioPropio } from "@/lib/catalogo-ejercici
 import { leerRangoSegundos, pistaRangoSegundos } from "@/lib/rango-segundos";
 import { claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
 import type { Ejercicio } from "@/types/database.types";
-import { Ayuda, ChipEjercicioPropio } from "./constructor-comunes";
+import { ChipEjercicioPropio } from "./chip-ejercicio-propio";
+import { Ayuda } from "./constructor-comunes";
 import type { BuilderExercise } from "./constructor-tipos";
 import type { EdicionDias } from "./use-edicion-dias";
 import type { ValidacionRutina } from "./use-validacion-rutina";

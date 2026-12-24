@@ -13,7 +13,7 @@ import type { Agenda } from "./use-agenda";
 /** Vista Mes: elegir un día lleva a su semana. */
 export function VistaMes({ agenda }: { agenda: Agenda }) {
   const vidrio = useVidrio();
-  const { vista, setVista, dia, setDia, setClaseId, diasMes, clasesMes, feriados, navegarFecha, irAHoy } = agenda;
+  const { vista, setVista, hoy, dia, setDia, setClaseId, diasMes, clasesMes, feriados, navegarFecha, irAHoy } = agenda;
   const navegacion = <NavegacionAgenda vista={vista} navegarFecha={navegarFecha} irAHoy={irAHoy} />;
 
   return (
@@ -38,6 +38,7 @@ export function VistaMes({ agenda }: { agenda: Agenda }) {
           const clasesDia = clasesMes.filter((c) => claveDia(c.inicio) === d.clave);
           const esSeleccionado = dia === d.clave;
           const feriado = feriados[d.clave];
+          const esHoy = d.clave === hoy;
           return (
             <AgendaMesDia
               key={d.clave}
@@ -46,7 +47,7 @@ export function VistaMes({ agenda }: { agenda: Agenda }) {
                 setClaseId(null);
                 setVista("semana");
               }}
-              hoy={d.esHoy}
+              hoy={esHoy}
               seleccionado={esSeleccionado}
               feriado={Boolean(feriado)}
               fueraDelMes={!d.esMesActual}
@@ -56,14 +57,14 @@ export function VistaMes({ agenda }: { agenda: Agenda }) {
               <span className="flex items-center justify-between gap-1">
                 <b
                   className={
-                    d.esHoy
+                    esHoy
                       ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground tabular-nums"
                       : "tabular-nums"
                   }
                 >
                   {d.numero}
                 </b>
-                {d.esHoy && <span className="s-t-sec text-muted-foreground">Hoy</span>}
+                {esHoy && <span className="s-t-sec text-muted-foreground">Hoy</span>}
               </span>
 
               {feriado && (

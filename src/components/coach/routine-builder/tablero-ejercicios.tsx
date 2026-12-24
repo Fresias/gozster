@@ -7,7 +7,25 @@ import { StudioButton } from "@/components/coach/glass";
 import type { BuilderExercise } from "./constructor-tipos";
 import type { TableroEdicion } from "./use-tablero-edicion";
 
-/** Columna del día: recibe ejercicios arrastrados de la biblioteca y ordena los suyos arrastrando. */
+/** Ejercicio sobre el que está el puntero; entre dos tarjetas o en los bordes de la columna, el más cercano. */
+function ejercicioBajoElPuntero(e: React.DragEvent<HTMLElement>): string | null {
+  let cercano: string | null = null;
+  let minima = Infinity;
+  for (const fila of e.currentTarget.querySelectorAll<HTMLElement>("li[data-ejercicio]")) {
+    const { top, bottom } = fila.getBoundingClientRect();
+    const distancia = Math.max(top - e.clientY, e.clientY - bottom, 0);
+    if (distancia < minima) {
+      minima = distancia;
+      cercano = fila.dataset.ejercicio ?? null;
+    }
+  }
+  return cercano;
+}
+
+/**
+ * Columna del día: recibe ejercicios arrastrados de la biblioteca y ordena los suyos arrastrando. Con teclado
+ * se ordena con los botones de subir y bajar de cada tarjeta.
+ */
 export function TableroEjercicios({
   soloLectura,
   edicion,
@@ -28,18 +46,32 @@ export function TableroEjercicios({
   renderEjercicio: (ex: BuilderExercise, exIdx: number, lista: BuilderExercise[]) => React.ReactNode;
   onOpenCatalog?: () => void;
 }) {
-  const { currentDay, handleAddExerciseToCurrentDay, handleMoveExercise } = edicion;
+  const { currentDay, handleAddExerciseToCurrentDay, handleDropExercise } = edicion;
+  const [destinoId, setDestinoId] = React.useState<string | null>(null);
+  const ordenando = draggedExerciseId !== null && draggedExerciseId !== "catalogo";
+  const terminarArrastre = () => {
+    setDraggedExerciseId(null);
+    setDestinoId(null);
+  };
   const nombreDia = currentDay?.nombre ?? "día";
   return (
     <section
       aria-label={`Ejercicios de ${currentDay?.nombre ?? "Día"}`}
       className="col-span-1 flex flex-col gap-4 lg:col-span-8"
       data-testid="board-exercises-column"
-      data-destino={draggedExerciseId !== null ? "true" : undefined}
-      onDragOver={(e) => e.preventDefault()}
+      data-destino={draggedExerciseId === "catalogo" ? "true" : undefined}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (ordenando) setDestinoId(ejercicioBajoElPuntero(e));
+      }}
       onDrop={(e) => {
         e.preventDefault();
-        setDraggedExerciseId(null);
+        terminarArrastre();
+        if (ordenando) {
+          const destino = ejercicioBajoElPuntero(e);
+          if (destino) handleDropExercise(draggedExerciseId, destino);
+          return;
+        }
         try {
           const raw = e.dataTransfer.getData("application/json");
           if (raw) {
@@ -94,25 +126,15 @@ export function TableroEjercicios({
             return (
               <li
                 key={ex.id}
+                className="rounded-xl"
                 draggable={!soloLectura}
                 onDragStart={(e) => {
                   setDraggedExerciseId(ex.id);
                   e.dataTransfer.setData("text/plain", ex.id);
                 }}
-                onDragEnd={() => setDraggedExerciseId(null)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (draggedExerciseId && draggedExerciseId !== ex.id) {
-                    const originIdx = currentDay.ejercicios.findIndex((i) => i.id === draggedExerciseId);
-                    const targetIdx = exIdx;
-                    if (originIdx >= 0 && targetIdx >= 0) {
-                      const dir = targetIdx > originIdx ? "DOWN" : "UP";
-                      handleMoveExercise(draggedExerciseId, dir);
-                    }
-                  }
-                  setDraggedExerciseId(null);
-                }}
+                onDragEnd={terminarArrastre}
+                data-ejercicio={ex.id}
+                data-destino={ordenando && destinoId === ex.id && destinoId !== draggedExerciseId ? "true" : undefined}
                 data-arrastrando={draggedExerciseId === ex.id ? "true" : undefined}
                 data-testid={`board-exercise-card-${ex.id}`}
               >

@@ -15,6 +15,7 @@ import { DetalleClase, type AccionesDetalleClase } from "./detalle-clase";
 import { parseHoraMinutoLocal } from "./fechas-agenda";
 import { HuecoAgenda } from "./hueco-agenda";
 import { LeyendaActividades } from "./leyenda-actividades";
+import { LineaAhora } from "./linea-ahora";
 import { NavegacionAgenda } from "./navegacion-agenda";
 import type { Agenda } from "./use-agenda";
 import type { GrillaHoraria } from "./use-grilla-horaria";
@@ -33,7 +34,7 @@ export function VistaDia({ agenda, grilla, detalle, abrirDialogoEditar, abrirCre
   const {
     vista,
     hoy,
-    ahoraMs,
+    ahoraFijoMs,
     dia,
     setDia,
     setClaseId,
@@ -48,7 +49,7 @@ export function VistaDia({ agenda, grilla, detalle, abrirDialogoEditar, abrirCre
     cerrarDetalle,
     sheetDetalleAbierto,
   } = agenda;
-  const { slots, totalAlturaGrid, calcularTop, toggleGap, mostrarLineaAhora, topAhora, textoLeyenda } = grilla;
+  const { slots, totalAlturaGrid, calcularTop, toggleGap, textoLeyenda } = grilla;
   const navegacion = <NavegacionAgenda vista={vista} navegarFecha={navegarFecha} irAHoy={irAHoy} />;
 
   const solapesDia = React.useMemo(() => detectarSolapes(delDia), [delDia]);
@@ -129,16 +130,7 @@ export function VistaDia({ agenda, grilla, detalle, abrirDialogoEditar, abrirCre
                 style={{ height: `${totalAlturaGrid}px` }}
               >
                 <div className="relative h-full">
-                  {dia === hoy && mostrarLineaAhora && (
-                    <div
-                      className="absolute left-0 right-0 z-20 pointer-events-none"
-                      style={{ top: `${topAhora}px` }}
-                    >
-                      <div className="relative w-full h-0.5 bg-primary">
-                        <div className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-primary" />
-                      </div>
-                    </div>
-                  )}
+                  <LineaAhora esHoy={dia === hoy} grilla={grilla} ahoraFijoMs={ahoraFijoMs} />
 
                   {delDia.map((c) => {
                     const { hora, minuto } = parseHoraMinutoLocal(c.inicio);
@@ -152,7 +144,7 @@ export function VistaDia({ agenda, grilla, detalle, abrirDialogoEditar, abrirCre
                         clase={c}
                         ocupados={ocupacion(c.id)}
                         activa={seleccionada?.id === c.id}
-                        ahoraMs={ahoraMs}
+                        ahoraMs={ahoraFijoMs}
                         solape={solape}
                         vista="dia"
                         top={topPx}

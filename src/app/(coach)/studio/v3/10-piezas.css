@@ -53,7 +53,7 @@
 .theme-studio[data-v3] .s-fila__det { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-studio[data-v3] .s-fila__meta { flex: none; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); font-variant-numeric: tabular-nums; }
 .theme-studio[data-v3] a.s-fila, .theme-studio[data-v3] button.s-fila { cursor: pointer; }
-.theme-studio[data-v3] a.s-fila::after, .theme-studio[data-v3] button.s-fila::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--s-d-capa) linear; }
+.theme-studio[data-v3] a.s-fila::after, .theme-studio[data-v3] button.s-fila::after { content: ""; position: absolute; inset: 0; z-index: var(--s-z-fondo); border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--s-d-capa) linear; }
 @media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] a.s-fila:hover::after, .theme-studio[data-v3] button.s-fila:hover::after { opacity: var(--s-capa-hover); } }
 .theme-studio[data-v3] a.s-fila:active::after, .theme-studio[data-v3] button.s-fila:active::after { opacity: var(--s-capa-press); }
 .theme-studio[data-v3] .s-fila[aria-current="true"], .theme-studio[data-v3] .s-fila[aria-selected="true"] { background: var(--s-sel-soft); }
@@ -140,7 +140,7 @@
 .theme-studio[data-v3] .s-input--titulo:focus { border-color: var(--s-fg); background: var(--s-surface); }
 
 /* ───────── K48 Barra de acciones fija ───────── */
-.theme-studio[data-v3] .s-acciones { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--s-line-soft); background: var(--s-surface); box-shadow: var(--s-elev-2); }
+.theme-studio[data-v3] .s-acciones { position: sticky; bottom: 0; z-index: var(--s-z-acciones); display: flex; align-items: center; gap: 8px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--s-line-soft); background: var(--s-surface); box-shadow: var(--s-elev-2); }
 .theme-studio[data-v3] .s-acciones__msj { flex: 1; min-width: 0; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
 @media (max-width: 767px) { .theme-studio[data-v3] .s-acciones { flex-wrap: wrap; } .theme-studio[data-v3] .s-acciones > .s-btn--primario { flex: 1 1 100%; order: 3; } .theme-studio[data-v3] .s-acciones__msj { flex-basis: 100%; } }
 
@@ -166,7 +166,7 @@
 .theme-studio[data-v3] .s-agenda__dia b { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--s-r-full); font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.875rem; font-weight: 600; color: var(--s-fg); }
 .theme-studio[data-v3] .s-agenda__dia[aria-current="date"] b { background: var(--s-primary); color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-agenda__dia[data-feriado="true"] { background-image: var(--s-trama); }
-.theme-studio[data-v3] .s-agenda__hora { position: sticky; left: 0; z-index: 2; height: var(--s-ag-hora); padding: 4px 8px 0 0; text-align: right; background: var(--s-surface); font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda__hora { position: sticky; left: 0; z-index: var(--s-z-dato); height: var(--s-ag-hora); padding: 4px 8px 0 0; text-align: right; background: var(--s-surface); font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-agenda__celda { height: var(--s-ag-hora); border-left: 1px solid var(--s-line-soft); border-top: 1px solid var(--s-line-soft); }
 .theme-studio[data-v3] .s-agenda__celda[data-hoy="true"] { background: var(--s-agenda-hoy); }
 .theme-studio[data-v3] .s-agenda__celda[data-inactivo="true"] { background: var(--s-agenda-inactivo); }
@@ -221,7 +221,7 @@
 .theme-studio[data-v3] .s-chat-redacta > .s-textarea { flex: 1; min-height: var(--s-h-lg); max-height: 120px; border-radius: 20px; resize: none; }
 
 /* ───────── K54 Índice de anclas ───────── */
-.theme-studio[data-v3] .s-indice { position: sticky; top: 56px; z-index: 5; display: flex; gap: 8px; padding: 8px 0; background: var(--s-bg); overflow-x: auto; scrollbar-width: none; }
+.theme-studio[data-v3] .s-indice { position: sticky; top: 56px; z-index: var(--s-z-pegado); display: flex; gap: 8px; padding: 8px 0; background: var(--s-bg); overflow-x: auto; scrollbar-width: none; }
 /* GOZS-1689: bajo 768 el encabezado mide 56 px + zona segura */
 @media (max-width: 767px) { .theme-studio[data-v3] .s-indice { top: calc(56px + var(--s-safe-top)); } }
 

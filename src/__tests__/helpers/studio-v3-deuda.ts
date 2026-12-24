@@ -164,6 +164,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
   // Etapa 6: piezas en que se partieron la vista clásica y el tablero.
+  "src/components/coach/routine-builder/chip-ejercicio-propio.tsx": "L08",
   "src/components/coach/routine-builder/constructor-comunes.tsx": "L08",
   "src/components/coach/routine-builder/cabecera-constructor.tsx": "L08",
   "src/components/coach/routine-builder/vista-diaria.tsx": "L08",
@@ -446,11 +447,29 @@ export const CONTROL_DIRECTO =
 export const CONTROL_DIRECTO_PERMITIDO: Readonly<Record<string, readonly string[]>> = {
   // Fijo: el menú de cuenta de la barra lateral de siempre, que solo existe con el vidrio apagado (el riel trae el suyo).
   "src/components/coach/studio-shell.tsx": ["dropdown-menu"],
-  // Temporal: rediseño de Inicio, ficha y Alumnos. El menú por fila del directorio se resuelve en la etapa 6.
-  "src/components/coach/directorio/columnas-alumnos.tsx": ["dropdown-menu"],
-  "src/components/coach/student-detail/islas/isla-administrativa.tsx": ["tabs"],
-  "src/components/coach/student-detail/islas/isla-routine-workbench.tsx": ["button"],
 };
+
+/** Capa escrita con número en una pantalla: `z-20`, `z-[5]`, `zIndex: 3`. La que lee un token no cuenta. */
+export const CAPA_LITERAL = /(?<![\w-])-?z-(?:\[-?\d+\]|\d+)(?![\w-])|\bzIndex:\s*["']?-?\d+/g;
+
+/** Las que quedan, por archivo: apilan piezas dentro de la Agenda y del constructor. Solo puede bajar. */
+export const CAPA_LITERAL_PERMITIDA: Readonly<Record<string, number>> = {
+  "src/components/coach/agenda/bloque-clase.tsx": 2,
+  "src/components/coach/agenda/linea-ahora.tsx": 1,
+  "src/components/coach/routine-builder/tablero-biblioteca.tsx": 1,
+  "src/components/coach/routine-builder/vista-diaria.tsx": 1,
+};
+
+/** Cuántas capas con número tiene cada archivo de las pantallas. */
+export function medirCapasLiterales(root = process.cwd()): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of archivosStudio(root)) {
+    if (!a.startsWith("src/components/coach/")) continue;
+    const n = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8")).match(CAPA_LITERAL)?.length ?? 0;
+    if (n > 0) out[a] = n;
+  }
+  return out;
+}
 
 /** Controles de `ui/` importados directo por cada archivo de las pantallas, sin la carpeta de los envoltorios. */
 export function medirControlDirecto(root = process.cwd()): Record<string, string[]> {

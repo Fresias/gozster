@@ -6,13 +6,12 @@ import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from 
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertTriangle, ArrowRightLeft, LinkIcon } from "@/components/ui/icons";
-import { StudioTabs } from "@/components/coach/glass";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { isWorkingSet } from "@/lib/serie-tipo";
@@ -610,14 +609,15 @@ export function IslaRoutineWorkbench({
                         </p>
                       </div>
                       {onOpenHistoricalLoads && (
-                        <Button
+                        <StudioButton
+                          plano
                           type="button"
                           variant="outline"
                           size="sm"
                           onClick={onOpenHistoricalLoads}
                         >
                           Ver cargas
-                        </Button>
+                        </StudioButton>
                       )}
                     </div>
                   ))

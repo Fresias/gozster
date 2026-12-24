@@ -144,9 +144,14 @@ export async function abrirStudio(page: Page, ruta: string): Promise<void> {
   await page.goto(`${APP_URL}${ruta}`);
   await page.locator(".theme-studio[data-v3]").first().waitFor({ state: "attached" });
   await page.locator("main").first().waitFor({ state: "visible" });
-  // Al hidratar, la sección puede volver un instante a su esqueleto: primero se hidrata y después se espera el contenido.
+  // Entre que React toma la página y aparece el esqueleto, `main` tiene solo un marcador vacío: que no haya
+  // esqueleto no alcanza. La sección está cuando se ve su título, sin marcador ni esqueleto.
   await esperarHidratado(page);
-  await page.locator("main .s-carga").waitFor({ state: "detached" });
+  await page.waitForFunction(() => {
+    const main = document.querySelector("main");
+    if (!main || main.querySelector('.s-carga, [data-testid="studio-carga-local"]')) return false;
+    return [...main.querySelectorAll("h1")].some((h) => h.offsetParent !== null);
+  });
   await esperarSeccionRevelada(page);
   await page.evaluate(() => document.fonts.ready);
 }

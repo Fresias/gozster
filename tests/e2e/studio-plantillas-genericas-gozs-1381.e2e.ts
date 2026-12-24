@@ -42,11 +42,11 @@ async function simularAsignacion(page: Page) {
       created_at: ahora,
       updated_at: ahora,
     };
-    await page.route("**/rest/v1/planes_entrenamiento?*", async (r) => {
-      if (r.request().method() !== "GET") return r.continue();
+    // OPT-15 (GOZS-1658): la lista de planes se lee con la RPC `vista_planes_rutinas`, no de la tabla.
+    await page.route("**/rest/v1/rpc/vista_planes_rutinas", async (r) => {
       const resp = await r.fetch();
-      const filas = (await resp.json()) as unknown[];
-      await r.fulfill({ response: resp, json: [...filas, clon] });
+      const vista = (await resp.json()) as { planes: unknown[] };
+      await r.fulfill({ response: resp, json: { ...vista, planes: [...vista.planes, clon] } });
     });
     await route.fulfill({ json: CLON_ID });
   });

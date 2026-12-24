@@ -20,7 +20,7 @@ export type SlotItem =
 export type GrillaHoraria = ReturnType<typeof useGrillaHoraria>;
 
 /** Horas a la vista, tramos sin clases colapsados y posición vertical de cada hora (Semana y Día). */
-export function useGrillaHoraria({ vista, delDia, clasesSemana, ahoraMs }: Agenda) {
+export function useGrillaHoraria({ vista, delDia, clasesSemana }: Agenda) {
   // Gaps colapsados (tramos >= 3h sin clases)
   const [expandedGaps, setExpandedGaps] = React.useState<Set<number>>(new Set());
 
@@ -109,13 +109,5 @@ export function useGrillaHoraria({ vista, delDia, clasesSemana, ahoraMs }: Agend
     [horaMin, gaps, expandedGaps]
   );
 
-  // Posición de la línea de ahora (solo en columna de hoy)
-  const ahoraLocal = parseHoraMinutoLocal(new Date(ahoraMs).toISOString());
-  const mostrarLineaAhora =
-    ahoraLocal.hora >= horaMin && ahoraLocal.hora < horaMax;
-  const topAhora = mostrarLineaAhora
-    ? calcularTop(ahoraLocal.hora, ahoraLocal.minuto)
-    : 0;
-
-  return { slots, totalAlturaGrid, calcularTop, toggleGap, mostrarLineaAhora, topAhora, textoLeyenda };
+  return { slots, totalAlturaGrid, calcularTop, toggleGap, horaMin, horaMax, textoLeyenda };
 }

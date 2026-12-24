@@ -75,9 +75,10 @@ export function VistaDiaria({
         {comentariosYEtiquetas}
       </div>
 
-      {/* Tira de días: las pestañas se desplazan solas; las acciones quedan fijas a la derecha (R6) */}
-      <div className="flex items-center gap-3 border-b border-border pb-3">
-        <div className="s-desplaza flex min-w-0 flex-1 items-center gap-2">
+      {/* Tira de días: las pestañas se desplazan solas; las acciones quedan fijas a la derecha (R6).
+          En celular van debajo: al lado no le dejaban ancho a la tira y no se podía cambiar de día. */}
+      <div className="flex flex-col gap-3 border-b border-border pb-3 md:flex-row md:items-center">
+        <div className="s-desplaza flex min-w-0 items-center gap-2 md:flex-1">
           {days.map((d, idx) => (
             <ChipButton
               key={d.id}
@@ -89,7 +90,8 @@ export function VistaDiaria({
             </ChipButton>
           ))}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        {/* `Ayuda` envuelve en un bloque de ancho completo: sin `w-auto` cada botón caía en su propio renglón. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-1 [&>div]:w-auto">
           {accionesDia}
           <Ayuda texto={days.length <= 1 ? "Una rutina necesita al menos un día" : undefined}>
             <span className="inline-flex">

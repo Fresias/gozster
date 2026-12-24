@@ -35,11 +35,15 @@ import { fechaLarga } from "@/lib/fechas-ar";
 import type { ReservaAgenda } from "@/store/use-clases-store";
 import type { Clase, SensacionClase } from "@/types/database.types";
 import type { NotaClase } from "./use-nota-clase";
+import { useReloj } from "./use-reloj";
 
 /** Lo que comparten el panel de Semana, el de Día y la hoja lateral. */
 export interface AccionesDetalleClase {
   anotados: ReservaAgenda[];
-  claseIniciada: boolean;
+  /** Entrenadores de la clase elegida, o «Sin asignar». */
+  entrenadorNombre: string;
+  /** Hora fija (pruebas); null, la del reloj. */
+  ahoraFijoMs: number | null;
   abrirAnotarAlumno: () => void;
   abrirDialogoCancelar: () => void;
   abrirDialogoEditar: (clase: Clase) => void;
@@ -53,7 +57,6 @@ export interface AccionesDetalleClase {
 
 interface DetalleClaseProps extends AccionesDetalleClase {
   seleccionada: Clase;
-  entrenadorNombre?: string;
   /** Dentro de la hoja lateral el detalle va sin marco propio (K4 plana). */
   plano?: boolean;
   /** Con el vidrio prendido, el panel al lado de la grilla se puede cerrar (vuelve a la grilla sola). */
@@ -67,7 +70,7 @@ interface DetalleClaseProps extends AccionesDetalleClase {
 export function DetalleClase({
   seleccionada,
   anotados,
-  claseIniciada,
+  ahoraFijoMs,
   abrirAnotarAlumno,
   abrirDialogoCancelar,
   abrirDialogoEditar,
@@ -81,7 +84,7 @@ export function DetalleClase({
   plano,
   onCerrar,
 }: DetalleClaseProps) {
-  // Sin compilador, como en la pantalla sin partir: «Ahora» (`enCurso`) lee el reloj en cada render.
+  // Sin compilador, como en la pantalla sin partir. La hora llega por `useReloj`.
   "use no memo";
   const ocupadosCount = anotados.filter((r) => ocupaCupo(r)).length;
   const capacidad = seleccionada.capacidad;
@@ -93,7 +96,10 @@ export function DetalleClase({
       : 0;
 
   const finMs = new Date(seleccionada.inicio).getTime() + (seleccionada.duracion_minutos || 60) * 60_000;
-  const enCurso = claseIniciada && Date.now() < finMs && seleccionada.estado === "PROGRAMADA";
+  const inicioMs = new Date(seleccionada.inicio).getTime();
+  const claseIniciada = useReloj((ahoraMs) => inicioMs <= ahoraMs, ahoraFijoMs);
+  const sinTerminar = useReloj((ahoraMs) => ahoraMs < finMs, ahoraFijoMs);
+  const enCurso = claseIniciada && sinTerminar && seleccionada.estado === "PROGRAMADA";
   const feedbacksMap = feedbacksPorReserva ?? {};
   const resumenSensaciones = resumirSensacionesClase(anotados, feedbacksMap);
   const notaActual = seleccionada.nota ?? "";
@@ -141,7 +147,7 @@ export function DetalleClase({
           {capacidad !== null ? `${ocupadosCount} de ${capacidad} cupos` : "cupo libre"}
         </p>
         <p className="s-t-body m-0 text-muted-foreground" data-testid="class-detail-coach">
-          Entrenador a cargo: {entrenadorNombre ?? "Sin asignar"}
+          Entrenador a cargo: {entrenadorNombre}
         </p>
       </div>
 

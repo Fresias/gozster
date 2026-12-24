@@ -49,7 +49,10 @@ import {
   StudioThemeToggle,
   useVidrio,
 } from "@/components/coach/glass";
+import { useDatosStudioSinSuspender } from "@/components/coach/studio-datos";
+import { VISTA_ALUMNOS_LIMITE } from "@/services/vista-alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { claveConteoAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
 import { claveDia } from "@/lib/hora-gimnasio";
@@ -673,9 +676,18 @@ export function StudioShell({
     if (alumno) handleSelectAlumno(alumno);
   };
 
+  // `alumnosList` son los leídos (de a páginas). El total sale de los contadores del arranque, o de una lectura
+  // posterior del directorio; sin contadores, una página llena se escribe «50+».
+  const semilla = useDatosStudioSinSuspender().datos?.semillaDirectorio;
+  const totalAlumnos = useVistaAlumnos((s) =>
+    semilla ? (s.conteos[claveConteoAlumnos(semilla.userId, semilla.filtro)] ?? semilla.conteo).todos : undefined,
+  );
+  const nAlumnos =
+    totalAlumnos ?? (alumnosList.length < VISTA_ALUMNOS_LIMITE ? alumnosList.length : `${alumnosList.length}+`);
+
   /** Cuenta junto al destino: alumnos y cuotas vencidas. */
-  const cuentas: Partial<Record<IdSeccionStudio, { n: number; alerta?: boolean; etiqueta: string }>> = {
-    alumnos: { n: alumnosList.length, etiqueta: `Alumnos, ${alumnosList.length}` },
+  const cuentas: Partial<Record<IdSeccionStudio, { n: number | string; alerta?: boolean; etiqueta: string }>> = {
+    alumnos: { n: nAlumnos, etiqueta: `Alumnos, ${nAlumnos}` },
     cobros: { n: cuotasVencidasCount, alerta: true, etiqueta: `Cobros, ${cuotasVencidasCount} cuotas vencidas` },
   };
   const gruposRiel = (idAlumnoUrl: string | null): StudioRailGrupo[] =>
@@ -691,7 +703,7 @@ export function StudioShell({
           activo: esActiva(s.id, idAlumnoUrl),
           cuenta: cuenta?.n,
           alerta: cuenta?.alerta,
-          "aria-label": cuenta && cuenta.n > 0 ? cuenta.etiqueta : undefined,
+          "aria-label": cuenta?.n ? cuenta.etiqueta : undefined,
           href: s.ruta,
           onSelect: irDesdeRiel(s.ruta, s.id === "inicio" ? irAInicio : undefined),
           // Sin nada para adelantar no lleva intención propia: así, al pasar por él, se cancela la de Agenda.
@@ -863,7 +875,7 @@ export function StudioShell({
                           >
                             <StudioNavLinkIcon icon={s.icono} className="s-ic s-ic-20" />
                             {!isSidebarCollapsed && <span className="hidden lg:inline">{s.rotulo}</span>}
-                            {!isSidebarCollapsed && cuenta && cuenta.n > 0 ? (
+                            {!isSidebarCollapsed && cuenta?.n ? (
                               cuenta.alerta ? (
                                 <span className="hidden lg:inline-flex ml-auto">
                                   <Badge variant="destructive" aria-label={`${cuenta.n} cuotas vencidas`}>
@@ -967,7 +979,7 @@ export function StudioShell({
         {/* Encabezado de escritorio (≥ 768): nombre de sección o migas (no es h1) · ⌘K · Mensajes · Tema */}
         <header
           className={cn(
-            "s-cab s-cab--escritorio sticky top-0 z-30 hidden md:flex h-14 items-center justify-between",
+            "s-cab s-cab--escritorio sticky top-0 hidden md:flex h-14 items-center justify-between",
             vidrio && "s-cab--vidrio",
           )}
           data-scroll={conScroll ? "true" : undefined}
@@ -1103,7 +1115,7 @@ export function StudioShell({
 
         {/* Encabezado de celular (< 768) */}
         <header
-          className="s-cab s-cab--movil sticky top-0 z-30 md:hidden flex h-14 items-center justify-between"
+          className="s-cab s-cab--movil sticky top-0 md:hidden flex h-14 items-center justify-between"
           data-scroll={conScroll ? "true" : undefined}
         >
           <div className="s-cab__titulo">

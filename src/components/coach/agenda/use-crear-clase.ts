@@ -8,6 +8,9 @@ import { diaIsoDeFecha } from "./fechas-agenda";
 import type { Agenda } from "./use-agenda";
 import type { StoreClases } from "./use-datos-agenda";
 
+const ACTIVIDAD_INICIAL: ActividadClase = "FUNCIONAL";
+const HORA_INICIAL = "18:00";
+
 export type CrearClase = ReturnType<typeof useCrearClase>;
 
 /** Formulario de «Crear nueva clase» (única o recurrente estilo Google Calendar). */
@@ -16,9 +19,10 @@ export function useCrearClase(
   { hoy, setDia, setClaseId }: Agenda,
 ) {
   const [crearAbierto, setCrearAbierto] = React.useState(false);
-  const [crearActividad, setCrearActividad] = React.useState<ActividadClase>("FUNCIONAL");
+  const [crearActividad, setCrearActividad] = React.useState<ActividadClase>(ACTIVIDAD_INICIAL);
   const [crearFecha, setCrearFecha] = React.useState(hoy);
-  const [crearHora, setCrearHora] = React.useState("18:00");
+  const [fechaInicial, setFechaInicial] = React.useState(hoy);
+  const [crearHora, setCrearHora] = React.useState(HORA_INICIAL);
   const [crearDuracion, setCrearDuracion] = React.useState(60);
   const [crearCapacidad, setCrearCapacidad] = React.useState<number | null>(null);
   const [crearSinLimite, setCrearSinLimite] = React.useState(true);
@@ -30,9 +34,12 @@ export function useCrearClase(
   const [creandoClase, setCreandoClase] = React.useState(false);
   const [crearErrorLocal, setCrearErrorLocal] = React.useState<string | null>(null);
 
-  /** Abre el diálogo con los valores de siempre y la fecha de `dia`. */
+  /** Abre el diálogo con los valores de siempre y la fecha de `dia`: nada queda de la vez anterior. */
   const abrirCrearClase = (dia: string) => {
+    setCrearActividad(ACTIVIDAD_INICIAL);
+    setFechaInicial(dia);
     setCrearFecha(dia);
+    setCrearHora(HORA_INICIAL);
     setCrearDuracion(60);
     setCrearSinLimite(true);
     setCrearCapacidad(null);
@@ -44,6 +51,16 @@ export function useCrearClase(
     setCrearErrorLocal(null);
     setCrearAbierto(true);
   };
+
+  /** Abierta y con algo distinto de como abrió. */
+  const hayCambios =
+    crearAbierto &&
+    (crearActividad !== ACTIVIDAD_INICIAL ||
+      crearFecha !== fechaInicial ||
+      crearHora !== HORA_INICIAL ||
+      crearDuracion !== 60 ||
+      !crearSinLimite ||
+      crearRecurrencia !== "UNICA");
 
   const handleCrearClase = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,6 +139,7 @@ export function useCrearClase(
     setCrearFechaFin,
     creandoClase,
     crearErrorLocal,
+    hayCambios,
     abrirCrearClase,
     handleCrearClase,
   };

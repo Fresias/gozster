@@ -235,7 +235,7 @@
 .theme-studio[data-v3] .s-barra__filtros > * { flex: none; }
 .theme-studio[data-v3] .s-barra__fin { margin-left: auto; display: flex; gap: 8px; }
 .theme-studio[data-v3] .s-masiva {
-  position: sticky; bottom: 16px; z-index: 5;
+  position: sticky; bottom: 16px; z-index: var(--s-z-pegado);
   display: flex; align-items: center; gap: 12px;
   width: fit-content; max-width: 100%; margin: 0 auto; overflow-x: auto; scrollbar-width: none;
   padding: 8px 8px 8px 16px;

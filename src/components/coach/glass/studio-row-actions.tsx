@@ -115,7 +115,7 @@ function AccionesClasicas({
  * Con un toque la fila no cambia: se usan las acciones en reposo, que responden al primer toque.
  *
  * Con `nombres` las acciones llevan su palabra, así que en reposo quedan a la vista (sin vidrio) en vez del
- * botón de tres puntos. Con `children` (solo Alumnos, excepción temporal) en reposo se dibuja eso.
+ * botón de tres puntos. Con `children` (solo Alumnos, que en reposo pone todo en «⋯») en reposo se dibuja eso.
  */
 export function StudioRowActions(props: StudioRowActionsProps) {
   const vidrio = useModuloVidrio();

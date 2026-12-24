@@ -109,10 +109,16 @@ describe("Fase 4 · pestañas con paneles (StudioTabsSeccion)", () => {
     expect(src).toContain("onValueChange={(val) => elegirPestanaPrincipal(val as PestanaPrincipal)}");
   });
 
-  it("la membresía de la ficha sigue con sus pestañas de siempre: cuatro rótulos no entran en la columna", () => {
+  it("la membresía de la ficha usa el envoltorio con `plano`: cuatro rótulos no entran en la columna", () => {
     const src = leer("src/components/coach/student-detail/islas/isla-administrativa.tsx");
-    expect(src).toContain('<TabsList className="flex-wrap border-b border-border pb-2">');
-    expect(src).not.toContain("<StudioTabs");
+    expect(src).toMatch(/<StudioTabsSeccion\s+plano\b[\s\S]*?className="flex-wrap border-b border-border pb-2"/);
+    const tira = (
+      <StudioTabsRaiz value="a" onValueChange={() => {}}>
+        <StudioTabsSeccion plano aria-label="Vista" className="flex-wrap" value="a" onChange={() => {}} options={[{ value: "a", label: "A" }]} />
+      </StudioTabsRaiz>
+    );
+    expect(conVidrio(tira)).toBe(sinVidrio(tira));
+    expect(sinVidrio(tira)).toContain("flex-wrap");
   });
 });
 

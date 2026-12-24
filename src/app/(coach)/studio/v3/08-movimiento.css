@@ -87,7 +87,7 @@
 /* ───────── M15 Arrastre y reordenamiento ───────── */
 .theme-studio[data-v3] [data-arrastrable="true"] { cursor: grab; touch-action: none; transition: transform var(--s-mo-espacial-rapido), box-shadow var(--s-mo-efecto); }
 .theme-studio[data-v3] [data-arrastrando="true"] {
-  cursor: grabbing; z-index: 10;
+  cursor: grabbing; z-index: var(--s-z-arrastre);
   box-shadow: var(--s-elev-3);
   transform: scale(1.02) rotate(-0.5deg);
   transition-duration: var(--s-d-presion);
@@ -96,7 +96,7 @@
 
 /* M21 · Contenido que cambia dentro del mismo contenedor (panel de detalle, vista previa, panel de pestaña).
    Se pone la clase (o se cambia la `key`) al cambiar la selección. Solo opacidad: no mueve nada. */
-.theme-studio[data-v3] .s-cambia { animation: s-fade var(--s-mo-efecto-rapido) both; }
+.theme-studio[data-v3] .s-cambia { animation: s-fade var(--s-mo-efecto-rapido) backwards; }
 
 /* M22 · Navegación pendiente: <a class="s-nav" data-pendiente="true">…<span class="s-nav__espera" aria-hidden="true"></span></a>
    El anillo ocupa el lugar del contador (16 px); el resto de la barra no se mueve. */

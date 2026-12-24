@@ -14,7 +14,7 @@ import {
   moduloClases,
   tokenDe,
 } from "../../scripts/glass-css.mjs";
-import { CABECERA, DESTINO, EN_USO } from "../../scripts/glass-vendor.mjs";
+import { CABECERA, DESTINO, EN_USO, PARCHES, aplicarParches, quitarParches } from "../../scripts/glass-vendor.mjs";
 import { AMBITO, partirSelectores, reglasCss, tokensStudioV3, leerCssStudioV3 } from "./helpers/studio-v3-css";
 
 /**
@@ -59,13 +59,14 @@ describe("Vidrio de Studio · Fase 0 · la librería es una copia sin cambios", 
     expect(Object.keys(origen.archivos).length + origen.podados.length).toBeGreaterThanOrEqual(30);
   });
 
-  it("cada archivo es el de origen, byte por byte, detrás de una única línea de cabecera", () => {
+  it("cada archivo es el de origen, byte por byte, detrás de una única línea de cabecera y sin contar los parches declarados", () => {
     const cabecera = Buffer.from(CABECERA, "utf8");
     const tocados: string[] = [];
     for (const [rel, hash] of Object.entries(origen.archivos)) {
       const bytes = fs.readFileSync(path.resolve(ROOT, DESTINO, rel));
       const empieza = bytes.subarray(0, cabecera.length).equals(cabecera);
-      if (!empieza || sha256(bytes.subarray(cabecera.length)) !== hash) tocados.push(rel);
+      const deOrigen = quitarParches(rel, bytes.subarray(cabecera.length).toString("utf8"));
+      if (!empieza || sha256(Buffer.from(deOrigen, "utf8")) !== hash) tocados.push(rel);
     }
     expect(tocados, "La librería no se edita: se vuelve a traer con scripts/glass-vendor.mjs").toEqual([]);
   });

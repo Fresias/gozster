@@ -56,6 +56,8 @@ export interface RoutineBuilderWeeklyBoardProps {
   onUpdateDescanso?: (exId: string, value: number | null) => void;
   onRemoveExercise?: (exId: string) => void;
   onMoveExercise?: (exId: string, dir: "UP" | "DOWN") => void;
+  /** Arrastrar y soltar: `exId` queda en el lugar de `destinoId`. */
+  onDropExercise?: (exId: string, destinoId: string) => void;
   onToggleSuperserie?: (exId: string) => void;
   onSave?: (modo?: SaveMode) => Promise<void>;
   isSaving?: boolean;

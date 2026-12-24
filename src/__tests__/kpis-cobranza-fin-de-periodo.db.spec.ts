@@ -101,4 +101,27 @@ describe("obtener_kpis_negocio: cobranza hasta el fin del período, personas has
     expect(fila.c.sin_rutina).toBe(3);
     expect(fila.c.al_dia).toBe(0);
   });
+
+  // Quien está PENDIENTE o VENCIDA sigue en el gimnasio: su deuda se cobra. INACTIVA y BAJA van aparte.
+  it.each([
+    ["ACTIVA", 1],
+    ["PENDIENTE", 1],
+    ["VENCIDA", 1],
+    ["INACTIVA", 0],
+    ["BAJA", 0],
+  ])("la deuda de una membresía %s cuenta %i vez en montos, cuotas y morosos", async (estado, veces) => {
+    const poner = (e: string) =>
+      db.exec(`UPDATE public.perfiles SET estado_membresia = '${e}' WHERE id IN ('${DEUDOR}', '${FUTURA}')`);
+    await poner(estado);
+    try {
+      const k = await kpis(20);
+      expect(k.cobranza_vencida_monto).toBe(7000 * veces);
+      expect(k.cobranza_por_vencer_monto).toBe(40000 * veces);
+      expect(k.cobranza_esperada).toBe(47000 * veces);
+      expect(k.cobranza_vencidas_cant).toBe(veces);
+      expect(k.alumnos_morosos).toBe(veces);
+    } finally {
+      await poner("ACTIVA");
+    }
+  });
 });

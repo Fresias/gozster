@@ -65,7 +65,7 @@ export interface CobroItem {
   alumnoNombre: string;
   alumnoEmail: string;
   alumnoTelefono: string | null;
-  /** false: la membresía no está activa y su deuda va aparte de los totales. Sin dato, cuenta como activo. */
+  /** false: la membresía está INACTIVA o de BAJA y su deuda va aparte de los totales. Sin dato, cuenta como activo. */
   alumnoActivo?: boolean;
   contratacionId: string;
   planId?: string;
@@ -345,7 +345,8 @@ export function mapearCobrosDataset(
       alumnoNombre: perfil?.nombre_completo ?? "Alumno",
       alumnoEmail: perfil?.email ?? "",
       alumnoTelefono: perfil?.telefono ?? null,
-      ...(perfil?.estado_membresia ? { alumnoActivo: perfil.estado_membresia === "ACTIVA" } : null),
+      // PENDIENTE y VENCIDA siguen en el gimnasio: su deuda entra en los totales, como en `obtener_kpis_negocio`.
+      alumnoActivo: perfil?.estado_membresia !== "INACTIVA" && perfil?.estado_membresia !== "BAJA",
       contratacionId: c.contratacion_id,
       planId: contratacion?.plan_membresia_id ?? plan?.id,
       servicioNombre,
@@ -923,6 +924,8 @@ export const useCobrosStore = create<CobrosState>()(
                 monto,
                 metodo: medioPago,
                 nota: notas?.trim() || null,
+                // La de hoy no se manda: el pago conserva la hora real de la carga.
+                ...(fechaPago && fechaPago.slice(0, 10) !== claveDia(new Date()) ? { fechaPago: fechaPago.slice(0, 10) } : {}),
               },
               supabase,
             );

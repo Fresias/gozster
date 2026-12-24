@@ -13,7 +13,7 @@ export const StudioTabsPanel = TabsContent;
 
 /**
  * Tira de pestañas que cambia el panel de abajo (`StudioTabsRaiz` + `StudioTabsPanel`). Con el vidrio apagado
- * es `TabsList`; con el vidrio prendido, `GlassTabs`. Para un segmentado sin paneles va `StudioTabs`.
+ * es `TabsList`; con el vidrio prendido, `GlassTabs`, que va en un solo renglón: donde los rótulos no entran, `plano`. Para un segmentado sin paneles va `StudioTabs`.
  */
 export function StudioTabsSeccion<T extends string = string>({
   value,
@@ -21,11 +21,13 @@ export function StudioTabsSeccion<T extends string = string>({
   options,
   variante = "subrayado",
   size,
+  className,
+  plano = false,
   "aria-label": ariaLabel,
   "data-testid": dataTestId,
 }: StudioTabsSeccionProps<T>) {
   const vidrio = useModuloVidrio();
-  if (vidrio) {
+  if (vidrio && !plano) {
     return (
       <vidrio.PestanasVidrio
         value={value}
@@ -38,7 +40,7 @@ export function StudioTabsSeccion<T extends string = string>({
     );
   }
   return (
-    <TabsList variant={variante === "segmentado" ? "segmented" : "underline"} data-testid={dataTestId}>
+    <TabsList variant={variante === "segmentado" ? "segmented" : "underline"} className={className} data-testid={dataTestId}>
       {options.map((o) => (
         <TabsTrigger key={o.value} value={o.value} data-testid={o.testId} aria-label={o["aria-label"]}>
           {o.label}

@@ -28,13 +28,15 @@ export interface StudioTabsSeccionOption<T extends string = string> {
   testId?: string;
 }
 
-export interface StudioTabsSeccionProps<T extends string = string> {
+export interface StudioTabsSeccionProps<T extends string = string> extends Repetido {
   value: T;
   onChange: (value: T) => void;
   options: readonly StudioTabsSeccionOption<T>[];
   /** Con el vidrio apagado: subrayado de tinta para secciones, segmentado para vistas de lo mismo. */
   variante?: "subrayado" | "segmentado";
   size?: StudioTabsProps["size"];
+  /** Acomodo de la tira: que pase de renglón, su línea de abajo. */
+  className?: string;
   "aria-label": string;
   "data-testid"?: string;
 }
@@ -76,6 +78,7 @@ export interface StudioMenuItemProps {
   variant?: "default" | "destructive";
   disabled?: boolean;
   className?: string;
+  title?: string;
   "aria-label"?: string;
   "data-testid"?: string;
 }
@@ -216,8 +219,8 @@ export interface StudioRowActionsProps {
   /** Las acciones muestran su palabra siempre, no solo al señalarlas. */
   nombres?: boolean;
   /**
-   * Las acciones de siempre de la fila, armadas por la pantalla. Solo la usa Alumnos (excepción temporal de
-   * studio-v3-deuda.ts): las demás pantallas describen sus acciones en `acciones` y `menu`.
+   * Las acciones en reposo, armadas por la pantalla con envoltorios planos. Solo la usa Alumnos, que en reposo
+   * pone todas en el menú «⋯»: las demás pantallas describen sus acciones en `acciones` y `menu`.
    */
   children?: React.ReactNode;
   className?: string;
@@ -244,8 +247,8 @@ export interface StudioRailDestino {
   icono: React.ReactNode;
   /** El destino de la sección abierta (`aria-current="page"`). */
   activo?: boolean;
-  /** Número chico sobre el ícono (alumnos, cuotas vencidas). */
-  cuenta?: number;
+  /** Número chico sobre el ícono (alumnos, cuotas vencidas); «50+» si hay más de los leídos. */
+  cuenta?: number | string;
   /** La cuenta es un aviso: va en rojo. */
   alerta?: boolean;
   /** Nombre accesible cuando hay que decir algo más que la etiqueta («Cobros, 3 cuotas vencidas»). */
