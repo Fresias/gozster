@@ -134,6 +134,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/cobros/page.tsx": "L05",
   "src/app/(coach)/studio/ingresos/page.tsx": "L05",
   "src/components/coach/cobros-panel.tsx": "L05",
+  "src/components/coach/cobros/*": "L05",
   "src/components/coach/historial-cobros-drawer.tsx": "L05",
   // Etapa 4: «Registrar pago», la misma hoja en Cobros y en la ficha.
   "src/components/coach/registrar-pago-hoja.tsx": "L05",
@@ -144,6 +145,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L06 · Agenda
   "src/app/(coach)/studio/agenda/page.tsx": "L06",
   "src/components/coach/class-agenda.tsx": "L06",
+  // Etapa 6: piezas de la Agenda (vistas, detalle de clase y diálogos).
+  "src/components/coach/agenda/*": "L06",
   "src/components/coach/clases-fijas-panel.tsx": "L06",
   "src/components/coach/sparring-alumno-panel.tsx": "L06",
   "src/components/coach/activity-labels.tsx": "L06",
@@ -163,6 +166,21 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/routine-builder/confirmar-borrar-dia.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
+  // Etapa 6: piezas en que se partieron la vista clásica y el tablero.
+  "src/components/coach/routine-builder/constructor-comunes.tsx": "L08",
+  "src/components/coach/routine-builder/cabecera-constructor.tsx": "L08",
+  "src/components/coach/routine-builder/vista-diaria.tsx": "L08",
+  "src/components/coach/routine-builder/tarjeta-ejercicio.tsx": "L08",
+  "src/components/coach/routine-builder/detalles-rutina.tsx": "L08",
+  "src/components/coach/routine-builder/pie-constructor.tsx": "L08",
+  "src/components/coach/routine-builder/ventanas-constructor.tsx": "L08",
+  "src/components/coach/routine-builder/catalogo-dialog.tsx": "L08",
+  "src/components/coach/routine-builder/copiar-dia-dialog.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-cabecera.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-dias.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-ejercicios.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-tarjeta-ejercicio.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-biblioteca.tsx": "L08",
   // L09 · Ranking, métricas, ingresos, documentación, auditoría
   "src/app/(coach)/studio/ranking-funcional/page.tsx": "L09",
   "src/app/(coach)/studio/dashboard/page.tsx": "L09",

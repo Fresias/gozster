@@ -198,6 +198,7 @@ import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { Ejercicio } from "@/types/database.types";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
 
 (globalThis as any).React = React;
 
@@ -430,13 +431,15 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
   });
 
   it("GIVEN los archivos del Ajuste 3 THEN todos los <Link> objetivo llevan prefetch={false} (conservando estáticas de GOZS-1057)", () => {
+    const agenda = fuenteAgenda();
     const archivosCompletos = [
-      "src/components/coach/class-agenda.tsx",
-      "src/components/coach/glass/vidrio/armazon.tsx",
-      "src/components/coach/clases-hoy-atajos-chat.tsx",
-    ];
-    for (const ruta of archivosCompletos) {
-      const codigo = readFileSync(join(process.cwd(), ruta), "utf8");
+      ["class-agenda.tsx y agenda/", agenda],
+      ...[
+        "src/components/coach/glass/vidrio/armazon.tsx",
+        "src/components/coach/clases-hoy-atajos-chat.tsx",
+      ].map((ruta) => [ruta, readFileSync(join(process.cwd(), ruta), "utf8")]),
+    ] as [string, string][];
+    for (const [ruta, codigo] of archivosCompletos) {
       const aperturas = [...codigo.matchAll(/<Link\b[\s\S]*?>/g)].map((m) => m[0]);
       expect(aperturas.length, ruta).toBeGreaterThanOrEqual(1);
       for (const tag of aperturas) {
@@ -451,7 +454,6 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
       if (tag.includes('href="/studio/documentacion"') || tag.includes('href="/athlete"')) continue;
       expect(tag, `studio-shell.tsx: ${tag}`).toContain("prefetch={false}");
     }
-    const agenda = readFileSync(join(process.cwd(), "src/components/coach/class-agenda.tsx"), "utf8");
     expect(agenda).toMatch(/<Link[\s\S]*?\/studio\/ranking-funcional\?claseId=[\s\S]*?prefetch=\{false\}/);
   });
 });

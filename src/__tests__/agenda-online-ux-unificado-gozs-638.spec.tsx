@@ -46,6 +46,7 @@ import { useClasesStore, type ReservaAgenda } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { Clase, Perfil } from "@/types/database.types";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
 
 // GOZS-1254: la app del alumno filtra `clases` por rango de `inicio` antes de ordenar.
 const conRango = (q: any) => Object.assign(q, { gte: () => q, lt: () => q });
@@ -68,7 +69,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
   describe("1. Edición unificada con botón Listo, cierre de diálogo + Sheet y persistencia Supabase", () => {
     it("DialogContent asegura scroll propio (s-dialogo--libre) y ClassAgenda expone botón 'Guardar cambios' y cierra modal + Sheet", () => {
       const dialogSrc = readSource("../components/ui/dialog.tsx");
-      const agendaSrc = readSource("../components/coach/class-agenda.tsx");
+      const agendaSrc = fuenteAgenda();
 
       expect(dialogSrc).toContain("s-dialogo--libre");
       expect(agendaSrc).toContain("Guardar cambios");

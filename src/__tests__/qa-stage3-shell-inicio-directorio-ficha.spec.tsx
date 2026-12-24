@@ -1,4 +1,5 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -87,10 +88,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     path.resolve(__dirname, "../components/coach/chat-fab.tsx"),
     "utf-8"
   );
-  const studentDetailSource = fs.readFileSync(
-    path.resolve(__dirname, "../components/coach/student-detail.tsx"),
-    "utf-8"
-  );
+  const studentDetailSource = fuenteFicha();
 
   const alumnoMock: Perfil = {
     ...MOCK_ALUMNOS[0]!,

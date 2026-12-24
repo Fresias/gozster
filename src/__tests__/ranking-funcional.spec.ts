@@ -21,6 +21,7 @@ import {
 import { useClasesStore } from "@/store/use-clases-store";
 import { RankingFuncional, CategoryChip } from "@/components/coach/ranking-funcional";
 import { SINT_EJERCICIOS } from "./helpers/datos-sinteticos";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
 import {
   DEMO_ALUMNOS,
   DEMO_ALUMNOS_CLASES,
@@ -475,10 +476,7 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       expect(shellCode).toContain("/studio/ranking-funcional");
       expect(shellCode).toContain("sidebar-ranking-link");
 
-      const agendaCode = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/class-agenda.tsx"),
-        "utf-8",
-      );
+      const agendaCode = fuenteAgenda();
       expect(agendaCode).toContain("/studio/ranking-funcional?claseId=");
       expect(agendaCode).toContain("class-ranking-btn");
     });

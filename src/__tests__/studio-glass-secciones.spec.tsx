@@ -9,6 +9,7 @@ import { StudioTabsPanel, StudioTabsRaiz, StudioTabsSeccion } from "@/components
 import { Segmented } from "@/components/ui/segmented";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TINTE_AVISO } from "@/components/coach/glass/vidrio/avisos";
+import { fuenteCobros } from "./helpers/fuente-cobros";
 import { contraste, leerCssStudioV3, resolver, tokensStudioV3 } from "./helpers/studio-v3-css";
 
 /**
@@ -200,7 +201,7 @@ describe("Fase 4 · las acciones de fila no se van bajo el dedo", () => {
   it("en reposo están las acciones con su palabra, que son las que responden al toque", () => {
     // Alumnos las pasa como hijo (excepción temporal); en Cobros las dibuja el envoltorio por `nombres`.
     expect(leer("src/components/coach/directorio/columnas-alumnos.tsx")).toMatch(/<StudioRowActions\b[\s\S]*?<\/StudioRowActions>/);
-    expect(leer("src/components/coach/cobros-panel.tsx")).toMatch(/<StudioRowActions\s+nombres\b/);
+    expect(fuenteCobros()).toMatch(/<StudioRowActions\s+nombres\b/);
     expect(fuente).toMatch(/resto\.nombres \? \(\s*<AccionesClasicas \{\.\.\.resto\} \/>/);
   });
 });

@@ -1,9 +1,8 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
-import * as fs from "node:fs";
-import * as path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
 import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
@@ -608,11 +607,7 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
 
   describe("5. Texto RLS obsoleto actualizado en student-detail.tsx", () => {
     it("GIVEN src/components/coach/student-detail.tsx THEN ya no menciona entrenador_alumnos, refleja responsable / entrenador de apoyo y no muestra nombres internos", () => {
-      const sourcePath = path.resolve(
-        process.cwd(),
-        "src/components/coach/student-detail.tsx",
-      );
-      const source = fs.readFileSync(sourcePath, "utf8");
+      const source = fuenteFicha();
       expect(source).not.toContain("entrenador_alumnos");
 
       const htmlSinApoyo = renderToStaticMarkup(

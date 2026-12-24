@@ -12,6 +12,8 @@ import {
   DEMO_CONTRATACIONES_CLASES,
   DEMO_PLANES_MEMBRESIA,
 } from "@/__tests__/fixtures/coach-demo-dataset";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 
 const readSource = (relPath: string) => fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
 
@@ -177,8 +179,8 @@ describe("Flujos de reserva sobre el dataset demo (Gherkin GH #122)", () => {
 
 describe("Vistas y detalles de alumnos (#113 / GH #122)", () => {
   const athlete = readSource("../components/athlete/athlete-classes.tsx");
-  const agenda = readSource("../components/coach/class-agenda.tsx");
-  const studentDetail = readSource("../components/coach/student-detail.tsx");
+  const agenda = fuenteAgenda();
+  const studentDetail = fuenteFicha();
 
   it("Athlete App v7: cupo semanal, semana y mes, botones con motivo, filtro por actividad y cupos con plural", () => {
     expect(athlete).toContain("clases usadas");

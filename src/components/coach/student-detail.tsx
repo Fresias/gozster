@@ -1,111 +1,27 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { SparringAlumnoPanel } from "@/components/coach/sparring-alumno-panel";
-import { RegistroAgrupado } from "@/components/coach/student-detail/registro-agrupado";
-import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
-import {
-  type CanvasLayoutV2,
-  guardarCanvasLayoutEntrenador,
-  leerCanvasLayoutEntrenador,
-  parsearCanvasLayout,
-} from "@/lib/canvas-layout-entrenador";
-
-const CANVAS_LAYOUT_DEBOUNCE_MS = 800;
-import {
-  TrendingUp,
-  ClipboardList,
-  Check,
-  AlertTriangle,
-  X,
-  ArrowRightLeft,
-  ArrowRight,
-  Plus,
-  MoreHorizontal,
-  Tag,
-  CreditCard,
-  FileText,
-  Eye,
-  MessageSquare,
-  Settings,
-  LayoutGrid,
-  RotateCcw,
-  Timer,
-  Activity,
-  Dumbbell,
-} from "@/components/ui/icons";
-import { Dialog, DialogContent, DialogHeader, DialogBody, DialogFooter, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { OptionCardGroup, OptionCard } from "@/components/ui/option-card";
-import { SettingRow } from "@/components/ui/setting-row";
-import { IconButton } from "@/components/ui/icon-button";
+import { Settings } from "@/components/ui/icons";
 import * as React from "react";
-import { ViewTransition, addTransitionType } from "react";
+import { ViewTransition } from "react";
 import type {
   AlumnoCuestionarioInicial,
   Contratacion,
   DiaRutina,
   Ejercicio,
   EjercicioEnRutina,
-  EstadoContratacion,
-  EstadoCuenta,
   MedioPago,
   NivelVistaAlumno,
   Perfil,
   PlanEntrenamiento,
 } from "@/types/database.types";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  StudioButton,
-  StudioMenu,
-  StudioMenuContent,
-  StudioMenuItem,
-  StudioMenuSeparator,
-  StudioMenuTrigger,
-  StudioTabs,
-} from "@/components/coach/glass";
-import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registrar-pago-hoja";
-import { Alert } from "@/components/ui/alert";
-import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
-import { AvisoBaja, DarDeBajaDialog } from "@/components/coach/student-detail/dar-de-baja";
+import { StudioButton } from "@/components/coach/glass";
 import { estaDeBaja } from "@/lib/baja-alumno";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
-import { supabase } from "@/lib/supabase/client";
-import { reportarErrorApp } from "@/lib/reportar-error-app";
-import {
-  calculateStudentHealthScore,
-  generateWhatsAppReactivationUrl,
-} from "@/lib/strength-metrics";
-import {
-  ESTADO_CONTRATACION_LABEL,
-  computeAnchoredRenewalDate,
-  derivarContratacionDesdePerfil,
-  derivarEstadoContratacion,
-  toDateOnly,
-} from "@/lib/contrataciones";
-import {
-  AVAILABLE_COACH_SENDERS,
-  STAFF_COACH_FELIX,
-  useChatStore,
-} from "@/store/use-chat-store";
 import { StudentPainAlerts } from "@/components/coach/student-pain-alerts";
-import {
-  dolorActivoToCriticalAlert,
-  type CriticalAlert,
-} from "@/components/coach/critical-alerts-data";
+import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
 import type { DolorActivo, EstadoDolor } from "@/lib/dolor";
-import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adherencia-card";
-import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
-import { useCobrosStore, vencimientoVisible } from "@/store/use-cobros-store";
-import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
-import { AgregarActividadModal } from "@/components/coach/agregar-actividad-modal";
-import type { ActividadSelector } from "@/components/coach/actividades-frecuencia-selector";
-import { derivarMembresiaPorActividad } from "@/lib/membresia-por-actividad";
-import { derivarLabelsActividadAlumno } from "@/lib/alumno-actividades";
-import { esUuid } from "@/lib/athlete/uuid";
+import { AdherenciaCard } from "@/components/coach/adherencia-card";
 import {
   IslaTimelineRibbon,
   IslaActivityFeed,
@@ -115,37 +31,35 @@ import {
   IslaAdministrativa,
   type ActivityFeedItem,
 } from "@/components/coach/student-detail/islas";
-import {
-  derivarActividadFrecuencia,
-  derivarEstadoPagoAlumno,
-  derivarMontoSuscripcion,
-} from "@/lib/alumno-ficha";
+import { armarActividadFicha } from "@/components/coach/student-detail/actividad-ficha";
+import { CabeceraFicha } from "@/components/coach/student-detail/cabecera-ficha";
+import { bloqueCascada } from "@/components/coach/student-detail/cascada-ficha";
+import { ChatResponsableCard } from "@/components/coach/student-detail/chat-responsable-card";
+import { ConfigurarIslasDialog } from "@/components/coach/student-detail/configurar-islas-dialog";
+import { ContratacionPanel } from "@/components/coach/student-detail/contratacion-panel";
+import { CuestionarioCard } from "@/components/coach/student-detail/cuestionario-card";
+import { AvisoBaja, DarDeBajaDialog } from "@/components/coach/student-detail/dar-de-baja";
+import { DialogosCobroFicha } from "@/components/coach/student-detail/dialogos-cobro-ficha";
+import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
-import { IdentidadFicha } from "@/components/coach/student-detail/identidad-ficha";
-import { ResumenFicha } from "@/components/coach/student-detail/resumen-ficha";
+import { HistorialPagosCard } from "@/components/coach/student-detail/historial-pagos-card";
+import { NivelVistaCard } from "@/components/coach/student-detail/nivel-vista-card";
 import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
-import {
-  esEntrenadorDeApoyo,
-  puedeGestionarEntrenadorApoyo,
-  puedeGestionarPermisoFinanciero,
-  puedeVerFinanzas as calcularPuedeVerFinanzas,
-} from "@/lib/entrenador-apoyo";
-import { claveDia, horaLocal } from "@/lib/clases";
-import { resumenCuestionario } from "@/lib/cuestionario-inicial";
-import { diaSemanaCorto, diasCalendarioAr, fechaCorta, fechaDiaMes, fechaHora } from "@/lib/fechas-ar";
-import { CUOTA, estadoCuotaDe, type EstadoCuota } from "@/lib/estado-cuota";
-import { formatearDinero } from "@/lib/formato";
-import { CuotaBadge } from "@/components/coach/cuota-badge";
+import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
+import { ResumenFicha } from "@/components/coach/student-detail/resumen-ficha";
+import { RutinaPestanas, type FiltroRutinaRegistros } from "@/components/coach/student-detail/rutina-pestanas";
+import { SuscripcionCard } from "@/components/coach/student-detail/suscripcion-card";
+import { useBloquesFicha } from "@/components/coach/student-detail/use-bloques-ficha";
+import { useCanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { useChatFicha } from "@/components/coach/student-detail/use-chat-ficha";
+import { useDolorFicha } from "@/components/coach/student-detail/use-dolor-ficha";
+import { useEquipoFicha } from "@/components/coach/student-detail/use-equipo-ficha";
+import { useFichaFinanzas } from "@/components/coach/student-detail/use-ficha-finanzas";
+import { useNivelVistaFicha } from "@/components/coach/student-detail/use-nivel-vista-ficha";
+import { fechaCorta } from "@/lib/fechas-ar";
 import { mensajeDeError } from "@/lib/mensaje-error";
 
-const TEST_IDS_PAGO = {
-  monto: "input-monto-pago",
-  transferencia: "btn-medio-transferencia",
-  efectivo: "btn-medio-efectivo",
-  nota: "input-nota-pago",
-  cancelar: "btn-cancelar-pago",
-  confirmar: "btn-confirmar-pago",
-} as const;
+export { TIPO_REVELA } from "@/components/coach/student-detail/use-bloques-ficha";
 
 export interface StudentDetailProps {
   alumno: Perfil;
@@ -207,23 +121,6 @@ export interface StudentDetailProps {
   initialConfirmFinancieroOpen?: boolean;
 }
 
-/**
- * GOZS-1375 · Cascada de entrada de la ficha (13-transiciones-vista.css §4b). Solo durante `ficha-entra`
- * cada bloque toma su propio `view-transition-name` (`--s-vt-bloque`) y su paso (`data-vt-cascada`):
- * cabecera 0 → resumen 1 → rutina 2 → salud 3 → el resto 4. Se hace por CSS y no con un
- * <ViewTransition> por bloque porque los bloques viven dentro de la grilla y de un <div> que entra con
- * la ficha: un límite anidado debajo de un nodo que se inserta no dispara `enter`.
- */
-function bloqueCascada(bloque: string, paso: 0 | 1 | 2 | 3 | 4) {
-  return {
-    "data-vt-cascada": paso,
-    style: { "--s-vt-bloque": `s-vt-ficha-${bloque}` } as React.CSSProperties,
-  };
-}
-
-/** GOZS-1375 · Tipo de la Transition con la que se revela un dato diferido de la ficha. */
-export const TIPO_REVELA = "revela";
-
 export function StudentDetail({
   alumno,
   activeTab,
@@ -261,87 +158,77 @@ export function StudentDetail({
   onActualizarPermisoFinanciero,
   initialConfirmFinancieroOpen = false,
 }: StudentDetailProps) {
+  // Sin React Compiler, como siempre: antes lo frenaba un `eslint-disable` que hoy vive en `use-bloques-ficha`.
+  "use no memo";
+
   const [isCloning, setIsCloning] = React.useState(false);
   const [errorAccion, setErrorAccion] = React.useState<string | null>(null);
 
-  // Estado local sincronizado de entrenador de apoyo (GOZS-760)
-  const [apoyoState, setApoyoState] = React.useState<{ profesor_apoyo_id: string | null }>({
-    profesor_apoyo_id: alumno.profesor_apoyo_id ?? null,
+  // El orden de estos hooks es el orden de sus efectos.
+  const {
+    alumnoConApoyo,
+    puedeVerFinanzas,
+    puedeOperarCuenta,
+    gestionaPermisoMontos,
+    permisoMontos,
+    puedeGestionarApoyo,
+    esApoyoViewer,
+    handleAsignarEntrenadorApoyo,
+    handleQuitarEntrenadorApoyo,
+    handleCambiarPermisoMontos,
+  } = useEquipoFicha({
+    alumno,
+    currentUserId,
+    currentUserRole,
+    currentUserAccesoFinanciero,
+    onActualizarEntrenadorApoyo,
+    onActualizarPermisoFinanciero,
   });
-
-  React.useEffect(() => {
-    setApoyoState({ profesor_apoyo_id: alumno.profesor_apoyo_id ?? null });
-  }, [alumno.id, alumno.profesor_apoyo_id]);
-
-  const alumnoConApoyo = React.useMemo<Perfil>(
-    () => ({ ...alumno, profesor_apoyo_id: apoyoState.profesor_apoyo_id }),
-    [alumno, apoyoState],
+  const chat = useChatFicha(alumno);
+  const { isLiveDatabase, isLiveStudent, availableTransferCoaches } = chat;
+  const { dolorLocal, chatActivePainAlert, handleDolorEstadoChange } = useDolorFicha(
+    alumno,
+    dolorActivoProp,
+    onDolorEstadoChange,
   );
-
-  const viewerPermisos = React.useMemo(
-    () => ({ userId: currentUserId, rol: currentUserRole, accesoFinanciero: currentUserAccesoFinanciero }),
-    [currentUserId, currentUserRole, currentUserAccesoFinanciero],
-  );
-  // GOZS-1412: el permiso financiero es del perfil del usuario, no del alumno.
-  const puedeVerFinanzas = calcularPuedeVerFinanzas(viewerPermisos);
-  // GOZS-1412: baja, reactivación y membresía no dependen del permiso financiero (fn_proteger_campos_perfil
-  // las deja a cualquier entrenador del alumno); un alumno nunca opera su propia cuenta.
-  const puedeOperarCuenta = currentUserRole !== "ALUMNO";
-  const gestionaPermisoMontos = puedeGestionarPermisoFinanciero(alumno, viewerPermisos);
-  const [permisoMontos, setPermisoMontos] = React.useState(alumno.acceso_financiero === true);
-  React.useEffect(() => {
-    setPermisoMontos(alumno.acceso_financiero === true);
-  }, [alumno.id, alumno.acceso_financiero]);
-  const puedeGestionarApoyo = React.useMemo(
-    () => puedeGestionarEntrenadorApoyo(alumnoConApoyo, viewerPermisos),
-    [alumnoConApoyo, viewerPermisos],
-  );
-  const esApoyoViewer = React.useMemo(
-    () => esEntrenadorDeApoyo(alumnoConApoyo, viewerPermisos),
-    [alumnoConApoyo, viewerPermisos],
-  );
-
-  const actualizarEntrenadorApoyoStore = useCoachStudioStore((s) => s.actualizarEntrenadorApoyo);
-  const actualizarPermisoFinancieroStore = useCoachStudioStore((s) => s.actualizarPermisoFinanciero);
-
-  const handleAsignarEntrenadorApoyo = React.useCallback(
-    async (profesorApoyoId: string) => {
-      const fn = onActualizarEntrenadorApoyo ?? actualizarEntrenadorApoyoStore;
-      const res = await fn(alumno.id, profesorApoyoId);
-      if (res.ok) {
-        setApoyoState({ profesor_apoyo_id: profesorApoyoId });
-      }
-      return res;
-    },
-    [alumno.id, onActualizarEntrenadorApoyo, actualizarEntrenadorApoyoStore],
-  );
-
-  const handleQuitarEntrenadorApoyo = React.useCallback(async () => {
-    const fn = onActualizarEntrenadorApoyo ?? actualizarEntrenadorApoyoStore;
-    const res = await fn(alumno.id, null);
-    if (res.ok) {
-      setApoyoState({ profesor_apoyo_id: null });
-    }
-    return res;
-  }, [alumno.id, onActualizarEntrenadorApoyo, actualizarEntrenadorApoyoStore]);
-
-  const handleCambiarPermisoMontos = React.useCallback(
-    async (permitido: boolean) => {
-      const fn = onActualizarPermisoFinanciero ?? actualizarPermisoFinancieroStore;
-      const res = await fn(alumno.id, permitido);
-      if (res.ok) setPermisoMontos(permitido);
-      return res;
-    },
-    [alumno.id, onActualizarPermisoFinanciero, actualizarPermisoFinancieroStore],
-  );
-
-  const handleAsignarRutina = () => {
-    if (onAssignRoutine) {
-      onAssignRoutine(alumno);
-    } else {
-      onTabChange("rutina_actual");
-    }
-  };
+  const nivelVista = useNivelVistaFicha(alumno, onActualizarNivelVista);
+  const {
+    cuestionario,
+    cuestionarioError,
+    cuestionarioRequerido,
+    estadoFicha,
+    reintentarFicha,
+    adherencia,
+    estadoAdherencia,
+    adherenciaFicha,
+    totalSesionesFicha,
+    marcasFicha,
+    mejorPesoGlobalFicha,
+  } = useBloquesFicha({ alumno, rutinaActiva, dias, historialCargas, cuestionarioProp, isLiveDatabase });
+  const finanzas = useFichaFinanzas({
+    alumno,
+    rutinaActiva,
+    historialPlanes,
+    contratacionProp,
+    onRegistrarRenovacion,
+    onExtenderExcepcional,
+    puedeVerFinanzas,
+    isLiveDatabase,
+    isLiveStudent,
+    setErrorAccion,
+  });
+  const {
+    alumnoActividadesStudio,
+    contratacionesRealesAlumno,
+    membresiaPorActividad,
+    tienePlanComercialReal,
+    estadoPagoInfo,
+    estadoCuotaFicha,
+    nombrePlanReal,
+    fechaFinReal,
+    montoReal,
+  } = finanzas;
+  const canvas = useCanvasFicha(alumno);
 
   // GOZS-1374: «Editar perfil» abre la hoja propia salvo que el padre inyecte otra acción.
   const [editarPerfilAbierto, setEditarPerfilAbierto] = React.useState(false);
@@ -358,871 +245,16 @@ export function StudentDetail({
     }
   };
 
-  const handleRegistrarPago = () => {
-    if (!puedeVerFinanzas) return;
-    if (onRegisterPayment) {
-      onRegisterPayment(alumno);
-    } else {
-      handleAbrirDialogoPago();
-    }
-  };
-
-  const handleExportarFicha = () => {
-    if (onExportStudentSheet) {
-      onExportStudentSheet(alumno);
-    } else if (typeof window !== "undefined") {
-      window.print();
-    }
-  };
-
-  // Integración Chat GOZS (ADR-004)
-  const { getConversation, transferirConversacion, staffCoaches, loadStaffCoaches } = useChatStore();
-  const isLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
-  const isLiveStudent = React.useMemo(
-    () => isLiveDatabase || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(alumno.id),
-    [isLiveDatabase, alumno.id],
-  );
-  const chatConv = getConversation(alumno.id, alumno.nombre_completo);
-
-  // TODO(OPT-04): pasar a la lista de staff del arranque (`sync_studio.staff`) cuando traiga el rol; hoy sin
-  // rol un ADMIN figuraría como «Entrenador» en los selectores de transferencia y de apoyo (decisión del PM).
-  React.useEffect(() => {
-    if (isLiveStudent && staffCoaches.length === 0) {
-      void loadStaffCoaches();
-    }
-  }, [isLiveStudent, staffCoaches.length, loadStaffCoaches]);
-
-  const availableTransferCoaches = React.useMemo(() => {
-    if (isLiveStudent) {
-      return staffCoaches;
-    }
-    return AVAILABLE_COACH_SENDERS;
-  }, [isLiveStudent, staffCoaches]);
-
-  const [transferTargetCoachId, setTransferTargetCoachId] = React.useState<string>("");
-
-  React.useEffect(() => {
-    if (!transferTargetCoachId && availableTransferCoaches.length > 0) {
-      setTransferTargetCoachId(
-        availableTransferCoaches[1]?.id || availableTransferCoaches[0]?.id || "",
-      );
-    }
-  }, [availableTransferCoaches, transferTargetCoachId]);
-  const [transferMotivo, setTransferMotivo] = React.useState("");
-  const [isTransferring, setIsTransferring] = React.useState(false);
-  const [transferSuccess, setTransferSuccess] = React.useState<string | null>(null);
-  const [transferError, setTransferError] = React.useState<string | null>(null);
-
-  const [dolorLocal, setDolorLocal] = React.useState<DolorActivo | null>(
-    dolorActivoProp ?? null,
-  );
-  const mutatedDolorIdRef = React.useRef<string | null>(null);
-  const prevAlumnoIdDolorRef = React.useRef<string>(alumno.id);
-
-  React.useEffect(() => {
-    const alumnoCambio = prevAlumnoIdDolorRef.current !== alumno.id;
-    prevAlumnoIdDolorRef.current = alumno.id;
-
-    if (alumnoCambio) {
-      mutatedDolorIdRef.current = null;
-      setDolorLocal(dolorActivoProp ?? null);
-      return;
-    }
-
-    if (dolorActivoProp) {
-      setDolorLocal(dolorActivoProp);
-      return;
-    }
-
-    setDolorLocal((prev) => {
-      if (prev && mutatedDolorIdRef.current === prev.id) {
-        return prev;
-      }
-      return null;
-    });
-  }, [alumno.id, dolorActivoProp]);
-
-  const handleDolorEstadoChange = React.useCallback(
-    async (reporteId: string, nuevoEstado: EstadoDolor) => {
-      const prevDolor = dolorLocal;
-      mutatedDolorIdRef.current = reporteId;
-      setDolorLocal((prev) =>
-        prev && prev.id === reporteId ? { ...prev, estado: nuevoEstado } : prev,
-      );
-      if (onDolorEstadoChange) {
-        const res = await onDolorEstadoChange(reporteId, nuevoEstado);
-        if (res === false) {
-          setDolorLocal(prevDolor);
-          return false;
-        }
-      }
-      return true;
-    },
-    [dolorLocal, onDolorEstadoChange],
-  );
-
-  const chatActivePainAlert = React.useMemo<CriticalAlert | undefined>(() => {
-    if (!dolorLocal || dolorLocal.estado === "RESUELTO") return undefined;
-    return dolorActivoToCriticalAlert(dolorLocal, alumno.nombre_completo);
-  }, [dolorLocal, alumno.nombre_completo]);
-
-  const handleTransferirConversacion = async () => {
-    setIsTransferring(true);
-    setTransferSuccess(null);
-    setTransferError(null);
-
-    const targetCoach = availableTransferCoaches.find(
-      (c) => c.id === transferTargetCoachId,
-    );
-    const targetNombre = targetCoach?.nombre || "Profesor asignado";
-
-    try {
-      const res = await transferirConversacion({
-        conversacionId: chatConv.id,
-        nuevoResponsableId: transferTargetCoachId,
-        motivo: transferMotivo.trim() || undefined,
-        alumnoId: alumno.id,
-      });
-
-      if (!res.success && res.error) {
-        setTransferError(res.error);
-      } else {
-        setTransferSuccess(`Responsable actualizado a ${targetNombre}`);
-        setTransferMotivo("");
-        setTimeout(() => {
-          setTransferSuccess(null);
-        }, 3000);
-      }
-    } catch (err: any) {
-      setTransferError(mensajeDeError(err, "No pudimos transferir la conversación.", "coach.ficha.accion"));
-    } finally {
-      setIsTransferring(false);
-    }
-  };
-
-  const [nivelVista, setNivelVista] = React.useState<NivelVistaAlumno>(
-    alumno.nivel_vista_alumno ?? "SIMPLE",
-  );
-
   const effectiveHistorialCargas = React.useMemo(() => {
     return historialCargas && historialCargas.length > 0 ? historialCargas : [];
   }, [historialCargas]);
 
-  // Feed de actividad con datos del alumno (sin eventos de ejemplo): sesiones registradas + dolor reportado
-  const activityFeedItems = React.useMemo<ActivityFeedItem[]>(() => {
-    const ahora = new Date();
-    const etiqueta = (d: Date): Pick<ActivityFeedItem, "fechaGrupo" | "horaOFecha"> => {
-      const dias = diasCalendarioAr(d, ahora) ?? 0;
-      if (dias <= 0) return { fechaGrupo: "HOY", horaOFecha: `Hoy, ${horaLocal(d)}` };
-      if (dias === 1) return { fechaGrupo: "AYER", horaOFecha: "Ayer" };
-      if (dias < 7) return { fechaGrupo: "ESTA SEMANA", horaOFecha: diaSemanaCorto(d) };
-      // El año solo hace falta cuando no es el de hoy.
-      const mismoAnio = claveDia(d).slice(0, 4) === claveDia(ahora).slice(0, 4);
-      return { fechaGrupo: "ANTERIORES", horaOFecha: mismoAnio ? fechaDiaMes(d) : fechaCorta(d) };
-    };
-    const eventos: Array<ActivityFeedItem & { ts: number }> = [];
-    (effectiveHistorialCargas ?? []).forEach((entry, idx) => {
-      const f = entry?.sesion?.fecha ? new Date(entry.sesion.fecha) : null;
-      if (!f || Number.isNaN(f.getTime())) return;
-      const top = entry.series?.length ? [...entry.series].sort((a, b) => b.peso_kg - a.peso_kg)[0] : null;
-      eventos.push({
-        id: `ses-${entry.sesion.id || idx}`,
-        tipo: "sesion",
-        titulo: "Sesión registrada",
-        detalle: top
-          ? `${top.ejercicioNombre} ${String(top.peso_kg).replace(".", ",")} kg × ${top.reps_hechas}`
-          : `${entry.series?.length ?? 0} series`,
-        ...etiqueta(f),
-        ts: f.getTime(),
-      });
-    });
-    if (chatActivePainAlert) {
-      const f = new Date(chatActivePainAlert.fecha);
-      const valida = !Number.isNaN(f.getTime());
-      eventos.push({
-        id: `dolor-${chatActivePainAlert.id}`,
-        tipo: "molestia",
-        titulo: "Reportó dolor",
-        detalle: [chatActivePainAlert.zona, chatActivePainAlert.ejercicioNombre].filter(Boolean).join(" · "),
-        ...(valida ? etiqueta(f) : { fechaGrupo: "HOY" as const, horaOFecha: chatActivePainAlert.fecha }),
-        ts: valida ? f.getTime() : ahora.getTime(),
-      });
-    }
-    return eventos
-      .sort((a, b) => b.ts - a.ts)
-      .map(({ ts: _ts, ...e }) => e);
-  }, [effectiveHistorialCargas, chatActivePainAlert]);
-
-  const [cuestionario, setCuestionario] = React.useState<AlumnoCuestionarioInicial | null>(
-    cuestionarioProp ?? null,
-  );
-  const [cuestionarioError, setCuestionarioError] = React.useState<string | null>(null);
-  // GOZS-1495: el dataset de Studio (RPC y directorio) no trae la bandera; se confirma en perfiles.
-  const [cuestionarioRequerido, setCuestionarioRequerido] = React.useState(alumno.cuestionario_requerido === true);
-  const [isUpdatingNivel, setIsUpdatingNivel] = React.useState(false);
-  const [errorNivelVista, setErrorNivelVista] = React.useState<string | null>(null);
-
-  const storeSustituciones = useCoachStudioStore((s) => s.sustituciones);
-  const catalogoCompleto = useCoachStudioStore((s) => s.ejercicios);
-  const openChatForAlumno = useCoachStudioStore((s) => s.openChatForAlumno);
-  const alumnoSustituciones = storeSustituciones.filter((s) => {
-    if (rutinaActiva && s.plan_id === rutinaActiva.id) return true;
-    return historialPlanes.some((p) => p.id === s.plan_id);
-  });
-
-  React.useEffect(() => {
-    setNivelVista(alumno.nivel_vista_alumno ?? "SIMPLE");
-  }, [alumno.id, alumno.nivel_vista_alumno]);
-
-  // OPT-03: el cuestionario y la bandera del perfil llegan en `ficha_alumno` (lo pide la vista de Studio
-  // al abrir la ficha). La ficha ya no los consulta por su cuenta.
-  const fichaBloques = useCoachStudioStore((s) => s.fichaAlumno[alumno.id]);
-  const reintentarFicha = React.useCallback(() => {
-    void useCoachStudioStore.getState().cargarFichaAlumno(alumno.id);
-  }, [alumno.id]);
-  const estadoFicha = fichaBloques?.estado;
-  const cuestionarioFicha = fichaBloques?.cuestionario;
-  const requeridoFicha = fichaBloques?.cuestionarioRequerido;
-  React.useEffect(() => {
-    setCuestionarioRequerido(alumno.cuestionario_requerido === true);
-    if (cuestionarioProp !== undefined) {
-      setCuestionario(cuestionarioProp);
-      setCuestionarioError(null);
-      return;
-    }
-    if (!estadoFicha) {
-      setCuestionario(null);
-      setCuestionarioError(null);
-      return;
-    }
-    // Mientras se relee se sigue mostrando lo que había.
-    if (estadoFicha === "cargando") return;
-    if (estadoFicha === "error") {
-      // G12: con alumno real, un fallo de lectura no se disfraza de "cuestionario pendiente".
-      const mensaje = "No pudimos cargar el cuestionario inicial del alumno.";
-      setCuestionario(null);
-      setCuestionarioError(mensaje);
-      void reportarErrorApp({
-        contexto: "coach.student_detail.cuestionario",
-        mensajeHumano: mensaje,
-        error: new Error("ficha_alumno falló"),
-        payloadResumen: { alumno_id: alumno.id },
-      });
-      return;
-    }
-    setCuestionarioError(null);
-    setCuestionario(cuestionarioFicha ?? null);
-    // Sin cuestionario: ¿lo pidió el coach en el alta? Si el perfil no lo informa, queda lo que trajo el directorio.
-    if (typeof requeridoFicha === "boolean") setCuestionarioRequerido(requeridoFicha);
-  }, [alumno.id, alumno.cuestionario_requerido, cuestionarioProp, estadoFicha, cuestionarioFicha, requeridoFicha]);
-
-  // GOZS-163 (§5): calendario de adherencia. Lee registro_sesiones del alumno con el
-  // cliente del coach (RLS lo permite) y arma el modelo con la función pura.
-  // OPT-11 (d): el efecto guarda las fechas crudas; el modelo se arma en un memo. Así la llegada de
-  // los días de rutina (cambia el objetivo) recalcula sin repetir las lecturas de registro_sesiones.
-  const [fuenteAdherencia, setFuenteAdherencia] = React.useState<{
-    sesiones: { fecha: string }[];
-    primeraSesion: string | null;
-  } | null>(null);
-  const [estadoAdherencia, setEstadoAdherencia] =
-    React.useState<EstadoAdherencia>("cargando");
-  const objetivoAdherencia = rutinaActiva
-    ? dias.filter((d) => d.plan_id === rutinaActiva.id).length
-    : null;
-  const adherencia = React.useMemo<Adherencia | null>(
-    () =>
-      fuenteAdherencia
-        ? armarAdherencia(fuenteAdherencia.sesiones, new Date(), objetivoAdherencia, fuenteAdherencia.primeraSesion)
-        : null,
-    [fuenteAdherencia, objetivoAdherencia],
+  const activityFeedItems = React.useMemo<ActivityFeedItem[]>(
+    () => armarActividadFicha(effectiveHistorialCargas, chatActivePainAlert),
+    [effectiveHistorialCargas, chatActivePainAlert],
   );
 
-  // OPT-03: las fechas llegan en el bloque `adherencia` de `ficha_alumno`; la ficha no lee registro_sesiones.
-  const adherenciaFicha = fichaBloques?.adherencia;
-  // OPT-03: totales y marcas de todo el historial (servidor); sin ficha en vivo quedan undefined y cada
-  // isla cuenta lo cargado.
-  const totalSesionesFicha = fichaBloques?.totalSesiones;
-  const marcasFicha = fichaBloques?.marcas;
-  const mejorPesoGlobalFicha = React.useMemo(
-    () => (marcasFicha ? Math.max(0, ...marcasFicha.mejores.map((m) => m.peso_kg)) : undefined),
-    [marcasFicha],
-  );
-  React.useEffect(() => {
-    // GOZS-1375: el dato llega dentro de una Transition (tipo `revela`) para que el <ViewTransition
-    // update> de la tarjeta funda el esqueleto en el contenido. Un setState suelto cambia sin animar.
-    function revelarAdherencia(
-      data: { sesiones: { fecha: string }[]; primeraSesion: string | null } | null,
-      estado: EstadoAdherencia,
-    ) {
-      React.startTransition(() => {
-        addTransitionType(TIPO_REVELA);
-        if (data) setFuenteAdherencia(data);
-        setEstadoAdherencia(estado);
-      });
-    }
-    if (!isLiveDatabase) {
-      // Sin base en vivo (demo o vista suelta) se arma con el historial que recibió la ficha.
-      const sesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
-      revelarAdherencia({ sesiones, primeraSesion: sesiones[sesiones.length - 1]?.fecha ?? null }, "listo");
-      return;
-    }
-    if (!estadoFicha) {
-      setFuenteAdherencia(null);
-      setEstadoAdherencia("cargando");
-      return;
-    }
-    if (estadoFicha === "error") {
-      revelarAdherencia(null, "error");
-      return;
-    }
-    if (!adherenciaFicha) {
-      if (estadoFicha === "cargando") setEstadoAdherencia("cargando");
-      return;
-    }
-    const sesiones = adherenciaFicha.fechas.map((fecha) => ({ fecha }));
-    revelarAdherencia(
-      { sesiones, primeraSesion: adherenciaFicha.primera ?? sesiones[sesiones.length - 1]?.fecha ?? null },
-      "listo",
-    );
-    // historialCargas solo alimenta el modo sin base: no hace falta re-ejecutar cuando pagina.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alumno.id, isLiveDatabase, estadoFicha, adherenciaFicha]);
-
-  const handleToggleNivelVista = async (nuevoNivel: NivelVistaAlumno) => {
-    if (nuevoNivel === nivelVista) return;
-    const nivelAnterior = nivelVista;
-    setErrorNivelVista(null);
-    setNivelVista(nuevoNivel);
-    setIsUpdatingNivel(true);
-    try {
-      if (onActualizarNivelVista) {
-        const ok = await onActualizarNivelVista(alumno.id, nuevoNivel);
-        if (ok === false) {
-          throw new Error("No pudimos guardar, intentá de nuevo");
-        }
-      } else if (supabase) {
-        const { error } = await supabase
-          .from("perfiles")
-          .update({ nivel_vista_alumno: nuevoNivel })
-          .eq("id", alumno.id);
-        if (error) {
-          throw error;
-        }
-      }
-    } catch {
-      setNivelVista(nivelAnterior);
-      setErrorNivelVista("No pudimos guardar, intentá de nuevo");
-    } finally {
-      setIsUpdatingNivel(false);
-    }
-  };
-
-  const getPlanBadge = (
-    estado: PlanEntrenamiento["estado"],
-    fechaFin?: string | null,
-  ) => {
-    if (fechaFin && new Date(fechaFin).getTime() < Date.now()) {
-      return <Badge variant="destructive">Vencida</Badge>;
-    }
-    switch (estado) {
-      case "ACTIVO":
-        return <Badge variant="success">Activa</Badge>;
-      case "INACTIVO":
-        return <Badge variant="secondary">Inactiva</Badge>;
-      case "BORRADOR":
-        return <Badge variant="warning">Borrador</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
-    }
-  };
-
-  const getContratacionBadge = (estado: EstadoContratacion) => {
-    const label = ESTADO_CONTRATACION_LABEL[estado];
-    switch (estado) {
-      case "VIGENTE":
-        return <Badge variant="success">{label}</Badge>;
-      case "POR_VENCER":
-        return <Badge variant="warning">{label}</Badge>;
-      case "VENCIDA":
-        return <Badge variant="destructive">{label}</Badge>;
-      case "EN_PAUSA":
-        return <Badge variant="secondary">{label}</Badge>;
-      case "PENDIENTE_RENOVACION":
-        return <Badge variant="warning">{label}</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
-    }
-  };
-
-  const getCuentaBadge = (estado: EstadoCuenta) => {
-    switch (estado) {
-      case "ACTIVO":
-        return <Badge variant="success">Activo</Badge>;
-      case "SUSPENDIDO":
-        return <Badge variant="warning">Suspendido</Badge>;
-      case "BAJA_ADMINISTRATIVA":
-        return <Badge variant="destructive">Baja administrativa</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
-    }
-  };
-
-  // Contratación (ADR-001): si el padre no la inyecta, se deriva del perfil sin
-  // inventar datos fuera del esquema generado por @backend-eng.
-  const contratacion = React.useMemo(() => {
-    if (contratacionProp) return contratacionProp;
-    const base = derivarContratacionDesdePerfil(alumno);
-    // Si el alumno no tiene fecha_vencimiento_cuota explícita pero tiene rutinaActiva con fecha_fin, sincronizar
-    if (!alumno.fecha_vencimiento_cuota && rutinaActiva?.fecha_fin) {
-      const finDate = rutinaActiva.fecha_fin.slice(0, 10);
-      return {
-        ...base,
-        fecha_fin: finDate,
-        dia_vencimiento: toDateOnly(finDate).getUTCDate(),
-        estado: derivarEstadoContratacion(finDate, 5),
-      };
-    }
-    return base;
-  }, [contratacionProp, alumno, rutinaActiva]);
-
-  const estadoCuenta: EstadoCuenta =
-    alumno.estado_cuenta ??
-    (alumno.estado_membresia === "BAJA"
-      ? "BAJA_ADMINISTRATIVA"
-      : alumno.estado_membresia === "INACTIVA"
-      ? "SUSPENDIDO"
-      : "ACTIVO");
-
-  // Fecha de corte anclada que resultará de la próxima renovación ("no se corre
-  // la fecha": mantiene el día de vencimiento original).
-  const proximaFechaAnclada = computeAnchoredRenewalDate(
-    contratacion.fecha_fin,
-    contratacion.dia_vencimiento,
-  );
-
-  const [renovMedio, setRenovMedio] = React.useState<MedioPago>("TRANSFERENCIA");
-  const [renovMonto, setRenovMonto] = React.useState("");
-  const [isRenovando, setIsRenovando] = React.useState(false);
-  const [extFecha, setExtFecha] = React.useState("");
-  const [extMotivo, setExtMotivo] = React.useState("");
-  const [isExtendiendoExc, setIsExtendiendoExc] = React.useState(false);
-
-  // GOZS-247 + GOZS-1102: Integración con Cobros Store y v_estado_alumno
-  const cobros = useCobrosStore((s) => s.cobros);
-  const registrarPagoStore = useCobrosStore((s) => s.registrarPago);
-  const estadosAlumnoStudio = useCoachStudioStore((s) => s.estadosAlumno);
-  const hoyIsoAr = React.useMemo(() => claveDia(new Date()), []);
-
-  const estadoAlumnoVista = React.useMemo(
-    () => estadosAlumnoStudio?.find((e) => e.alumno_id === alumno.id) ?? null,
-    [estadosAlumnoStudio, alumno.id],
-  );
-
-  const cobroItem = React.useMemo(() => {
-    const delAlumno = cobros.filter(
-      (c) => c.alumnoId === alumno.id || c.contratacionId === contratacion.id,
-    );
-    if (delAlumno.length === 0) return null;
-    const esVenc = (c: (typeof delAlumno)[number]) =>
-      c.estado === "VENCIDO" ||
-      (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIsoAr && c.estado !== "PAGADO");
-    return (
-      delAlumno.find(esVenc) ??
-      delAlumno.find((c) => c.estado === "PENDIENTE") ??
-      delAlumno[0] ??
-      null
-    );
-  }, [cobros, alumno.id, contratacion.id, hoyIsoAr]);
-
-  const historialCobros = React.useMemo(
-    () =>
-      cobros
-        .filter((c) => c.alumnoId === alumno.id)
-        .sort((a, b) => b.fechaVencimiento.localeCompare(a.fechaVencimiento)),
-    [cobros, alumno.id],
-  );
-
-  const [pagoRegistradoEnSesion, setPagoRegistradoEnSesion] = React.useState(false);
-  const [isRegistrandoPago, setIsRegistrandoPago] = React.useState(false);
-  const [avisoPago, setAvisoPago] = React.useState<string | null>(null);
-
-  // Multiactividad y asignación de planes (GOZS-362 / GOZS-642)
-  const contratacionesStudio = useCoachStudioStore((s) => s.contrataciones);
-  const alumnoActividadesStudio = useCoachStudioStore((s) => s.alumnoActividades);
-  const vincularPlanMembresiaAlumno = useCoachStudioStore((s) => s.vincularPlanMembresiaAlumno);
-  const planesCobros = useCobrosStore((s) => s.planes);
-  const [modalAsignarPlanAbierto, setModalAsignarPlanAbierto] = React.useState(false);
-  const [modalAgregarActividadAbierto, setModalAgregarActividadAbierto] = React.useState(false);
-
-  const contratacionesRealesAlumno = React.useMemo(
-    () =>
-      contratacionesStudio.filter(
-        (c) => c.alumno_id === alumno.id && c.estado !== "VENCIDA",
-      ),
-    [contratacionesStudio, alumno.id],
-  );
-
-  const todasContratacionesAlumno = React.useMemo(() => {
-    if (contratacionesRealesAlumno.length > 0) return contratacionesRealesAlumno;
-    if (contratacionProp) return [contratacionProp];
-    if (!isLiveDatabase && !esUuid(alumno.id)) return [contratacion];
-    return [];
-  }, [contratacionesRealesAlumno, contratacionProp, isLiveDatabase, alumno.id, contratacion]);
-
-  // GOZS-1586: una fila por suscripción (actividad) con su vencimiento.
-  const membresiaPorActividad = React.useMemo(
-    () => derivarMembresiaPorActividad(todasContratacionesAlumno, cobros, planesCobros),
-    [todasContratacionesAlumno, cobros, planesCobros],
-  );
-  const actividadesContratadas = React.useMemo(
-    () =>
-      membresiaPorActividad
-        .map((m) => m.actividad)
-        .filter((a): a is ActividadSelector => a === "FUNCIONAL" || a === "BOXEO" || a === "RUTINAS"),
-    [membresiaPorActividad],
-  );
-
-  const tienePlanComercialReal = Boolean(
-    cobroItem || contratacionProp || contratacionesRealesAlumno.length > 0,
-  );
-
-  const labelsActividad = React.useMemo(() => {
-    const planesActivosAlumno = [
-      ...(rutinaActiva ? [rutinaActiva] : []),
-      ...historialPlanes,
-    ];
-    return derivarLabelsActividadAlumno({
-      alumnoId: alumno.id,
-      alumnoActividades: alumnoActividadesStudio,
-      contrataciones: contratacionesRealesAlumno,
-      planes: planesActivosAlumno,
-      planesMembresia: planesCobros,
-    });
-  }, [
-    alumno.id,
-    alumnoActividadesStudio,
-    contratacionesRealesAlumno,
-    rutinaActiva,
-    historialPlanes,
-    planesCobros,
-  ]);
-
-  const actividadFrecuencia = React.useMemo(() => {
-    return derivarActividadFrecuencia({
-      contratacion,
-      rutinaActiva,
-      cobroItem,
-    });
-  }, [contratacion, rutinaActiva, cobroItem]);
-
-  // GOZS-1095 (B2) + GOZS-1102 (B-N2): fuente comercial unificada entre header e isla Membresía.
-  const sinPlanComercialReal =
-    (isLiveStudent && !tienePlanComercialReal) ||
-    (!tienePlanComercialReal && estadoAlumnoVista?.estado === "SIN_CONTRATACION");
-  const estadoPagoInfo = React.useMemo(() => {
-    const base = derivarEstadoPagoAlumno({
-      cobroItem,
-      contratacion: sinPlanComercialReal ? null : contratacion,
-      alumno: sinPlanComercialReal ? null : alumno,
-      pagoRegistradoEnSesion,
-    });
-    if (pagoRegistradoEnSesion || cobroItem || sinPlanComercialReal || !estadoAlumnoVista) {
-      return base;
-    }
-    if (estadoAlumnoVista.estado === "VENCIDA") {
-      return {
-        pago: false,
-        estado: "VENCIDO" as const,
-        etiquetaPrincipal: "No pagó",
-        etiquetaDetalle: "Vencida",
-      };
-    }
-    if (estadoAlumnoVista.estado === "PENDIENTE") {
-      return {
-        pago: false,
-        estado: "PENDIENTE" as const,
-        etiquetaPrincipal: "No pagó",
-        etiquetaDetalle: "Por vencer",
-      };
-    }
-    return base;
-  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion, sinPlanComercialReal, estadoAlumnoVista]);
-
-  /** Estado de la cuota de la insignia del encabezado y del resumen. */
-  const estadoCuotaFicha = React.useMemo<EstadoCuota>(() => {
-    if (sinPlanComercialReal) {
-      return "SIN_PLAN";
-    }
-    if (alumno.estado_membresia === "BAJA" || alumno.estado_membresia === "INACTIVA") {
-      return estadoCuotaDe(alumno.estado_membresia);
-    }
-    if (pagoRegistradoEnSesion) {
-      return "AL_DIA";
-    }
-    if (cobroItem) {
-      const esVenc =
-        cobroItem.estado === "VENCIDO" ||
-        (Boolean(cobroItem.fechaVencimiento) &&
-          cobroItem.fechaVencimiento.slice(0, 10) < hoyIsoAr &&
-          cobroItem.estado !== "PAGADO");
-      if (esVenc) {
-        return "VENCIDA";
-      }
-      if (cobroItem.estado === "PENDIENTE") {
-        return "POR_VENCER";
-      }
-    }
-    if (estadoAlumnoVista) {
-      if (estadoAlumnoVista.estado === "VENCIDA") {
-        return "VENCIDA";
-      }
-      if (estadoAlumnoVista.estado === "PENDIENTE") {
-        return "POR_VENCER";
-      }
-      if (estadoAlumnoVista.estado === "EN_PAUSA") {
-        return "EN_PAUSA";
-      }
-      if (estadoAlumnoVista.estado === "SIN_CONTRATACION") {
-        return "SIN_PLAN";
-      }
-      if (estadoAlumnoVista.al_dia === true) {
-        return "AL_DIA";
-      }
-    }
-    if (cobroItem?.estado === "PAGADO") {
-      return "AL_DIA";
-    }
-    return estadoCuotaDe(alumno.estado_membresia);
-  }, [sinPlanComercialReal, alumno.estado_membresia, pagoRegistradoEnSesion, cobroItem, hoyIsoAr, estadoAlumnoVista]);
-  const headerPaymentBadge = (
-    <CuotaBadge
-      estado={estadoCuotaFicha}
-      data-testid={estadoCuotaFicha === "SIN_PLAN" ? "badge-sin-plan" : undefined}
-    />
-  );
-
-  const montoSuscripcion = React.useMemo(() => {
-    return derivarMontoSuscripcion({
-      cobroItem,
-      contratacion,
-    });
-  }, [cobroItem, contratacion]);
-
-  const [pagoAbierto, setPagoAbierto] = React.useState(false);
-  const [errorPago, setErrorPago] = React.useState<string | null>(null);
-
-  const handleAbrirDialogoPago = () => {
-    if (!puedeVerFinanzas) return;
-    setErrorPago(null);
-    setPagoAbierto(true);
-  };
-
-  const handleConfirmarRegistroPago = async ({ monto, medio, nota }: ValoresPago) => {
-    if (isRegistrandoPago) return;
-    setErrorPago(null);
-    setIsRegistrandoPago(true);
-    setAvisoPago(null);
-    try {
-      if (onRegistrarRenovacion) {
-        // La RPC renovar_contratacion crea la cuota, registra el pago y extiende, todo en una transacción.
-        await onRegistrarRenovacion({
-          contratacion,
-          monto,
-          medioPago: medio,
-        });
-      } else if (cobroItem) {
-        await registrarPagoStore({
-          contratacionId: cobroItem.contratacionId,
-          monto,
-          montoLista: cobroItem.montoLista,
-          medioPago: medio,
-          notas: nota,
-        });
-      }
-
-      setPagoRegistradoEnSesion(true);
-      setAvisoPago(`Registraste el pago de ${formatearDinero(monto)}.`);
-      setPagoAbierto(false);
-    } catch {
-      setErrorPago("No pudimos registrar el pago. Revisá tu conexión e intentá de nuevo.");
-    } finally {
-      setIsRegistrandoPago(false);
-    }
-  };
-
-  const handleRegistrarRenovacion = async () => {
-    if (!onRegistrarRenovacion) return;
-    setIsRenovando(true);
-    setErrorAccion(null);
-    try {
-      const monto = Number.parseFloat(renovMonto);
-      await onRegistrarRenovacion({
-        contratacion,
-        monto: Number.isFinite(monto) ? monto : 0,
-        medioPago: renovMedio,
-      });
-      setRenovMonto("");
-    } catch (e) {
-      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
-    } finally {
-      setIsRenovando(false);
-    }
-  };
-
-  const handleExtenderExcepcional = async () => {
-    if (!onExtenderExcepcional) return;
-    if (!extFecha || !extMotivo.trim()) return;
-    setIsExtendiendoExc(true);
-    setErrorAccion(null);
-    try {
-      await onExtenderExcepcional({
-        contratacion,
-        nuevaFechaFin: extFecha,
-        motivo: extMotivo.trim(),
-      });
-      setExtFecha("");
-      setExtMotivo("");
-    } catch (e) {
-      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
-    } finally {
-      setIsExtendiendoExc(false);
-    }
-  };
-
-  const handleClonar = async () => {
-    setIsCloning(true);
-    setErrorAccion(null);
-    try {
-      await onClonarUltimaRutina(alumno.id);
-    } catch (e) {
-      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
-    } finally {
-      setIsCloning(false);
-    }
-  };
-
-  const cuotaScore =
-    alumno.estado_membresia === "ACTIVA"
-      ? 100
-      : alumno.estado_membresia === "PENDIENTE"
-      ? 50
-      : 15;
-  const healthScore = calculateStudentHealthScore({
-    adherencia: rutinaActiva ? 90 : 35,
-    frecuencia: rutinaActiva ? 85 : 40,
-    interaccionChat: 75,
-    estadoCuota: cuotaScore,
-  });
-
-  const whatsappUrl = generateWhatsAppReactivationUrl({
-    phone: alumno.telefono,
-    studentName: alumno.nombre_completo,
-    daysInactive: rutinaActiva ? 4 : 8,
-    routineName: rutinaActiva?.nombre,
-  });
-
-  const currentPlanDias = rutinaActiva
-    ? dias.filter((d) => d.plan_id === rutinaActiva.id)
-    : [];
-
-
-  // Canvas State & Persistence v2 (GOZS-395 / Issue #355 / Página 5 PDF)
-  const coachId = (alumno as any).entrenador_id || (alumno as any).coach_id || "default";
-  const storageKey = `gozster_canvas_layout_${coachId}`;
-  const storageKeyV1 = `gozster_canvas_layout_${coachId}`;
-  const storageKeyV2 = `gozster_canvas_layout_v2_${coachId}`;
-
-  const [isPersonalizing, setIsPersonalizing] = React.useState(false);
-  const isCanvasMode = isPersonalizing;
-  const setIsCanvasMode = setIsPersonalizing;
-
-  const [liveAnnouncement, setLiveAnnouncement] = React.useState("");
-  const announce = React.useCallback((message: string) => {
-    setLiveAnnouncement(message);
-  }, []);
-
-  interface LayoutColumns {
-    left: string[];
-    right: string[];
-  }
-
-  const DEFAULT_LAYOUT_COLUMNS_V2: LayoutColumns = {
-    left: ["routine_workbench", "metricas_1rm"],
-    right: ["salud_anamnesis", "administracion", "activity_feed"],
-  };
-
-  const DEFAULT_ISLAND_ORDER = [
-    "timeline",
-    "routine_workbench",
-    "metricas_1rm",
-    "salud_anamnesis",
-    "administracion",
-    "activity_feed",
-  ];
-
-  interface CanvasRow {
-    id: string;
-    items: string[];
-    widths?: Record<string, number>;
-  }
-
-  const DEFAULT_CANVAS_ROWS: CanvasRow[] = [
-    { id: "row-timeline", items: ["timeline"] },
-    { id: "row-left", items: ["routine_workbench", "metricas_1rm"] },
-    { id: "row-right", items: ["salud_anamnesis", "administracion", "activity_feed"] },
-  ];
-
-  const [layoutColumns, setLayoutColumns] = React.useState<LayoutColumns>(DEFAULT_LAYOUT_COLUMNS_V2);
-
-  const canvasRows = React.useMemo<CanvasRow[]>(() => [
-    { id: "row-timeline", items: ["timeline"] },
-    { id: "row-left", items: layoutColumns.left },
-    { id: "row-right", items: layoutColumns.right },
-  ], [layoutColumns]);
-
-  const setCanvasRows = React.useCallback((rowsOrUpdater: CanvasRow[] | ((prev: CanvasRow[]) => CanvasRow[])) => {
-    if (typeof rowsOrUpdater === "function") {
-      const nextRows = rowsOrUpdater(canvasRows);
-      const leftRow = nextRows.find((r) => r.id === "row-left" || r.id.includes("left"));
-      const rightRow = nextRows.find((r) => r.id === "row-right" || r.id.includes("right"));
-      setLayoutColumns({
-        left: leftRow ? leftRow.items : DEFAULT_LAYOUT_COLUMNS_V2.left,
-        right: rightRow ? rightRow.items : DEFAULT_LAYOUT_COLUMNS_V2.right,
-      });
-    } else {
-      const leftRow = rowsOrUpdater.find((r) => r.id === "row-left" || r.id.includes("left"));
-      const rightRow = rowsOrUpdater.find((r) => r.id === "row-right" || r.id.includes("right"));
-      setLayoutColumns({
-        left: leftRow ? leftRow.items : DEFAULT_LAYOUT_COLUMNS_V2.left,
-        right: rightRow ? rightRow.items : DEFAULT_LAYOUT_COLUMNS_V2.right,
-      });
-    }
-  }, [canvasRows]);
-
-  const islandOrder = React.useMemo(
-    () => ["timeline", ...layoutColumns.left, ...layoutColumns.right],
-    [layoutColumns]
-  );
-
-
-  const [collapsedIslands, setCollapsedIslands] = React.useState<Record<string, boolean>>({
-    timeline: false,
-    activity_feed: false,
-    routine_workbench: false,
-    metricas_1rm: false,
-    salud_anamnesis: false,
-    administracion: false,
-  });
-  const [visibleIslands, setVisibleIslands] = React.useState<Record<string, boolean>>({
-    timeline: true,
-    activity_feed: true,
-    routine_workbench: true,
-    metricas_1rm: true,
-    salud_anamnesis: true,
-    administracion: true,
-  });
-  const [isConfigModalOpen, setIsConfigModalOpen] = React.useState(false);
-  const [filtroRutinaRegistros, setFiltroRutinaRegistros] = React.useState<"TODAS" | "ACTUAL" | "PASADAS">("TODAS");
+  const [filtroRutinaRegistros, setFiltroRutinaRegistros] = React.useState<FiltroRutinaRegistros>("TODAS");
   // GOZS-1698: memo para que el agrupado del Registro no se recalcule en cada render de la ficha.
   const registrosFiltrados = React.useMemo(
     () =>
@@ -1238,430 +270,17 @@ export function StudentDetail({
     [effectiveHistorialCargas, filtroRutinaRegistros, rutinaActiva],
   );
 
-  // GOZS-1590: el layout persiste por entrenador en la DB (debounce); localStorage es solo caché.
-  const guardadoPendienteRef = React.useRef<CanvasLayoutV2 | null>(null);
-  const guardadoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const layoutTocadoRef = React.useRef(false);
-  const enviarGuardadoPendiente = React.useCallback(() => {
-    if (guardadoTimerRef.current) clearTimeout(guardadoTimerRef.current);
-    guardadoTimerRef.current = null;
-    const pendiente = guardadoPendienteRef.current;
-    guardadoPendienteRef.current = null;
-    if (pendiente) void guardarCanvasLayoutEntrenador(pendiente);
-  }, []);
-  const programarGuardadoRemoto = React.useCallback(
-    (payload: CanvasLayoutV2) => {
-      layoutTocadoRef.current = true;
-      guardadoPendienteRef.current = payload;
-      if (guardadoTimerRef.current) clearTimeout(guardadoTimerRef.current);
-      guardadoTimerRef.current = setTimeout(enviarGuardadoPendiente, CANVAS_LAYOUT_DEBOUNCE_MS);
-    },
-    [enviarGuardadoPendiente]
-  );
-  // Al salir de la ficha, lo pendiente se envía en el momento.
-  React.useEffect(() => enviarGuardadoPendiente, [enviarGuardadoPendiente]);
-
-  const saveLayoutToStorage = React.useCallback(
-    (
-      columnsOrRows: LayoutColumns | CanvasRow[],
-      collapsed: Record<string, boolean>,
-      feedRail: boolean,
-      visible?: Record<string, boolean>
-    ) => {
-      const cols: LayoutColumns = Array.isArray(columnsOrRows)
-        ? {
-            left: columnsOrRows.find((r) => r.id === "row-left")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.left,
-            right: columnsOrRows.find((r) => r.id === "row-right")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.right,
-          }
-        : columnsOrRows;
-      const payload: CanvasLayoutV2 = {
-        version: 2,
-        leftColumn: cols.left,
-        rightColumn: cols.right,
-        order: ["timeline", ...cols.left, ...cols.right],
-        collapsed,
-        feedRail,
-        visible: visible ?? visibleIslands,
-      };
-      if (typeof window !== "undefined" && window.localStorage) {
-        try {
-          localStorage.setItem(storageKeyV2, JSON.stringify(payload));
-        } catch {
-          // Fallback silencioso
-        }
-      }
-      programarGuardadoRemoto(payload);
-    },
-    [storageKeyV2, visibleIslands, programarGuardadoRemoto]
-  );
-
-  const resetLayout = () => {
-    setLayoutColumns(DEFAULT_LAYOUT_COLUMNS_V2);
-    setCollapsedIslands({
-      timeline: false,
-      activity_feed: false,
-      routine_workbench: false,
-      metricas_1rm: false,
-      salud_anamnesis: false,
-      administracion: false,
-    });
-    setVisibleIslands({
-      timeline: true,
-      activity_feed: true,
-      routine_workbench: true,
-      metricas_1rm: true,
-      salud_anamnesis: true,
-      administracion: true,
-    });
-    setIsFeedRailCollapsed(false);
-    if (typeof window !== "undefined" && window.localStorage) {
-      try {
-        localStorage.removeItem(storageKeyV2);
-        localStorage.removeItem(storageKeyV1);
-      } catch {}
-    }
-    // GOZS-1590: el default también se guarda en la DB; si no, la próxima carga traería el anterior.
-    programarGuardadoRemoto({
-      version: 2,
-      leftColumn: DEFAULT_LAYOUT_COLUMNS_V2.left,
-      rightColumn: DEFAULT_LAYOUT_COLUMNS_V2.right,
-      order: DEFAULT_ISLAND_ORDER,
-      collapsed: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, false])),
-      visible: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, true])),
-      feedRail: false,
-    });
-    announce("Disposición de islas restablecida al layout v2 predeterminado");
-  };
-
-  const [isFeedRailCollapsed, setIsFeedRailCollapsed] = React.useState(false);
-  const [draggedIslandId, setDraggedIslandId] = React.useState<string | null>(null);
-  const [dropTargetIslandId, setDropTargetIslandId] = React.useState<string | null>(null);
-
-  // Carga inicial y migración v1 -> v2 (GOZS-395)
-  React.useEffect(() => {
-    if (typeof window === "undefined" || !window.localStorage) return;
-
+  const handleClonar = async () => {
+    setIsCloning(true);
+    setErrorAccion(null);
     try {
-      // 1. Intentar cargar versión v2
-      const savedV2 = localStorage.getItem(storageKeyV2);
-      if (savedV2) {
-        const parsed = JSON.parse(savedV2);
-        if (parsed && typeof parsed === "object") {
-          if (Array.isArray(parsed.leftColumn) && Array.isArray(parsed.rightColumn)) {
-            setLayoutColumns({
-              left: parsed.leftColumn,
-              right: parsed.rightColumn,
-            });
-          }
-          if (parsed.collapsed && typeof parsed.collapsed === "object") {
-            setCollapsedIslands((prev) => ({ ...prev, ...parsed.collapsed }));
-          }
-          if (parsed.visible && typeof parsed.visible === "object") {
-            setVisibleIslands((prev) => ({ ...prev, ...parsed.visible }));
-          }
-          if (typeof parsed.feedRail === "boolean") {
-            setIsFeedRailCollapsed(parsed.feedRail);
-          }
-          return;
-        }
-      }
-
-      // 2. Si no hay v2, verificar si existe clave previa v1 en localStorage
-      const savedV1 = localStorage.getItem(storageKeyV1);
-      if (savedV1) {
-        // Descartar de forma segura la configuración v1 y aplicar layout default v2
-        try {
-          localStorage.removeItem(storageKeyV1);
-        } catch {}
-        setLayoutColumns(DEFAULT_LAYOUT_COLUMNS_V2);
-        try {
-          localStorage.setItem(
-            storageKeyV2,
-            JSON.stringify({
-              version: 2,
-              leftColumn: DEFAULT_LAYOUT_COLUMNS_V2.left,
-              rightColumn: DEFAULT_LAYOUT_COLUMNS_V2.right,
-              order: DEFAULT_ISLAND_ORDER,
-              collapsed: {
-                timeline: false,
-                activity_feed: false,
-                routine_workbench: false,
-                metricas_1rm: false,
-                salud_anamnesis: false,
-                administracion: false,
-              },
-              visible: {
-                timeline: true,
-                activity_feed: true,
-                routine_workbench: true,
-                metricas_1rm: true,
-                salud_anamnesis: true,
-                administracion: true,
-              },
-              feedRail: false,
-            })
-          );
-        } catch {}
-      } else {
-        // Inicialización fresca default v2
-        setLayoutColumns(DEFAULT_LAYOUT_COLUMNS_V2);
-      }
-    } catch {
-      // Fallback seguro ante fallos de parseo
-      setLayoutColumns(DEFAULT_LAYOUT_COLUMNS_V2);
-    }
-  }, [storageKeyV1, storageKeyV2]);
-
-  // GOZS-1590: el layout del entrenador en la DB gana sobre la caché local. Si la DB no tiene fila
-  // y hay caché v2, se sube esa para que nadie pierda su canvas. Sin red o sin sesión, queda la caché.
-  React.useEffect(() => {
-    let cancelado = false;
-    void leerCanvasLayoutEntrenador().then((lectura) => {
-      if (cancelado || lectura.estado !== "ok" || layoutTocadoRef.current) return;
-      const remoto = lectura.layout;
-      if (remoto) {
-        setLayoutColumns({ left: remoto.leftColumn, right: remoto.rightColumn });
-        if (remoto.collapsed) setCollapsedIslands((prev) => ({ ...prev, ...remoto.collapsed }));
-        if (remoto.visible) setVisibleIslands((prev) => ({ ...prev, ...remoto.visible }));
-        if (typeof remoto.feedRail === "boolean") setIsFeedRailCollapsed(remoto.feedRail);
-        try {
-          localStorage.setItem(storageKeyV2, JSON.stringify(remoto));
-        } catch {}
-        return;
-      }
-      let local: CanvasLayoutV2 | null = null;
-      try {
-        local = parsearCanvasLayout(JSON.parse(localStorage.getItem(storageKeyV2) ?? "null"));
-      } catch {}
-      if (local) void guardarCanvasLayoutEntrenador(local);
-    });
-    return () => {
-      cancelado = true;
-    };
-  }, [storageKeyV2]);
-
-  const moveIslandUp = (id: string) => {
-    if (id === "timeline") return;
-    setLayoutColumns((prev) => {
-      if (prev.left.includes(id)) {
-        const idx = prev.left.indexOf(id);
-        if (idx > 0) {
-          const nextLeft = [...prev.left];
-          const temp = nextLeft[idx - 1]!;
-          nextLeft[idx - 1] = nextLeft[idx]!;
-          nextLeft[idx] = temp;
-          const next = { ...prev, left: nextLeft };
-          saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia arriba`);
-          return next;
-        }
-        return prev;
-      }
-      if (prev.right.includes(id)) {
-        const idx = prev.right.indexOf(id);
-        if (idx > 0) {
-          const nextRight = [...prev.right];
-          const temp = nextRight[idx - 1]!;
-          nextRight[idx - 1] = nextRight[idx]!;
-          nextRight[idx] = temp;
-          const next = { ...prev, right: nextRight };
-          saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia arriba`);
-          return next;
-        }
-        return prev;
-      }
-      return prev;
-    });
-  };
-
-  const moveIslandDown = (id: string) => {
-    setLayoutColumns((prev) => {
-      if (prev.left.includes(id)) {
-        const idx = prev.left.indexOf(id);
-        if (idx < prev.left.length - 1) {
-          const nextLeft = [...prev.left];
-          const temp = nextLeft[idx + 1]!;
-          nextLeft[idx + 1] = nextLeft[idx]!;
-          nextLeft[idx] = temp;
-          const next = { ...prev, left: nextLeft };
-          saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia abajo`);
-          return next;
-        }
-        return prev;
-      }
-      if (prev.right.includes(id)) {
-        const idx = prev.right.indexOf(id);
-        if (idx < prev.right.length - 1) {
-          const nextRight = [...prev.right];
-          const temp = nextRight[idx + 1]!;
-          nextRight[idx + 1] = nextRight[idx]!;
-          nextRight[idx] = temp;
-          const next = { ...prev, right: nextRight };
-          saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-          announce(`Panel ${id} movido hacia abajo`);
-          return next;
-        }
-        return prev;
-      }
-      return prev;
-    });
-  };
-
-  const moveIslandLeft = (id: string) => {
-    setLayoutColumns((prev) => {
-      if (prev.right.includes(id)) {
-        const nextRight = prev.right.filter((it) => it !== id);
-        const nextLeft = [...prev.left, id];
-        const next = { left: nextLeft, right: nextRight };
-        saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${id} movido a la columna izquierda`);
-        return next;
-      }
-      return prev;
-    });
-  };
-
-  const moveIslandRight = (id: string) => {
-    setLayoutColumns((prev) => {
-      if (prev.left.includes(id)) {
-        const nextLeft = prev.left.filter((it) => it !== id);
-        const nextRight = [...prev.right, id];
-        const next = { left: nextLeft, right: nextRight };
-        saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${id} movido a la columna derecha`);
-        return next;
-      }
-      return prev;
-    });
-  };
-
-  const separateIslandToOwnRow = (id: string) => {
-    announce(`Panel ${id} expandido a ancho completo`);
-  };
-
-  const resizeIslandWidth = (id: string, delta: number) => {
-    // Soporte para fractional units / minmax en filas adaptables
-  };
-
-  const toggleIslandVisibility = (id: string) => {
-    setVisibleIslands((prev) => {
-      const next = { ...prev, [id]: !prev[id] };
-      saveLayoutToStorage(layoutColumns, collapsedIslands, isFeedRailCollapsed, next);
-      announce(`Panel ${id} ${next[id] ? "visible" : "oculto"}`);
-      return next;
-    });
-  };
-
-  const toggleCollapseIsland = (id: string) => {
-    setCollapsedIslands((prev) => {
-      const next = { ...prev, [id]: !prev[id] };
-      saveLayoutToStorage(layoutColumns, next, isFeedRailCollapsed);
-      announce(`Panel ${id} ${next[id] ? "colapsado" : "expandido"}`);
-      return next;
-    });
-  };
-
-  const toggleFeedRail = () => {
-    setIsFeedRailCollapsed((prev) => {
-      const next = !prev;
-      saveLayoutToStorage(layoutColumns, collapsedIslands, next);
-      announce(`Riel lateral de bitácora ${next ? "colapsado" : "expandido"}`);
-      return next;
-    });
-  };
-
-  const handleDragStart = (id: string) => (e: React.DragEvent) => {
-    setDraggedIslandId(id);
-    e.dataTransfer.setData("text/plain", id);
-    e.dataTransfer.effectAllowed = "move";
-  };
-
-  const handleDragOver = (id: string) => (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (dropTargetIslandId !== id) {
-      setDropTargetIslandId(id);
+      await onClonarUltimaRutina(alumno.id);
+    } catch (e) {
+      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
+    } finally {
+      setIsCloning(false);
     }
   };
-
-  const handleDragLeave = (id: string) => () => {
-    if (dropTargetIslandId === id) {
-      setDropTargetIslandId(null);
-    }
-  };
-
-  const handleDrop = (targetId: string) => (e: React.DragEvent) => {
-    e.preventDefault();
-    const sourceId = draggedIslandId || e.dataTransfer.getData("text/plain");
-    if (!sourceId || sourceId === targetId) {
-      setDraggedIslandId(null);
-      setDropTargetIslandId(null);
-      return;
-    }
-
-    setLayoutColumns((prev) => {
-      const cleanLeft = prev.left.filter((it) => it !== sourceId);
-      const cleanRight = prev.right.filter((it) => it !== sourceId);
-
-      if (cleanLeft.includes(targetId)) {
-        const tIdx = cleanLeft.indexOf(targetId);
-        const nextLeft = [...cleanLeft];
-        nextLeft.splice(tIdx + 1, 0, sourceId);
-        const next = { left: nextLeft, right: cleanRight };
-        saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${sourceId} movido en columna izquierda`);
-        return next;
-      }
-
-      if (cleanRight.includes(targetId)) {
-        const tIdx = cleanRight.indexOf(targetId);
-        const nextRight = [...cleanRight];
-        nextRight.splice(tIdx + 1, 0, sourceId);
-        const next = { left: cleanLeft, right: nextRight };
-        saveLayoutToStorage(next, collapsedIslands, isFeedRailCollapsed);
-        announce(`Panel ${sourceId} movido en columna derecha`);
-        return next;
-      }
-
-      return prev;
-    });
-
-    setDraggedIslandId(null);
-    setDropTargetIslandId(null);
-  };
-
-  // Nodos auxiliares para las Islas Modulares (Issue #355)
-  const historialPagosNode = (
-    <Card data-testid="historial-pagos-card">
-        <CardHeader className="pb-3">
-          <CardTitle>Historial de pagos</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {historialCobros.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Sin cuotas registradas.</p>
-          ) : (
-            <ul className="divide-y divide-border text-xs">
-              {historialCobros.map((c) => (
-                <li
-                  key={c.id}
-                  className="flex items-center justify-between gap-3 py-2"
-                  data-testid="historial-pago-item"
-                >
-                  <span className="font-semibold">
-                    {c.servicioNombre} · vence {fechaCorta(c.fechaVencimiento)}
-                  </span>
-                  <span className="tabular-nums">
-                    {formatearDinero(c.ultimoPago?.monto ?? c.monto)} · {CUOTA[estadoCuotaDe(c.estado)].rotulo}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-  );
 
   const adherenciaNode = (
     // GOZS-1375: esqueleto (alto reservado, h-44) → dato con `s-vt-revela` cuando llega en una Transition `revela`.
@@ -1675,976 +294,36 @@ export function StudentDetail({
   );
 
   const cuestionarioNode = (
-    <Card data-testid="coach-cuestionario-card">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ClipboardList className="s-ic s-ic-16" aria-hidden="true" />
-              <CardTitle>
-                Cuestionario inicial del alumno
-              </CardTitle>
-            </div>
-            {cuestionarioError ? null : cuestionario?.completado_at ? (
-              <Badge
-                variant="success"
-                className="text-xs font-bold inline-flex items-center gap-1"
-                data-testid="coach-cuestionario-badge-completado"
-              >
-                <Check className="s-ic s-ic-16" aria-hidden="true" /> Completado ({fechaCorta(cuestionario.completado_at)})
-              </Badge>
-            ) : (
-              <Badge
-                variant="outline"
-                className="text-xs font-bold text-muted-foreground"
-                data-testid="coach-cuestionario-badge-pendiente"
-              >
-                {cuestionarioRequerido ? "Pendiente (pedido en el alta)" : "Pendiente (opcional)"}
-              </Badge>
-            )}
-          </div>
-          <CardDescription className="text-xs">
-            {cuestionarioError
-              ? "No pudimos verificar el estado del cuestionario."
-              : cuestionario?.completado_at
-                ? "Respuestas registradas por el alumno en su app."
-                : cuestionarioRequerido
-                  ? "Lo pediste en el alta: el alumno lo completa al entrar a su app."
-                  : "El alumno aún no ha completado el cuestionario inicial opcional."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
-          {cuestionarioError ? (
-            <div
-              role="alert"
-              data-testid="coach-cuestionario-error"
-              className="flex flex-col gap-2 rounded-lg border border-danger-soft-border bg-danger-soft p-3 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <p className="text-xs font-medium s-c-error">
-                {cuestionarioError} Revisá tu conexión e intentá de nuevo.
-              </p>
-              <StudioButton
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0"
-                onClick={reintentarFicha}
-                data-testid="btn-reintentar-cuestionario"
-              >
-                Reintentar
-              </StudioButton>
-            </div>
-          ) : cuestionario?.completado_at ? (
-            (() => {
-              const res = resumenCuestionario(cuestionario);
-              const comentarios =
-                cuestionario.respuestas_extra && typeof cuestionario.respuestas_extra === "object"
-                  ? String((cuestionario.respuestas_extra as Record<string, unknown>).comentarios || "")
-                  : "";
-              const conLesiones =
-                cuestionario.tiene_lesiones === true ||
-                (cuestionario.tiene_lesiones === null &&
-                  Boolean(cuestionario.molestias_o_lesiones_previas) &&
-                  cuestionario.molestias_o_lesiones_previas !== "Ninguna reportada");
-              const filas: Array<[string, string | null, string, boolean?]> = [
-                ["Objetivo", res.objetivo, "objetivo"],
-                ["Experiencia", res.experiencia ?? "Sin dato", "experiencia-entrenando"],
-                ["Disponibilidad", res.disponibilidad, "dias"],
-                ["Lesiones o molestias", res.lesiones, "molestias", conLesiones],
-                ["Lugar", res.lugar, "lugar"],
-              ];
-              // Cuestionario opcional anterior (sin las preguntas de GOZS-1495).
-              if (cuestionario.experiencia_previa) filas.push(["Experiencia previa", cuestionario.experiencia_previa, "experiencia"]);
-              if (comentarios) filas.push(["Comentarios", comentarios, "comentarios"]);
-              return (
-                <div className="s-mosaico s-mosaico--3">
-                  {filas.map(([titulo, valor, clave, alerta]) => (
-                    <div key={clave} className="s-bloque">
-                      <span className="s-t-label block">{titulo}</span>
-                      <p
-                        className={`mt-1 text-xs font-semibold ${alerta ? "text-warning-soft-foreground" : "text-foreground"}`}
-                        data-testid={`coach-cuestionario-${clave}`}
-                      >
-                        {valor || "No especificado"}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()
-          ) : (
-            <div className="border border-dashed border-border p-4 text-center" data-testid="coach-cuestionario-empty">
-              <p className="text-xs text-muted-foreground">
-                {cuestionarioRequerido
-                  ? "Todavía no lo envió. La app no lo deja avanzar hasta completarlo."
-                  : "El alumno puede acceder a su rutina normalmente sin necesidad de completar este cuestionario."}
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+    <CuestionarioCard
+      cuestionario={cuestionario}
+      cuestionarioError={cuestionarioError}
+      cuestionarioRequerido={cuestionarioRequerido}
+      reintentarFicha={reintentarFicha}
+    />
   );
 
-  const chatPanelNode = (
-    <Card data-testid="chat-responsable-panel">
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle className="flex items-center gap-2">
-              <span>Atención y chat GOZS</span>
-              <Badge variant="neutral">Canal institucional</Badge>
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              {chatActivePainAlert && (
-                <Badge variant="destructive" data-testid="student-pain-alert-badge">
-                  <AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />
-                  Molestia: {chatActivePainAlert.zona || "Articular"}
-                </Badge>
-              )}
-              <Badge variant="secondary" data-testid="student-chat-estado">
-                {chatConv.estado || "ABIERTA"}
-              </Badge>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
-          <div className="s-mosaico s-mosaico--3">
-            <div className="s-bloque">
-              <p className="s-t-label">
-                Profesor responsable
-              </p>
-              <p
-                className="mt-1 text-sm font-bold text-foreground flex items-center gap-1.5"
-                data-testid="student-chat-responsable"
-              >
-                <span>{chatConv.responsable_nombre || "Profesor principal"}</span>
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5" data-testid="student-vinculo-rls">
-                {alumnoConApoyo.profesor_apoyo_id
-                  ? "Responsable y entrenador de apoyo asignados"
-                  : "Responsable asignado"}
-              </p>
-            </div>
-
-            <div className="s-bloque">
-              <p className="s-t-label">
-                Mensajes
-              </p>
-              <p className="mt-1 text-sm font-bold text-foreground">
-                {chatConv.unreadCount > 0
-                  ? `${chatConv.unreadCount} sin leer`
-                  : "Al día"}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {chatConv.unreadCount > 0 ? (
-                  <span className="text-warning-soft-foreground font-bold">
-                    {chatConv.unreadCount} no leídos por el equipo
-                  </span>
-                ) : (
-                  "Hilo al día"
-                )}
-              </p>
-            </div>
-
-            <div className="s-bloque flex flex-col justify-between">
-              <div>
-                <p className="s-t-label">
-                  Acceso al chat
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Interactuar en tiempo real con {alumno.nombre_completo}
-                </p>
-              </div>
-              <StudioButton
-                variant="outline"
-                size="sm"
-                className="mt-2 w-full"
-                onClick={() => {
-                  onOpenChat?.();
-                  useCoachStudioStore.getState().setChatOpen(true);
-                }}
-                data-testid="open-student-chat-btn"
-              >
-                Abrir chat
-              </StudioButton>
-            </div>
-          </div>
-
-          {/* Formulario de Reasignación / Transferencia de Responsable */}
-          <div
-            className="rounded-lg border border-border bg-card p-3.5 space-y-3"
-            data-testid="transferir-responsable-section"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-xs font-bold text-foreground">
-                  Transferir responsable de conversación
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  Pasá el caso a otro profesor del equipo y dejá el cambio registrado en el historial.
-                </p>
-              </div>
-            </div>
-
-            <div className="s-form s-form--2">
-              <Field label="Nuevo responsable">
-                <Select
-                  value={transferTargetCoachId}
-                  onChange={(e) => setTransferTargetCoachId(e.target.value)}
-                  data-testid="student-transfer-target-select"
-                >
-                  {availableTransferCoaches.length === 0 ? (
-                    <option value="">Sin entrenadores disponibles</option>
-                  ) : (
-                    availableTransferCoaches.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nombre} ({c.rol})
-                      </option>
-                    ))
-                  )}
-                </Select>
-              </Field>
-
-              <Field label="Motivo de la transferencia">
-                <Input
-                  type="text"
-                  value={transferMotivo}
-                  onChange={(e) => setTransferMotivo(e.target.value)}
-                  placeholder="Ej.: Reasignación por rotación de pretemporada"
-                  data-testid="student-transfer-motivo-input"
-                />
-              </Field>
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <StudioButton
-                variant="default"
-                
-                onClick={handleTransferirConversacion}
-                disabled={isTransferring}
-                data-testid="student-transfer-confirm-btn"
-              >
-                {isTransferring ? "Transfiriendo…" : "Transferir responsable"}
-              </StudioButton>
-
-              {transferSuccess && (
-                <span
-                  className="text-xs font-semibold text-success-soft-foreground inline-flex items-center gap-1"
-                  data-testid="student-transfer-success"
-                >
-                  <Check className="s-ic s-ic-16" aria-hidden="true" /> {transferSuccess}
-                </span>
-              )}
-              {transferError && (
-                <span
-                  className="text-xs font-semibold s-c-error inline-flex items-center gap-1"
-                  data-testid="student-transfer-error"
-                >
-                  <X className="s-ic s-ic-16" aria-hidden="true" /> {transferError}
-                </span>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-  );
-
-  // Contenido de «Historial» y «Registros»: las pestañas las dibuja la isla de la rutina.
   const routineTabsNode = (
-    <div className="space-y-4">
-      {/* TAB 2: Historial de rutinas */}
-      {activeTab === "historial_rutinas" && (
-        <div className="space-y-4">
-          {/* Quick Action Bar for Cloning and Extending */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border bg-card p-4">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">
-                Acciones rápidas de planificación
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Se guarda en la rutina del alumno.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <StudioButton
-                variant="default"
-                onClick={handleClonar}
-                disabled={isCloning}
-                className="flex-1 sm:flex-none"
-                aria-label="Clonar última rutina"
-              >
-                {isCloning ? "Clonando…" : "Clonar última rutina"}
-              </StudioButton>
-            </div>
-          </div>
-
-          {errorAccion && (
-            <Alert variant="destructive" data-testid="error-accion-coach">{errorAccion}</Alert>
-          )}
-
-          {/* Registro Histórico de Sustituciones Trazables */}
-          <div className="space-y-3" data-testid="routine-substitutions-history-section">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-2">
-              <div className="flex items-center gap-2">
-                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
-                <h3 className="text-sm font-bold text-foreground">
-                  Sustituciones de ejercicios
-                </h3>
-                <Badge variant="outline" className="text-xs border-success-soft-border text-success-soft-foreground font-bold">
-                  No se modifica
-                </Badge>
-              </div>
-              <p
-                className="text-xs text-muted-foreground"
-                data-testid="aviso-inmutabilidad-sustituciones"
-              >
-                Las sesiones y series ya completadas no cambian.
-              </p>
-            </div>
-
-            {alumnoSustituciones.length === 0 ? (
-              <Card>
-                <CardContent className="p-4 text-center text-xs text-muted-foreground">
-                  No se registran sustituciones de ejercicios en la rutina vigente. Las adaptaciones biomecánicas del profesor van a quedar registradas acá.
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-2">
-                {alumnoSustituciones.map((sust) => {
-                  const ejOrigen =
-                    ejerciciosCatalogo.find((e) => e.id === sust.ejercicio_original_id)?.nombre ||
-                    catalogoCompleto.find((e) => e.id === sust.ejercicio_original_id)?.nombre ||
-                    "Ejercicio original";
-                  const ejSustituto =
-                    ejerciciosCatalogo.find((e) => e.id === sust.ejercicio_sustituto_id)?.nombre ||
-                    catalogoCompleto.find((e) => e.id === sust.ejercicio_sustituto_id)?.nombre ||
-                    "Ejercicio sustituto";
-                  const fechaSust = fechaHora(sust.created_at);
-
-                  return (
-                    <Card
-                      key={sust.id}
-                      className="border-border bg-muted hover:border-primary transition-colors"
-                      data-testid={`substitution-record-${sust.id}`}
-                    >
-                      <CardContent className="p-3.5 sm:p-4 text-xs space-y-2">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 flex-wrap font-bold">
-                            <span className="line-through text-muted-foreground">{ejOrigen}</span>
-                            <ArrowRight className="s-ic s-ic-16" aria-hidden="true" />
-                            <span className="text-sm font-bold text-success-soft-foreground">
-                              {ejSustituto}
-                            </span>
-                            <Badge variant="outline">
-                              Toda la rutina vigente
-                            </Badge>
-                          </div>
-                          <span className="text-xs font-mono text-muted-foreground">
-                            {fechaSust}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs pt-1 border-t border-border">
-                          <div className="text-muted-foreground">
-                            <strong className="text-foreground">Motivo:</strong>{" "}
-                            {sust.motivo || "Sustitución biomecánica por molestia"}
-                          </div>
-                          <div className="text-muted-foreground font-medium">
-                            <strong className="text-foreground">Profesor responsable:</strong>{" "}
-                            Profesor principal (asignado)
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Chronological List of All Previous Plans */}
-          <div className="space-y-3">
-            {historialPlanes.length === 0 ? (
-              <Card>
-                <CardContent className="p-6 text-center text-sm text-muted-foreground">
-                  No hay rutinas anteriores.
-                </CardContent>
-              </Card>
-            ) : (
-              historialPlanes.map((plan, index) => {
-                const planDias = dias.filter((d) => d.plan_id === plan.id);
-                const fechaCreacion = fechaCorta(plan.created_at);
-
-                return (
-                  <Card
-                    key={plan.id}
-                    className="transition-colors hover:border-primary"
-                  >
-                    <CardContent className="p-4 sm:p-5">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="s-t-bs">
-                              {plan.nombre}
-                            </h4>
-                            {getPlanBadge(plan.estado, plan.fecha_fin)}
-                            {index === 0 && (
-                              <Badge variant="outline" className="text-xs">
-                                Más reciente
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Creado: {fechaCreacion} • {planDias.length} días
-                            configurados
-                          </p>
-                        </div>
-
-                        <div className="text-xs font-mono text-muted-foreground">
-                          Rutina #{plan.id.slice(0, 8)}
-                        </div>
-                      </div>
-
-                      {plan.comentarios && (
-                        <p className="mt-3 text-xs text-muted-foreground rounded bg-muted p-2.5">
-                          {plan.comentarios}
-                        </p>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-      {/* TAB 3: Registros de Sesiones y Cargas */}
-      {activeTab === "registros_sesiones" && (
-        <div className="space-y-4" data-testid="panel-registros-sesiones">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="s-t-label text-sm">
-                Registros de entrenamiento y cargas
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Sesiones registradas y series ejecutadas con pesos y reps reales (sin sumatorias de tonelaje)
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <StudioButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onOpenHistoricalLoads}
-                className="gap-1.5"
-              >
-                <TrendingUp className="s-ic s-ic-16" />
-                <span>Ver gráficos de 1RM</span>
-              </StudioButton>
-            </div>
-          </div>
-
-          {/* Filtro de Rutina para explorar sesiones de la rutina actual o pasadas */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-            <span className="s-t-label">
-              Filtro de rutina:
-            </span>
-            <StudioTabs
-              value={filtroRutinaRegistros}
-              onChange={(value) => setFiltroRutinaRegistros(value)}
-              aria-label="Filtro de rutina"
-              options={[
-                { value: "TODAS", label: "Todas", badge: effectiveHistorialCargas.length },
-                { value: "ACTUAL", label: "Activa" },
-                { value: "PASADAS", label: "Pasadas" },
-              ]}
-            />
-          </div>
-
-          {/* GOZS-1698: agrupado por ejercicio y por sesión (diseño B de GOZS-1697). */}
-          <RegistroAgrupado
-            entries={registrosFiltrados}
-            totalSinFiltro={effectiveHistorialCargas.length}
-            onVerTodas={() => setFiltroRutinaRegistros("TODAS")}
-          />
-        </div>
-      )}
-    </div>
-  );
-
-  const suscripcionNode = (
-    /* Resumen Comercial y Estado de la cuota (GOZS-247) */
-    <Card data-testid="ficha-suscripcion-resumen" className="border-primary bg-card ">
-        <CardContent className="p-4 sm:p-5">
-          <div className="s-cuota">
-            <div className="s-cuota__datos">
-              {/* 1. Actividad y frecuencia */}
-              <div className="s-bloque.5 space-y-1">
-                <p className="s-t-label">
-                  Actividad y frecuencia
-                </p>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="text-sm font-bold text-foreground"
-                    data-testid="ficha-actividad-frecuencia"
-                  >
-                    {actividadFrecuencia.etiqueta}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground" data-testid="ficha-actividad-detalle">
-                  {actividadFrecuencia.detalle}
-                </p>
-              </div>
-
-              {/* 2. Estado de pago (si pagó o no) */}
-              <div className="s-bloque.5 space-y-1">
-                <p className="s-t-label">
-                  Estado de la cuota
-                </p>
-                <div className="flex items-center gap-2">
-                  <CuotaBadge
-                    estado={estadoPagoInfo.pago ? "AL_DIA" : estadoCuotaDe(estadoPagoInfo.estado)}
-                    data-testid="ficha-estado-pago"
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {estadoPagoInfo.etiquetaPrincipal}
-                </p>
-              </div>
-
-              {/* 3. Monto de la suscripción */}
-              <div className="s-bloque.5 space-y-1">
-                <p className="s-t-label">
-                  Monto de la suscripción
-                </p>
-                <div className="flex items-baseline gap-1.5">
-                  <span
-                    className="s-t-metric-sm"
-                    data-testid="ficha-monto-sub"
-                  >
-                    {montoSuscripcion.formateado}
-                  </span>
-                  <span className="text-xs text-muted-foreground font-semibold">/mes</span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Día {contratacion.dia_vencimiento} anclado • Vence {fechaCorta(contratacion.fecha_fin)}
-                </p>
-              </div>
-            </div>
-
-            {/* 4. Botón para registrar el pago */}
-            <div className="s-cuota__accion">
-              <StudioButton
-                variant={estadoPagoInfo.pago ? "outline" : "default"}
-                onClick={handleAbrirDialogoPago}
-                className="gap-2"
-                data-testid="btn-registrar-pago"
-                aria-label={`Registrar pago para ${alumno.nombre_completo}`}
-              >
-                <CreditCard className="s-ic s-ic-16" aria-hidden="true" />
-                Registrar pago
-              </StudioButton>
-            </div>
-          </div>
-
-          {avisoPago && (
-            <Alert
-              variant="success"
-              role="status"
-              icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}
-              className="mt-3"
-              data-testid="aviso-pago-exitoso"
-            >
-              {avisoPago}
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
-  );
-
-  const nivelVistaNode = (
-    /* Configuración de Modo de Vista del Alumno (ADR-004: SIMPLE vs TECNICA) */
-    <Card data-testid="coach-nivel-vista-card">
-        <CardContent className="p-4 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-foreground">
-                  Vista recomendada
-                </h3>
-                <Badge
-                  variant={nivelVista === "SIMPLE" ? "secondary" : "default"}
-                  className="text-xs font-bold"
-                  data-testid="coach-nivel-vista-badge"
-                >
-                  {nivelVista === "SIMPLE" ? "SIMPLE (Minimalista)" : "TÉCNICA (Avanzada)"}
-                </Badge>
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {nivelVista === "SIMPLE"
-                  ? "Vista simple: el alumno ve solo Series × Reps × Peso + Video + Descanso (sin RPE ni 1RM)."
-                  : "Vista técnica: muestra RPE objetivo y real, %1RM y fórmulas, para alumnos avanzados."}
-              </p>
-              {errorNivelVista && (
-                <p
-                  className="mt-1 text-xs font-semibold s-c-error"
-                  data-testid="coach-nivel-vista-error"
-                >
-                  {errorNivelVista}
-                </p>
-              )}
-            </div>
-
-            <div
-              role="group"
-              aria-label="Vista recomendada"
-              className="flex items-center gap-2"
-              data-testid="coach-nivel-vista-switcher"
-            >
-              <StudioButton
-                variant={nivelVista === "SIMPLE" ? "default" : "outline"}
-                size="sm"
-                aria-pressed={nivelVista === "SIMPLE"}
-                onClick={() => handleToggleNivelVista("SIMPLE")}
-                disabled={isUpdatingNivel}
-                data-testid="coach-toggle-vista-simple"
-              >
-                Vista simple
-              </StudioButton>
-              <StudioButton
-                variant={nivelVista === "TECNICA" ? "default" : "outline"}
-                size="sm"
-                aria-pressed={nivelVista === "TECNICA"}
-                onClick={() => handleToggleNivelVista("TECNICA")}
-                disabled={isUpdatingNivel}
-                data-testid="coach-toggle-vista-tecnica"
-              >
-                Vista técnica
-              </StudioButton>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-  );
-
-  const contratacionNode = (
-    /* Estado comercial y contratación (ADR-001: entidades/estados separados) */
-    <Card data-testid="contratacion-panel">
-        <CardHeader className="pb-3">
-          <CardTitle>
-            Estado comercial y contratación
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5 p-4 pt-0 sm:p-6 sm:pt-0">
-          <div className="s-mosaico s-mosaico--4">
-            <div className="s-bloque">
-              <p className="s-t-label">
-                Estado de la cuenta
-              </p>
-              <div className="mt-1.5" data-testid="estado-cuenta">
-                {getCuentaBadge(estadoCuenta)}
-              </div>
-            </div>
-            <div className="s-bloque">
-              <p className="s-t-label">
-                Estado de la contratación
-              </p>
-              <div className="mt-1.5" data-testid="estado-contratacion">
-                {getContratacionBadge(contratacion.estado)}
-              </div>
-            </div>
-            <div className="s-bloque">
-              <p className="s-t-label">
-                Vencimiento
-              </p>
-              <p
-                className="mt-1 text-sm font-bold text-foreground"
-                data-testid="fecha-vencimiento"
-              >
-                {fechaCorta(contratacion.fecha_fin)}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Día {contratacion.dia_vencimiento} anclado
-              </p>
-            </div>
-            <div className="s-bloque">
-              <p className="s-t-label">
-                Estado de la rutina
-              </p>
-              <div className="mt-1.5" data-testid="estado-rutina">
-                {rutinaActiva ? (
-                  getPlanBadge(rutinaActiva.estado, rutinaActiva.fecha_fin)
-                ) : (
-                  <Badge variant="outline">Sin rutina</Badge>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Cabecera y Acción Rápida de Asignación / Cambio de Plan */}
-          <div className="flex items-center justify-between pt-2">
-            <div>
-              <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-                Planes de membresía
-                {todasContratacionesAlumno.length > 1 && (
-                  <Badge variant="outline">
-                    Varias actividades ({todasContratacionesAlumno.length} planes)
-                  </Badge>
-                )}
-              </h4>
-              <p className="text-xs text-muted-foreground">
-                Membresías activas del alumno.
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <StudioButton
-                size="sm"
-                variant="outline"
-                onClick={() => setModalAsignarPlanAbierto(true)}
-                data-testid="btn-asignar-nuevo-plan"
-                
-              >
-                <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                Asignar o cambiar plan
-              </StudioButton>
-              <StudioButton
-                size="sm"
-                variant="outline"
-                onClick={() => setModalAsignarPlanAbierto(true)}
-                data-testid="btn-asignar-plan"
-                className="sr-only"
-                aria-hidden="true"
-                tabIndex={-1}
-              >
-                Asignar
-              </StudioButton>
-            </div>
-          </div>
-
-          {/* Plan de Membresía y Actividad Presencial (GH #122 / GOZS-362 / GOZS-642) */}
-          <div className="space-y-3" data-testid="membresia-clases-panel">
-            {todasContratacionesAlumno.length === 0 && !cobroItem ? (
-              <div
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted p-4"
-                data-testid="sin-plan-asignado-panel"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Sin plan asignado</p>
-                  <p className="text-xs text-muted-foreground">
-                    Asigná un plan o actividad para registrar la suscripción y el cobro en Studio.
-                  </p>
-                </div>
-                <StudioButton
-                  size="sm"
-                  variant="default"
-                  onClick={() => setModalAsignarPlanAbierto(true)}
-                  data-testid="btn-asignar-plan-sin-plan"
-                  
-                >
-                  Asignar plan
-                </StudioButton>
-              </div>
-            ) : null}
-            {todasContratacionesAlumno.map((c, idx) => {
-              const plan = planesCobros.find((p) => p.id === c.plan_membresia_id);
-              const nombrePlan =
-                plan?.nombre ??
-                (!isLiveStudent && c.plan_membresia_id === "demo-plan-funcional-2x"
-                  ? "Funcional 2x semana"
-                  : !isLiveStudent && c.plan_membresia_id === "demo-plan-pase-libre"
-                  ? "Pase libre Funcional + Boxeo"
-                  : c.actividad === "BOXEO"
-                  ? "Boxeo"
-                  : c.actividad === "FUNCIONAL"
-                  ? "Funcional"
-                  : c.tipo_servicio === "ASESORIA_ONLINE"
-                  ? "Rutina online"
-                  : c.plan_membresia_id ?? "Plan presencial");
-
-              const esGratis = c.precio_pactado === 0 || plan?.precio === 0;
-
-              return (
-                <div
-                  key={c.id || idx}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 s-bloque"
-                  data-testid="item-plan-desglose"
-                >
-                  <div className="s-bloque">
-                    <div className="flex items-center justify-between">
-                      <p className="s-t-label">
-                        Plan {todasContratacionesAlumno.length > 1 ? `#${idx + 1}` : "de membresía"}
-                      </p>
-                      {esGratis ? (
-                        <Badge
-                          variant="default"
-                          className="bg-neutral-soft text-neutral-soft-foreground border-neutral-soft-border text-xs font-bold"
-                          data-testid="badge-corpo-0"
-                        >
-                          CORPO $0
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-xs font-bold">
-                          {c.precio_pactado ? formatearDinero(c.precio_pactado) : "Membresía"}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="mt-1 text-sm font-bold text-foreground" data-testid="plan-membresia-nombre">
-                      {nombrePlan}
-                    </p>
-                    <p className="text-xs text-muted-foreground" data-testid="plan-membresia-detalle">
-                      {c.tipo_servicio === "ASESORIA_ONLINE" || plan?.actividad_tipo === "RUTINAS"
-                        ? "Asesoría online · Sin límite de clases"
-                        : !isLiveStudent && c.plan_membresia_id === "demo-plan-funcional-2x"
-                        ? "Límite: 2 clases por semana · $25.000/mes"
-                        : !isLiveStudent && c.plan_membresia_id === "demo-plan-pase-libre"
-                        ? "Pase libre sin límite semanal · $40.000/mes"
-                        : plan?.limite_semanal
-                        ? `Límite: ${plan.limite_semanal} clases por semana`
-                        : "Pase libre sin límite semanal"}
-                    </p>
-                    {plan?.notas && (
-                      <p className="mt-1 s-t-sec" data-testid="plan-membresia-notas">
-                        <FileText className="s-ic s-ic-16" aria-hidden="true" /> {plan.notas}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="s-bloque">
-                    <p className="s-t-label">
-                      Actividad de la contratación
-                    </p>
-                    <p className="mt-1 text-sm font-bold text-foreground" data-testid="actividad-contratacion">
-                      {c.actividad
-                        ? c.actividad === "FUNCIONAL"
-                          ? "Funcional"
-                          : c.actividad === "BOXEO"
-                          ? "Boxeo"
-                          : c.actividad
-                        : c.tipo_servicio === "ASESORIA_ONLINE" || plan?.actividad_tipo === "RUTINAS"
-                        ? "Rutina online (Asesoría)"
-                        : "Funcional + Boxeo (Pase libre)"}
-                    </p>
-                    <p className="text-xs text-muted-foreground" data-testid="tipo-servicio-contratacion">
-                      {c.tipo_servicio === "ASESORIA_ONLINE" || plan?.actividad_tipo === "RUTINAS"
-                        ? "Modalidad online"
-                        : "Modalidad presencial"}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="s-form s-form--2">
-            {/* Renovación manual (Transferencia / Efectivo) */}
-            <div
-              className="space-y-3 rounded-lg border border-border p-3.5"
-              data-testid="renovacion-manual"
-            >
-              <div>
-                <h4 className="text-sm font-semibold text-foreground">
-                  Renovación manual
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  No se corre la fecha: el próximo corte queda el{" "}
-                  <strong className="text-foreground">
-                    {fechaCorta(proximaFechaAnclada)}
-                  </strong>{" "}
-                  (día {contratacion.dia_vencimiento}).
-                </p>
-              </div>
-              <div className="s-form s-form--2">
-                <Field label="Medio de pago">
-                  <Select
-                    value={renovMedio}
-                    onChange={(e) => setRenovMedio(e.target.value as MedioPago)}
-                    data-testid="renovacion-medio"
-                  >
-                    <option value="TRANSFERENCIA">Transferencia</option>
-                    <option value="EFECTIVO">Efectivo</option>
-                  </Select>
-                </Field>
-                <Field label="Monto">
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    value={renovMonto}
-                    onChange={(e) => setRenovMonto(e.target.value)}
-                    placeholder="0"
-                    data-testid="renovacion-monto"
-                  />
-                </Field>
-              </div>
-              <StudioButton
-                className="w-full"
-                onClick={handleRegistrarRenovacion}
-                disabled={isRenovando || !onRegistrarRenovacion}
-                data-testid="renovacion-confirmar"
-              >
-                {isRenovando
-                  ? "Confirmando…"
-                  : "Confirmar renovación y pago"}
-              </StudioButton>
-            </div>
-
-            {/* Extensión excepcional (motivo obligatorio) */}
-            <div
-              className="space-y-3 rounded-lg border border-warning-soft-border bg-warning-soft p-3.5"
-              data-testid="extension-excepcional"
-            >
-              <div>
-                <h4 className="text-sm font-semibold text-foreground">
-                  Extensión excepcional
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  Fuera de ciclo. Requiere motivo obligatorio para auditoría.
-                </p>
-              </div>
-              <Field label="Nueva fecha de vencimiento">
-                <Input
-                  type="date"
-                  value={extFecha}
-                  onChange={(e) => setExtFecha(e.target.value)}
-                  data-testid="extension-fecha"
-                />
-              </Field>
-              <Field label="Motivo (obligatorio)" required>
-                <Textarea
-                  value={extMotivo}
-                  onChange={(e) => setExtMotivo(e.target.value)}
-                  rows={2}
-                  placeholder="Ej.: compensación por lesión / viaje coordinado con el equipo."
-                  data-testid="extension-motivo"
-                />
-              </Field>
-              <StudioButton
-                variant="outline"
-                className="w-full"
-                onClick={handleExtenderExcepcional}
-                disabled={
-                  isExtendiendoExc ||
-                  !onExtenderExcepcional ||
-                  !extFecha ||
-                  !extMotivo.trim()
-                }
-                data-testid="extension-confirmar"
-              >
-                {isExtendiendoExc
-                  ? "Aplicando…"
-                  : "Aplicar extensión excepcional"}
-              </StudioButton>
-              {errorAccion && (
-                <Alert variant="destructive" data-testid="error-accion-coach">{errorAccion}</Alert>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+    <RutinaPestanas
+      activeTab={activeTab}
+      rutinaActiva={rutinaActiva}
+      historialPlanes={historialPlanes}
+      dias={dias}
+      ejerciciosCatalogo={ejerciciosCatalogo}
+      onOpenHistoricalLoads={onOpenHistoricalLoads}
+      handleClonar={handleClonar}
+      isCloning={isCloning}
+      errorAccion={errorAccion}
+      filtroRutinaRegistros={filtroRutinaRegistros}
+      setFiltroRutinaRegistros={setFiltroRutinaRegistros}
+      registrosFiltrados={registrosFiltrados}
+      effectiveHistorialCargas={effectiveHistorialCargas}
+    />
   );
 
   // «Últimas sesiones» vive en Registros. Conserva su lugar en la configuración de paneles: quien la había
   // ocultado o plegado la sigue teniendo así.
   const ultimasSesionesNode =
-    visibleIslands["timeline"] !== false ? (
+    canvas.visibleIslands["timeline"] !== false ? (
       <div data-testid="canvas-row-timeline" className="w-full min-w-0">
         <IslaTimelineRibbon
           historialCargas={effectiveHistorialCargas}
@@ -2652,89 +331,22 @@ export function StudentDetail({
           primeraSesionFecha={adherenciaFicha?.primera ?? null}
           prsServidor={marcasFicha?.prs}
           mejorPesoGlobal={mejorPesoGlobalFicha}
-          isCollapsed={!!collapsedIslands["timeline"]}
-          onToggleCollapse={() => toggleCollapseIsland("timeline")}
+          isCollapsed={!!canvas.collapsedIslands["timeline"]}
+          onToggleCollapse={() => canvas.toggleCollapseIsland("timeline")}
         />
       </div>
     ) : null;
 
-  // Plan, vencimiento y monto de la membresía: los usan el resumen y la isla «Membresía».
-  const primeraContratacion = todasContratacionesAlumno[0];
-  const planPrincipal = primeraContratacion?.plan_membresia_id
-    ? planesCobros.find((p) => p.id === primeraContratacion.plan_membresia_id)
-    : undefined;
-  const nombrePlanReal =
-    cobroItem?.servicioNombre ||
-    planPrincipal?.nombre ||
-    (primeraContratacion?.actividad === "BOXEO"
-      ? "Boxeo"
-      : primeraContratacion?.actividad === "FUNCIONAL"
-      ? "Funcional"
-      : primeraContratacion?.tipo_servicio === "ASESORIA_ONLINE"
-      ? "Rutina online"
-      : undefined);
-  // GOZS-1423: una cuota pagada vence cuando termina la vigencia persistida de su contratación.
-  const fechaFinReal = (cobroItem ? vencimientoVisible(cobroItem) : null) ?? primeraContratacion?.fecha_fin ?? null;
-  const montoReal = cobroItem
-    ? montoSuscripcion.formateado
-    : primeraContratacion?.precio_pactado != null
-    ? formatearDinero(primeraContratacion.precio_pactado)
-    : undefined;
-
-  const renderIsland = (islandId: string, index = 0, total = 6) => {
-    const isTarget = dropTargetIslandId === islandId && draggedIslandId !== islandId;
-    const isCollapsed = !!collapsedIslands[islandId];
-
-    const isLeft = layoutColumns.left.includes(islandId);
-    const isRight = layoutColumns.right.includes(islandId);
-    const colList = isLeft ? layoutColumns.left : isRight ? layoutColumns.right : [];
-    const colIndex = colList.indexOf(islandId);
-
-    const isSharedRow = false;
-    const currentWidth = isLeft ? 67 : isRight ? 33 : 100;
-
-    const canMoveUp = colIndex > 0;
-    const canMoveDown = colIndex < colList.length - 1;
-    const canMoveLeft = isRight;
-    const canMoveRight = isLeft;
-
-    const onMoveUp = () => moveIslandUp(islandId);
-    const onMoveDown = () => moveIslandDown(islandId);
-    const onMoveLeft = () => moveIslandLeft(islandId);
-    const onMoveRight = () => moveIslandRight(islandId);
-    const onSeparateRow = () => separateIslandToOwnRow(islandId);
-    const onResizeWidth = (delta: number) => resizeIslandWidth(islandId, delta);
-    const onHide = () => toggleIslandVisibility(islandId);
-
+  const renderIsland = (islandId: string) => {
     switch (islandId) {
       case "activity_feed":
         return (
           <IslaActivityFeed
             key="activity_feed"
-            isCollapsed={isCollapsed}
-            onToggleCollapse={() => toggleCollapseIsland("activity_feed")}
-            isRailCollapsed={isFeedRailCollapsed}
-            onToggleRail={toggleFeedRail}
+            {...canvas.propsIsla(islandId)}
+            isRailCollapsed={canvas.isFeedRailCollapsed}
+            onToggleRail={canvas.toggleFeedRail}
             items={activityFeedItems}
-            isCanvasMode={isCanvasMode}
-            isDragTarget={isTarget}
-            onDragStart={handleDragStart("activity_feed")}
-            onDragOver={handleDragOver("activity_feed")}
-            onDragLeave={handleDragLeave("activity_feed")}
-            onDrop={handleDrop("activity_feed")}
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-            onMoveLeft={onMoveLeft}
-            onMoveRight={onMoveRight}
-            onSeparateRow={onSeparateRow}
-            onResizeWidth={onResizeWidth}
-            currentWidth={currentWidth}
-            isSharedRow={isSharedRow}
-            onHide={onHide}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            canMoveLeft={canMoveLeft}
-            canMoveRight={canMoveRight}
           />
         );
 
@@ -2742,19 +354,12 @@ export function StudentDetail({
         return (
           <IslaRoutineWorkbench
             key="routine_workbench"
+            {...canvas.propsIsla(islandId)}
             totalRegistros={totalSesionesFicha}
             rutinaActiva={rutinaActiva}
             dias={dias}
             ejerciciosEnRutina={ejerciciosEnRutina}
             ejerciciosCatalogo={ejerciciosCatalogo}
-            isCollapsed={isCollapsed}
-            onToggleCollapse={() => toggleCollapseIsland("routine_workbench")}
-            isCanvasMode={isCanvasMode}
-            isDragTarget={isTarget}
-            onDragStart={handleDragStart("routine_workbench")}
-            onDragOver={handleDragOver("routine_workbench")}
-            onDragLeave={handleDragLeave("routine_workbench")}
-            onDrop={handleDrop("routine_workbench")}
             onQuickSwap={
               onQuickSwap && chatActivePainAlert
                 ? () => onQuickSwap(chatActivePainAlert)
@@ -2778,19 +383,6 @@ export function StudentDetail({
                 {routineTabsNode}
               </div>
             }
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-            onMoveLeft={onMoveLeft}
-            onMoveRight={onMoveRight}
-            onSeparateRow={onSeparateRow}
-            onResizeWidth={onResizeWidth}
-            currentWidth={currentWidth}
-            isSharedRow={isSharedRow}
-            onHide={onHide}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            canMoveLeft={canMoveLeft}
-            canMoveRight={canMoveRight}
           />
         );
 
@@ -2798,31 +390,10 @@ export function StudentDetail({
         return (
           <IslaMetricas1RM
             key="metricas_1rm"
+            {...canvas.propsIsla(islandId)}
             historialCargas={effectiveHistorialCargas}
             mejoresServidor={marcasFicha?.mejores}
             pesoCorporalActual={(alumno as any).peso_corporal_kg ?? null}
-            isCollapsed={isCollapsed}
-            onToggleCollapse={() => toggleCollapseIsland("metricas_1rm")}
-            isCanvasMode={isCanvasMode}
-            isDragTarget={isTarget}
-            onDragStart={handleDragStart("metricas_1rm")}
-            onDragOver={handleDragOver("metricas_1rm")}
-            onDragLeave={handleDragLeave("metricas_1rm")}
-            onDrop={handleDrop("metricas_1rm")}
-
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-            onMoveLeft={onMoveLeft}
-            onMoveRight={onMoveRight}
-            onSeparateRow={onSeparateRow}
-            onResizeWidth={onResizeWidth}
-            currentWidth={currentWidth}
-            isSharedRow={isSharedRow}
-            onHide={onHide}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            canMoveLeft={canMoveLeft}
-            canMoveRight={canMoveRight}
           />
         );
 
@@ -2830,15 +401,8 @@ export function StudentDetail({
         return (
           <IslaSaludAnamnesis
             key="salud_anamnesis"
+            {...canvas.propsIsla(islandId)}
             alumnoId={alumno.id}
-            isCollapsed={isCollapsed}
-            onToggleCollapse={() => toggleCollapseIsland("salud_anamnesis")}
-            isCanvasMode={isCanvasMode}
-            isDragTarget={isTarget}
-            onDragStart={handleDragStart("salud_anamnesis")}
-            onDragOver={handleDragOver("salud_anamnesis")}
-            onDragLeave={handleDragLeave("salud_anamnesis")}
-            onDrop={handleDrop("salud_anamnesis")}
             cuestionarioNode={cuestionarioNode}
             estadoCuestionario={
               cuestionario
@@ -2864,19 +428,6 @@ export function StudentDetail({
                 ? () => onQuickSwap(chatActivePainAlert)
                 : undefined
             }
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-            onMoveLeft={onMoveLeft}
-            onMoveRight={onMoveRight}
-            onSeparateRow={onSeparateRow}
-            onResizeWidth={onResizeWidth}
-            currentWidth={currentWidth}
-            isSharedRow={isSharedRow}
-            onHide={onHide}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            canMoveLeft={canMoveLeft}
-            canMoveRight={canMoveRight}
           />
         );
 
@@ -2895,18 +446,22 @@ export function StudentDetail({
         return (
           <IslaAdministrativa
             key="administracion"
-            isCollapsed={isCollapsed}
-            onToggleCollapse={() => toggleCollapseIsland("administracion")}
-            isCanvasMode={isCanvasMode}
-            isDragTarget={isTarget}
-            onDragStart={handleDragStart("administracion")}
-            onDragOver={handleDragOver("administracion")}
-            onDragLeave={handleDragLeave("administracion")}
-            onDrop={handleDrop("administracion")}
+            {...canvas.propsIsla(islandId)}
             ocultarFinanzas={!puedeVerFinanzas}
-            suscripcionNode={puedeVerFinanzas ? suscripcionNode : undefined}
-            historialPagosNode={puedeVerFinanzas ? historialPagosNode : undefined}
-            contratacionNode={puedeVerFinanzas ? contratacionNode : undefined}
+            suscripcionNode={puedeVerFinanzas ? <SuscripcionCard alumno={alumno} finanzas={finanzas} /> : undefined}
+            historialPagosNode={puedeVerFinanzas ? <HistorialPagosCard historialCobros={finanzas.historialCobros} /> : undefined}
+            contratacionNode={
+              puedeVerFinanzas ? (
+                <ContratacionPanel
+                  finanzas={finanzas}
+                  rutinaActiva={rutinaActiva}
+                  isLiveStudent={isLiveStudent}
+                  errorAccion={errorAccion}
+                  onRegistrarRenovacion={onRegistrarRenovacion}
+                  onExtenderExcepcional={onExtenderExcepcional}
+                />
+              ) : undefined
+            }
             clasesFijasNode={
               isLiveStudent ? (
                 <>
@@ -2925,7 +480,15 @@ export function StudentDetail({
                 </>
               ) : undefined
             }
-            chatResponsableNode={chatPanelNode}
+            chatResponsableNode={
+              <ChatResponsableCard
+                alumno={alumno}
+                alumnoConApoyo={alumnoConApoyo}
+                chat={chat}
+                chatActivePainAlert={chatActivePainAlert}
+                onOpenChat={onOpenChat}
+              />
+            }
             entrenadorApoyoNode={entrenadorApoyoNode}
             apoyoResumen={
               alumnoConApoyo.profesor_apoyo_id
@@ -2942,7 +505,7 @@ export function StudentDetail({
                 />
               ) : undefined
             }
-            nivelVistaNode={nivelVistaNode}
+            nivelVistaNode={<NivelVistaCard {...nivelVista} />}
             cuestionarioNode={cuestionarioNode}
             accesoNode={
               isLiveStudent ? (
@@ -2970,8 +533,8 @@ export function StudentDetail({
                 ? `Por vencer · vence ${fechaCorta(fechaFinReal)}`
                 : "Por vencer"
             }
-            onRegistrarPago={puedeVerFinanzas ? handleAbrirDialogoPago : undefined}
-            onAsignarPlan={puedeVerFinanzas ? () => setModalAsignarPlanAbierto(true) : undefined}
+            onRegistrarPago={puedeVerFinanzas ? finanzas.pago.abrir : undefined}
+            onAsignarPlan={puedeVerFinanzas ? () => finanzas.planes.setAsignarAbierto(true) : undefined}
             actividadesMembresia={
               puedeVerFinanzas
                 ? membresiaPorActividad.map((m) => ({
@@ -2982,20 +545,7 @@ export function StudentDetail({
                   }))
                 : undefined
             }
-            onAgregarActividad={puedeVerFinanzas ? () => setModalAgregarActividadAbierto(true) : undefined}
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-            onMoveLeft={onMoveLeft}
-            onMoveRight={onMoveRight}
-            onSeparateRow={onSeparateRow}
-            onResizeWidth={onResizeWidth}
-            currentWidth={currentWidth}
-            isSharedRow={isSharedRow}
-            onHide={onHide}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            canMoveLeft={canMoveLeft}
-            canMoveRight={canMoveRight}
+            onAgregarActividad={puedeVerFinanzas ? () => finanzas.planes.setAgregarAbierto(true) : undefined}
           />
         );
       }
@@ -3009,167 +559,30 @@ export function StudentDetail({
     <div className="space-y-4">
       {/* 1. Cabecera de la ficha (objetivo Ficha.html): avatar, nombre, insignias con texto
              y acciones (Asignar rutina · Enviar mensaje · Personalizar) + menú «Más» con lo secundario */}
-      <div
-        data-testid="student-detail-header"
-        className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4"
-        {...bloqueCascada("cabecera", 0)}
-      >
-        <IdentidadFicha
-          alumno={alumno}
-          onBack={onBack}
-          insigniaCuota={
-            puedeVerFinanzas ? (
-              headerPaymentBadge
-            ) : esApoyoViewer ? (
-              <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
-                Entrenador de apoyo
-              </Badge>
-            ) : null
-          }
-          zonaDolor={chatActivePainAlert ? chatActivePainAlert.zona || "articulación" : null}
-          modalidades={labelsActividad}
-          sinConexion={isOffline}
-        />
-
-        <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:gap-2">
-          <StudioButton
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleAsignarRutina}
-            className="flex-1 sm:flex-none"
-            data-testid="btn-asignar-rutina"
-            aria-label={`Asignar rutina a ${alumno.nombre_completo}`}
-          >
-            Asignar rutina
-          </StudioButton>
-
-          {/* Acción primaria única de la vista */}
-          <StudioButton
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={() => {
-              onOpenChat?.();
-              openChatForAlumno(alumno.id);
-            }}
-            className="flex-1 gap-2 sm:flex-none"
-            data-testid="enviar-mensaje-btn"
-            aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}
-          >
-            <MessageSquare className="s-ic s-ic-16 max-sm:hidden" aria-hidden="true" />
-            Enviar mensaje
-          </StudioButton>
-
-          {/* Personalizar layout (Modo Canvas) como botón de ícono (D3) */}
-          <StudioButton
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => {
-              const next = !isPersonalizing;
-              setIsPersonalizing(next);
-              announce(next ? "Personalización activada" : "Personalización desactivada");
-            }}
-            className={`h-9 w-9 ${isPersonalizing ? "bg-muted" : ""}`}
-            data-testid="btn-modo-canvas"
-            data-personalizar="true"
-            aria-pressed={isPersonalizing}
-            aria-label="Personalizar el orden de las islas"
-            title="Personalizar"
-          >
-            <LayoutGrid className="s-ic s-ic-16" aria-hidden="true" />
-          </StudioButton>
-
-          {/* Acciones complementarias (menú Más) */}
-          <StudioMenu
-            open={headerMenuOpen}
-            onOpenChange={onHeaderMenuOpenChange}
-          >
-            <StudioMenuTrigger
-              forma="icono"
-              claseClasica="inline-flex h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-lg border border-[color:var(--s-line-control,hsl(var(--border)))] bg-transparent text-foreground hover:bg-muted cursor-pointer"
-              aria-label={`Más acciones para ${alumno.nombre_completo}`}
-              data-testid="student-header-menu-trigger"
-            >
-              <MoreHorizontal className="s-ic s-ic-20" aria-hidden="true" />
-            </StudioMenuTrigger>
-            <StudioMenuContent align="end" className="w-56">
-              <StudioMenuItem
-                onSelect={handleEditarPerfil}
-                data-testid="student-menu-editar-perfil"
-                className="cursor-pointer"
-              >
-                <span>Editar perfil</span>
-              </StudioMenuItem>
-              {puedeVerFinanzas && (
-                <StudioMenuItem
-                  onSelect={handleRegistrarPago}
-                  data-testid="student-menu-registrar-pago"
-                  className="cursor-pointer"
-                >
-                  <span>Registrar pago</span>
-                </StudioMenuItem>
-              )}
-              <StudioMenuItem
-                onSelect={() => onOpenHistoricalLoads?.()}
-                data-testid="student-menu-cargas-historicas"
-                className="cursor-pointer"
-              >
-                <span>Cargas históricas</span>
-              </StudioMenuItem>
-              {onPreviewAthlete && (
-                <StudioMenuItem
-                  onSelect={() => onPreviewAthlete(alumno)}
-                  data-testid="detail-preview-athlete-btn"
-                  className="cursor-pointer"
-                >
-                  <span>Ver como alumno</span>
-                </StudioMenuItem>
-              )}
-              <StudioMenuItem
-                onSelect={() => setIsConfigModalOpen(true)}
-                data-testid="btn-configurar-islas"
-                className="cursor-pointer"
-              >
-                <span>
-                  Configurar islas ({Object.values(visibleIslands).filter(Boolean).length}/6)
-                </span>
-              </StudioMenuItem>
-              <StudioMenuItem
-                onSelect={() => {
-                  if (typeof window !== "undefined") window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-                }}
-                data-testid="whatsapp-direct-btn"
-                className="cursor-pointer"
-              >
-                <span>Escribir por WhatsApp</span>
-              </StudioMenuItem>
-              <StudioMenuItem
-                onSelect={handleExportarFicha}
-                data-testid="student-menu-exportar-ficha"
-                className="cursor-pointer"
-              >
-                <span>Exportar ficha</span>
-              </StudioMenuItem>
-              {/* GOZS-1374: ya de baja, la acción es «Reactivar» del aviso. GOZS-1412: el permiso
-                  financiero controla visibilidad, no operación; cualquier entrenador del alumno da de baja. */}
-              {puedeOperarCuenta && !alumnoDeBaja && (
-                <>
-                  <StudioMenuSeparator />
-                  <StudioMenuItem
-                    onSelect={() => setDarDeBajaAbierto(true)}
-                    data-testid="student-menu-dar-de-baja"
-                    className="cursor-pointer text-danger-soft-foreground focus:bg-danger-soft focus:text-danger-soft-foreground"
-                  >
-                    <span>Dar de baja</span>
-                  </StudioMenuItem>
-                </>
-              )}
-            </StudioMenuContent>
-          </StudioMenu>
-        </div>
-      </div>
+      <CabeceraFicha
+        alumno={alumno}
+        rutinaActiva={rutinaActiva}
+        isOffline={isOffline}
+        onBack={onBack}
+        onTabChange={onTabChange}
+        onOpenChat={onOpenChat}
+        onOpenHistoricalLoads={onOpenHistoricalLoads}
+        onPreviewAthlete={onPreviewAthlete}
+        onAssignRoutine={onAssignRoutine}
+        onRegisterPayment={onRegisterPayment}
+        onExportStudentSheet={onExportStudentSheet}
+        headerMenuOpen={headerMenuOpen}
+        onHeaderMenuOpenChange={onHeaderMenuOpenChange}
+        finanzas={finanzas}
+        canvas={canvas}
+        chatActivePainAlert={chatActivePainAlert}
+        puedeVerFinanzas={puedeVerFinanzas}
+        puedeOperarCuenta={puedeOperarCuenta}
+        esApoyoViewer={esApoyoViewer}
+        alumnoDeBaja={alumnoDeBaja}
+        handleEditarPerfil={handleEditarPerfil}
+        setDarDeBajaAbierto={setDarDeBajaAbierto}
+      />
 
       {alumnoDeBaja && (
         <AvisoBaja
@@ -3207,11 +620,11 @@ export function StudentDetail({
         className="sr-only"
         data-testid="student-detail-live-announcer"
       >
-        {liveAnnouncement}
+        {canvas.liveAnnouncement}
       </div>
 
       {/* Banner de Modo Canvas / Personalizar */}
-      {isPersonalizing && (
+      {canvas.isPersonalizing && (
         <div
           data-testid="banner-modo-canvas"
           className="flex items-center justify-between s-bloque border border-primary bg-accent s-t-sec"
@@ -3227,7 +640,7 @@ export function StudentDetail({
               type="button"
               variant="outline"
               size="sm"
-              onClick={resetLayout}
+              onClick={canvas.resetLayout}
               
             >
               Restablecer
@@ -3237,8 +650,8 @@ export function StudentDetail({
               variant="ghost"
               size="sm"
               onClick={() => {
-                setIsPersonalizing(false);
-                announce("Personalización desactivada");
+                canvas.setIsPersonalizing(false);
+                canvas.announce("Personalización desactivada");
               }}
               
             >
@@ -3283,11 +696,11 @@ export function StudentDetail({
             data-testid="canvas-column-left"
             className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-8"
           >
-            {layoutColumns.left
-              .filter((id) => visibleIslands[id] !== false)
-              .map((id, index, arr) => (
+            {canvas.layoutColumns.left
+              .filter((id) => canvas.visibleIslands[id] !== false)
+              .map((id, index) => (
                 <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 2 : 4)}>
-                  {renderIsland(id, index, arr.length)}
+                  {renderIsland(id)}
                 </div>
               ))}
           </div>
@@ -3297,11 +710,11 @@ export function StudentDetail({
             data-testid="canvas-column-right"
             className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-4"
           >
-            {layoutColumns.right
-              .filter((id) => visibleIslands[id] !== false)
-              .map((id, index, arr) => (
+            {canvas.layoutColumns.right
+              .filter((id) => canvas.visibleIslands[id] !== false)
+              .map((id, index) => (
                 <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 3 : 4)}>
-                  {renderIsland(id, index, arr.length)}
+                  {renderIsland(id)}
                 </div>
               ))}
           </div>
@@ -3309,146 +722,14 @@ export function StudentDetail({
       </div>
 
       {/* Diálogo de Configuración de Visibilidad de Islas en el Canvas */}
-      <Dialog open={isConfigModalOpen} onOpenChange={setIsConfigModalOpen}>
-        <DialogContent
-          layout="sections"
-          size="sm"
-          fullOnMobile
-          aria-labelledby="dialog-configurar-islas-titulo"
-          data-testid="dialog-configurar-islas"
-        >
-          <DialogHeader>
-            <DialogTitle id="dialog-configurar-islas-titulo" className="inline-flex items-center gap-2">
-              <Settings className="s-ic s-ic-20" aria-hidden="true" />
-              Personalizar paneles
-            </DialogTitle>
-            <DialogDescription>
-              Elegí qué componentes ver u ocultar en la vista del alumno.
-            </DialogDescription>
-          </DialogHeader>
+      <ConfigurarIslasDialog canvas={canvas} />
 
-          <DialogBody>
-            {[
-              { id: "timeline", title: "Sesiones", desc: "Últimas sesiones, en la pestaña Registros", icon: Timer },
-              { id: "activity_feed", title: "Actividad", desc: "Eventos, cobros y mensajes en vivo", icon: ClipboardList },
-              { id: "routine_workbench", title: "Rutina", desc: "Rutina activa, pasadas y registros", icon: Dumbbell },
-              { id: "metricas_1rm", title: "Cargas y 1RM", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },
-              { id: "salud_anamnesis", title: "Salud y molestias", desc: "Anamnesis, molestias y bitácora del coach", icon: Activity },
-              { id: "administracion", title: "Gestión administrativa", desc: "Cuotas, historial de pagos y equipo", icon: CreditCard },
-            ].map((item) => (
-              <SettingRow
-                key={item.id}
-                icon={item.icon}
-                title={item.title}
-                description={item.desc}
-                control="checkbox"
-                checked={visibleIslands[item.id] !== false}
-                onChange={() => toggleIslandVisibility(item.id)}
-              />
-            ))}
-          </DialogBody>
-
-          <DialogFooter>
-            <StudioButton
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                const allVisible = {
-                  timeline: true,
-                  activity_feed: true,
-                  routine_workbench: true,
-                  metricas_1rm: true,
-                  salud_anamnesis: true,
-                  administracion: true,
-                };
-                setVisibleIslands(allVisible);
-                saveLayoutToStorage(canvasRows, collapsedIslands, isFeedRailCollapsed, allVisible);
-              }}
-            >
-              Mostrar todos
-            </StudioButton>
-            <StudioButton type="button" variant="default" onClick={() => setIsConfigModalOpen(false)}>
-              Listo
-            </StudioButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* DIÁLOGO ACCESIBLE PARA REGISTRAR PAGO (GOZS-247) */}
-      {puedeVerFinanzas && (
-      <RegistrarPagoHoja
-        open={pagoAbierto}
-        onOpenChange={setPagoAbierto}
-        forceMount
-        pago={{
-          alumnoNombre: alumno.nombre_completo,
-          concepto: actividadFrecuencia.etiqueta,
-          diaVencimiento: contratacion.dia_vencimiento,
-          monto: montoSuscripcion.monto,
-          montoLista: cobroItem?.montoLista,
-        }}
-        guardando={isRegistrandoPago}
-        error={errorPago}
-        onConfirmar={(valores) => void handleConfirmarRegistroPago(valores)}
-        formatearDinero={formatearDinero}
-        // La renovación (RPC `renovar_contratacion`) no guarda nota: el campo va solo donde se registra.
-        conNota={!onRegistrarRenovacion}
-        permiteCero
-        tituloId="dialog-registrar-pago-titulo"
-        testIds={TEST_IDS_PAGO}
-        data-testid="dialog-registrar-pago"
+      <DialogosCobroFicha
+        alumno={alumno}
+        finanzas={finanzas}
+        puedeVerFinanzas={puedeVerFinanzas}
+        onRegistrarRenovacion={onRegistrarRenovacion}
       />
-      )}
-
-      {/* Modal Asignar o cambiar plan de Membresía (Multiactividad GOZS-362 / GOZS-642) */}
-      {puedeVerFinanzas && (
-      <ModalAsignarPlan
-        abierto={modalAsignarPlanAbierto}
-        onCerrar={() => setModalAsignarPlanAbierto(false)}
-        alumnoId={alumno.id}
-        alumnoNombre={alumno.nombre_completo}
-        planesDisponibles={planesCobros.filter((p) => p.activo !== false)}
-        tienePlanesActivos={todasContratacionesAlumno.length > 0}
-        onConfirmar={async ({ alumnoId, planId, actividad, esAdicional, monto, pagado, medioPago, concepto, notas }) => {
-          await vincularPlanMembresiaAlumno({
-            alumnoId,
-            planId: planId || null,
-            actividad,
-            monto,
-            pagado,
-            medioPago,
-            esAdicional,
-            concepto,
-            notas,
-          });
-          setModalAsignarPlanAbierto(false);
-        }}
-      />
-      )}
-      {/* GOZS-1586: sumar una actividad en paralelo, con el selector y el plan sugerido del alta. */}
-      {puedeVerFinanzas && (
-      <AgregarActividadModal
-        abierto={modalAgregarActividadAbierto}
-        onCerrar={() => setModalAgregarActividadAbierto(false)}
-        alumnoNombre={alumno.nombre_completo}
-        planes={planesCobros}
-        actividadesActuales={actividadesContratadas}
-        onConfirmar={async (nuevas) => {
-          for (const n of nuevas) {
-            await vincularPlanMembresiaAlumno({
-              alumnoId: alumno.id,
-              planId: n.planId,
-              actividad: n.actividad,
-              monto: n.monto,
-              esAdicional: true,
-              concepto: n.planNombre ?? undefined,
-              vecesPorSemana: n.vecesPorSemana,
-              paseLibre: n.paseLibre,
-            });
-          }
-        }}
-      />
-      )}
     </div>
   );
 }

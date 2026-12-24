@@ -1,13 +1,9 @@
 import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
-import * as fs from "node:fs";
-import * as path from "node:path";
 import { useClasesStore, type ReservaAgenda } from "@/store/use-clases-store";
 import { useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
 import type { Clase } from "@/types/database.types";
-
-const readSource = (relPath: string) =>
-  fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
+import { fuenteAgenda } from "./helpers/fuente-agenda";
 
 describe("GOZS-251: FE Studio/agenda: cancelar clase (avisa solo si hay inscriptos) y defaults sin cupo y 60 min", () => {
   beforeEach(() => {
@@ -126,7 +122,7 @@ describe("GOZS-251: FE Studio/agenda: cancelar clase (avisa solo si hay inscript
   });
 
   describe("UI y Componente ClassAgenda", () => {
-    const agendaSource = readSource("../components/coach/class-agenda.tsx");
+    const agendaSource = fuenteAgenda();
 
     it("la UI inicializa la creación con duración 60 y sin límite activo (cupo opcional)", () => {
       expect(agendaSource).toContain("const [crearDuracion, setCrearDuracion] = React.useState(60)");
