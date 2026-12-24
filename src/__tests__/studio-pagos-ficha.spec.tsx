@@ -520,9 +520,7 @@ describe("10 · textos que dicen lo que pasa", () => {
     expect(html).not.toContain("filtro-todos-btn");
   });
 
-  it("el precio nuevo de un plan no promete cambiar las cuotas de quien ya lo tiene", () => {
-    const html = renderToStaticMarkup(<CobrosPanel />);
-    expect(html).not.toContain("cuotas generadas");
-    expect(html).toContain("arancel");
+  it("el aviso general de precios no promete cambiar cuotas", () => {
+    expect(renderToStaticMarkup(<CobrosPanel />)).not.toContain("cuotas generadas");
   });
 });

@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { sumarUnDiaIso } from "@/components/coach/cobros/fecha-vigencia";
+import { AvisoImpactoPrecio, useImpactoPrecioPlan } from "@/components/coach/cobros/impacto-precio-plan";
 import type { DuracionPlan, FormularioPlan } from "@/components/coach/cobros/use-formulario-plan";
 import { StudioButton } from "@/components/coach/glass";
 import { fechaCorta } from "@/lib/fechas-ar";
@@ -41,6 +42,8 @@ export function PlanFormDialog({ formulario, hoyIso }: PlanFormDialogProps): Rea
     cambiarFechaVigencia,
     guardar,
   } = formulario;
+  const impacto = useImpactoPrecioPlan(planEnEdicion, valores.precio, abierto);
+  const faltaImpacto = impacto.tipo === "cargando" || impacto.tipo === "error";
   const fechaMinimaManana = React.useMemo(() => sumarUnDiaIso(hoyIso), [hoyIso]);
 
   return (
@@ -59,7 +62,7 @@ export function PlanFormDialog({ formulario, hoyIso }: PlanFormDialogProps): Rea
           </DialogTitle>
         </DialogHeader>
 
-        <DialogForm onSubmit={guardar}>
+        <DialogForm onSubmit={(e) => (faltaImpacto ? e.preventDefault() : void guardar(e))}>
           <DialogBody className="space-y-4">
             {/* Cartel de aviso de vigencia futura */}
             <Alert
@@ -186,6 +189,8 @@ export function PlanFormDialog({ formulario, hoyIso }: PlanFormDialogProps): Rea
               />
             </Field>
 
+            <AvisoImpactoPrecio estado={impacto} precio={valores.precio} desde={valores.fechaVigencia} />
+
             {error && (
               <Alert
                 variant="destructive"
@@ -207,7 +212,7 @@ export function PlanFormDialog({ formulario, hoyIso }: PlanFormDialogProps): Rea
             >
               Cancelar
             </StudioButton>
-            <StudioButton type="submit" loading={guardando} data-testid="btn-guardar-plan">
+            <StudioButton type="submit" loading={guardando} disabled={faltaImpacto} data-testid="btn-guardar-plan">
               {guardando ? "Guardando…" : "Guardar plan"}
             </StudioButton>
           </DialogFooter>

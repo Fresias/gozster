@@ -1,0 +1,129 @@
+import * as React from "react";
+import { StudioButton } from "@/components/coach/glass";
+import { Alert } from "@/components/ui/alert";
+import { esUuid } from "@/lib/athlete/uuid";
+import { fechaCorta } from "@/lib/fechas-ar";
+import { formatearDinero } from "@/lib/formato";
+import type { PlanMembresiaConVigencia } from "@/lib/planes";
+import type { ImpactoPrecioPlan } from "@/services/planes-membresia-service";
+
+/** Espera a que el coach termine de escribir el precio. */
+const ESPERA_MS = 400;
+
+export type EstadoImpacto =
+  | { tipo: "no_aplica" }
+  | { tipo: "cargando" }
+  | { tipo: "error"; reintentar: () => void }
+  | { tipo: "listo"; impacto: ImpactoPrecioPlan | null };
+
+/** A quiénes les cambia el arancel. Solo al editar el precio de un plan guardado. */
+export function useImpactoPrecioPlan(plan: PlanMembresiaConVigencia | null, precio: number, abierto: boolean): EstadoImpacto {
+  const clave =
+    abierto && plan && esUuid(plan.id) && precio !== plan.precio && Number.isFinite(precio) && precio >= 0
+      ? `${plan.id}|${precio}`
+      : null;
+  const [intento, setIntento] = React.useState(0);
+  const [leido, setLeido] = React.useState<{ clave: string; impacto: ImpactoPrecioPlan | null | "error" } | null>(null);
+
+  React.useEffect(() => {
+    if (!clave) return;
+    let vigente = true;
+    const [id, monto] = clave.split("|") as [string, string];
+    const espera = setTimeout(async () => {
+      let impacto: ImpactoPrecioPlan | null | "error" = "error";
+      try {
+        const { leerImpactoPrecioPlan } = await import("@/services/planes-membresia-service");
+        impacto = await leerImpactoPrecioPlan(id, Number(monto));
+      } catch {
+        // Sin saber a quiénes les cambia no se guarda: se ofrece reintentar.
+      }
+      if (vigente) setLeido({ clave, impacto });
+    }, ESPERA_MS);
+    return () => {
+      vigente = false;
+      clearTimeout(espera);
+    };
+  }, [clave, intento]);
+
+  if (!clave) return { tipo: "no_aplica" };
+  // Lo leído para otro precio no vale para este.
+  if (leido?.clave !== clave) return { tipo: "cargando" };
+  if (leido.impacto === "error") {
+    return {
+      tipo: "error",
+      reintentar: () => {
+        setLeido(null);
+        setIntento((n) => n + 1);
+      },
+    };
+  }
+  return { tipo: "listo", impacto: leido.impacto };
+}
+
+const alumnos = (n: number) => `${n} ${n === 1 ? "alumno" : "alumnos"}`;
+
+/** Aviso antes de guardar: desde cuándo rige, a cuántos les cambia y quiénes pierden un arancel especial. */
+export function AvisoImpactoPrecio({ estado, precio, desde }: { estado: EstadoImpacto; precio: number; desde: string }) {
+  if (estado.tipo === "no_aplica") return null;
+  if (estado.tipo === "cargando") {
+    return (
+      <p role="status" className="s-t-sec text-muted-foreground" data-testid="impacto-precio-cargando">
+        Buscando a quiénes les cambia…
+      </p>
+    );
+  }
+  if (estado.tipo === "error") {
+    return (
+      <Alert variant="destructive" data-testid="impacto-precio-error">
+        <p className="s-aviso__desc">No pudimos ver a quiénes les cambia el arancel. Sin eso no se guarda el precio.</p>
+        <StudioButton type="button" variant="outline" size="sm" onClick={estado.reintentar}>
+          Reintentar
+        </StudioButton>
+      </Alert>
+    );
+  }
+  const { impacto } = estado;
+  if (!impacto) {
+    return (
+      <p className="s-t-sec text-muted-foreground" data-testid="impacto-precio-sin-aplicar">
+        El arancel de quienes ya tienen el plan no cambia solo: se edita en la ficha de cada uno.
+      </p>
+    );
+  }
+  const nuevo = formatearDinero(precio);
+  const pausa = impacto.en_pausa > 0 ? ` ${alumnos(impacto.en_pausa)} en pausa ${impacto.en_pausa === 1 ? "conserva" : "conservan"} su arancel.` : "";
+  return (
+    <Alert variant="warning" role="status" data-testid="impacto-precio">
+      <p className="s-aviso__titulo">
+        {impacto.cambian === 0
+          ? "A ningún alumno le cambia el arancel"
+          : `${desde ? `Desde el ${fechaCorta(desde)}, ` : ""}${alumnos(impacto.cambian)} ${impacto.cambian === 1 ? "pasa" : "pasan"} a pagar ${nuevo}`}
+      </p>
+      {impacto.especiales.length > 0 && (
+        <>
+          <p className="s-aviso__desc">Hoy tienen un arancel especial, y también cambian:</p>
+          <ul className="m-0 max-h-48 list-none overflow-y-auto p-0" data-testid="impacto-precio-especiales">
+            {impacto.especiales.map((e, i) => (
+              <li key={`${e.alumno}-${i}`} className="flex justify-between gap-2 py-1">
+                <span className="s-t-strong truncate">{e.alumno}</span>
+                <span className="s-t-num shrink-0">
+                  {e.arancel === null ? `Sin arancel, a ${nuevo}` : `De ${formatearDinero(e.arancel)} a ${nuevo}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {impacto.de_otros > 0 && (
+        <p className="s-aviso__desc">
+          Incluye {alumnos(impacto.de_otros)} de otros entrenadores
+          {impacto.especiales_de_otros > 0 ? ` (${impacto.especiales_de_otros} con arancel especial)` : ""}.
+        </p>
+      )}
+      <p className="s-aviso__desc">
+        Las cuotas ya generadas no cambian.{pausa}
+        {impacto.cambian > 0 ? " Después de esa fecha podés volver a poner un arancel especial desde la ficha, en «Editar perfil»." : ""}
+      </p>
+    </Alert>
+  );
+}

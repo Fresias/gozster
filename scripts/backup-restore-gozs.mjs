@@ -79,6 +79,7 @@ export const TABLAS = [
   { nombre: "errores_app", fks: { usuario_id: "perfiles" } },
   { nombre: "planes_membresia", fks: {} },
   { nombre: "planes_membresia_precios", fks: { plan_membresia_id: "planes_membresia", creado_por: "perfiles" } },
+  { nombre: "planes_precios_aplicacion", fks: { precio_id: "planes_membresia_precios" } },
   { nombre: "contrataciones", fks: { alumno_id: "perfiles", plan_membresia_id: "planes_membresia" } },
   { nombre: "alumno_actividades", fks: { alumno_id: "perfiles" } },
   { nombre: "cobros", fks: { alumno_id: "perfiles", contratacion_id: "contrataciones" } },

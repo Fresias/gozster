@@ -1169,7 +1169,7 @@ isOneToOne: false
             }[]
                            },
 "aplicar_precios_vigentes":
-{ Args: { "p_fecha"?: string }; Returns: number
+{ Args: { "p_fecha"?: string }; Returns: Json
                            },
 "asignar_clase_fija":
 { Args: { "p_alumno_id"?: string,"p_horario_id": string }; Returns: string
@@ -1387,6 +1387,9 @@ isOneToOne: false
                            },
 "historial_sesiones_alumno":
 { Args: { "p_antes_fecha"?: string,"p_antes_id"?: string,"p_limite"?: number }; Returns: Json
+                           },
+"impacto_precio_plan":
+{ Args: { "p_plan_id": string,"p_precio": number }; Returns: Json
                            },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
