@@ -138,6 +138,7 @@ import {
 import { RielVidrio } from "@/components/coach/glass/vidrio/armazon";
 import type { StudioRailDestino } from "@/components/coach/glass/tipos";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { editarPlanOptimista, editarSerieEnRutina } from "@/store/acciones-rutina-studio";
 import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { DataTable } from "@/components/ui/data-table";
 import type { Ejercicio, EjercicioEnRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
@@ -614,7 +615,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       }),
     }));
 
-    const promesaSerie = useCoachStudioStore.getState().editarSerieEnRutina(SERIE_ID, { series: 5, repeticiones: "6-8" });
+    const promesaSerie = editarSerieEnRutina(SERIE_ID, { series: 5, repeticiones: "6-8" });
     expect(useCoachStudioStore.getState().ejerciciosEnRutina[0]?.series).toBe(5);
     resolverSerie({ data: null, error: { message: "connection reset" } });
     const resSerie = await promesaSerie;
@@ -630,7 +631,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
         }),
       }),
     }));
-    const resPlan = await useCoachStudioStore.getState().editarPlanOptimista(PLAN_ID, { nombre: "Plan Hipertrofia" });
+    const resPlan = await editarPlanOptimista(PLAN_ID, { nombre: "Plan Hipertrofia" });
     expect(resPlan.ok).toBe(true);
     await vi.waitFor(async () => {
       const snap = await leerSnapshotStudio(COACH_ID);

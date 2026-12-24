@@ -1,8 +1,9 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const onboarding = readFileSync("src/components/athlete/onboarding-alumno.tsx", "utf8");
-const ranking = readFileSync("src/components/coach/ranking-funcional.tsx", "utf8");
+const ranking = fuentePantalla("ranking-funcional.tsx");
 
 describe("GOZS-704 · ranking sin datos de sexo y peso", () => {
   it("GIVEN el onboarding WHEN llega al paso de nombre THEN pide sexo y peso como opcionales y explicados", () => {

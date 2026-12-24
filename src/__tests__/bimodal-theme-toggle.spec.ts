@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
@@ -160,8 +161,7 @@ describe("GOZS-24 / Issue #40: Bimodal Theme (Modo Día Suave & Modo Noche Pulid
 
   describe("3. Presencia Obligatoria del Botón ThemeToggle en Vistas Clave", () => {
     it("verifica que Coach Studio Shell incluye ThemeToggle en su cabecera", () => {
-      const shellPath = path.resolve(__dirname, "../components/coach/studio-shell.tsx");
-      const shellContent = fs.readFileSync(shellPath, "utf-8");
+      const shellContent = fuentePantalla("studio-shell.tsx");
       expect(shellContent).toContain("ThemeToggle");
     });
 

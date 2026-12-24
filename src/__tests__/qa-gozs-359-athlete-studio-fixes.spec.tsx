@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -262,10 +263,7 @@ describe("GOZS-359: Corrección de MiProgreso, Poda de Tonelaje Kg y Fix Scroll 
       // Contención estricta de la tabla de atletas con ergonomía táctil en el código fuente
       const fs = require("node:fs");
       const path = require("node:path");
-      const code = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-        "utf-8"
-      );
+      const code = fuentePantalla("coach-studio-view.tsx");
       expect(code).toContain("overflow-x-auto touch-pan-x overscroll-x-contain");
       expect(code).toContain('WebkitOverflowScrolling: "touch"');
     });

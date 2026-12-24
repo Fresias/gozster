@@ -80,6 +80,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L01 · armazón y componentes compartidos (fases 1 y 2)
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
+  "src/components/coach/armazon/*": "L01",
   "src/components/coach/studio-shell-mas.tsx": "L01",
   // Buscador de alumnos del celular (hoja inferior del armazón).
   "src/components/coach/studio-shell-buscar.tsx": "L01",
@@ -108,6 +109,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/gestion-alumnos.tsx": "L02",
   "src/components/coach/directorio/*": "L02",
   "src/components/coach/coach-studio-view.tsx": "L02",
+  "src/components/coach/inicio/*": "L02",
   "src/components/coach/business-kpi-strip.tsx": "L02",
   // GOZS-1412: *** de los montos sin permiso financiero (Inicio, Cobros, Ingresos y ficha).
   "src/components/coach/monto-oculto.tsx": "L02",
@@ -150,7 +152,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L07 · Rutinas y ejercicios
   "src/app/(coach)/studio/rutinas/page.tsx": "L07",
   "src/components/coach/rutinas-library.tsx": "L07",
+  "src/components/coach/biblioteca-rutinas/*": "L07",
   "src/components/coach/ejercicios-library-tab.tsx": "L07",
+  "src/components/coach/biblioteca-ejercicios/*": "L07",
   "src/app/(coach)/studio/ejercicios/page.tsx": "L07",
   "src/components/coach/filtros-principales-ejercicios.tsx": "L07",
   "src/components/coach/assign-routine-preview-modal.tsx": "L07",
@@ -186,6 +190,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/documentacion/page.tsx": "L09",
   "src/app/(coach)/studio/auditoria/page.tsx": "L09",
   "src/components/coach/ranking-funcional.tsx": "L09",
+  "src/components/coach/ranking/*": "L09",
   // GOZS-1588: Ranking en el celular, mismo lote que la web.
   "src/components/coach/ranking-movil.tsx": "L09",
   "src/components/coach/coach-dashboard-view.tsx": "L09",
@@ -198,6 +203,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/auditoria-historial.tsx": "L09",
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
+  "src/components/coach/alta-alumno/*": "L10",
   // GOZS-1586: tarjetas de actividad del alta, compartidas con «Agregar actividad».
   "src/components/coach/actividades-frecuencia-selector.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
@@ -446,7 +452,7 @@ export const CONTROL_DIRECTO =
 /** Dónde se permite, con el motivo. La lista solo puede achicarse: un permiso que ya no se usa hace fallar la prueba. */
 export const CONTROL_DIRECTO_PERMITIDO: Readonly<Record<string, readonly string[]>> = {
   // Fijo: el menú de cuenta de la barra lateral de siempre, que solo existe con el vidrio apagado (el riel trae el suyo).
-  "src/components/coach/studio-shell.tsx": ["dropdown-menu"],
+  "src/components/coach/armazon/barra-lateral.tsx": ["dropdown-menu"],
 };
 
 /** Capa escrita con número en una pantalla: `z-20`, `z-[5]`, `zIndex: 3`. La que lee un token no cuenta. */

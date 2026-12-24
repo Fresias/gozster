@@ -33,6 +33,10 @@ const archivos = fs
 /** Fase 2 (armazón, K59): los archivos de L01 que no están en `ui/` también escriben clases `s-*`. */
 const ARMAZON = [
   "src/components/coach/studio-shell.tsx",
+  "src/components/coach/armazon/barra-inferior.tsx",
+  "src/components/coach/armazon/barra-lateral.tsx",
+  "src/components/coach/armazon/cabecera-escritorio.tsx",
+  "src/components/coach/armazon/piezas.tsx",
   "src/app/(coach)/studio/cargando.tsx",
   "src/app/(coach)/studio/error.tsx",
 ];

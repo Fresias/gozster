@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -127,10 +128,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
 
   describe("3. Barra inferior mobile en studio-shell.tsx", () => {
     it("GIVEN studio-shell THEN barra inferior ocupa h-16 con 5 ítems que llenan la celda (h-full)", () => {
-      const shellSource = fs.readFileSync(
-        path.join(repoRoot, "src/components/coach/studio-shell.tsx"),
-        "utf-8",
-      );
+      const shellSource = fuentePantalla("studio-shell.tsx");
 
       expect(shellSource).toContain('data-testid="studio-mobile-bottom-nav"');
       expect(shellSource).toContain('<div className="grid h-16 grid-cols-5">');

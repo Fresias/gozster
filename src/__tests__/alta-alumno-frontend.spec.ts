@@ -3,6 +3,7 @@
 // contingencia (copia + WhatsApp) y forzado de cambio de clave en primer login.
 // Entorno node (sin DOM): verificación estructural del código + unit del middleware.
 // ============================================================================
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +18,7 @@ vi.mock("@supabase/ssr", () => ({
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
 describe("GOZS-35: Alta de alumno directa (invite-student-modal.tsx)", () => {
-  const content = read("../components/coach/invite-student-modal.tsx");
+  const content = fuentePantalla("invite-student-modal.tsx");
 
   it("invoca la Edge Function alta-alumno-directa (no el obsoleto invitar-alumno)", () => {
     expect(content).toContain('"alta-alumno-directa"');

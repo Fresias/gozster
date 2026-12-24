@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,7 +10,7 @@ const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf
 describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA y único camino RPC", () => {
   const section = read("../components/coach/student-pain-alerts.tsx");
   const detail = read("../components/coach/student-detail.tsx");
-  const view = read("../components/coach/coach-studio-view.tsx");
+  const view = fuentePantalla("coach-studio-view.tsx");
   const alertsData = read("../components/coach/critical-alerts-data.ts");
   const islaSalud = read("../components/coach/student-detail/islas/isla-salud-anamnesis.tsx");
 

@@ -1,3 +1,4 @@
+import { esPantallaPartida, fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";
@@ -39,7 +40,8 @@ const leer = (ruta: string) => fs.readFileSync(path.join(process.cwd(), ruta), "
 
 const COACH = "src/components/coach";
 // Cobros se lee entero: el panel y sus partes de `cobros/`.
-const fuente = (archivo: string) => (archivo === "cobros-panel.tsx" ? fuenteCobros() : leer(`${COACH}/${archivo}`));
+const fuente = (archivo: string) =>
+  archivo === "cobros-panel.tsx" ? fuenteCobros() : esPantallaPartida(archivo) ? fuentePantalla(archivo) : leer(`${COACH}/${archivo}`);
 
 /** Todos los `.tsx` de las pantallas de Studio, sin la carpeta del vidrio. */
 function pantallas(dir = COACH, salida: string[] = []): string[] {
@@ -263,7 +265,7 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
     }
     // La tarjeta de rutina (una por rutina) y el bloque de clase de la agenda (uno por clase).
     const rutinas = fuente("rutinas-library.tsx");
-    const tarjeta = rutinas.slice(rutinas.indexOf("const fila = ("), rutinas.indexOf("const renderEmptyState"));
+    const tarjeta = rutinas.slice(rutinas.indexOf("export function TarjetaRutina("));
     const botones = [...tarjeta.matchAll(/<Studio(?:Button|Menu)\b/g)];
     expect(botones.length).toBeGreaterThanOrEqual(7);
     expect(botones.filter((m) => !esPlano(tarjeta, m.index))).toEqual([]);

@@ -145,8 +145,8 @@ vi.mock("@/lib/supabase/browser", () => ({
   SUPABASE_ANON_KEY: "test-anon-key",
 }));
 
-vi.mock("@/services/alumnos-service", async (orig) => {
-  const real = await orig<typeof import("@/services/alumnos-service")>();
+vi.mock("@/services/plan-alumno-service", async (orig) => {
+  const real = await orig<typeof import("@/services/plan-alumno-service")>();
   return {
     ...real,
     fetchPlanAlumno: vi.fn(async () => state.planOverride),

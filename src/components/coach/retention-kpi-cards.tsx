@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { MetricasRetencion } from "@/store/use-coach-studio";
+import type { MetricasRetencion } from "@/lib/analitica-studio";
 import { ChevronRight } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StudioButton, StudioKpi } from "@/components/coach/glass";

@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import React from "react";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -124,7 +125,7 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
   // CRITERIO 3: Alta de Alumno con Cobro Inicial (invite-student-modal.tsx)
   // --------------------------------------------------------------------------
   describe("3. Modal de Alta de Alumno con Cobro Inicial (invite-student-modal.tsx)", () => {
-    const modalCode = read("../components/coach/invite-student-modal.tsx");
+    const modalCode = fuentePantalla("invite-student-modal.tsx");
 
     it("GIVEN invite-student-modal.tsx THEN contiene la sección de cobro inicial con todos sus campos", () => {
       expect(modalCode).toContain('data-testid="seccion-cobro-inicial"');

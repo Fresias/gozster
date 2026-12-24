@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";
@@ -171,15 +172,17 @@ describe("Vidrio de Studio · Fase 2 · con el vidrio prendido", () => {
 });
 
 describe("Vidrio de Studio · Fase 2 · el armazón", () => {
-  const armazon = leer("src/components/coach/studio-shell.tsx");
+  const armazon = fuentePantalla("studio-shell.tsx");
   const css = leerCssStudioV3();
 
   it("la barra lateral de siempre sigue en el armazón, como hijo del riel", () => {
     const desde = armazon.indexOf("<StudioRail");
     const hasta = armazon.indexOf("</StudioRail>");
     expect(desde).toBeGreaterThan(-1);
-    expect(armazon.slice(desde, hasta)).toContain('<aside className="s-lado hidden md:flex flex-col">');
-    expect(armazon.slice(desde, hasta)).toContain('data-testid="sidebar-toggle-btn"');
+    expect(armazon.slice(desde, hasta)).toContain("<BarraLateral\n");
+    const barra = leer("src/components/coach/armazon/barra-lateral.tsx");
+    expect(barra).toContain('return (\n    <aside className="s-lado hidden md:flex flex-col">');
+    expect(barra).toContain('data-testid="sidebar-toggle-btn"');
   });
 
   it("los atributos del riel de vidrio solo se escriben con el vidrio prendido", () => {

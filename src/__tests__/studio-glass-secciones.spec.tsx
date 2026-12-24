@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";
@@ -88,7 +89,7 @@ describe("Fase 4 · pestañas con paneles (StudioTabsSeccion)", () => {
   });
 
   it("Rutinas: las dos tiras pasan por StudioTabsSeccion y conservan sus data-testid", () => {
-    const src = leer("src/components/coach/rutinas-library.tsx");
+    const src = fuentePantalla("rutinas-library.tsx");
     expect(src).toMatch(/<StudioTabsSeccion<PestanaPrincipal>[\s\S]*?data-testid="rutinas-main-nav-tabs"/);
     expect(src).toMatch(/<StudioTabsSeccion\s+variante="segmentado"\s+value=\{subTab\}[\s\S]*?data-testid="rutinas-sub-tabs"/);
     for (const id of [

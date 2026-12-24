@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import * as React from "react";
@@ -66,7 +67,7 @@ describe("Ficha · volver a Alumnos", () => {
   });
 
   it("el armazón no usa «Breadcrumb» ni un correo de ejemplo", () => {
-    const shell = fuente("components/coach/studio-shell.tsx");
+    const shell = fuentePantalla("studio-shell.tsx");
     expect(shell).toContain('aria-label="Ruta de navegación"');
     expect(shell).not.toContain("Breadcrumb");
     expect(shell).not.toMatch(/[\w.]+@gozster/);
@@ -124,7 +125,7 @@ describe("Ficha · una función, un nombre", () => {
     expect(visible).not.toMatch(/\bislas?\b/i);
     expect(visible).toContain("Personalizar paneles");
     expect(visible).toContain("Ver como alumno");
-    expect(fuente("components/coach/coach-studio-view.tsx") + fuente("components/coach/athlete-preview-modal.tsx")).not.toContain("Vista previa de");
+    expect(fuentePantalla("coach-studio-view.tsx") + fuente("components/coach/athlete-preview-modal.tsx")).not.toContain("Vista previa de");
   });
 
   it("la configuración de paneles dice que cambia la ficha del coach", () => {

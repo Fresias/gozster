@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -47,7 +48,7 @@ describe("Carga de Studio · email del armazón sin viaje a Auth", () => {
   });
 
   it("el armazón resuelve el email con emailDeLaSesion y ya no llama a getUser por su cuenta", () => {
-    const armazon = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-shell.tsx"), "utf-8");
+    const armazon = fuentePantalla("studio-shell.tsx");
 
     // ADR-007 T07: el cliente llega diferido (`obtenerClienteNavegador`); el email sigue saliendo de la sesión local.
     expect(armazon).toContain("emailDeLaSesion(cliente.auth)");

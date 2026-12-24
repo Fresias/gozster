@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,8 +11,8 @@ const read = (rel: string) =>
 
 describe("GOZS-342: Instant Loading Studio, Remoción de Botón Analítica y Renombrado a Métricas & Retención", () => {
   const loadingFile = read("../app/(coach)/studio/cargando.tsx");
-  const studioView = read("../components/coach/coach-studio-view.tsx");
-  const studioShell = read("../components/coach/studio-shell.tsx");
+  const studioView = fuentePantalla("coach-studio-view.tsx");
+  const studioShell = fuentePantalla("studio-shell.tsx");
   const dashboardView = read("../components/coach/coach-dashboard-view.tsx");
 
   describe("1. Instant Loading Skeleton (loading.tsx)", () => {

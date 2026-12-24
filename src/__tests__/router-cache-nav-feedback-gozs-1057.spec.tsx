@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fs from "node:fs";
@@ -136,9 +137,10 @@ describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} 
         expect(enlaces.length, `Se esperaba un Link para ${s.ruta}`).toBeGreaterThan(0);
         for (const enlace of enlaces) expect(enlace.prefetch, s.ruta).toBe(false);
       }
-      const shellSource = ["studio-shell.tsx", "studio-shell-mas.tsx"]
-        .map((f) => fs.readFileSync(path.resolve(__dirname, "../components/coach", f), "utf-8"))
-        .join("\n");
+      const shellSource = [
+        fuentePantalla("studio-shell.tsx"),
+        fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-shell-mas.tsx"), "utf-8"),
+      ].join("\n");
       const linkTags = Array.from(shellSource.matchAll(/<Link\b[\s\S]*?>/g), (m) => m[0]);
 
       expect(linkTags.length).toBeGreaterThan(0);

@@ -3,35 +3,16 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
-import { Dumbbell, FileText, Lock, MoreHorizontal, Pencil, Plus, Users } from "@/components/ui/icons";
-import { ListRow } from "@/components/ui/list-row";
+import { Lock, Plus } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
-import {
-  StudioButton,
-  StudioInput,
-  StudioMenu,
-  StudioMenuContent,
-  StudioMenuItem,
-  StudioMenuTrigger,
-  StudioSelect,
-} from "@/components/coach/glass";
+import { StudioButton } from "@/components/coach/glass";
 import { StudioTabsPanel, StudioTabsRaiz, StudioTabsSeccion } from "@/components/coach/glass/studio-tabs-seccion";
 import {
   clasificarRutinas,
@@ -39,17 +20,13 @@ import {
   entrenadoresElegiblesParaCompartir,
   esPlantillaCompartidaSoloLectura,
   filtrarRutinas,
-  formatFecha,
   heredarTagsDePlantilla,
   nombreAutorPlantilla,
   nombreUnico,
   separarBorradores,
   separarPlantillasPorOrigen,
-  TAGS_FILTRO_BIBLIOTECA,
-  tagToSlug,
   tipoDePlan,
   fusionarRutinaGuardada,
-  conteosDePlan,
 } from "@/lib/rutinas-biblioteca";
 import { registrarArbolesListos } from "@/lib/arbol-de-plan";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -60,8 +37,6 @@ import {
 } from "@/services/alumnos-service";
 import { useDatasetVivo } from "@/components/coach/studio-datos";
 import {
-  activarRutina,
-  archivarRutina,
   asignarRutinaAAlumno,
   compartirPlantillaConEntrenador,
   duplicarPlantillaAMisPlantillas,
@@ -72,7 +47,11 @@ import {
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
 import { mensajeDeError } from "@/lib/mensaje-error";
-import { textoHaceDias } from "@/lib/fechas-ar";
+import { type SubTabBiblioteca, type PestanaPrincipal } from "@/components/coach/biblioteca-rutinas/tipos";
+import { TarjetaRutina } from "@/components/coach/biblioteca-rutinas/tarjeta-rutina";
+import { EstadoVacioRutinas } from "@/components/coach/biblioteca-rutinas/estado-vacio-rutinas";
+import { FiltrosRutinas } from "@/components/coach/biblioteca-rutinas/filtros-rutinas";
+import { DialogoCompartirPlantilla } from "@/components/coach/biblioteca-rutinas/dialogo-compartir";
 
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
 // chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
@@ -81,9 +60,6 @@ const RoutineBuilderModal = dynamic(() =>
   import("@/components/coach/routine-builder/routine-builder-modal").then((m) => m.RoutineBuilderModal),
   { loading: () => null },
 );
-
-type SubTabBiblioteca = "plantillas" | "compartidas" | "alumnos" | "borradores" | "archivadas";
-type PestanaPrincipal = "biblioteca" | "constructor";
 
 export function RutinasLibrary({
   initialDataset,
@@ -460,491 +436,45 @@ export function RutinasLibrary({
   const fila = (
     plan: PlanEntrenamiento,
     opciones: { alumno?: boolean; archivada?: boolean; compartida?: boolean },
-  ) => {
-    const origen = plan.plan_origen_id ? dataset.planes.find((p) => p.id === plan.plan_origen_id) : undefined;
-    const { dias: cantDias, ejercicios: cantEjercicios } = conteosDePlan(plan, dataset);
-    const msDia = 86_400_000;
-    const diasDesdeInicio = plan.fecha_inicio
-      ? Math.max(0, Math.floor((Date.now() - new Date(plan.fecha_inicio).getTime()) / msDia))
-      : null;
-    const diasParaVencer = plan.fecha_fin
-      ? Math.ceil((new Date(plan.fecha_fin).getTime() - Date.now()) / msDia)
-      : null;
-    const estadoBadge =
-      plan.estado === "ACTIVO"
-        ? diasParaVencer !== null && diasParaVencer >= 0 && diasParaVencer <= 5
-          ? { variant: "warning" as const, texto: `Vence en ${diasParaVencer} d` }
-          : { variant: "success" as const, texto: "Vigente" }
-        : plan.estado === "BORRADOR"
-        ? { variant: "warning" as const, texto: "Borrador" }
-        : { variant: "secondary" as const, texto: "Archivada" };
-    const esPlantillaPropia = !opciones.alumno && !opciones.archivada && !opciones.compartida;
-    const esPlantillaCompartida = Boolean(opciones.compartida);
-    const autorNombre = esPlantillaCompartida ? nombreAutorPlantilla(plan, entrenadoresStaff) : null;
-    const cantCompartidos = esPlantillaPropia
-      ? entrenadoresCompartidosDePlan(plan.id, planesCompartidos).length
-      : 0;
-    const abrir = () => {
-      setBuilder({
-        plan,
-        alumnoId: plan.alumno_id ?? undefined,
-        soloLectura: esPlantillaCompartida,
-        autorNombre: autorNombre ?? undefined,
-        archivada: Boolean(opciones.archivada),
-      });
-      setActiveMainTab("constructor");
-    };
-    // GOZS-1591: el click en la tarjeta abre la rutina. Los botones y el menú de la tarjeta conservan
-    // su acción; los ítems del menú viven en un portal (no están dentro del `li`) y tampoco la abren.
-    const abrirDesdeTarjeta = (e: React.MouseEvent<HTMLLIElement>) => {
-      const destino = e.target as Element;
-      if (!e.currentTarget.contains(destino)) return;
-      if (destino.closest("button, a, input, select, textarea, [role='menuitem']")) return;
-      abrir();
-    };
+  ) => (
+    <TarjetaRutina
+      key={plan.id}
+      plan={plan}
+      opciones={opciones}
+      dataset={dataset}
+      entrenadoresStaff={entrenadoresStaff}
+      planesCompartidos={planesCompartidos}
+      setBuilder={setBuilder}
+      setActiveMainTab={setActiveMainTab}
+      nombreAlumno={nombreAlumno}
+      duplicarPlantilla={duplicarPlantilla}
+      setError={setError}
+      setAsignando={setAsignando}
+      guardarComoPlantilla={guardarComoPlantilla}
+      guardandoPlantillaId={guardandoPlantillaId}
+      abrirCompartir={abrirCompartir}
+      setEliminando={setEliminando}
+      cambiarEstado={cambiarEstado}
+      aplicarPlanesCambiados={aplicarPlanesCambiados}
+      duplicandoId={duplicandoId}
+    />
+  );
 
-    return (
-      <li
-        key={plan.id}
-        data-testid="rutina-item"
-        onClick={abrirDesdeTarjeta}
-        className="s-card s-card--reactiva s-cambia flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-card p-4"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <StudioButton
-              plano
-              variant="link"
-              size="sm"
-              onClick={abrir}
-              data-testid={`rutina-abrir-${plan.id}`}
-              aria-label={`Abrir ${plan.nombre}`}
-              className="s-t-bs h-auto min-h-0 p-0 text-left no-underline line-clamp-2"
-            >
-              {plan.nombre}
-            </StudioButton>
-            {plan.alumno_id && (
-              <p className="s-t-body m-0 truncate text-muted-foreground">{nombreAlumno(plan.alumno_id)}</p>
-            )}
-            {esPlantillaCompartida && autorNombre && (
-              <p
-                className="s-t-body m-0 truncate text-muted-foreground"
-                data-testid="plantilla-autor"
-              >
-                Autor: {autorNombre}
-              </p>
-            )}
-          </div>
-          <StudioMenu plano>
-            <StudioMenuTrigger
-              claseClasica="s-icon-btn shrink-0"
-              aria-label={`Acciones de ${plan.nombre}`}
-              data-testid="rutina-acciones-btn"
-            >
-              <MoreHorizontal className="s-ic s-ic-20" aria-hidden="true" />
-            </StudioMenuTrigger>
-            <StudioMenuContent align="end">
-              {esPlantillaCompartida ? (
-                <>
-                  <StudioMenuItem onSelect={abrir} data-testid={`menu-ver-${plan.id}`}>
-                    Ver rutina (solo lectura)
-                  </StudioMenuItem>
-                  <StudioMenuItem
-                    onSelect={() => void duplicarPlantilla(plan)}
-                    data-testid={`menu-duplicar-${plan.id}`}
-                  >
-                    Duplicar a mis plantillas
-                  </StudioMenuItem>
-                  <StudioMenuItem
-                    onSelect={() => {
-                      setError(null);
-                      setAsignando(plan);
-                    }}
-                    data-testid={`menu-asignar-${plan.id}`}
-                  >
-                    Asignar a alumno
-                  </StudioMenuItem>
-                </>
-              ) : (
-                <>
-                  {!opciones.archivada && opciones.alumno && (
-                    <StudioMenuItem onSelect={abrir} data-testid={`menu-editar-${plan.id}`}>
-                      <Pencil className="s-ic s-ic-16" aria-hidden="true" />
-                      Editar
-                    </StudioMenuItem>
-                  )}
-                  {!opciones.archivada && !opciones.alumno && <StudioMenuItem onSelect={abrir}>Abrir</StudioMenuItem>}
-                  {!opciones.archivada && opciones.alumno && (
-                    <StudioMenuItem
-                      onSelect={() => void guardarComoPlantilla(plan)}
-                      disabled={guardandoPlantillaId !== null}
-                      data-testid={`menu-guardar-plantilla-${plan.id}`}
-                    >
-                      Guardar como plantilla
-                    </StudioMenuItem>
-                  )}
-                  {esPlantillaPropia && (
-                    <StudioMenuItem
-                      onSelect={() => abrirCompartir(plan)}
-                      data-testid={`menu-compartir-${plan.id}`}
-                    >
-                      Compartir
-                    </StudioMenuItem>
-                  )}
-                  {esPlantillaPropia && (
-                    <StudioMenuItem
-                      variant="destructive"
-                      onSelect={() => {
-                        setError(null);
-                        setEliminando(plan);
-                      }}
-                      data-testid={`menu-eliminar-${plan.id}`}
-                    >
-                      Eliminar
-                    </StudioMenuItem>
-                  )}
-                  {opciones.alumno && plan.estado !== "ACTIVO" && (
-                    <StudioMenuItem
-                      onSelect={() => void cambiarEstado(async () => aplicarPlanesCambiados(await activarRutina(plan)))}
-                    >
-                      Activar
-                    </StudioMenuItem>
-                  )}
-                  {opciones.alumno && plan.estado === "ACTIVO" && (
-                    <StudioMenuItem onSelect={() => void cambiarEstado(() => archivarRutina(plan.id), plan.id)}>
-                      Archivar
-                    </StudioMenuItem>
-                  )}
-                </>
-              )}
-            </StudioMenuContent>
-          </StudioMenu>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {esPlantillaCompartida && (
-            <Badge variant="secondary" data-testid="badge-solo-lectura">
-              Solo lectura
-            </Badge>
-          )}
-          {esPlantillaPropia && cantCompartidos > 0 && (
-            <Badge variant="info" data-testid={`badge-compartida-count-${plan.id}`}>
-              Compartida ({cantCompartidos})
-            </Badge>
-          )}
-          {plan.etiqueta === "STANDARD" && <Badge variant="info">STANDARD</Badge>}
-          {plan.tags && plan.tags.length > 0 && (
-            <div className="contents" data-testid="rutina-tags-badges">
-              {plan.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" data-testid={`badge-tag-${tagToSlug(tag)}`} data-tag={tag}>
-                  {tag}
-                </Badge>
-              ))}
-            </div>
-          )}
-          {opciones.alumno && <Badge variant={estadoBadge.variant}>{estadoBadge.texto}</Badge>}
-        </div>
-
-        {opciones.archivada && (
-          <p className="s-t-sec m-0 text-muted-foreground">
-            Creada {formatFecha(plan.fecha_inicio)} · archivada {formatFecha(plan.fecha_fin)}
-            {origen && ` · desde “${origen.nombre}” (${formatFecha(origen.fecha_inicio)})`}
-          </p>
-        )}
-
-        <div className="s-t-sec mt-auto flex items-center gap-4 border-t border-border pt-3 tabular-nums text-muted-foreground">
-          <span>
-            {cantDias} {cantDias === 1 ? "día" : "días"}
-          </span>
-          <span>
-            {cantEjercicios} {cantEjercicios === 1 ? "ejercicio" : "ejercicios"}
-          </span>
-          {diasDesdeInicio !== null && (
-            <span className="ml-auto">{textoHaceDias(diasDesdeInicio)}</span>
-          )}
-        </div>
-
-        {esPlantillaPropia && (
-          <div className="flex flex-wrap gap-2">
-            <StudioButton
-              plano
-              size="sm"
-              variant="outline"
-              className="flex-1"
-              data-testid={`btn-asignar-${plan.id}`}
-              onClick={() => {
-                setError(null);
-                setAsignando(plan);
-              }}
-            >
-              Asignar a alumno
-            </StudioButton>
-            <StudioButton
-              plano
-              size="sm"
-              variant="secondary"
-              data-testid={`btn-compartir-${plan.id}`}
-              onClick={() => abrirCompartir(plan)}
-            >
-              <Users className="s-ic s-ic-16" aria-hidden="true" />
-              Compartir
-            </StudioButton>
-          </div>
-        )}
-
-        {esPlantillaCompartida && (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap gap-2">
-              <StudioButton
-                plano
-                size="sm"
-                variant="outline"
-                className="flex-1"
-                data-testid={`btn-ver-compartida-${plan.id}`}
-                onClick={abrir}
-              >
-                Ver rutina
-              </StudioButton>
-              <StudioButton
-                plano
-                size="sm"
-                variant="outline"
-                className="flex-1"
-                data-testid={`btn-asignar-${plan.id}`}
-                onClick={() => {
-                  setError(null);
-                  setAsignando(plan);
-                }}
-              >
-                Asignar a alumno
-              </StudioButton>
-            </div>
-            <StudioButton
-              plano
-              size="sm"
-              variant="default"
-              block
-              data-testid={`btn-duplicar-${plan.id}`}
-              loading={duplicandoId === plan.id}
-              onClick={() => void duplicarPlantilla(plan)}
-            >
-              {duplicandoId === plan.id ? "Duplicando…" : "Duplicar a mis plantillas"}
-            </StudioButton>
-          </div>
-        )}
-      </li>
-    );
-  };
-
-  const renderEmptyState = (tipo: SubTabBiblioteca) => {
-    const tieneFiltros = (selectedTag && selectedTag !== "Todos") || busqueda.trim().length > 0;
-
-    if (tipo === "plantillas") {
-      if (tieneFiltros) {
-        return (
-          <EmptyState
-            data-testid="empty-state-plantillas-filtradas"
-            icon={<FileText className="s-ic s-ic-24" aria-hidden="true" />}
-            title="No se encontraron plantillas"
-            description="No hay plantillas propias que coincidan con los filtros seleccionados."
-            action={
-              <StudioButton
-                variant="outline"
-                onClick={() => {
-                  setSelectedTag("Todos");
-                  setBusqueda("");
-                }}
-              >
-                Limpiar filtros
-              </StudioButton>
-            }
-          />
-        );
-      }
-
-      return (
-        <EmptyState
-          data-testid="empty-state-plantillas"
-          icon={<FileText className="s-ic s-ic-24" aria-hidden="true" />}
-          title="Todavía no hay plantillas."
-          description="Creá una plantilla privada reutilizable para acelerar la asignación a tus alumnos o compartirla con otros entrenadores."
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <StudioButton
-                onClick={() => {
-                  setBuilder({ plan: null });
-                  setActiveMainTab("constructor");
-                }}
-                data-testid="btn-crear-plantilla"
-              >
-                Crear plantilla
-              </StudioButton>
-              {compartidasConmigo.length > 0 && (
-                <StudioButton
-                    variant="outline"
-                  onClick={() => setSubTab("compartidas")}
-                  data-testid="btn-ver-compartidas"
-                >
-                  Ver compartidas conmigo
-                </StudioButton>
-              )}
-              {deAlumnos.length > 0 && (
-                <StudioButton
-                    variant="outline"
-                  onClick={() => setSubTab("alumnos")}
-                  data-testid="btn-ver-rutinas-alumnos"
-                >
-                  Ver rutinas de alumnos
-                </StudioButton>
-              )}
-            </div>
-          }
-        />
-      );
-    }
-
-    if (tipo === "compartidas") {
-      if (tieneFiltros) {
-        return (
-          <EmptyState
-            data-testid="empty-state-compartidas-filtradas"
-            icon={<Users className="s-ic s-ic-24" aria-hidden="true" />}
-            title="No se encontraron plantillas compartidas"
-            description="No hay plantillas compartidas con vos que coincidan con los filtros seleccionados."
-            action={
-              <StudioButton
-                variant="outline"
-                onClick={() => {
-                  setSelectedTag("Todos");
-                  setBusqueda("");
-                }}
-              >
-                Limpiar filtros
-              </StudioButton>
-            }
-          />
-        );
-      }
-
-      return (
-        <EmptyState
-          data-testid="empty-state-compartidas"
-          icon={<Users className="s-ic s-ic-24" aria-hidden="true" />}
-          title="Todavía no hay plantillas compartidas con vos."
-          description="Cuando otro entrenador te comparta una plantilla, la vas a ver acá, en modo solo lectura, para duplicarla o asignarla."
-        />
-      );
-    }
-
-    if (tipo === "alumnos") {
-      if (tieneFiltros) {
-        return (
-          <EmptyState
-            data-testid="empty-state-alumnos-filtradas"
-            icon={<Dumbbell className="s-ic s-ic-24" aria-hidden="true" />}
-            title="No se encontraron rutinas vigentes"
-            description="No hay rutinas de alumnos que coincidan con los filtros seleccionados."
-            action={
-              <StudioButton
-                variant="outline"
-                onClick={() => {
-                  setSelectedTag("Todos");
-                  setBusqueda("");
-                }}
-              >
-                Limpiar filtros
-              </StudioButton>
-            }
-          />
-        );
-      }
-
-      return (
-        <EmptyState
-          data-testid="empty-state-alumnos"
-          icon={<Dumbbell className="s-ic s-ic-24" aria-hidden="true" />}
-          title="Ningún alumno tiene rutina."
-          description="Asigná una rutina a tus alumnos desde una plantilla o creá una nueva rutina desde cero."
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <StudioButton
-                onClick={() => {
-                  setBuilder({ plan: null });
-                  setActiveMainTab("constructor");
-                }}
-                data-testid="btn-crear-rutina-alumnos"
-              >
-                Crear plantilla
-              </StudioButton>
-              {plantillas.length > 0 && (
-                <StudioButton
-                    variant="outline"
-                  onClick={() => setSubTab("plantillas")}
-                  data-testid="btn-ver-plantillas"
-                >
-                  Ver plantillas
-                </StudioButton>
-              )}
-            </div>
-          }
-        />
-      );
-    }
-
-    if (tipo === "borradores") {
-      return (
-        <EmptyState
-          data-testid="empty-state-borradores"
-          icon={<FileText className="s-ic s-ic-24" aria-hidden="true" />}
-          title={tieneFiltros ? "No se encontraron borradores" : "No hay borradores."}
-          description={
-            tieneFiltros
-              ? "No hay borradores que coincidan con los filtros seleccionados."
-              : "Las rutinas en edición o pendientes de asignación aparecen acá."
-          }
-          action={
-            tieneFiltros ? (
-              <StudioButton
-                variant="outline"
-                onClick={() => {
-                  setSelectedTag("Todos");
-                  setBusqueda("");
-                }}
-              >
-                Limpiar filtros
-              </StudioButton>
-            ) : undefined
-          }
-        />
-      );
-    }
-
-    return (
-      <EmptyState
-        data-testid="empty-state-archivadas"
-        icon={<FileText className="s-ic s-ic-24" aria-hidden="true" />}
-        title={tieneFiltros ? "No se encontraron rutinas archivadas" : "No hay rutinas archivadas."}
-        description={
-          tieneFiltros
-            ? "No hay rutinas archivadas que coincidan con los filtros seleccionados."
-            : "Las rutinas dadas de baja o reemplazadas se guardan acá para consulta histórica."
-        }
-        action={
-          tieneFiltros ? (
-            <StudioButton
-              variant="outline"
-              onClick={() => {
-                setSelectedTag("Todos");
-                setBusqueda("");
-              }}
-            >
-              Limpiar filtros
-            </StudioButton>
-          ) : undefined
-        }
-      />
-    );
-  };
+  const renderEmptyState = (tipo: SubTabBiblioteca) => (
+    <EstadoVacioRutinas
+      tipo={tipo}
+      selectedTag={selectedTag}
+      busqueda={busqueda}
+      setSelectedTag={setSelectedTag}
+      setBusqueda={setBusqueda}
+      setBuilder={setBuilder}
+      setActiveMainTab={setActiveMainTab}
+      compartidasConmigo={compartidasConmigo}
+      setSubTab={setSubTab}
+      deAlumnos={deAlumnos}
+      plantillas={plantillas}
+    />
+  );
 
   const lista = (
     planes: PlanEntrenamiento[],
@@ -1041,62 +571,19 @@ export function RutinasLibrary({
         <StudioTabsPanel value="biblioteca" className="space-y-4 pt-3">
           <StudioTabsRaiz value={subTab} onValueChange={setSubTab} className="w-full space-y-4">
             {/* Header Unificado: Selectores de Pestañas ('De alumnos', 'Plantillas', ...) + Barra de Filtros (Búsqueda y Objetivos) */}
-            <div
-              className="flex flex-col gap-3 border-b border-border pb-4"
-              data-testid="rutinas-filters-container"
-            >
-              {/* Si pestañas y filtros no entran en una fila, los filtros bajan a la siguiente (GOZS-1282). */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                {/* Selectores de pestañas */}
-                <div className="s-desplaza w-full min-w-0 py-0.5 sm:w-auto">
-                  <StudioTabsSeccion
-                    variante="segmentado"
-                    value={subTab}
-                    onChange={setSubTab}
-                    aria-label="Vistas de rutinas"
-                    data-testid="rutinas-sub-tabs"
-                    options={[
-                      { value: "plantillas", label: "Mis plantillas", "aria-label": "Mis plantillas", cuenta: misPlantillasFiltradas.length, testId: "tab-plantillas-maestras" },
-                      { value: "alumnos", label: "De alumnos", "aria-label": "De alumnos", cuenta: vigentesFiltradas.length, testId: "tab-de-alumnos" },
-                      { value: "compartidas", label: "Compartidas conmigo", "aria-label": "Compartidas conmigo", cuenta: compartidasFiltradas.length, testId: "tab-compartidas-conmigo" },
-                      { value: "borradores", label: "Borradores", cuenta: borradoresFiltrados.length, testId: "tab-borradores" },
-                      { value: "archivadas", label: "Archivadas", cuenta: archivadasFiltradas.length, testId: "tab-archivadas" },
-                    ]}
-                  />
-                </div>
-
-                {/* Filtros: Búsqueda y Chips de Objetivos */}
-                <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row sm:items-center">
-                  {/* Buscador reactivo */}
-                  <StudioInput
-                    busqueda
-                    className="w-full md:w-72"
-                    type="search"
-                    value={busqueda}
-                    onValueChange={setBusqueda}
-                    placeholder="Buscar por nombre o alumno"
-                    aria-label="Buscar rutinas"
-                    data-testid="search-rutinas-input"
-                  />
-
-                  {/* Filtro por objetivo (objetivo Rutinas.html: selector "Todos los objetivos") */}
-                  <div className="shrink-0" data-testid="rutinas-tags-filter">
-                    <StudioSelect
-                      value={selectedTag || "Todos"}
-                      onValueChange={setSelectedTag}
-                      aria-label="Filtrar por objetivo"
-                      data-testid="rutinas-objetivo-select"
-                      size="md"
-                      options={TAGS_FILTRO_BIBLIOTECA.map((tag) => ({
-                        value: tag,
-                        label: tag === "Todos" ? "Todos los objetivos" : tag,
-                        "data-testid": `tag-filter-${tagToSlug(tag)}`,
-                      }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
+            <FiltrosRutinas
+              subTab={subTab}
+              setSubTab={setSubTab}
+              misPlantillasFiltradas={misPlantillasFiltradas}
+              vigentesFiltradas={vigentesFiltradas}
+              compartidasFiltradas={compartidasFiltradas}
+              borradoresFiltrados={borradoresFiltrados}
+              archivadasFiltradas={archivadasFiltradas}
+              busqueda={busqueda}
+              setBusqueda={setBusqueda}
+              selectedTag={selectedTag}
+              setSelectedTag={setSelectedTag}
+            />
 
             <StudioTabsPanel value="alumnos">
               {lista(vigentesFiltradas, { alumno: true }, "alumnos")}
@@ -1225,94 +712,16 @@ export function RutinasLibrary({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={compartiendo !== null} onOpenChange={(o) => !o && cerrarCompartir()}>
-        <DialogContent
-          layout="sections"
-          aria-labelledby="rutinas-compartir-titulo"
-          data-testid="dialog-compartir-plantilla"
-        >
-          {compartiendo && (
-            <>
-              <DialogHeader>
-                <DialogTitle id="rutinas-compartir-titulo">Compartir “{compartiendo.nombre}”</DialogTitle>
-                <DialogDescription>
-                  Seleccioná los entrenadores que van a poder ver esta plantilla en modo solo lectura para duplicarla o asignarla.
-                </DialogDescription>
-              </DialogHeader>
-
-              <DialogBody className="space-y-3">
-                {entrenadoresElegibles.length === 0 ? (
-                  <EmptyState
-                    size="compact"
-                    bordered={false}
-                    icon={<Users className="s-ic s-ic-24" aria-hidden="true" />}
-                    title="No hay otros entrenadores activos disponibles para compartir."
-                  />
-                ) : (
-                  <ul className="m-0 list-none p-0">
-                    {entrenadoresElegibles.map((coach) => {
-                      const estaCompartida = compartidosActualesSet.has(coach.id);
-                      const cargando = mutatingCoachId === coach.id;
-                      return (
-                        <ListRow
-                          key={coach.id}
-                          as="li"
-                          data-testid={`share-coach-row-${coach.id}`}
-                          title={coach.nombre_completo}
-                          meta={
-                            estaCompartida ? (
-                              <Badge variant="success" data-testid={`badge-coach-compartido-${coach.id}`}>
-                                Compartida
-                              </Badge>
-                            ) : undefined
-                          }
-                          trailing={
-                            estaCompartida ? (
-                              <StudioButton
-                                plano
-                                size="sm"
-                                variant="outline"
-                                disabled={mutatingCoachId !== null}
-                                data-testid={`btn-revocar-coach-${coach.id}`}
-                                onClick={() => void revocarAccesoCoach(compartiendo, coach)}
-                              >
-                                {cargando ? "Revocando…" : "Revocar"}
-                              </StudioButton>
-                            ) : (
-                              <StudioButton
-                                plano
-                                size="sm"
-                                variant="default"
-                                disabled={mutatingCoachId !== null}
-                                data-testid={`btn-compartir-coach-${coach.id}`}
-                                onClick={() => void compartirConCoach(compartiendo, coach)}
-                              >
-                                {cargando ? "Compartiendo…" : "Compartir"}
-                              </StudioButton>
-                            )
-                          }
-                        />
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {shareError && (
-                  <Alert variant="destructive" data-testid="error-compartir-plantilla">
-                    {shareError}
-                  </Alert>
-                )}
-              </DialogBody>
-
-              <DialogFooter>
-                <StudioButton variant="outline" data-testid="btn-cerrar-compartir" onClick={cerrarCompartir}>
-                  Cerrar
-                </StudioButton>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <DialogoCompartirPlantilla
+        compartiendo={compartiendo}
+        cerrarCompartir={cerrarCompartir}
+        entrenadoresElegibles={entrenadoresElegibles}
+        compartidosActualesSet={compartidosActualesSet}
+        mutatingCoachId={mutatingCoachId}
+        revocarAccesoCoach={revocarAccesoCoach}
+        compartirConCoach={compartirConCoach}
+        shareError={shareError}
+      />
 
       <ConfirmacionStudio
         open={eliminando !== null}

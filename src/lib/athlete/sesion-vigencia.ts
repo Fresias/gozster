@@ -1,14 +1,14 @@
 import { claveDia } from "@/lib/hora-gimnasio";
 import { esUuid } from "@/lib/athlete/uuid";
+import { MAX_DURACION_SESION_MIN } from "@/lib/athlete/sesion-duracion";
+
+export { acotarDuracionParaPersistir, MAX_DURACION_SESION_MIN } from "@/lib/athlete/sesion-duracion";
 
 /**
  * Inactividad máxima (3 h) de una sesión en curso, medida contra su última actividad
  * (`completedAt` más reciente; sin series, `sessionStartedAt`). GH #808 Parte 1.
  */
 export const MAX_INACTIVIDAD_SESION_MS = 3 * 60 * 60 * 1000;
-
-/** Duración máxima plausible (6 h = 360 min) en cliente (compatible con CHECK DB <= 480). */
-export const MAX_DURACION_SESION_MIN = 360;
 
 export interface SesionParaTiempo {
   fecha?: string | null;
@@ -225,14 +225,4 @@ export function formatearCronometroSesion(totalSeconds: number): string {
     return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-/**
- * Sanea `duracion_minutos` antes de persistir en `registro_sesiones` (CHECK DB `[0, 480]`):
- * no finito o negativo → `null`; por encima del tope → `MAX_DURACION_SESION_MIN`.
- * Cubre sesiones/colas offline previas al tope que arrastran miles de minutos.
- */
-export function acotarDuracionParaPersistir(minutos: number | null | undefined): number | null {
-  if (typeof minutos !== "number" || !Number.isFinite(minutos) || minutos < 0) return null;
-  return Math.min(MAX_DURACION_SESION_MIN, Math.round(minutos));
 }
