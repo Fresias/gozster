@@ -300,8 +300,11 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
     expect(shell).toContain("onIntencion: seAdelanta(s.ruta) ? adelantar(s.ruta) : undefined");
     const armazon = fuente("src/components/coach/glass/vidrio/armazon.tsx");
     for (const evento of ["onPointerEnter", "onFocus", "onPointerDown"]) {
-      expect(armazon, evento).toContain(`${evento}={destino.onIntencion}`);
+      expect(armazon, evento).toContain(`${evento}={alSenalar}`);
     }
+    // El botón memorizado avisa por `acciones`, que llama a la última función de ese destino; sin intención no escucha.
+    expect(armazon).toContain("const alSenalar = destino.onIntencion ? (e: React.SyntheticEvent) => acciones.intencion(destino.id, e) : undefined;");
+    expect(armazon).toContain("intencion: (id, e) => ultimos.current.get(id)?.onIntencion?.(e)");
   });
 
   it("GIVEN la regla de no precargar páginas con datos THEN Studio no tiene loading.tsx y staleTimes.dynamic sigue en 0", () => {
