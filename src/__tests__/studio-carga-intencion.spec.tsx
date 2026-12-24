@@ -299,6 +299,8 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
     }
     expect(shell).toContain("onIntencion: seAdelanta(s.ruta) ? adelantar(s.ruta) : undefined");
     const armazon = fuente("src/components/coach/glass/vidrio/armazon.tsx");
+    // El destino está memorizado: escucha con `alSenalar`, que llama a la última `onIntencion` (studio-glass-riel-memo).
+    expect(armazon).toContain("const alSenalar = destino.onIntencion ? ");
     for (const evento of ["onPointerEnter", "onFocus", "onPointerDown"]) {
       expect(armazon, evento).toContain(`${evento}={alSenalar}`);
     }
