@@ -33,7 +33,8 @@ test.describe("GOZS-1490 · Volver de la ficha a la pantalla de origen", () => {
     await volver(page).click();
 
     await expect(page).toHaveURL(/\/studio\/cobros(\?|$)/, { timeout: 30_000 });
-    await expect(page.getByTestId("filtro-vencidos-btn")).toHaveAttribute("aria-pressed", "true");
+    // Al volver, la copia anterior de Cobros queda oculta en el DOM hasta que React la retira: vale la que se ve.
+    await expect(vencidos.locator("visible=true")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("student-detail-header")).toHaveCount(0);
   });
 

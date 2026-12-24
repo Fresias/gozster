@@ -118,10 +118,6 @@
 .theme-studio[data-v3] .s-dot--ok { background: var(--s-ok); } .theme-studio[data-v3] .s-dot--aviso { background: var(--s-aviso); } .theme-studio[data-v3] .s-dot--error { background: var(--s-error); }
 .theme-studio[data-v3] .s-dot--funcional { background: var(--s-act-funcional); } .theme-studio[data-v3] .s-dot--boxeo { background: var(--s-act-boxeo); } .theme-studio[data-v3] .s-dot--rutinas { background: var(--s-act-rutinas); }
 
-/* ───────── K39 Variación ───────── */
-.theme-studio[data-v3] .s-var { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 56px; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--s-fg-3); }
-.theme-studio[data-v3] .s-var--sube { color: var(--s-ok-fg); } .theme-studio[data-v3] .s-var--baja { color: var(--s-error-fg); }
-
 /* ───────── K44 Carrusel horizontal ───────── */
 .theme-studio[data-v3] .s-desplaza { overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }   /* R6 */
 
@@ -225,7 +221,7 @@
 /* GOZS-1689: bajo 768 el encabezado mide 56 px + zona segura */
 @media (max-width: 767px) { .theme-studio[data-v3] .s-indice { top: calc(56px + var(--s-safe-top)); } }
 
-/* ───────── Series de estado dentro de un SVG (parte de K22) ───────── */
+/* ───────── Series de estado dentro de un SVG ───────── */
 .theme-studio[data-v3] .s-serie-ok { fill: var(--s-ok); stroke: var(--s-ok); } .theme-studio[data-v3] .s-serie-aviso { fill: var(--s-aviso); stroke: var(--s-aviso); } .theme-studio[data-v3] .s-serie-error { fill: var(--s-error); stroke: var(--s-error); }
 
 /* ───────── K35 Selector con búsqueda ───────── */
