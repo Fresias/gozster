@@ -30,7 +30,10 @@ test.describe("GOZS-1490 · Volver de la ficha a la pantalla de origen", () => {
     await volver(page).click();
 
     await expect(page).toHaveURL(/\/studio\/cobros(\?|$)/, { timeout: 30_000 });
-    await expect(page.getByTestId("filtro-vencidos-btn")).toHaveAttribute("aria-pressed", "true");
+    // La página que se deja tiene montado y oculto su propio armazón de Cobros (GOZS-1581) y lo suelta al salir:
+    // por un momento hay dos filtros en el documento. Cuenta el que se ve, y al final queda uno solo.
+    await expect(vencidos.filter({ visible: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(vencidos).toHaveCount(1);
     await expect(page.getByTestId("student-detail-header")).toHaveCount(0);
   });
 

@@ -231,10 +231,10 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
   test("@safari-escritorio la adherencia en esqueleto se revela con una transición `revela` cuando llega el dato, sin animar la página", async ({ page, browserName }) => {
     await abrirDirectorio(page);
 
-    // Se retiene la lectura de la adherencia (registro_sesiones con select=fecha) hasta que se pide.
+    // Se retiene la lectura de la adherencia (bloque de la RPC `ficha_alumno`, OPT-03) hasta que se pide.
     const retenidas: Route[] = [];
     let soltar = false;
-    await page.route(/\/rest\/v1\/registro_sesiones\?.*select=fecha/, (route) => {
+    await page.route("**/rest/v1/rpc/ficha_alumno", (route) => {
       if (soltar) return route.continue();
       retenidas.push(route);
     });
@@ -283,12 +283,13 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     expect(nuevo.easing).toBe(ENTRA);
     expect(viejo.nombre).toBe("s-vt-funde-sale");
     expect(viejo.duracion).toBe(150);
-    // La página no anima: el <main> del armazón no recibe nombre y no hay otra pieza que la de la tarjeta
-    // (fuera de `::view-transition` y `group(root)`, que pone el navegador en 0 ms). Sin `revela: "none"` en
-    // studio-shell.tsx el <main> toma nombre y este bloque falla.
+    // La página no anima: el <main> del armazón no recibe nombre y no hay otra pieza con animación que la de la
+    // tarjeta. Las sin nombre y de 0 ms no cuentan: son `::view-transition`, `group(root)` y el grupo del nombre del
+    // alumno, que React oculta porque no cambió. Sin `revela: "none"` en studio-shell.tsx el <main> toma nombre y
+    // este bloque falla.
     expect(m.nombres.pagina, "el límite de la página no participa").toEqual([]);
     const ajenas = m.piezas.filter(
-      (p) => !p.pseudo.endsWith(`(${tarjeta})`) && p.pseudo !== "::view-transition" && p.pseudo !== "::view-transition-group(root)",
+      (p) => !p.pseudo.endsWith(`(${tarjeta})`) && (p.nombre !== "" || p.duracion > 0),
     );
     expect(ajenas.map((p) => `${p.pseudo}|${p.nombre}`)).toEqual([]);
   });
@@ -299,7 +300,7 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
 
     const retenidas: Route[] = [];
     let soltar = false;
-    await page.route(/\/rest\/v1\/registro_sesiones\?.*select=fecha/, (route) => {
+    await page.route("**/rest/v1/rpc/ficha_alumno", (route) => {
       if (soltar) return route.continue();
       retenidas.push(route);
     });

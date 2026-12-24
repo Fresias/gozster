@@ -86,6 +86,9 @@ export async function prepararStudio(
   ]);
   await page.addInitScript(
     ({ planes, tema, clases, reservasAgenda }) => {
+      // Solo la app: en un marco ajeno (el video de un ejercicio) no hay nada que sembrar, y si el marco no
+      // carga (sin red) leer `localStorage` lanza un error que la prueba tomaría como de la página.
+      if (window.self !== window.top) return;
       window.localStorage.setItem("gozster-dev-mode", "false");
       window.localStorage.setItem("gozster-theme", tema);
       window.localStorage.setItem(
@@ -156,9 +159,12 @@ export async function abrirStudio(page: Page, ruta: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Valor de una propiedad personalizada en la raíz del ámbito de Studio v3. */
+/**
+ * Valor de una propiedad personalizada en la raíz del ámbito de Studio v3. Un color corto se devuelve entero
+ * (`#FFF` → `#FFFFFF`): el minificado del CSS los acorta y es el mismo color.
+ */
 export async function tokenStudio(page: Page, nombre: string): Promise<string> {
-  return page.evaluate(
+  const valor = await page.evaluate(
     (n) =>
       getComputedStyle(document.querySelector(".theme-studio[data-v3]")!)
         .getPropertyValue(n)
@@ -166,6 +172,7 @@ export async function tokenStudio(page: Page, nombre: string): Promise<string> {
         .toUpperCase(),
     nombre,
   );
+  return valor.replace(/^#([0-9A-F])([0-9A-F])([0-9A-F])$/, "#$1$1$2$2$3$3");
 }
 
 /** Píxeles que el documento excede a la ventana en horizontal (0 = sin desborde). */
@@ -231,6 +238,7 @@ export async function animacionesTransicionVista(page: Page): Promise<AnimacionV
 /**
  * Controles interactivos visibles cuya área de toque queda por debajo de `minimo` px
  * en alto o en ancho. Solo tiene sentido con puntero táctil (proyectos mobile y tablet).
+ * Un interruptor dentro de su `<label>` se mide por la etiqueta: tocarla en cualquier punto lo cambia.
  */
 export async function controlesBajoMinimo(page: Page, minimo = 44): Promise<string[]> {
   return page.evaluate((min) => {
@@ -238,7 +246,8 @@ export async function controlesBajoMinimo(page: Page, minimo = 44): Promise<stri
       'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"]';
     const out: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>(sel)) {
-      const r = el.getBoundingClientRect();
+      const area = el.matches('input[role="switch"]') ? (el.closest("label") ?? el) : el;
+      const r = area.getBoundingClientRect();
       const cs = getComputedStyle(el);
       if (r.width === 0 || r.height === 0 || cs.visibility === "hidden" || cs.display === "none") continue;
       if (el.closest('[aria-hidden="true"], [inert]')) continue;
@@ -455,7 +464,12 @@ export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 120
       const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find(
         (e) => getComputedStyle(e).display !== "none",
       )!;
-      (barra.querySelector(`a[href="${destino}"]`) as HTMLElement).click();
+      // En el celular, un destino que no está en la barra inferior está en la hoja «Más», que la prueba abre antes.
+      const enlace =
+        barra.querySelector<HTMLElement>(`a[href="${destino}"]`) ??
+        document.querySelector<HTMLElement>(`dialog[open] a[href="${destino}"]`);
+      if (!enlace) throw new Error(`No hay un enlace a ${destino} en la barra ni en la hoja «Más» abierta`);
+      enlace.click();
       const fin = performance.now() + ventana;
       while (performance.now() < fin) {
         await new Promise<void>((r) => requestAnimationFrame(() => r()));

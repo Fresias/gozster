@@ -21,10 +21,13 @@ test.describe("@multi-viewport Studio · alta de alumno táctil", () => {
       await page.getByRole("button", { name: "Más", exact: true }).tap();
       await page.getByRole("button", { name: "Alta de alumno" }).tap();
     }
-    await expect(page.getByRole("dialog", { name: "Alta de alumno" })).toBeVisible();
+    const alta = page.getByRole("dialog", { name: "Alta de alumno" });
+    await expect(alta).toBeVisible();
     await expect(page.locator('dialog[data-saliendo="true"]')).toHaveCount(0);
     // La apertura escala el diálogo: se mide recién cuando terminó de animar.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+    // Solo las del diálogo: las de una sección montada y oculta (`content-visibility: hidden`, GOZS-1581) no
+    // resuelven `finished` hasta que se muestra.
+    await alta.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
 
     expect(await controlesBajoMinimo(page, 44)).toEqual([]);
 
@@ -37,5 +40,16 @@ test.describe("@multi-viewport Studio · alta de alumno táctil", () => {
     // Toque en el texto de la etiqueta, lejos de la casilla de 18 px.
     await etiqueta.locator(".s-opcion__txt").tap();
     await expect(check).toBeChecked({ checked: !antes });
+
+    // «Beca» es un interruptor de 40 × 24 dentro de una etiqueta de 44 px o más: vale si el borde de esa
+    // etiqueta, lejos del dibujo, también lo cambia.
+    const beca = page.getByTestId("alta-beca");
+    const etiquetaBeca = page.locator("label", { has: beca });
+    const area = (await etiquetaBeca.boundingBox())!;
+    expect(area.height).toBeGreaterThanOrEqual(44);
+    await etiquetaBeca.tap({ position: { x: area.width - 3, y: 3 } });
+    await expect(beca).toBeChecked();
+    await etiquetaBeca.tap({ position: { x: 3, y: area.height - 3 } });
+    await expect(beca).not.toBeChecked();
   });
 });

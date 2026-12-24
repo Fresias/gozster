@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_GIMNASIO, DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 
 /**
  * GOZS-389 (QA-02): Auditoría de Accesibilidad Web (WCAG 2.1 Nivel AA) y Navegación por Teclado
@@ -347,6 +348,9 @@ test.describe("GOZS-389: Auditoría de Accesibilidad WCAG 2.1 Nivel AA y Teclado
     await page.goto("/studio");
     await page.waitForLoadState("domcontentloaded");
     await expect(page.locator("main")).toBeVisible({ timeout: 45_000 });
+    // Mientras React sigue tomando la página, Escape cierra el menú pero no llega al menú, que es quien devuelve
+    // el foco: se espera la página lista, como hacen las demás pruebas de Studio.
+    await esperarSeccionRevelada(page);
 
     const accountTrigger = page.locator("button[aria-label='Menú de cuenta']").first();
     const isVisible = await accountTrigger.isVisible().catch(() => false);

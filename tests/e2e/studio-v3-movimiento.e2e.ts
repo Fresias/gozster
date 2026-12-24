@@ -11,6 +11,7 @@ import {
   type MedidaMovimiento,
 } from "./helpers/studio-v3";
 import { VIDRIO } from "./helpers/vidrio";
+import { esWebKit } from "@/lib/transicion-soporte";
 
 /**
  * Studio v3 · movimiento sobre la app (04-MOVIMIENTO.md).
@@ -26,6 +27,12 @@ const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 const token = tokenMovimiento;
 
 const de = (lista: MedidaMovimiento[], nombre: string) => lista.find((m) => m.nombre === nombre);
+
+/**
+ * GOZS-1384: en Safari (y todo iOS) Studio cambia de sección sin animar, y lo decide por el user agent. El proyecto
+ * `tablet` se presenta como un iPad: ahí lo que hay que afirmar es que no anima.
+ */
+const sinTransiciones = async (page: Page) => esWebKit(await page.evaluate(() => navigator.userAgent));
 
 async function abrirBiblioteca(page: Page) {
   // GOZS-1591: el catálogo vive en la sección Ejercicios (Rutinas ya no tiene la pestaña).
@@ -142,18 +149,30 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
       return { x: r.x, y: r.y, w: r.width, h: r.height, lateral: barra.classList.contains("s-lado") };
     });
     // GOZS-1567 (ADR-007 T10d): entre secciones cliente (Rutinas → Agenda) el cambio ya no anima; la
-    // transición de sección se mide en un cambio por el router de Next (Ranking).
+    // transición de sección se mide en un cambio por el router de Next (Ranking). En el celular Ranking no está
+    // en la barra inferior: se llega por la hoja «Más».
+    if (!antes.lateral) {
+      await page.getByRole("button", { name: "Más", exact: true }).click();
+      const hoja = page.getByRole("dialog", { name: "Menú de Coach Studio" });
+      await expect(hoja.getByRole("link", { name: "Ranking" })).toBeVisible();
+      await hoja.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
+    }
     const { animaciones, lado, cab } = await cambiarDeSeccion(page, "/studio/ranking-funcional");
     const sale = animaciones.find((a) => a.pseudo.startsWith("::view-transition-old(") && a.nombre === "s-vt-sale-y");
     const entra = animaciones.find((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y");
-    expect(sale, "animación de salida de la página").toBeDefined();
-    expect(entra, "animación de entrada de la página").toBeDefined();
-    expect(sale!.duracion).toBeCloseTo(150, 1);
-    expect(sale!.retardo).toBe(0);
-    expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
-    expect(entra!.duracion).toBeCloseTo(450, 1);
-    expect(entra!.retardo).toBeCloseTo(150, 1);
-    expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
+    if (await sinTransiciones(page)) {
+      await expect(page).toHaveURL(/\/studio\/ranking-funcional$/);
+      expect(animaciones).toEqual([]);
+    } else {
+      expect(sale, "animación de salida de la página").toBeDefined();
+      expect(entra, "animación de entrada de la página").toBeDefined();
+      expect(sale!.duracion).toBeCloseTo(150, 1);
+      expect(sale!.retardo).toBe(0);
+      expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
+      expect(entra!.duracion).toBeCloseTo(450, 1);
+      expect(entra!.retardo).toBeCloseTo(150, 1);
+      expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
+    }
     // La barra lateral y el encabezado ni se mueven ni se funden en ningún cuadro.
     expect(lado.length).toBeGreaterThan(5);
     for (const c of lado) {
@@ -182,6 +201,19 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
       await a.finished;
     });
     expect(await animacionesVivas(page)).toContain("animación @ body");
+    if (await sinTransiciones(page)) {
+      // Sin transiciones no hay ninguna en curso que contar: la app deja `startViewTransition` lanzando.
+      const error = await page.evaluate(() => {
+        try {
+          document.startViewTransition(() => {});
+          return null;
+        } catch (e) {
+          return (e as DOMException).name;
+        }
+      });
+      expect(error).toBe("NotSupportedError");
+      return;
+    }
     // Una de ::view-transition* que sigue corriendo se cuenta: se congela una transición en curso.
     await page.evaluate(() => document.getAnimations().forEach((a) => a.cancel()));
     const enCurso = await page.evaluate(async () => {
