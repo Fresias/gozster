@@ -15,7 +15,7 @@ export interface OpcionesColumnasCobros {
   menuInicialAbierto?: boolean;
   formatearDinero: (monto: number) => string;
   onRegistrarPago: (cobro: CobroItem, disparador?: HTMLElement | null) => void;
-  onVerComprobante: (contratacionId: string) => void;
+  onVerComprobante: (cobroId: string) => void;
   onVerHistorial: (alumnoId: string) => void;
   onAsignarPlan: (cobro: CobroItem) => void;
 }
@@ -135,7 +135,7 @@ export function columnasCobros({
             {fechaCorta(row.ultimoPago.fechaPago)}
           </span>
         ) : (
-          <span className="s-t-body text-subtle-foreground">Sin pagos</span>
+          <span className="s-t-body text-subtle-foreground">{row.estado === "PAGADO" ? "Sin detalle" : "Sin pagos"}</span>
         ),
     },
     {
@@ -167,7 +167,7 @@ export function columnasCobros({
                       id: "recibo",
                       etiqueta: "Ver recibo",
                       icono: <Receipt aria-hidden="true" />,
-                      onSelect: () => onVerComprobante(row.contratacionId),
+                      onSelect: () => onVerComprobante(row.id),
                       "aria-label": "Ver comprobante",
                       "data-testid": "ver-recibo-btn",
                     }
@@ -188,7 +188,7 @@ export function columnasCobros({
                   ? {
                       id: "comprobante",
                       etiqueta: "Ver comprobante",
-                      onSelect: () => onVerComprobante(row.contratacionId),
+                      onSelect: () => onVerComprobante(row.id),
                       "aria-label": "Ver comprobante",
                       "data-testid": "menu-item-ver-comprobante",
                     }

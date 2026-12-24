@@ -481,11 +481,13 @@ export function CobrosPanel({
     setHistorialAlumnoId(null);
   };
 
-  const abrirComprobante = (contratacionId: string) => {
-    const rec = obtenerComprobante(contratacionId);
+  const abrirComprobante = (cobroId: string) => {
+    const rec = obtenerComprobante(cobroId);
     if (rec) {
       setComprobanteActivo(rec);
       setReciboAbierto(true);
+    } else {
+      useCobrosStore.setState({ aviso: "No tenemos el detalle de ese pago." });
     }
   };
 
@@ -688,6 +690,7 @@ export function CobrosPanel({
       )}
 
       <TablaCobros
+        sinPermiso={ocultarMontos}
         cobros={cobros}
         columns={columns}
         hoyIso={hoyIso}
@@ -757,9 +760,11 @@ export function CobrosPanel({
                       {fechaHora(comprobanteActivo.fechaPago)}
                     </DescriptionItem>
                     <DescriptionItem label="Confirmado por:">{comprobanteActivo.confirmadoPor}</DescriptionItem>
-                    <DescriptionItem label="Próximo vencimiento:" numeric>
-                      {fechaCorta(comprobanteActivo.proximoVencimiento)}
-                    </DescriptionItem>
+                    {comprobanteActivo.proximoVencimiento && (
+                      <DescriptionItem label="Próximo vencimiento:" numeric>
+                        {fechaCorta(comprobanteActivo.proximoVencimiento)}
+                      </DescriptionItem>
+                    )}
                     {reciboTieneDescuento && (
                       <DescriptionItem label="Precio de lista:" numeric struck>
                         {formatearDinero(comprobanteActivo.montoLista ?? comprobanteActivo.monto)}

@@ -187,9 +187,8 @@ export async function fetchCobrosDatasetFromSupabase(
 }
 
 /**
- * OPT-12: pagos confirmados del período de las contrataciones pedidas, para el "último pago" de sus
- * cuotas pagadas (misma regla de siempre: el pago confirmado más nuevo de la contratación), sin recorrer
- * todas las páginas de `vista_pagos`.
+ * OPT-12: pagos confirmados del período de las contrataciones pedidas, para el pago de cada una de sus
+ * cuotas pagadas (por `cobro_id`), sin recorrer todas las páginas de `vista_pagos`.
  */
 export async function fetchPagosDeContrataciones(
   client: SupabaseClient<Database>,

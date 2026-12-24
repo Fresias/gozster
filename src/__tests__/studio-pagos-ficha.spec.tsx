@@ -43,9 +43,9 @@ import { SuscripcionCard } from "@/components/coach/student-detail/suscripcion-c
 import { useFichaFinanzas, type FichaFinanzas } from "@/components/coach/student-detail/use-ficha-finanzas";
 import { crearKpisNegocioVacios } from "@/lib/kpis-negocio";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
+import { mapearCobrosDataset, useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
-import type { Cobro, Contratacion, Perfil } from "@/types/database.types";
+import type { Cobro, Contratacion, Pago, Perfil } from "@/types/database.types";
 
 const ALUMNO = "11111111-1111-4111-8111-111111111111";
 const FUNCIONAL = "22222222-2222-4222-8222-222222222221";
@@ -428,5 +428,101 @@ describe("7 · «Registrar pago» pide el mismo permiso que ver montos", () => {
       );
     expect(ver("ENTRENADOR", false)).not.toContain("Registrar pago");
     expect(ver("ADMIN", true)).toContain("Registrar pago");
+  });
+});
+
+describe("8 · «Próximo vencimiento» del recibo", () => {
+  const CUOTA_ENE = "44444444-4444-4444-8444-444444444401";
+  const pagar = (cobroId = CUOTA_DIC) =>
+    useCobrosStore.getState().registrarPago({ contratacionId: FUNCIONAL, cobroId, monto: 50000, medioPago: "EFECTIVO" });
+
+  it("cuota del alta: el siguiente es la vigencia, no la cuota que se acaba de pagar", async () => {
+    useCobrosStore.setState({ cobros: [cuota()] });
+    expect((await pagar()).proximoVencimiento).toBe("2027-01-24");
+    expect(useCobrosStore.getState().obtenerComprobante(CUOTA_DIC)?.proximoVencimiento).toBe("2027-01-24");
+  });
+
+  it("si ya hay otra cuota sin pagar, el siguiente es esa", async () => {
+    useCobrosStore.setState({ cobros: [cuota({ vigenciaHasta: "2027-02-24" }), cuota({ id: CUOTA_ENE, fechaVencimiento: "2027-01-24", vigenciaHasta: "2027-02-24" })] });
+    expect((await pagar()).proximoVencimiento).toBe("2027-01-24");
+  });
+
+  it("TRAMPA · plan trimestral: la vigencia corre tres meses, como en la base", async () => {
+    red.registrar.mockImplementation(async () => ({ ...fila(cuota()), estado: "PAGADO" }));
+    useCobrosStore.setState({
+      planes: [{ id: "plan-3", nombre: "Trimestral", precio: 1, duracion_meses: 3 } as never],
+      cobros: [cuota({ planId: "plan-3", vigenciaHasta: "2026-12-24" })],
+    });
+    expect((await pagar()).proximoVencimiento).toBe("2027-03-24");
+    expect(useCobrosStore.getState().cobros[0]!.vigenciaHasta).toBe("2027-03-24");
+  });
+
+  it("si no se conoce, no se muestra", async () => {
+    useCobrosStore.setState({ cobros: [cuota({ vigenciaHasta: undefined })], cuotasFrescas: true });
+    const ui = render(<CobrosPanel initialSheetPagoOpen initialCobroSeleccionado={cuota({ vigenciaHasta: undefined })} />);
+    await act(async () => {
+      enviar(ui.getByTestId("sheet-registrar-pago-form"));
+      await vi.waitFor(() => expect(useCobrosStore.getState().comprobanteActivo).not.toBeNull());
+    });
+    expect(ui.getByTestId("comprobante-dialog").textContent).toContain("Total abonado");
+    expect(ui.getByTestId("comprobante-dialog").textContent).not.toContain("Próximo vencimiento");
+  });
+});
+
+describe("9 · cada cuota pagada muestra su propio pago", () => {
+  const ENE = "44444444-4444-4444-8444-444444444401";
+  const pago = (id: string, cobro_id: string | null, monto: number, dia: string): Pago =>
+    ({ id, cobro_id, contratacion_id: FUNCIONAL, alumno_id: ALUMNO, monto, monto_lista: monto, monto_cobrado: monto, medio_pago: "EFECTIVO", estado: "CONFIRMADO", confirmado_at: `${dia}T15:00:00Z`, created_at: `${dia}T15:00:00Z`, nota: null }) as unknown as Pago;
+  const mapear = (pagos: Pago[], cobros = [cuota({ estado: "PAGADO" }), cuota({ id: ENE, estado: "PAGADO", monto: 60000, fechaVencimiento: "2027-01-24" })]) =>
+    Object.fromEntries(
+      mapearCobrosDataset({ cobros: cobros.map(fila), contrataciones: [contrato(FUNCIONAL)], planesMembresia: [], alumnoActividades: [], pagos }).cobros.map((c) => [c.id, c.ultimoPago?.id]),
+    );
+
+  it("por cobro_id, no el último de la contratación", () => {
+    expect(mapear([pago("p-ene", ENE, 60000, "2027-01-20"), pago("p-dic", CUOTA_DIC, 50000, "2026-12-24")])).toEqual({ [CUOTA_DIC]: "p-dic", [ENE]: "p-ene" });
+  });
+
+  it("TRAMPA · el pago de otra cuota no se le asigna a la que no tiene el suyo", () => {
+    expect(mapear([pago("p-ene", ENE, 60000, "2027-01-20")])).toEqual({ [CUOTA_DIC]: undefined, [ENE]: "p-ene" });
+  });
+
+  it("un pago viejo sin cobro_id se usa solo si no hay duda", () => {
+    const viejo = pago("viejo", null, 50000, "2026-12-24");
+    expect(mapear([viejo, pago("p-ene", ENE, 60000, "2027-01-20")])).toEqual({ [CUOTA_DIC]: "viejo", [ENE]: "p-ene" });
+    // Dos cuotas del mismo monto sin pago propio: no se adivina.
+    const iguales = [cuota({ estado: "PAGADO" }), cuota({ id: ENE, estado: "PAGADO", fechaVencimiento: "2027-01-24" })];
+    expect(mapear([viejo], iguales)).toEqual({ [CUOTA_DIC]: undefined, [ENE]: undefined });
+  });
+
+  it("el recibo se abre por cuota, y sin detalle la tabla lo dice", () => {
+    const { cobros } = mapearCobrosDataset({
+      cobros: [cuota({ estado: "PAGADO" }), cuota({ id: ENE, estado: "PAGADO", monto: 60000, fechaVencimiento: "2027-01-24" })].map(fila),
+      contrataciones: [contrato(FUNCIONAL)],
+      planesMembresia: [],
+      alumnoActividades: [],
+      pagos: [pago("p-ene", ENE, 60000, "2027-01-20"), pago("p-dic", CUOTA_DIC, 50000, "2026-12-24")],
+    });
+    useCobrosStore.setState({ cobros });
+    expect(useCobrosStore.getState().obtenerComprobante(ENE)?.monto).toBe(60000);
+    expect(useCobrosStore.getState().obtenerComprobante(CUOTA_DIC)?.monto).toBe(50000);
+    useCobrosStore.setState({ cobros: [cuota({ estado: "PAGADO" })], cuotasFrescas: true });
+    expect(render(<CobrosPanel />).getByTestId("cobros-table").textContent).toContain("Sin detalle");
+  });
+});
+
+describe("10 · textos que dicen lo que pasa", () => {
+  it("sin permiso de montos, Cobros dice que falta permiso y no «Todos 0»", () => {
+    const html = renderToStaticMarkup(
+      <CobrosPanel currentUserId="33333333-3333-4333-8333-333333333333" userRole="ENTRENADOR" accesoFinanciero={false} />,
+    );
+    expect(html).toContain("Sin permiso para ver las cuotas");
+    expect(html).not.toContain("No se encontraron cobros");
+    expect(html).not.toContain("filtro-todos-btn");
+  });
+
+  it("el precio nuevo de un plan no promete cambiar las cuotas de quien ya lo tiene", () => {
+    const html = renderToStaticMarkup(<CobrosPanel />);
+    expect(html).not.toContain("cuotas generadas");
+    expect(html).toContain("arancel");
   });
 });

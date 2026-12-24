@@ -171,12 +171,46 @@ export function vencimientoVisible(c: Pick<CobroItem, "estado" | "fechaVencimien
  */
 export function vigenciaTrasPagar(
   c: Pick<CobroItem, "fechaVencimiento" | "vigenciaHasta" | "diaVencimiento">,
+  /** Meses que cubre el plan (GOZS-1493). */
+  meses = 1,
 ): string | null {
   if (!c.vigenciaHasta || !c.fechaVencimiento) return null;
   const vence = c.fechaVencimiento.slice(0, 10);
   const vigencia = c.vigenciaHasta.slice(0, 10);
   if (vence < vigencia) return null;
-  return computeAnchoredRenewalDate(vence, c.diaVencimiento);
+  let hasta = vence;
+  for (let i = 0; i < meses; i++) hasta = computeAnchoredRenewalDate(hasta, c.diaVencimiento);
+  return hasta;
+}
+
+/** Lo que sigue a una cuota pagada: la próxima impaga de su contratación o, si no hay, el fin de la vigencia. */
+function proximoVencimientoDe(item: CobroItem, cobros: readonly CobroItem[]): string | undefined {
+  const pagada = item.fechaVencimiento.slice(0, 10);
+  const impagas = cobros
+    .filter((c) => c.contratacionId === item.contratacionId && c.estado !== "PAGADO")
+    .map((c) => c.fechaVencimiento.slice(0, 10));
+  return [...impagas.sort(), item.vigenciaHasta?.slice(0, 10)].find((f) => f && f > pagada);
+}
+
+/** El pago de cada cuota: el suyo por `cobro_id`; uno viejo sin ese dato, solo si no hay otra cuota ni otro pago posible. */
+function pagosPorCuota(cobros: readonly Cobro[], confirmados: readonly Pago[]): Map<string, Pago> {
+  const porCuota = new Map<string, Pago>();
+  const sueltos: Pago[] = [];
+  for (const p of confirmados) {
+    if (!p.cobro_id) sueltos.push(p);
+    else {
+      const previo = porCuota.get(p.cobro_id);
+      if (!previo || (p.confirmado_at ?? p.created_at) > (previo.confirmado_at ?? previo.created_at)) porCuota.set(p.cobro_id, p);
+    }
+  }
+  for (const p of sueltos) {
+    const igual = (contratacionId: string, monto: number) =>
+      contratacionId === p.contratacion_id && Number(monto) === Number(p.monto_cobrado ?? p.monto);
+    const cuotas = cobros.filter((c) => c.estado === "PAGADO" && !porCuota.has(c.id) && igual(c.contratacion_id, c.monto));
+    const gemelos = sueltos.filter((q) => igual(q.contratacion_id, q.monto_cobrado ?? q.monto));
+    if (cuotas.length === 1 && gemelos.length === 1) porCuota.set(cuotas[0]!.id, p);
+  }
+  return porCuota;
 }
 
 function isDemoCobro(c: CobroItem): boolean {
@@ -253,12 +287,7 @@ export function mapearCobrosDataset(
   const planesMap = new Map(planesMapped.map((p) => [p.id, p]));
 
   const pagosConfirmados = dataset.pagos.filter((p) => p.estado === "CONFIRMADO");
-  const pagosPorContratacion = new Map<string, Pago[]>();
-  for (const p of pagosConfirmados) {
-    const arr = pagosPorContratacion.get(p.contratacion_id) ?? [];
-    arr.push(p);
-    pagosPorContratacion.set(p.contratacion_id, arr);
-  }
+  const pagoDeCuota = pagosPorCuota(dataset.cobros, pagosConfirmados);
 
   // Mismo criterio que v_estado_alumno (GOZS-694): impago con vencimiento pasado = VENCIDO.
   const hoyGimnasio = claveDia(new Date());
@@ -267,10 +296,7 @@ export function mapearCobrosDataset(
     const perfil = perfilesMap.get(c.alumno_id);
     const contratacion = contratacionesMap.get(c.contratacion_id);
     const plan = contratacion?.plan_membresia_id ? planesMap.get(contratacion.plan_membresia_id) : undefined;
-    const pagosContrato = (pagosPorContratacion.get(c.contratacion_id) ?? []).sort((a, b) =>
-      (b.confirmado_at ?? b.created_at).localeCompare(a.confirmado_at ?? a.created_at),
-    );
-    const pagoConfirmado = c.estado === "PAGADO" ? pagosContrato[0] : undefined;
+    const pagoConfirmado = c.estado === "PAGADO" ? pagoDeCuota.get(c.id) : undefined;
 
     const actividad =
       contratacion?.actividad ??
@@ -396,7 +422,8 @@ export interface ComprobanteInterno {
   medioPago: "TRANSFERENCIA" | "EFECTIVO";
   fechaPago: string;
   confirmadoPor: string;
-  proximoVencimiento: string;
+  /** Sin dato si no se conoce: no se muestra. */
+  proximoVencimiento?: string;
   notas?: string;
 }
 
@@ -498,7 +525,8 @@ interface CobrosState {
     actividad?: string;
   }) => Promise<CobroItem>;
   obtenerDescuentos: () => CobroItem[];
-  obtenerComprobante: (contratacionId: string) => ComprobanteInterno | null;
+  /** Por id de la cuota; también acepta el de la contratación. */
+  obtenerComprobante: (id: string) => ComprobanteInterno | null;
   obtenerPagosAnuales: () => PagoMensualInput[];
   kpiIngresosAnual: (anio?: number, actividad?: ActividadKpi) => KpiAnualResultado;
   metricas: () => CobrosMetricas;
@@ -705,11 +733,10 @@ export const useCobrosStore = create<CobrosState>()(
                   e instanceof Error ? e : new Error("error de red"),
                 ),
           ]);
-          // Último pago de las cuotas pagadas cuya contratación no aparece en la primera página (misma regla
-          // de siempre: el pago confirmado más nuevo de la contratación en el período).
-          const conPago = new Set(primeraPagina.filter((p) => p.estado === "CONFIRMADO").map((p) => p.contratacion_id));
+          // Pago de las cuotas pagadas que no lo tienen en la primera página.
+          const conPago = new Set(primeraPagina.filter((p) => p.estado === "CONFIRMADO").map((p) => p.cobro_id));
           const sinUltimoPago = datasetBase.cobros
-            .filter((c) => c.estado === "PAGADO" && !conPago.has(c.contratacion_id))
+            .filter((c) => c.estado === "PAGADO" && !conPago.has(c.id))
             .map((c) => c.contratacion_id);
           const [perfiles, pagosDeCuotas] = await Promise.all([
             fetchPerfilesPorIds(supabase, datasetBase.cobros.map((c) => c.alumno_id)),
@@ -820,7 +847,8 @@ export const useCobrosStore = create<CobrosState>()(
         const ahora = new Date();
         const ahoraIso = fechaPago && fechaPago !== claveDia(ahora) ? fechaPago : ahora.toISOString();
         const reciboNumero = `REC-${pagoId.slice(-6).toUpperCase()}`;
-        const vigenciaNueva = vigenciaTrasPagar(item);
+        const plan = item.planId ? get().planes.find((p) => p.id === item.planId) : undefined;
+        const vigenciaNueva = vigenciaTrasPagar(item, plan?.duracion_meses);
 
         const construirCobrosActualizados = (
           lista: CobroItem[],
@@ -927,6 +955,15 @@ export const useCobrosStore = create<CobrosState>()(
 
         const nuevaFechaFin = cobroRemoto?.fecha_vencimiento ?? fechaFinOptimista;
         const confirmadoPor = userId ? "Coach" : "Lucía Ferraro";
+        const cobrosActualizados = construirCobrosActualizados(
+          get().cobros,
+          (cobroRemoto?.estado ?? "PAGADO") as EstadoCobro,
+          cobroRemoto ? Number(cobroRemoto.monto) : monto,
+          nuevaFechaFin,
+          confirmadoPor,
+          notas ?? cobroRemoto?.notas ?? undefined,
+        );
+
         const comprobante: ComprobanteInterno = {
           reciboNumero,
           fechaEmision: ahoraIso,
@@ -939,18 +976,14 @@ export const useCobrosStore = create<CobrosState>()(
           medioPago,
           fechaPago: ahoraIso,
           confirmadoPor,
-          proximoVencimiento: nuevaFechaFin,
+          proximoVencimiento: cobroRemoto
+            ? proximoVencimientoDe(
+                { ...item, fechaVencimiento: nuevaFechaFin, vigenciaHasta: vigenciaNueva ?? item.vigenciaHasta },
+                cobrosActualizados,
+              )
+            : nuevaFechaFin,
           notas,
         };
-
-        const cobrosActualizados = construirCobrosActualizados(
-          get().cobros,
-          (cobroRemoto?.estado ?? "PAGADO") as EstadoCobro,
-          cobroRemoto ? Number(cobroRemoto.monto) : monto,
-          nuevaFechaFin,
-          confirmadoPor,
-          notas ?? cobroRemoto?.notas ?? undefined,
-        );
 
         set((s) => ({
           cobros: cobrosActualizados,
@@ -1069,8 +1102,9 @@ export const useCobrosStore = create<CobrosState>()(
 
       obtenerDescuentos: () => get().cobros.filter(tieneDescuentoCobro),
 
-      obtenerComprobante: (contratacionId) => {
-        const item = get().cobros.find((c) => c.contratacionId === contratacionId);
+      obtenerComprobante: (id) => {
+        const { cobros } = get();
+        const item = cobros.find((c) => c.id === id) ?? cobros.find((c) => c.contratacionId === id);
         if (!item || !item.ultimoPago) return null;
 
         return {
@@ -1085,7 +1119,7 @@ export const useCobrosStore = create<CobrosState>()(
           medioPago: item.ultimoPago.medioPago,
           fechaPago: item.ultimoPago.fechaPago,
           confirmadoPor: item.ultimoPago.confirmadoPor,
-          proximoVencimiento: item.fechaVencimiento,
+          proximoVencimiento: proximoVencimientoDe(item, cobros),
           notas: item.ultimoPago.notas,
         };
       },
