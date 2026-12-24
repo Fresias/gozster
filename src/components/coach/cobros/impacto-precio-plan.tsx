@@ -152,7 +152,10 @@ export function AvisoImpactoPrecio({ estado, precio, desde }: { estado: EstadoIm
     );
   }
   const nuevo = formatearDinero(precio);
-  const pausa = impacto.en_pausa > 0 ? ` ${alumnos(impacto.en_pausa)} en pausa ${impacto.en_pausa === 1 ? "conserva" : "conservan"} su arancel.` : "";
+  const inactivos =
+    impacto.inactivos > 0
+      ? ` Si ${impacto.inactivos === 1 ? "vuelve" : "vuelven"} ${alumnos(impacto.inactivos)} en pausa o de baja, es con el precio de ese momento.`
+      : "";
   return (
     <Alert variant="warning" role="status" data-testid="impacto-precio">
       <p className="s-aviso__titulo">
@@ -182,7 +185,7 @@ export function AvisoImpactoPrecio({ estado, precio, desde }: { estado: EstadoIm
         </p>
       )}
       <p className="s-aviso__desc">
-        Las cuotas ya generadas no cambian.{pausa}
+        Las cuotas ya generadas no cambian.{inactivos}
         {impacto.cambian > 0 ? " Después de esa fecha podés cambiar el arancel de un alumno desde su ficha, en «Editar perfil»." : ""}
       </p>
     </Alert>

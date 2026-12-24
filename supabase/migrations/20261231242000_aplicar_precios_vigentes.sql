@@ -9,8 +9,9 @@
 --   - Quien paga el precio de lista pasa al precio nuevo.
 --   - Quien paga otro monto cambia en la misma proporción, redondeado a $100.
 --   - Una beca de $0 sigue en $0. Si el precio anterior es $0, no se calcula y no cambia.
---   - Alcanza a VIGENTE, POR_VENCER, PENDIENTE_RENOVACION y a VENCIDA que debe una cuota.
---   - No alcanza a EN_PAUSA ni a VENCIDA sin deuda (bajas): si vuelven, conservan su arancel.
+--   - También cambia el arancel de quien está en pausa o de baja: no se le cobra mientras tanto y, si vuelve,
+--     vuelve al precio de ese momento.
+--   - No cambia una contratación VENCIDA sin deuda de quien hoy tiene otra: quedó reemplazada.
 --   - Si el precio baja, la cuenta es la misma: una baja no le sube a nadie.
 --   - No cambia cuotas ya generadas, cobradas ni vencidas.
 --
@@ -94,21 +95,26 @@ REVOKE ALL ON FUNCTION private.arancel_nuevo(NUMERIC, NUMERIC, NUMERIC) FROM PUB
 
 -- Contrataciones alcanzadas y lo que pagan hoy: el pactado o, si falta, su última cuota (como el job de cuotas).
 CREATE OR REPLACE FUNCTION private.contrataciones_para_precio(p_plan_id UUID)
-RETURNS TABLE (contratacion_id UUID, alumno_id UUID, pactado NUMERIC, arancel NUMERIC)
+RETURNS TABLE (contratacion_id UUID, alumno_id UUID, pactado NUMERIC, arancel NUMERIC, activa BOOLEAN)
 LANGUAGE sql
 STABLE
 SET search_path = ''
 AS $$
   SELECT c.id, c.alumno_id, c.precio_pactado, COALESCE(c.precio_pactado, (
     SELECT cb.monto FROM public.cobros cb WHERE cb.contratacion_id = c.id ORDER BY cb.periodo DESC LIMIT 1
-  ))
+  )), c.estado IN ('VIGENTE', 'POR_VENCER', 'PENDIENTE_RENOVACION') OR (c.estado = 'VENCIDA' AND d.debe)
   FROM public.contrataciones c
+  CROSS JOIN LATERAL (
+    SELECT EXISTS (SELECT 1 FROM public.cobros cb WHERE cb.contratacion_id = c.id AND cb.estado <> 'PAGADO') AS debe
+  ) d
   WHERE c.plan_membresia_id = p_plan_id
     AND (
-      c.estado IN ('VIGENTE', 'POR_VENCER', 'PENDIENTE_RENOVACION')
-      OR (c.estado = 'VENCIDA' AND EXISTS (
-        SELECT 1 FROM public.cobros cb WHERE cb.contratacion_id = c.id AND cb.estado <> 'PAGADO'
-      ))
+      c.estado <> 'VENCIDA'
+      OR d.debe
+      OR NOT EXISTS (
+        SELECT 1 FROM public.contrataciones otra
+        WHERE otra.alumno_id = c.alumno_id AND otra.id <> c.id AND otra.estado <> 'VENCIDA'
+      )
     );
 $$;
 REVOKE ALL ON FUNCTION private.contrataciones_para_precio(UUID) FROM PUBLIC, anon, authenticated;
@@ -246,10 +252,10 @@ BEGIN
   WHERE ap.estado = 'PROGRAMADO' AND pr.plan_membresia_id = p_plan_id AND pr.vigente_desde < p_desde;
 
   WITH RECURSIVE pasos AS (
-    SELECT x.contratacion_id, x.alumno_id, x.arancel, x.arancel AS nuevo, true AS calculado, '[]'::jsonb AS cuenta, 1 AS n
+    SELECT x.contratacion_id, x.alumno_id, x.activa, x.arancel, x.arancel AS nuevo, true AS calculado, '[]'::jsonb AS cuenta, 1 AS n
     FROM private.contrataciones_para_precio(p_plan_id) x
     UNION ALL
-    SELECT p.contratacion_id, p.alumno_id, p.arancel, COALESCE(q.nuevo, p.nuevo), p.calculado AND q.nuevo IS NOT NULL,
+    SELECT p.contratacion_id, p.alumno_id, p.activa, p.arancel, COALESCE(q.nuevo, p.nuevo), p.calculado AND q.nuevo IS NOT NULL,
       -- De dónde sale cada arancel proporcional: el monto exacto y con cuánto queda después de redondear.
       CASE
         WHEN p.nuevo = 0 OR p.nuevo = v_escalones[p.n] OR q.nuevo IS NULL THEN p.cuenta
@@ -263,7 +269,7 @@ BEGIN
     WHERE p.n < cardinality(v_escalones)
   ),
   filas AS (
-    SELECT p.arancel, p.nuevo, p.calculado, p.cuenta, pf.nombre_completo,
+    SELECT p.activa, p.arancel, p.nuevo, p.calculado, p.cuenta, pf.nombre_completo,
       p.nuevo IS DISTINCT FROM p.arancel AS cambia,
       p.arancel IS DISTINCT FROM v_lista OR NOT p.calculado AS especial,
       ((SELECT private.es_admin()) OR p.alumno_id IN (SELECT private.mis_alumnos_finanzas())) AS propio
@@ -272,15 +278,15 @@ BEGIN
     WHERE p.n = cardinality(v_escalones)
   )
   SELECT jsonb_build_object(
-    'cambian', count(*) FILTER (WHERE cambia),
-    'de_otros', count(*) FILTER (WHERE cambia AND NOT propio),
-    'especiales_de_otros', count(*) FILTER (WHERE especial AND NOT propio),
+    'cambian', count(*) FILTER (WHERE activa AND cambia),
+    'de_otros', count(*) FILTER (WHERE activa AND cambia AND NOT propio),
+    'especiales_de_otros', count(*) FILTER (WHERE activa AND especial AND NOT propio),
     'especiales', COALESCE(
       jsonb_agg(
         jsonb_build_object('alumno', nombre_completo, 'arancel', arancel, 'nuevo', nuevo, 'calculado', calculado, 'cuenta', cuenta)
         ORDER BY arancel, nombre_completo
-      ) FILTER (WHERE especial AND propio), '[]'::jsonb),
-    'en_pausa', (SELECT count(*) FROM public.contrataciones c WHERE c.plan_membresia_id = p_plan_id AND c.estado = 'EN_PAUSA')
+      ) FILTER (WHERE activa AND especial AND propio), '[]'::jsonb),
+    'inactivos', count(*) FILTER (WHERE NOT activa AND cambia)
   ) INTO v_res
   FROM filas;
   RETURN v_res;
