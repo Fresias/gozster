@@ -42,11 +42,11 @@ async function simularAsignacion(page: Page) {
       created_at: ahora,
       updated_at: ahora,
     };
-    await page.route("**/rest/v1/planes_entrenamiento?*", async (r) => {
-      if (r.request().method() !== "GET") return r.continue();
+    // GOZS-1658: la recarga de planes sale de la RPC `vista_planes_rutinas`, no de la tabla.
+    await page.route("**/rest/v1/rpc/vista_planes_rutinas", async (r) => {
       const resp = await r.fetch();
-      const filas = (await resp.json()) as unknown[];
-      await r.fulfill({ response: resp, json: [...filas, clon] });
+      const { planes } = (await resp.json()) as { planes: unknown[] };
+      await r.fulfill({ response: resp, json: { planes: [...planes, clon] } });
     });
     await route.fulfill({ json: CLON_ID });
   });
@@ -72,8 +72,8 @@ async function asignarEnModal(page: Page, plantillaId: string, nombrePlantilla: 
   await page.getByTestId("btn-continuar-confirmacion").click();
   await expect(page.getByTestId("seccion-confirmacion-asignacion")).toContainText(nombrePlantilla);
   await page.getByTestId("btn-confirmar-asignacion").click();
-  await expect(page.locator(".s-toasts")).toContainText(`Se asignó "${nombrePlantilla}" a ${nombreAlumno}`);
-  await expect(page.locator(".s-toasts")).not.toContainText("ya no existe");
+  await expect(page.getByTestId("studio-avisos")).toContainText(`Se asignó "${nombrePlantilla}" a ${nombreAlumno}`);
+  await expect(page.getByTestId("studio-avisos")).not.toContainText("ya no existe");
 }
 
 test.describe("GOZS-1381: plantillas genéricas asignables", () => {

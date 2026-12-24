@@ -62,3 +62,8 @@ export function menuCuenta(page: Page): Locator {
     ? page.getByTestId("studio-account-menu").getByRole("menu")
     : page.locator('#s-capas [role="menu"][aria-label="Opciones de cuenta"]');
 }
+
+/** Aviso flotante: por id sin vidrio; por su texto con vidrio, que no lleva ids en el DOM. */
+export function aviso(page: Page, testId: string, texto: string): Locator {
+  return VIDRIO ? page.getByTestId("studio-avisos").getByRole("listitem").filter({ hasText: texto }) : page.getByTestId(testId);
+}

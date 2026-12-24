@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { abrirStudio, APP_URL, cambiarDeSeccion, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
-import { VIDRIO } from "./helpers/vidrio";
+import { menuCuenta, VIDRIO } from "./helpers/vidrio";
 
 /**
  * GOZS-1380 · Lo que seguía fallando en la re-medición de la fase 4 (GOZS-1291).
@@ -211,7 +211,7 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
     await expect.poll(vivas, { message: "/studio en reposo, después de un cambio de sección" }).toEqual([]);
 
     await page.getByRole("button", { name: "Menú de cuenta" }).first().click();
-    await expect(page.locator(".s-menu:visible").first()).toBeVisible();
+    await expect(menuCuenta(page)).toBeVisible();
     expect.soft(await vivas(), "/studio con el menú de cuenta abierto").toEqual([]);
     await page.keyboard.press("Escape");
 

@@ -13,18 +13,15 @@ test.describe("@multi-viewport Studio · alta de alumno táctil", () => {
     const grueso = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
     // El mínimo de 44 px aplica a puntero grueso; el proyecto tablet de Playwright no lo emula.
     test.skip(!hasTouch || !grueso, "Sin puntero grueso no hay mínimo táctil que medir"); // harness-allow: con mouse manda la densidad del Studio
-    // En móvil el alta vive en la hoja «Más»; en tablet, en la cabecera.
-    const cabecera = page.getByTestId("open-invite-student-btn");
-    if (await cabecera.isVisible()) {
-      await cabecera.click();
-    } else {
-      await page.getByRole("button", { name: "Más", exact: true }).tap();
-      await page.getByRole("button", { name: "Alta de alumno" }).tap();
-    }
+    // El alta está en la cabecera del Inicio en todos los tamaños; llega con los datos, después del título.
+    await page.getByTestId("open-invite-student-btn").tap();
     await expect(page.getByRole("dialog", { name: "Alta de alumno" })).toBeVisible();
     await expect(page.locator('dialog[data-saliendo="true"]')).toHaveCount(0);
     // La apertura escala el diálogo: se mide recién cuando terminó de animar.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+    // Solo las del diálogo: el Inicio, detrás, puede tener un esqueleto que late sin fin.
+    await page.getByRole("dialog", { name: "Alta de alumno" }).evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))),
+    );
 
     expect(await controlesBajoMinimo(page, 44)).toEqual([]);
 
