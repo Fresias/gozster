@@ -17,10 +17,15 @@ export type EstadoImpacto =
   | { tipo: "listo"; impacto: ImpactoPrecioPlan | null };
 
 /** A quiénes les cambia el arancel. Solo al editar el precio de un plan guardado. */
-export function useImpactoPrecioPlan(plan: PlanMembresiaConVigencia | null, precio: number, abierto: boolean): EstadoImpacto {
+export function useImpactoPrecioPlan(
+  plan: PlanMembresiaConVigencia | null,
+  precio: number,
+  desde: string,
+  abierto: boolean,
+): EstadoImpacto {
   const clave =
-    abierto && plan && esUuid(plan.id) && precio !== plan.precio && Number.isFinite(precio) && precio >= 0
-      ? `${plan.id}|${precio}`
+    abierto && plan && esUuid(plan.id) && desde && precio !== plan.precio && Number.isFinite(precio) && precio >= 0
+      ? `${plan.id}|${precio}|${desde}`
       : null;
   const [intento, setIntento] = React.useState(0);
   const [leido, setLeido] = React.useState<{ clave: string; impacto: ImpactoPrecioPlan | null | "error" } | null>(null);
@@ -28,12 +33,12 @@ export function useImpactoPrecioPlan(plan: PlanMembresiaConVigencia | null, prec
   React.useEffect(() => {
     if (!clave) return;
     let vigente = true;
-    const [id, monto] = clave.split("|") as [string, string];
+    const [id, monto, fecha] = clave.split("|") as [string, string, string];
     const espera = setTimeout(async () => {
       let impacto: ImpactoPrecioPlan | null | "error" = "error";
       try {
         const { leerImpactoPrecioPlan } = await import("@/services/planes-membresia-service");
-        impacto = await leerImpactoPrecioPlan(id, Number(monto));
+        impacto = await leerImpactoPrecioPlan(id, Number(monto), fecha);
       } catch {
         // Sin saber a quiénes les cambia no se guarda: se ofrece reintentar.
       }
@@ -46,7 +51,7 @@ export function useImpactoPrecioPlan(plan: PlanMembresiaConVigencia | null, prec
   }, [clave, intento]);
 
   if (!clave) return { tipo: "no_aplica" };
-  // Lo leído para otro precio no vale para este.
+  // Lo leído para otro precio u otra fecha no vale para este.
   if (leido?.clave !== clave) return { tipo: "cargando" };
   if (leido.impacto === "error") {
     return {
@@ -62,7 +67,13 @@ export function useImpactoPrecioPlan(plan: PlanMembresiaConVigencia | null, prec
 
 const alumnos = (n: number) => `${n} ${n === 1 ? "alumno" : "alumnos"}`;
 
-/** Aviso antes de guardar: desde cuándo rige, a cuántos les cambia y quiénes pierden un arancel especial. */
+function textoEspecial({ arancel, nuevo, calculado }: ImpactoPrecioPlan["especiales"][number]): string {
+  const hoy = arancel === null ? "Sin arancel" : formatearDinero(arancel);
+  if (!calculado) return `${hoy}, no cambia: falta el precio anterior`;
+  return nuevo === arancel || nuevo === null ? `${hoy}, sigue igual` : `De ${hoy} a ${formatearDinero(nuevo)}`;
+}
+
+/** Aviso antes de guardar: desde cuándo rige, a cuántos les cambia y cuánto pasa a pagar cada arancel especial. */
 export function AvisoImpactoPrecio({ estado, precio, desde }: { estado: EstadoImpacto; precio: number; desde: string }) {
   if (estado.tipo === "no_aplica") return null;
   if (estado.tipo === "cargando") {
@@ -97,32 +108,37 @@ export function AvisoImpactoPrecio({ estado, precio, desde }: { estado: EstadoIm
       <p className="s-aviso__titulo">
         {impacto.cambian === 0
           ? "A ningún alumno le cambia el arancel"
-          : `${desde ? `Desde el ${fechaCorta(desde)}, ` : ""}${alumnos(impacto.cambian)} ${impacto.cambian === 1 ? "pasa" : "pasan"} a pagar ${nuevo}`}
+          : `Desde el ${fechaCorta(desde)} ${impacto.cambian === 1 ? "cambia" : "cambian"} de arancel ${alumnos(impacto.cambian)}`}
       </p>
+      {impacto.cambian > 0 && (
+        <p className="s-aviso__desc">
+          Quien paga el precio de lista pasa a {nuevo}. Los aranceles especiales cambian en la misma proporción,
+          redondeados a $100. Las becas de $0 siguen en $0.
+        </p>
+      )}
       {impacto.especiales.length > 0 && (
         <>
-          <p className="s-aviso__desc">Hoy tienen un arancel especial, y también cambian:</p>
+          <p className="s-aviso__desc">Hoy tienen un arancel especial:</p>
           <ul className="m-0 max-h-48 list-none overflow-y-auto p-0" data-testid="impacto-precio-especiales">
             {impacto.especiales.map((e, i) => (
               <li key={`${e.alumno}-${i}`} className="flex justify-between gap-2 py-1">
                 <span className="s-t-strong truncate">{e.alumno}</span>
                 <span className="s-t-num shrink-0">
-                  {e.arancel === null ? `Sin arancel, a ${nuevo}` : `De ${formatearDinero(e.arancel)} a ${nuevo}`}
+                  {textoEspecial(e)}
                 </span>
               </li>
             ))}
           </ul>
         </>
       )}
-      {impacto.de_otros > 0 && (
+      {impacto.de_otros + impacto.especiales_de_otros > 0 && (
         <p className="s-aviso__desc">
-          Incluye {alumnos(impacto.de_otros)} de otros entrenadores
-          {impacto.especiales_de_otros > 0 ? ` (${impacto.especiales_de_otros} con arancel especial)` : ""}.
+          De otros entrenadores: cambian {alumnos(impacto.de_otros)}; con arancel especial hay {impacto.especiales_de_otros}.
         </p>
       )}
       <p className="s-aviso__desc">
         Las cuotas ya generadas no cambian.{pausa}
-        {impacto.cambian > 0 ? " Después de esa fecha podés volver a poner un arancel especial desde la ficha, en «Editar perfil»." : ""}
+        {impacto.cambian > 0 ? " Después de esa fecha podés cambiar el arancel de un alumno desde su ficha, en «Editar perfil»." : ""}
       </p>
     </Alert>
   );

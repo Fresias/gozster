@@ -68,14 +68,18 @@ export interface ImpactoPrecioPlan {
   cambian: number;
   de_otros: number;
   especiales_de_otros: number;
-  /** Alumnos propios que hoy pagan algo distinto al precio del plan. */
-  especiales: Array<{ alumno: string; arancel: number | null }>;
+  /** Alumnos propios que hoy pagan algo distinto al precio del plan. Sin `calculado`, su arancel no cambia. */
+  especiales: Array<{ alumno: string; arancel: number | null; nuevo: number | null; calculado: boolean }>;
   en_pausa: number;
 }
 
 /** `null` si la base todavía no aplica los precios sola (sin la migración 20261231242000). */
-export async function leerImpactoPrecioPlan(planId: string, precio: number): Promise<ImpactoPrecioPlan | null> {
-  const { data, error } = await (await cliente()).rpc("impacto_precio_plan", { p_plan_id: planId, p_precio: precio });
+export async function leerImpactoPrecioPlan(planId: string, precio: number, desde: string): Promise<ImpactoPrecioPlan | null> {
+  const { data, error } = await (await cliente()).rpc("impacto_precio_plan", {
+    p_plan_id: planId,
+    p_precio: precio,
+    p_desde: desde,
+  });
   if (error?.code === "PGRST202") return null;
   if (error || !data) throw new Error(error?.message ?? "sin respuesta");
   return data as unknown as ImpactoPrecioPlan;

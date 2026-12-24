@@ -2,7 +2,7 @@ import * as React from "react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Cambiar el precio de un plan alcanza a todos los que lo tienen, becas incluidas: hay que verlo antes de guardar. */
+/** Cambiar el precio de un plan alcanza a quienes ya lo tienen: hay que verlo antes de guardar. */
 const leer = vi.hoisted(() => vi.fn());
 vi.mock("@/services/planes-membresia-service", async (orig) => ({ ...(await orig<object>()), leerImpactoPrecioPlan: leer }));
 
@@ -38,17 +38,18 @@ describe("impacto de cambiar el precio de un plan", () => {
     guardar.mockReset();
   });
 
-  it("dice desde cuándo, a cuántos y, por nombre, quiénes pierden su arancel especial", async () => {
-    leer.mockResolvedValue({ cambian: 12, de_otros: 3, especiales_de_otros: 1, en_pausa: 1, especiales: [{ alumno: "Persona Beca", arancel: 0 }, { alumno: "Persona Descuento", arancel: 20000 }] });
+  it("dice desde cuándo, a cuántos y, por nombre, cuánto pasa a pagar cada arancel especial", async () => {
+    leer.mockResolvedValue({ cambian: 12, de_otros: 3, especiales_de_otros: 1, en_pausa: 1, especiales: [{ alumno: "Persona Beca", arancel: 0, nuevo: 0, calculado: true }, { alumno: "Persona Descuento", arancel: 20000, nuevo: 22000, calculado: true }, { alumno: "Persona Rara", arancel: 100, nuevo: 100, calculado: false }] });
     const ui = render(<Dialogo f={form(27500)} />);
     expect(deshabilitado(ui)).toBe(true);
     await esperar(ui, "impacto-precio");
     const texto = ui.getByTestId("impacto-precio").textContent;
-    expect(leer).toHaveBeenCalledWith(plan.id, 27500);
-    expect(texto).toContain("Desde el 1 feb 2027, 12 alumnos pasan a pagar $27.500");
-    expect(texto).toContain("Persona BecaDe $0 a $27.500");
-    expect(texto).toContain("Persona DescuentoDe $20.000 a $27.500");
-    expect(texto).toContain("3 alumnos de otros entrenadores (1 con arancel especial)");
+    expect(leer).toHaveBeenCalledWith(plan.id, 27500, "2027-02-01");
+    expect(texto).toContain("Desde el 1 feb 2027 cambian de arancel 12 alumnos");
+    expect(texto).toContain("Persona Beca$0, sigue igual");
+    expect(texto).toContain("Persona DescuentoDe $20.000 a $22.000");
+    expect(texto).toContain("Persona Rara$100, no cambia: falta el precio anterior");
+    expect(texto).toContain("De otros entrenadores: cambian 3 alumnos; con arancel especial hay 1");
     expect(texto).toContain("1 alumno en pausa conserva su arancel");
     expect(deshabilitado(ui)).toBe(false);
   });

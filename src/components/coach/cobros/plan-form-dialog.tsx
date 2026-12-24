@@ -42,7 +42,7 @@ export function PlanFormDialog({ formulario, hoyIso }: PlanFormDialogProps): Rea
     cambiarFechaVigencia,
     guardar,
   } = formulario;
-  const impacto = useImpactoPrecioPlan(planEnEdicion, valores.precio, abierto);
+  const impacto = useImpactoPrecioPlan(planEnEdicion, valores.precio, valores.fechaVigencia, abierto);
   const faltaImpacto = impacto.tipo === "cargando" || impacto.tipo === "error";
   const fechaMinimaManana = React.useMemo(() => sumarUnDiaIso(hoyIso), [hoyIso]);
 

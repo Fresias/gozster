@@ -6,7 +6,8 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 
 /**
  * Un precio con fecha futura quedaba en el historial y no llegaba nunca al plan ni a los alumnos.
- * Regla de Gabriel (24/12/2026): cuando sube, pasa a todos los que tienen el plan, también becas y descuentos.
+ * Regla de Gabriel (24/12/2026): quien paga la lista pasa al precio nuevo; quien paga otro monto cambia en la misma
+ * proporción (redondeado a $100); una beca de $0 sigue en $0.
  */
 const ARCHIVO = "20261231242000_aplicar_precios_vigentes.sql";
 const id = (n: string) => `00000000-0000-4000-8000-${n.padStart(12, "0")}`;
@@ -19,7 +20,7 @@ const HOY = `(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`;
 /** [clave, estado, arancel, entrenador, debe una cuota] */
 const CONTRATOS = [
   ["a1", "VIGENTE", 25000, COACH, false],
-  ["a2", "POR_VENCER", 20000, COACH, false], // descuento
+  ["a2", "POR_VENCER", 16000, COACH, false], // descuento
   ["a3", "VIGENTE", 0, OTRO, false], // beca, de otro entrenador
   ["a4", "EN_PAUSA", 25000, COACH, false],
   ["a5", "VENCIDA", 25000, COACH, true], // paga tarde
@@ -44,7 +45,7 @@ const como = <T,>(sub: string, sql: string, params: unknown[] = []) =>
     await tx.query(`SET LOCAL ROLE authenticated`);
     return (await tx.query<T>(sql, params)).rows;
   });
-const ORIGINALES = { a1: 25000, a2: 20000, a3: 0, a4: 25000, a5: 25000, a6: 25000 };
+const ORIGINALES = { a1: 25000, a2: 16000, a3: 0, a4: 25000, a5: 25000, a6: 25000 };
 
 describe("aplicar_precios_vigentes", () => {
   beforeEach(async () => {
@@ -74,14 +75,14 @@ describe("aplicar_precios_vigentes", () => {
     }
   }, 60_000);
 
-  it("en la fecha sube el plan y a todos los que lo tienen, becas y descuentos incluidos; pausas y bajas no", async () => {
+  it("en la fecha sube el plan y quienes lo tienen, con el descuento en proporción; becas, pausas y bajas no", async () => {
     await cargar(27500, 3);
     expect(await correr(2)).toEqual({ planes: 0, contrataciones: 0 });
     expect([await plan(), await aranceles()]).toEqual([25000, ORIGINALES]);
 
-    expect(await correr(3)).toEqual({ planes: 1, contrataciones: 4 });
+    expect(await correr(3)).toEqual({ planes: 1, contrataciones: 3 });
     expect(await plan()).toBe(27500);
-    expect(await aranceles()).toEqual({ a1: 27500, a2: 27500, a3: 27500, a4: 25000, a5: 27500, a6: 25000 });
+    expect(await aranceles()).toEqual({ a1: 27500, a2: 17600, a3: 0, a4: 25000, a5: 27500, a6: 25000 });
     // Las cuotas ya generadas no cambian.
     expect(await filas(`SELECT 1 FROM public.cobros WHERE monto <> 25000`)).toEqual([]);
   });
@@ -89,9 +90,9 @@ describe("aplicar_precios_vigentes", () => {
   it("TRAMPA · repetir no pisa un arancel especial puesto después del aumento", async () => {
     await cargar(27500, 3);
     await correr(3);
-    await db.query(`UPDATE public.contrataciones SET precio_pactado = 0 WHERE id = $1`, [id("a3")]);
+    await db.query(`UPDATE public.contrataciones SET precio_pactado = 12000 WHERE id = $1`, [id("a1")]);
     expect(await correr(4)).toEqual({ planes: 0, contrataciones: 0 });
-    expect((await aranceles()).a3).toBe(0);
+    expect((await aranceles()).a1).toBe(12000);
   });
 
   it("TRAMPA · un precio anterior a la migración no se aplica hasta que se confirma", async () => {
@@ -106,18 +107,63 @@ describe("aplicar_precios_vigentes", () => {
     await expect(db.query(`SELECT public.programar_precio_plan($1)`, [viejo])).rejects.toThrow("ya estaba programado");
   });
 
-  it("si el proceso no corrió unos días, aplica el último y omite el intermedio", async () => {
+  it("TRAMPA · dos aumentos: ni se saltean ni se aplican dos veces, corra o no el proceso todos los días", async () => {
     await cargar(27500, 3);
     await cargar(30000, 6);
-    expect((await correr(9)).planes).toBe(1);
+    expect((await correr(9)).planes).toBe(2);
     expect(await plan()).toBe(30000);
-    expect((await filas<{ estado: string }>(`SELECT estado FROM public.planes_precios_aplicacion ORDER BY estado`)).map((x) => x.estado)).toEqual(["APLICADO", "OMITIDO"]);
+    const juntos = await aranceles();
+    expect(juntos).toMatchObject({ a1: 30000, a2: 19200, a3: 0 }); // 16.000 a 17.600 a 19.200
+    expect(await correr(9)).toEqual({ planes: 0, contrataciones: 0 });
+    expect(await aranceles()).toEqual(juntos);
   });
 
-  it("TRAMPA · si el precio baja, no le sube a quien pagaba menos", async () => {
-    await cargar(22000, 3);
+  it("confirmar tarde un precio viejo no pisa uno posterior ya aplicado", async () => {
+    const viejo = await cargar(40000, 1);
+    await db.query(`DELETE FROM public.planes_precios_aplicacion`);
+    await cargar(27500, 3);
     await correr(3);
-    expect(await aranceles()).toEqual({ a1: 22000, a2: 20000, a3: 0, a4: 25000, a5: 22000, a6: 25000 });
+    await db.query(`SELECT public.programar_precio_plan($1)`, [viejo]);
+    expect(await correr(4)).toEqual({ planes: 0, contrataciones: 0 });
+    expect(await plan()).toBe(27500);
+  });
+
+  it("si el precio baja, no le sube a nadie; y corregir un aumento devuelve los descuentos", async () => {
+    await cargar(50000, 3);
+    await correr(3);
+    expect(await aranceles()).toMatchObject({ a1: 50000, a2: 32000, a3: 0 });
+    await cargar(25000, 4);
+    await correr(4);
+    expect(await aranceles()).toEqual(ORIGINALES);
+  });
+
+  it.each([
+    [25000, 25000, 27500, 27500],
+    [16000, 20000, 25000, 20000], // el ejemplo de Gabriel
+    [16040, 20000, 20010, 16040], // el redondeo daría 16.000: un aumento no le baja a nadie
+    [0, 25000, 27500, 0],
+    [16000, 0, 27500, null],
+    [null, 25000, 27500, null],
+  ])("arancel %s con lista de %s a %s: %s", async (arancel, anterior, nuevo, esperado) => {
+    const [r] = await filas<{ r: string | null }>(`SELECT private.arancel_nuevo($1::numeric, $2::numeric, $3::numeric) AS r`, [arancel, anterior, nuevo]);
+    expect(r!.r === null ? null : Number(r!.r)).toBe(esperado);
+  });
+
+  it("un plan que era gratis no cambia aranceles, y la vista previa lo marca", async () => {
+    await db.query(`UPDATE public.planes_membresia SET precio = 0 WHERE id = $1`, [PLAN]);
+    const [v] = await como<{ r: any }>(ADMIN, `SELECT public.impacto_precio_plan($1, 27500, ${HOY} + 3) AS r`, [PLAN]);
+    expect(v!.r.cambian).toBe(0);
+    expect(v!.r.especiales.filter((e: any) => !e.calculado).map((e: any) => e.alumno)).toEqual(["Persona a2", "Persona a1", "Persona a5"]);
+    await cargar(27500, 3);
+    expect(await correr(3)).toEqual({ planes: 1, contrataciones: 0 });
+    expect(await aranceles()).toEqual(ORIGINALES);
+  });
+
+  it("sin arancel pactado se parte de su última cuota", async () => {
+    await db.query(`UPDATE public.contrataciones SET precio_pactado = NULL WHERE id = $1`, [id("a1")]);
+    await cargar(27500, 3);
+    await correr(3);
+    expect((await aranceles()).a1).toBe(27500);
   });
 
   it("deja registro por alumno del arancel anterior y el nuevo", async () => {
@@ -130,23 +176,37 @@ describe("aplicar_precios_vigentes", () => {
     );
     expect(registro.map((r) => [r.k, Number(r.antes), Number(r.despues), r.quien])).toEqual([
       ["a1", 25000, 27500, ADMIN],
-      ["a2", 20000, 27500, ADMIN],
-      ["a3", 0, 27500, ADMIN],
+      ["a2", 16000, 17600, ADMIN],
       ["a5", 25000, 27500, ADMIN],
     ]);
   });
 
-  it("la vista previa dice lo mismo que después pasa, y nombra solo a los alumnos propios", async () => {
-    const [admin] = await como<{ r: any }>(ADMIN, `SELECT public.impacto_precio_plan($1, 27500) AS r`, [PLAN]);
-    expect(admin!.r).toMatchObject({ cambian: 4, de_otros: 0, en_pausa: 1 });
-    expect(admin!.r.especiales).toEqual([{ alumno: "Persona a3", arancel: 0 }, { alumno: "Persona a2", arancel: 20000 }]);
-    const [coach] = await como<{ r: any }>(COACH, `SELECT public.impacto_precio_plan($1, 27500) AS r`, [PLAN]);
-    expect(coach!.r).toMatchObject({ cambian: 4, de_otros: 1, especiales_de_otros: 1 });
-    expect(JSON.stringify(coach!.r)).not.toContain("Persona a3");
+  it.each([["un aumento", []], ["con otro aumento programado antes", [26300]]] as const)(
+    "la vista previa da lo mismo que después aplica la base: %s",
+    async (_n, previos) => {
+      for (const [i, p] of previos.entries()) await cargar(p, 1 + i);
+      const [v] = await como<{ r: any }>(ADMIN, `SELECT public.impacto_precio_plan($1, 28100, ${HOY} + 5) AS r`, [PLAN]);
+      const antes = await aranceles();
+      await cargar(28100, 5);
+      await correr(5);
+      const despues = await aranceles();
+      expect(v!.r.cambian).toBe(Object.keys(antes).filter((k) => antes[k] !== despues[k]).length);
+      expect(v!.r.especiales.length).toBe(2);
+      for (const e of v!.r.especiales) {
+        const k = e.alumno.slice(-2);
+        expect([Number(e.arancel), Number(e.nuevo)]).toEqual([antes[k], despues[k]]);
+      }
+    },
+  );
+
+  it("un entrenador ve cuántos alumnos ajenos cambian, sin sus nombres", async () => {
+    const [v] = await como<{ r: any }>(COACH, `SELECT public.impacto_precio_plan($1, 27500, ${HOY} + 3) AS r`, [PLAN]);
+    expect(v!.r).toMatchObject({ cambian: 3, de_otros: 0, especiales_de_otros: 1, en_pausa: 1 });
+    expect(v!.r.especiales.map((e: any) => e.alumno)).toEqual(["Persona a2"]);
   });
 
   it("permisos: sin acceso financiero no ve aranceles, y nadie desde la app aplica ni confirma precios", async () => {
-    await expect(como(OTRO, `SELECT public.impacto_precio_plan($1, 27500)`, [PLAN])).rejects.toThrow("No tenés permiso");
+    await expect(como(OTRO, `SELECT public.impacto_precio_plan($1, 27500, CURRENT_DATE)`, [PLAN])).rejects.toThrow("No tenés permiso");
     await expect(como(ADMIN, `SELECT public.aplicar_precios_vigentes()`)).rejects.toThrow(/permission denied/);
     await expect(como(ADMIN, `SELECT public.programar_precio_plan($1)`, [PLAN])).rejects.toThrow(/permission denied/);
     await expect(como(ADMIN, `DELETE FROM public.planes_precios_aplicacion`)).rejects.toThrow(/permission denied/);

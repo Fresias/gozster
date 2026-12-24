@@ -1389,7 +1389,7 @@ isOneToOne: false
 { Args: { "p_antes_fecha"?: string,"p_antes_id"?: string,"p_limite"?: number }; Returns: Json
                            },
 "impacto_precio_plan":
-{ Args: { "p_plan_id": string,"p_precio": number }; Returns: Json
+{ Args: { "p_desde": string,"p_plan_id": string,"p_precio": number }; Returns: Json
                            },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
