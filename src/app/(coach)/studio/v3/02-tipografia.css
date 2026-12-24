@@ -114,28 +114,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Enlace en texto */
-.theme-studio[data-v3] .s-link {
-  color: var(--s-fg);
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  border-radius: var(--s-r-xs);
-  transition: text-decoration-color var(--s-mo-efecto-rapido);
-}
-@media (hover: hover) and (pointer: fine) {
-  .theme-studio[data-v3] .s-link:hover { text-decoration-thickness: 2px; }
-}
-
-/* Texto que no debe partirse ni desbordar */
-.theme-studio[data-v3] .s-corta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
 /* Tecla */
 .theme-studio[data-v3] .s-kbd {
   display: inline-flex;

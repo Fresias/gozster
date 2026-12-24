@@ -10,7 +10,7 @@ import {
 describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonomía Táctil (Issue #43 / GOZS-27)", () => {
   const criticalAlertsPath = path.resolve(
     __dirname,
-    "../components/coach/critical-alerts-inbox.tsx"
+    "../components/coach/para-revisar-hoy.tsx"
   );
   const retentionCardsPath = path.resolve(
     __dirname,
@@ -125,25 +125,13 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   });
 
   // ==========================================================================
-  // 3. BANDEJA DE ALERTAS CRÍTICAS COMPACTA (EXCLUSIVA DOLOR ARTICULAR)
+  // 3. ALERTAS DE «PARA REVISAR HOY» (EXCLUSIVA DOLOR ARTICULAR)
   // ==========================================================================
-  describe("3. Bandeja de Alertas Críticas Compacta", () => {
+  describe("3. Alertas de dolor en «Para revisar hoy»", () => {
     it("filtra estrictamente alertas de dolor articular (DOLOR)", () => {
       expect(alertsContent).toContain('type === "DOLOR"');
       expect(alertsDataContent).toContain('.eq("pain_reported", true)');
       expect(alertsContent).not.toContain("VIDEO_FORM_CHECK");
-    });
-
-    it("posee un layout compacto de alta densidad con ancho contenido sin espacios vacíos muertos", () => {
-      expect(alertsContent).toContain("xl:absolute xl:inset-x-0 xl:top-0 xl:max-h-full flex flex-col");
-      expect(alertsContent).toContain("onQuickSwap");
-    });
-
-    it("arranca colapsada, con título corto y header como botón accesible sin pulso", () => {
-      expect(alertsContent).toContain("React.useState(false)");
-      expect(alertsContent).toContain("Bandeja de alertas críticas");
-      expect(alertsContent).toContain("aria-expanded={isExpanded}");
-      expect(alertsContent).toContain("w-full min-h-12 flex items-center justify-between");
     });
 
     it("no ofrece el selector Cuadro INDEC / Tarjetas: la tabla es la única vista", () => {

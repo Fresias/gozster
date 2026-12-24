@@ -64,7 +64,7 @@ import { RankingFuncional } from "@/components/coach/ranking-funcional";
 import { cargarDatosCobros } from "@/components/coach/secciones/cobros-studio";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import { StudioDatosProvider } from "@/components/coach/studio-datos";
-import { AgendaStudio } from "@/components/coach/studio-secciones";
+import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
 import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 import { useCobrosStore } from "@/store/use-cobros-store";

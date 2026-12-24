@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@/lib/utils";
 import { ChevronDown } from "./icons-iniciales";
 
 export interface CollapsibleProps
@@ -52,7 +51,7 @@ export const Collapsible = React.forwardRef<HTMLDivElement, CollapsibleProps>(
     };
 
     return (
-      <div ref={ref} data-testid={dataTestId} className={cn("s-colapsa", className)} {...props}>
+      <div ref={ref} data-testid={dataTestId} className={className} {...props}>
         <button
           type="button"
           id={triggerId}

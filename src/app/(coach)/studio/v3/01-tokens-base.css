@@ -74,13 +74,10 @@
   --s-graf-3: #6A4CE2;
   --s-graf-4: #D94F93;
   --s-graf-otros: #A1A1AA;
-  --s-graf-grilla: #E4E4E7;
-  --s-graf-eje: #A1A1AA;
 
   /* ── Capas de estado (= athlete) ── */
   --s-capa-hover: 0.08;
   --s-capa-press: 0.1;
-  --s-capa-sel: 0.12;
   --s-deshabilitado: 0.38;
 
   /* ── Forma (= --md-sys-shape-corner-*) ── */
@@ -92,13 +89,9 @@
   --s-r-boton-press: 8px;     /* athlete 12 px en 52–56 de alto; 8 en 36 mantiene la proporción */
 
   /* ── Elevación (= --a-elev-*) ── */
-  --s-elev-0: 0 0 0 0 transparent;
   --s-elev-1: 0 1px 2px rgba(9, 9, 11, 0.06), 0 1px 3px 1px rgba(9, 9, 11, 0.04);
   --s-elev-2: 0 1px 2px rgba(9, 9, 11, 0.08), 0 3px 8px 2px rgba(9, 9, 11, 0.08);
   --s-elev-3: 0 6px 14px 4px rgba(9, 9, 11, 0.1), 0 2px 4px rgba(9, 9, 11, 0.12);
-
-  /* ── Espaciado ── */
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-12: 48px;
 
   /* ── Altos de control (mouse). Con dedo, todos 48. ── */
   --s-h-sm: 32px;
@@ -138,7 +131,6 @@
   --s-d-menu-sale: calc(150 * var(--s-t));           /* menú y popover */
   --s-mo-entra: calc(500 * var(--s-t)) var(--s-ease-entra);   /* = --a-mo-entra */
   --s-mo-sale: var(--s-d-sale) var(--s-ease-sale);            /* = --a-mo-sale */
-  --s-mo-menu-entra: calc(200 * var(--s-t)) var(--s-ease-entra);
   --s-mo-menu-sale: var(--s-d-menu-sale) var(--s-ease-sale);
   --s-mo-pagina: calc(500 * var(--s-t)) var(--s-ease-entra);  /* = --a-mo-pantalla */
   --s-mo-cascada: calc(40 * var(--s-t));                      /* = --a-mo-cascada */
@@ -147,18 +139,13 @@
   --s-d-capa: 100ms;            /* capa de estado: hover y presionado · no escala */
   --s-d-presion: 120ms;         /* = --a-mo-press · la forma cede al presionar · no escala */
   --s-d-sacude: calc(300 * var(--s-t));   /* error de validación */
-  --s-d-traza: calc(650 * var(--s-t));    /* línea de gráfico que se dibuja */
   --s-d-destaca: 1600ms;        /* fila recién creada · no escala */
   --s-d-gira: 700ms;            /* anillo de espera: una vuelta · no escala */
   --s-d-brillo: 1600ms;         /* esqueleto: una pasada · no escala */
   --s-ret-contenido: calc(80 * var(--s-t));     /* contenido de un colapsable */
-  --s-ret-traza: calc(100 * var(--s-t));
   --s-ret-icono-aviso: calc(160 * var(--s-t));
-  --s-ret-fab: calc(240 * var(--s-t));          /* el botón flotante entra después de la página */
   --s-ret-destaca: calc(300 * var(--s-t));
-  --s-ret-puntos: calc(350 * var(--s-t));       /* puntos de un gráfico, después de la línea */
   --s-ret-tip: 400ms;           /* espera antes de mostrar un tooltip · no escala */
-  --s-mo-cascada-barras: calc(30 * var(--s-t)); /* paso entre barras de un gráfico */
   --s-mo-eje: 24px;                                  /* athlete min(96px, 25vw); en escritorio el recorrido es corto */
 
   /* ── Puente con los tokens de shadcn (hsl sin función) ──
@@ -263,8 +250,6 @@
   --s-graf-3: #9887EF;
   --s-graf-4: #E24D8B;
   --s-graf-otros: #71717A;
-  --s-graf-grilla: #27272A;
-  --s-graf-eje: #52525B;
   --s-elev-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
   --s-elev-2: 0 1px 3px rgba(0, 0, 0, 0.55), 0 4px 10px 3px rgba(0, 0, 0, 0.35);
   --s-elev-3: 0 8px 18px 6px rgba(0, 0, 0, 0.45), 0 3px 6px rgba(0, 0, 0, 0.5);
@@ -375,7 +360,6 @@ body:has(.theme-studio[data-v3]) {
 .theme-studio[data-v3] .s-ic-24 { width: 24px; height: 24px; }
 
 /* Utilidades de color por rol (para texto e íconos sueltos) */
-.theme-studio[data-v3] .s-c-2 { color: var(--s-fg-2); }
 .theme-studio[data-v3] .s-c-3 { color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-c-ok { color: var(--s-ok-fg); }
 .theme-studio[data-v3] .s-c-aviso { color: var(--s-aviso-fg); }

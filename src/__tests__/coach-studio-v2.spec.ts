@@ -80,7 +80,7 @@ export function evaluateActividadSemaphore(
 describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => {
   const criticalAlertsPath = path.resolve(
     __dirname,
-    "../components/coach/critical-alerts-inbox.tsx"
+    "../components/coach/para-revisar-hoy.tsx"
   );
   const retentionCardsPath = path.resolve(
     __dirname,

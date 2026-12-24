@@ -115,7 +115,6 @@ export function ConfirmDialog({
         layout="sections"
         size="sm"
         fullOnMobile={fullOnMobile}
-        className="s-confirma"
       >
         <DialogHeader>
           <div

@@ -69,7 +69,6 @@
 .theme-studio[data-v3] .s-nav:active::after { opacity: var(--s-capa-press); }
 .theme-studio[data-v3] .s-nav[aria-current="page"] { color: var(--s-on-primary); font-weight: 600; }
 .theme-studio[data-v3] .s-nav[aria-current="page"]::before { opacity: 1; transform: scaleX(1); }
-.theme-studio[data-v3] .s-nav__txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--s-mo-efecto); }
 .theme-studio[data-v3] .s-nav__n { font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; opacity: 0.72; transition: opacity var(--s-mo-efecto); }
 .theme-studio[data-v3] .s-nav > .s-ic { transition: transform var(--s-mo-espacial-rapido); }
 .theme-studio[data-v3] .s-nav[aria-current="page"] > .s-ic { animation: s-pop var(--s-mo-espacial-rapido); }
@@ -93,12 +92,11 @@
   .theme-studio[data-v3] .s-nav { padding: 0 13px; }
 }
 /* Solo íconos; los textos se funden, no saltan */
-.theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav__txt,
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav__n,
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__rotulo,
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__nombre { opacity: 0; pointer-events: none; }
 @media (max-width: 1023px) {
-  .theme-studio[data-v3] .s-nav__txt, .theme-studio[data-v3] .s-nav__n,
+  .theme-studio[data-v3] .s-nav__n,
   .theme-studio[data-v3] .s-lado__rotulo, .theme-studio[data-v3] .s-lado__nombre { opacity: 0; pointer-events: none; }
 }
 
@@ -156,30 +154,6 @@
 .theme-studio[data-v3] .s-abajo__item[aria-current="page"] .s-abajo__pastilla { color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-abajo__item[aria-current="page"] .s-abajo__pastilla::before { opacity: 1; transform: scaleX(1); }
 .theme-studio[data-v3] .s-abajo__item:active .s-abajo__pastilla { transform: scale(0.94); }
-
-/* Punto de novedad sobre un ícono */
-.theme-studio[data-v3] .s-punto {
-  position: absolute; top: -2px; right: -2px;
-  min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
-  display: grid; place-items: center;
-  background: var(--s-error); color: var(--s-error-on);
-  font-size: 0.75rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 2px var(--s-bg);
-  animation: s-pop var(--s-mo-espacial-rapido);
-}
-
-/* Botón flotante (chat) */
-.theme-studio[data-v3] .s-fab {
-  position: fixed; right: 24px; bottom: 24px; z-index: 45;
-  display: grid; place-items: center; width: 56px; height: 56px;
-  border: 0; border-radius: 50%;
-  background: var(--s-primary); color: var(--s-on-primary);
-  box-shadow: var(--s-elev-3); cursor: pointer;
-  transition: transform var(--s-mo-espacial-rapido), border-radius var(--s-mo-espacial-rapido);
-  animation: s-fab-entra var(--s-mo-espacial) var(--s-ret-fab) backwards;
-}
-.theme-studio[data-v3] .s-fab:active { transform: scale(0.92); border-radius: 18px; transition-duration: var(--s-d-presion); }
-@media (max-width: 767px) { .theme-studio[data-v3] .s-fab { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); } }
 
 /* ───────── Fase 2 · integración con studio-shell.tsx ─────────
    Lo de arriba es la hoja de referencia tal cual. Esto agrega lo que el armazón real necesita

@@ -61,7 +61,7 @@ vi.mock("next/navigation", () => ({
 
 import { render } from "@/test-utils/no-demo-literals";
 import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
-import { AgendaStudio } from "@/components/coach/studio-secciones";
+import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import { diasDeLaSemana, diasDelMes, rangoDeClavesAgenda, rangoInicialAgenda } from "@/lib/clases";
 import { limpiarCacheFeriados } from "@/lib/feriados";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
