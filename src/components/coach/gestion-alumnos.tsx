@@ -32,8 +32,11 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import type { Perfil } from "@/types/database.types";
 
-const InviteStudentModal = dynamic(() =>
-  import("@/components/coach/invite-student-modal").then((m) => m.InviteStudentModal),
+// `loading: () => null`: sin eso la primera apertura suspende hasta el límite de la sección y Alumnos entero
+// pasa al esqueleto mientras baja la ventana (GOZS-1444, igual que `inicio/diferidos.tsx`).
+const InviteStudentModal = dynamic(
+  () => import("@/components/coach/invite-student-modal").then((m) => m.InviteStudentModal),
+  { loading: () => null },
 );
 
 /**

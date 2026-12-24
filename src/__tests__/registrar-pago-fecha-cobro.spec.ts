@@ -99,6 +99,17 @@ describe("registrar_pago guarda la fecha de cobro", () => {
     expect(await pago(id)).toEqual([]);
   });
 
+  it("TRAMPA: rechaza una fecha de hace más de un año (un año mal tipeado) y no registra nada", async () => {
+    const id = await cuota();
+    await expect(pagarConFecha(COACH, id, "0026-12-20")).rejects.toThrow(/hace más de un año/);
+    await expect(pagarConFecha(COACH, id, await dia(-400))).rejects.toThrow(/hace más de un año/);
+    expect(await pago(id)).toEqual([]);
+    // Dentro del año sigue entrando.
+    const fecha = await dia(-300);
+    await pagarConFecha(COACH, id, fecha);
+    expect(await pago(id)).toMatchObject([{ d: fecha, hora: "12:00" }]);
+  });
+
   it("la variante con fecha no abre permisos: otro entrenador y anon siguen afuera", async () => {
     const id = await cuota();
     await expect(pagarConFecha(OTRO, id, await dia(-1))).rejects.toThrow(/No autorizado/);

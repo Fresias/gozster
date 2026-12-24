@@ -118,6 +118,20 @@ describe("aplicar_precios_vigentes", () => {
     expect(await aranceles()).toEqual(juntos);
   });
 
+  it.each([
+    ["primero la fecha lejana y después se adelanta", [6, 3]],
+    ["primero la fecha cercana", [3, 6]],
+  ] as const)("TRAMPA · el mismo precio cargado en dos fechas sube una sola vez (%s)", async (_caso, dias) => {
+    for (const d of dias) await cargar(30000, d);
+    expect(await correr(3)).toEqual({ planes: 1, contrataciones: 5 });
+    const subidos = await aranceles();
+    expect(subidos).toEqual({ a1: 30000, a2: 19200, a3: 0, a4: 30000, a5: 30000, a6: 30000 });
+
+    // La segunda fecha llega con el plan ya en ese precio: no hay nada que subir.
+    expect(await correr(6)).toEqual({ planes: 1, contrataciones: 0 });
+    expect([await plan(), await aranceles()]).toEqual([30000, subidos]);
+  });
+
   it("confirmar tarde un precio viejo no pisa uno posterior ya aplicado", async () => {
     const viejo = await cargar(40000, 1);
     await db.query(`DELETE FROM public.planes_precios_aplicacion`);

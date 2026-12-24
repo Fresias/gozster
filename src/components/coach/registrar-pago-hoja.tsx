@@ -118,14 +118,18 @@ export function RegistrarPagoHoja({
   const montoConError = !montoValido && !sinCuota;
   const hoy = claveDia(new Date());
   const fechaFutura = fecha > hoy;
-  const fechaValida = !conFecha || (fecha !== "" && !fechaFutura);
+  // Mismo piso que la base: un año. Un año mal tipeado dejaba el pago fuera de todos los totales.
+  const haceUnAnio = `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4)}`;
+  const fechaMuyVieja = fecha !== "" && fecha < haceUnAnio;
+  const fechaValida = !conFecha || (fecha !== "" && !fechaFutura && !fechaMuyVieja);
   const montoLista = pago?.montoLista ?? pago?.monto ?? 0;
   const descuento = monto !== "" && monto > 0 ? montoLista - monto : 0;
 
   const enviar = (e: React.FormEvent) => {
     e.preventDefault();
     if (guardando || sinCuota || !montoValido || !fechaValida) return;
-    onConfirmar({ monto: Number(monto), medio, fecha, nota: nota.trim() || undefined });
+    // Sin el campo a la vista el pago es de hoy, aunque la hoja haya quedado abierta de un día para el otro.
+    onConfirmar({ monto: Number(monto), medio, fecha: conFecha ? fecha : hoy, nota: nota.trim() || undefined });
   };
 
   return (
@@ -219,6 +223,7 @@ export function RegistrarPagoHoja({
                         id="input-pago-fecha"
                         type="date"
                         required
+                        min={haceUnAnio}
                         max={hoy}
                         value={fecha}
                         onChange={(e) => setFecha(e.target.value)}
@@ -229,7 +234,11 @@ export function RegistrarPagoHoja({
                       />
                       {!fechaValida && (
                         <ErrorCampo id="error-pago-fecha">
-                          {fechaFutura ? "La fecha de cobro no puede ser futura" : "Elegí la fecha de cobro"}
+                          {fechaFutura
+                            ? "La fecha de cobro no puede ser futura"
+                            : fechaMuyVieja
+                              ? "La fecha de cobro no puede ser de hace más de un año"
+                              : "Elegí la fecha de cobro"}
                         </ErrorCampo>
                       )}
                     </>
