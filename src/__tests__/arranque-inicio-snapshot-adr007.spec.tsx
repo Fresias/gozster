@@ -78,7 +78,7 @@ import {
   precargarSupabaseDiferido,
 } from "@/__tests__/helpers/supabase-diferido";
 import { StudioLocalFirstProvider } from "@/components/coach/studio-local-first-provider";
-import { InicioStudio } from "@/components/coach/studio-secciones";
+import { InicioStudio } from "@/components/coach/secciones/inicio-studio";
 import { ChatSincronizacion } from "@/components/coach/chat-sincronizacion";
 import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import { reiniciarArranqueStudio } from "@/lib/arranque-studio";

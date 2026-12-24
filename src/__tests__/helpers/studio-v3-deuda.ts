@@ -93,7 +93,6 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/studio-local-first-provider.tsx": "L01",
   "src/components/coach/studio-sw-shell.tsx": "L01",
   "src/components/coach/studio-datos.tsx": "L01",
-  "src/components/coach/studio-secciones.tsx": "L01",
   "src/components/coach/secciones/*": "L01",
   // Etapa 2 de consolidación: error de sección y final de lista, compartidos.
   "src/components/coach/error-seccion.tsx": "L01",
@@ -115,12 +114,10 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/para-revisar-hoy.tsx": "L02",
   "src/components/coach/clases-hoy-atajos-chat.tsx": "L02",
   "src/components/coach/adherencia-card.tsx": "L02",
-  "src/components/coach/student-card.tsx": "L02",
   // Etapa 4: confirmaciones y descarte comunes a todas las ventanas de Studio.
   "src/components/coach/confirmaciones.tsx": "L01",
   // Etapa 4: el canal único de avisos pasajeros.
   "src/components/coach/avisos-studio.tsx": "L01",
-  "src/components/coach/critical-alerts-inbox.tsx": "L02",
   "src/components/coach/retention-kpi-cards.tsx": "L02",
   // L03 · ficha (cuerpo)
   "src/components/coach/student-detail.tsx": "L03",
@@ -174,11 +171,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/ranking-movil.tsx": "L09",
   "src/components/coach/coach-dashboard-view.tsx": "L09",
   "src/components/coach/progressive-overload-feed.tsx": "L09",
-  "src/components/coach/studio-sankey-view.tsx": "L09",
   // Etapa 2: Ingresos es una vista de Cobros.
   "src/components/coach/ingresos-panel.tsx": "L09",
   "src/components/coach/cobros-vistas.tsx": "L09",
-  "src/components/coach/studio-sankey-modal.tsx": "L09",
   "src/components/coach/documentacion/documentacion-view.tsx": "L09",
   "src/components/coach/auditoria-cambios-panel.tsx": "L09",
   "src/components/coach/auditoria-historial.tsx": "L09",
@@ -230,10 +225,13 @@ export function archivosStudio(root = process.cwd()): string[] {
   return out.sort();
 }
 
-/** Quita comentarios de bloque, de JSX y de línea para no contar ejemplos ni notas. */
+/**
+ * Quita comentarios de bloque, de JSX y de línea para no contar ejemplos ni notas. El de JSX termina en su propio
+ * cierre: si no, `{ /** nota` de una interfaz se comía todo el código hasta el próximo comentario de JSX.
+ */
 export function sinComentarios(src: string): string {
   return src
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\{\s*\/\*(?:(?!\*\/)[\s\S])*\*\/\s*\}/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[\s;{}(),])\/\/[^\n]*/g, "$1");
 }
@@ -338,6 +336,64 @@ export function clasesDeTextoInexistentes(css: string, root = process.cwd()): st
     const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
     for (const c of new Set(src.match(/(?<![\w-])s-t-[a-z0-9-]+/g) ?? [])) if (!definidas.has(c)) out.push(`${a} · ${c}`);
   }
+  return out;
+}
+
+/**
+ * Etapa 7 · ninguna clase `s-*` sin regla ni regla sin uso. Cuenta como uso cualquier literal de `src/` (la galería
+ * incluida, las pruebas no) y las clases que una hoja pone con `view-transition-class`. Un selector (`.s-…` en un
+ * `querySelector` o en la hoja del vidrio) no es un uso.
+ */
+export const CLASE_SIN_REGLA_PERMITIDA: Readonly<Record<string, string>> = {
+  "s-vt-agenda-panel": "es el `name` de una `ViewTransition` (class-agenda.tsx), no una clase",
+};
+
+/** Prefijos que se completan con `${…}`: no se pueden comprobar, así que cada uno lleva su motivo. */
+export const CLASE_ARMADA_PERMITIDA: Readonly<Record<string, string>> = {
+  "s-vt-ficha-": "arma el `view-transition-name` de cada bloque de la ficha (student-detail.tsx), no una clase",
+};
+
+export interface UsoDeClases {
+  /** Clase usada en el código que ninguna hoja define, con los archivos que la usan. */
+  sinRegla: Record<string, string[]>;
+  /** Clase definida en las hojas de `v3/` que nadie usa. */
+  sinUso: string[];
+  /** Prefijos completados con una plantilla (`s-btn--${x}`) que no son una clase entera. */
+  armadas: Record<string, string[]>;
+}
+
+/** Cruza las clases `s-*` de un juego de hojas con las que escribe un juego de fuentes (`archivo → texto`). */
+export function cruzarClases(css: string, fuentes: ReadonlyMap<string, string>): UsoDeClases {
+  const hojas = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const definidas = new Set([...hojas.matchAll(/\.(s-[\w-]+)/g)].map((m) => m[1]!));
+  const usadas = new Set([...hojas.matchAll(/view-transition-class:([^;}]+)/g)].flatMap((m) => m[1]!.match(/s-[\w-]+/g) ?? []));
+  const sinRegla: Record<string, string[]> = {};
+  const armadas: Record<string, string[]> = {};
+  for (const [archivo, src] of fuentes) {
+    for (const [, clase, plantilla] of sinComentarios(src).matchAll(/(?<![\w.-])(s-[a-z0-9][\w-]*)(\$\{)?/g)) {
+      usadas.add(clase!);
+      if (definidas.has(clase!)) continue;
+      const donde = ((plantilla ? armadas : sinRegla)[clase!] ??= []);
+      if (!donde.includes(archivo)) donde.push(archivo);
+    }
+  }
+  return { sinRegla, sinUso: [...definidas].filter((c) => !usadas.has(c)).sort(), armadas };
+}
+
+/** Fuentes de `src/` que pueden escribir una clase: todo `.ts` y `.tsx` menos las pruebas. */
+export function fuentesConClases(root = process.cwd()): Map<string, string> {
+  const out = new Map<string, string>();
+  const entrar = (dir: string): void => {
+    for (const e of fs.readdirSync(path.resolve(root, dir), { withFileTypes: true })) {
+      const rel = path.posix.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== "__tests__" && e.name !== "test-utils") entrar(rel);
+      } else if (/\.tsx?$/.test(e.name) && !/\.(?:spec|test|d)\.tsx?$/.test(e.name)) {
+        out.set(rel, fs.readFileSync(path.resolve(root, rel), "utf8"));
+      }
+    }
+  };
+  entrar("src");
   return out;
 }
 

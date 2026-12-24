@@ -34,11 +34,6 @@
 @keyframes s-toast-entra { from { opacity: 0; transform: translateY(28px) scale(0.88); } 30% { opacity: 1; } }
 @keyframes s-toast-sale { to { opacity: 0; transform: translateY(12px) scale(0.96); } }
 @keyframes s-nav-entra { from { transform: translateY(100%); } }
-@keyframes s-fab-entra { from { opacity: 0; transform: scale(0.4) rotate(-20deg); } }
-
-@keyframes s-crece-y { from { transform: scaleY(0); } }
-@keyframes s-crece-x { from { transform: scaleX(0); } }
-@keyframes s-traza { to { stroke-dashoffset: 0; } }
 
 @keyframes s-item-entra { from { opacity: 0; transform: translateY(-8px) scale(0.98); } 40% { opacity: 1; } }
 @keyframes s-item-sale { to { opacity: 0; transform: translateX(24px); } }
@@ -98,8 +93,6 @@
   transition-duration: var(--s-d-presion);
 }
 .theme-studio[data-v3] [data-destino="true"] { outline: 2px dashed var(--s-fg); outline-offset: 2px; background: var(--s-sel-soft); }
-.theme-studio[data-v3] .s-hueco { border: 2px dashed var(--s-line-control); border-radius: var(--s-r-md); background: var(--s-surface-2); }
-.theme-studio[data-v3] .s-agarre { color: var(--s-fg-3); cursor: grab; }
 
 /* M21 · Contenido que cambia dentro del mismo contenedor (panel de detalle, vista previa, panel de pestaña).
    Se pone la clase (o se cambia la `key`) al cambiar la selección. Solo opacidad: no mueve nada. */

@@ -224,21 +224,19 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
     });
   });
 
-  describe("4. Coach Studio: CriticalAlertsInbox y Ciclo de Vida de Alertas", () => {
-    const alertsInboxContent = readSource("../components/coach/critical-alerts-inbox.tsx");
+  describe("4. Coach Studio: «Para revisar hoy», ficha y ciclo de vida de alertas", () => {
+    const bandeja = readSource("../components/coach/para-revisar-hoy.tsx");
+    const painSection = readSource("../components/coach/student-pain-alerts.tsx");
 
     it("soporta los 3 estados del ciclo de vida (PENDIENTE, ATENDIDO, CERRADO)", () => {
-      expect(alertsInboxContent).toContain('"PENDIENTE"');
-      expect(alertsInboxContent).toContain('"ATENDIDO"');
-      expect(alertsInboxContent).toContain('"CERRADO"');
+      expect(painSection).toContain('"PENDIENTE"');
+      expect(painSection).toContain('"ATENDIDO"');
+      expect(painSection).toContain('"CERRADO"');
     });
 
-    it("la bandeja lista solo alertas pendientes sin pestañas de filtrado", () => {
-      expect(alertsInboxContent).not.toContain("filter-tab-pendientes");
-      expect(alertsInboxContent).toContain('return estado === "PENDIENTE" && a.type === "DOLOR";');
+    it("la bandeja lista solo alertas pendientes", () => {
+      expect(bandeja).toContain('a.type === "DOLOR" && (demoEstados[a.id] || a.estado || "PENDIENTE") === "PENDIENTE"');
     });
-
-    const painSection = readSource("../components/coach/student-pain-alerts.tsx");
 
     it("la ficha del alumno muestra Síntomas de alarma en las alertas con red flag", () => {
       expect(painSection).toContain("Síntomas de alarma");

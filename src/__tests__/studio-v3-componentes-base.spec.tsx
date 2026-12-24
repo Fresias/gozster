@@ -601,7 +601,7 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
       expect(atributo(ventana, "aria-labelledby")).toBeTruthy();
       expect(atributo(ventana, "aria-describedby")).toBeTruthy();
       expect(atributo(tag, "role")).toBeNull();
-      expect(clases(tag)).toEqual(expect.arrayContaining(["s-confirma", "s-dialogo--chico"]));
+      expect(clases(tag)).toEqual(expect.arrayContaining(["s-dialogo--chico"]));
 
       const tituloId = atributo(ventana, "aria-labelledby");
       const descId = atributo(ventana, "aria-describedby");
@@ -876,7 +876,7 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
           <p>Plan: Rutina online</p>
         </Collapsible>,
       );
-      expect(clases(etiqueta(markup, "seccion"))).toEqual(["s-colapsa"]);
+      expect(atributo(etiqueta(markup, "seccion"), "class")).toBeNull();
       const boton = etiqueta(markup, "seccion-disparador");
       const panel = etiqueta(markup, "seccion-panel");
       expect(boton.startsWith("<button")).toBe(true);
@@ -995,8 +995,7 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
       expect(usadas.size).toBeGreaterThan(40);
       const faltan = [...usadas].filter((clase) => {
         const escapada = clase.replace(/[-]/g, "\\-");
-        // La clase como tal, o como bloque de sus elementos (`s-colapsa` → `.s-colapsa__btn`).
-        return !new RegExp(`\\.${escapada}(?:__|(?![\\w-]))`).test(hojas);
+        return !new RegExp(`\\.${escapada}(?![\\w-])`).test(hojas);
       });
       expect(faltan).toEqual([]);
     });

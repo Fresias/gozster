@@ -153,10 +153,6 @@ const ClasesHoyAtajosChat = dynamic(
       ),
   },
 );
-const StudioSankeyModal = dynamic(() =>
-  import("@/components/coach/studio-sankey-modal").then((m) => m.StudioSankeyModal),
-  { loading: () => null },
-);
 
 /** "Jueves 3 de diciembre" en hora del gimnasio: el SSR y el navegador escriben lo mismo (GOZS-1095, A2). */
 export function formatearFechaSaludo(now: Date): string {
@@ -164,13 +160,6 @@ export function formatearFechaSaludo(now: Date): string {
 }
 
 const SIN_ESTANCADOS: AlumnoEstancado[] = [];
-
-// Contract strings for studio-layout-testeo:
-// grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]
-// className="xl:col-span-2"
-// relative self-stretch
-// hasPendingAlerts ? "xl:col-start-1" : "xl:col-span-2"
-// hasPendingAlerts && (
 
 interface PropsCoachStudioView {
   coachName?: string | null;
@@ -498,7 +487,6 @@ function CoachStudioViewContenido({
   }, [idAlumnoUrl, setHistoricalLoadsOpen]);
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);
-  const [isSankeyModalOpen, setIsSankeyModalOpen] = React.useState(false);
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
   // GOZS-1497: además de las genéricas, mis plantillas y las rutinas de mis otros alumnos (RLS ya acota `planes`).
   const datosRutinasAsignables = React.useMemo(
@@ -1625,14 +1613,6 @@ function CoachStudioViewContenido({
             const found = alumnos.find((a) => a.id === id);
             if (found) setPreviewAlumno(found);
           }}
-        />
-      )}
-
-      {/* Modal de Diagrama de Sankey (GOZS-349) */}
-      {!isLiveInicio && isSankeyModalOpen && (
-        <StudioSankeyModal
-          isOpen={isSankeyModalOpen}
-          onClose={() => setIsSankeyModalOpen(false)}
         />
       )}
 

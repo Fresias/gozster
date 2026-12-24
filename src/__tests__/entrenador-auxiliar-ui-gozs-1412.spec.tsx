@@ -2,7 +2,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
-import { StudioSankeyView } from "@/components/coach/studio-sankey-view";
+import { IngresosPanel } from "@/components/coach/ingresos-panel";
 import { InviteStudentModal } from "@/components/coach/invite-student-modal";
 import { mapearRpcAKpis, puedeVerMontos } from "@/lib/kpis-negocio";
 
@@ -97,7 +97,7 @@ describe("GOZS-1412: montos del negocio para el entrenador auxiliar", () => {
   describe("Ingresos · flujo de facturación", () => {
     it("sin permiso: cada monto como *** y ningún número de dinero en el DOM", () => {
       const html = renderToStaticMarkup(
-        <StudioSankeyView kpis={mapearRpcAKpis(FILA_SIN_PERMISO, "nov", "ENTRENADOR")} isLiveMode={true} />,
+        <IngresosPanel kpis={mapearRpcAKpis(FILA_SIN_PERMISO, "nov", "ENTRENADOR")} detalle={{ ingresos: null, cuotas: [] }} />,
       );
       expect(html).toContain('data-testid="sankey-kpi-cobrado"');
       expect(html).toContain("***");
@@ -106,7 +106,7 @@ describe("GOZS-1412: montos del negocio para el entrenador auxiliar", () => {
 
     it("con permiso: muestra los montos reales", () => {
       const html = renderToStaticMarkup(
-        <StudioSankeyView kpis={mapearRpcAKpis(FILA_CON_MONTOS, "nov", "ENTRENADOR")} isLiveMode={true} />,
+        <IngresosPanel kpis={mapearRpcAKpis(FILA_CON_MONTOS, "nov", "ENTRENADOR")} detalle={{ ingresos: null, cuotas: [] }} />,
       );
       expect(html).toContain("812.347");
       expect(html).not.toContain("***");

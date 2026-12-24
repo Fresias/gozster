@@ -1,11 +1,7 @@
 import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
-import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
-import { renderToString } from "react-dom/server";
 import { describe, expect, it, beforeEach } from "vitest";
-import { StudioSankeyView } from "@/components/coach/studio-sankey-view";
-import { CANONICAL_SANKEY_DATA } from "@/components/coach/studio-sankey-modal";
 import {
   generarDemoClasesSemana,
   generarDemoReservasIniciales,
@@ -25,7 +21,7 @@ const classAgendaCode = fs.readFileSync(
   "utf-8"
 );
 
-describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista Dedicada Sankey reui.io", () => {
+describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista Dedicada de Ingresos", () => {
   beforeEach(() => {
     seedClasesStore();
   });
@@ -80,7 +76,7 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
     });
   });
 
-  describe("B. Verificación de Vista Dedicada /studio/ingresos y Diagrama Sankey reui.io (GOZS-355)", () => {
+  describe("B. Verificación de Vista Dedicada /studio/ingresos (GOZS-355)", () => {
     it("GIVEN la ruta /studio/ingresos/page.tsx WHEN se inspecciona THEN es Server Component sin datos del usuario que renderiza la vista Ingresos de Cobros", () => {
       // GOZS-1444: sin `force-dynamic` (cacheComponents). La página no lee sesión ni base: los KPIs los
       // pide el navegador, así que su armazón prerenderizado no trae datos de nadie.
@@ -98,59 +94,6 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
       // GOZS-1572: `push` del router llega como `navegar`.
       expect(coachStudioViewCode).toContain('navegar("/studio/ingresos")');
       expect(coachStudioViewCode).toContain("onIngresosClick");
-    });
-
-    it("GIVEN el componente StudioSankeyView WHEN se renderiza THEN exhibe la franja superior de 4 KPIs ejecutivos estilo reui.io", () => {
-      const html = renderToString(React.createElement(StudioSankeyView, { initialData: CANONICAL_SANKEY_DATA }));
-      const clean = html.replace(/<!-- -->/g, "").replace(/[\u00a0\s]+/g, " ");
-      expect(html).toContain('data-testid="studio-sankey-view"');
-      expect(html).toContain('data-testid="sankey-metrics-strip"');
-
-      // 1. Facturación Potencial: $100.000
-      expect(html).toContain("Facturación potencial");
-      expect(clean).toMatch(/\$100[.,]000/);
-
-      // 2. Cobranza Efectiva: $80.000 (80.0%)
-      expect(html).toContain("Cobranza efectiva");
-      expect(clean).toMatch(/\$80[.,]000/);
-      expect(clean).toContain("80 %");
-
-      // 3. Por Cobrar / Deuda: $20.000 (20.0%)
-      expect(html).toContain("Por cobrar");
-      expect(clean).toMatch(/\$20[.,]000/);
-      expect(clean).toContain("20 %");
-
-      // 4. Mix Canales: 80% Presencial / 20% Online
-      expect(html).toContain("Canales");
-      expect(clean).toMatch(/80\s*%\s*Presencial/);
-    });
-
-    it("GIVEN el componente StudioSankeyView WHEN se renderiza THEN exhibe la barra de filtros interactiva con bullets de color y texto guía", () => {
-      const html = renderToString(React.createElement(StudioSankeyView, { initialData: CANONICAL_SANKEY_DATA }));
-      const clean = html.replace(/<!-- -->/g, "").replace(/[\u00a0\s]+/g, " ");
-      expect(html).toContain('data-testid="sankey-filter-bar"');
-      expect(html).toContain("Todos");
-      expect(clean).toMatch(/Cobrado\s*\(\$80[.,]000\)/);
-      expect(clean).toMatch(/Por cobrar\s*\(\$20[.,]000\)/);
-      expect(clean).toMatch(/Presencial\s*\(\$80[.,]000\)/);
-      expect(clean).toMatch(/Online\s*\(\$20[.,]000\)/);
-      expect(html).toContain("Hacé clic en un nodo o cinta para trazar su flujo");
-    });
-
-    it("GIVEN el lienzo SVG de Sankey WHEN se renderiza THEN dibuja los nodos principales y ribbons Bézier sin duplicar tarjetas de texto inferiores", () => {
-      const html = renderToString(React.createElement(StudioSankeyView, { initialData: CANONICAL_SANKEY_DATA }));
-      expect(html).toContain('data-testid="sankey-node-presencial"');
-      expect(html).toContain('data-testid="sankey-node-online"');
-      expect(html).toContain('data-testid="sankey-node-potencial"');
-      expect(html).toContain('data-testid="sankey-node-cobrado"');
-      expect(html).toContain('data-testid="sankey-node-pendiente"');
-
-      // Verifica que no se repita el bloque redundante antiguo 'data-testid="sankey-summary"'
-      expect(html).not.toContain('data-testid="sankey-summary"');
-
-      // Verifica enlace directo de acción a Cobros
-      expect(html).toContain('href="/studio/cobros"');
-      expect(html).toContain("Gestionar cobros y cuotas vencidas");
     });
   });
 });

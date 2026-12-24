@@ -22,7 +22,7 @@ vi.mock("@/lib/supabase/browser", () => ({
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
-import { StudioSankeyView } from "@/components/coach/studio-sankey-view";
+import { IngresosPanel } from "@/components/coach/ingresos-panel";
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { RankingFuncional } from "@/components/coach/ranking-funcional";
 import { ChatFab } from "@/components/coach/chat-fab";
@@ -180,15 +180,15 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });
 
-  it("StudioSankeyView en modo live con KPIs vacíos muestra $0, 0 morosos (no 6) y 0% online (no $995.000)", () => {
+  it("IngresosPanel con KPIs vacíos muestra $0 y 0 % (no $995.000)", () => {
     const kpisVacios = crearKpisNegocioVacios("ADMIN", "oct");
     const html = renderToStaticMarkup(
-      <StudioSankeyView kpis={kpisVacios} isLiveMode={true} />,
+      <IngresosPanel kpis={kpisVacios} detalle={{ ingresos: null, cuotas: [] }} />,
     );
 
     expect(html).toContain("$0");
     expect(html).not.toContain("995.000");
-    expect(html).toContain("0 alumnos con la cuota impaga");
+    expect(html).toContain("0 %");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });
 

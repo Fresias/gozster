@@ -14,10 +14,6 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones del alumno", () => {
-  const studentCardPath = path.resolve(
-    __dirname,
-    "../components/coach/student-card.tsx"
-  );
   const studentDetailPath = path.resolve(
     __dirname,
     "../components/coach/student-detail.tsx"
@@ -28,7 +24,6 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
   );
 
   const viewContent = fuenteInicio();
-  const cardContent = fs.readFileSync(studentCardPath, "utf-8");
   const detailContent = fs.readFileSync(studentDetailPath, "utf-8");
   const chatFabContent = fs.readFileSync(chatFabPath, "utf-8");
 
@@ -138,12 +133,7 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     });
   });
 
-  describe("4. Integración en StudentCard y StudentDetail", () => {
-    it("StudentCard incorpora botón de mensaje en app y condiciona WhatsApp a config", () => {
-      expect(cardContent).toContain("btn-enviar-mensaje-${alumno.id}");
-      expect(cardContent).toContain("isWhatsAppEnabled && (");
-    });
-
+  describe("4. Integración en StudentDetail", () => {
     it("StudentDetail incorpora botón de mensaje por app con data-testid='enviar-mensaje-btn'", () => {
       expect(detailContent).toContain('data-testid="enviar-mensaje-btn"');
       expect(detailContent).toContain("openChatForAlumno(alumno.id)");

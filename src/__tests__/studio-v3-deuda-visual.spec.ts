@@ -1,13 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { leerCssStudioV3 } from "./helpers/studio-v3-css";
 import {
+  CLASE_ARMADA_PERMITIDA,
+  CLASE_SIN_REGLA_PERMITIDA,
   CONTROL_DIRECTO,
   CONTROL_DIRECTO_PERMITIDO,
   LOTES_LISTOS,
   NOMBRES_METRICAS,
   RUTA_BASE,
   archivosStudio,
+  cruzarClases,
+  fuentesConClases,
   leerBase,
   loteDe,
   medirArchivo,
@@ -134,5 +139,40 @@ describe("Studio v3 · los controles salen de los envoltorios (etapa 5b)", () =>
       ),
     );
     expect(conHijo.filter((c) => !permitidos.has(c))).toEqual([]);
+  });
+});
+
+describe("Studio v3 · clases `s-*` y sus reglas (etapa 7)", () => {
+  const { sinRegla, sinUso, armadas } = cruzarClases(leerCssStudioV3(), fuentesConClases(ROOT));
+
+  it("la medida distingue uso, regla, plantilla, selector y comentario", () => {
+    const css = `/* .s-nota */ .s-a { } .s-a--b:hover, .s-c > .s-d { } ::view-transition-new(.s-vt-x) { } [x] { view-transition-class: s-vt-x; }`;
+    const tsx = 'cn("s-a", x && "s-e"); `s-c${x ? " otra" : ""}`; `s-a--${v}`; q(".s-d"); data-testid="kpi-mes-s-a--b"; // s-a--b';
+    expect(cruzarClases(css, new Map([["a.tsx", tsx]]))).toEqual({
+      sinRegla: { "s-e": ["a.tsx"] },
+      sinUso: ["s-a--b", "s-d"],
+      armadas: { "s-a--": ["a.tsx"] },
+    });
+  });
+
+  it("toda clase `s-*` que usa el código tiene su regla", () => {
+    const faltan = Object.entries(sinRegla).filter(([c]) => !(c in CLASE_SIN_REGLA_PERMITIDA));
+    expect(faltan, "Definir la clase en src/app/(coach)/studio/v3/ o sacarla del código").toEqual([]);
+  });
+
+  it("toda clase `s-*` de las hojas se usa", () => {
+    expect(sinUso, "Borrar estas reglas de src/app/(coach)/studio/v3/: nadie escribe la clase").toEqual([]);
+  });
+
+  it("las clases se escriben enteras: una armada con plantilla no se puede comprobar", () => {
+    expect(Object.entries(armadas).filter(([c]) => !(c in CLASE_ARMADA_PERMITIDA))).toEqual([]);
+  });
+
+  it("las excepciones que ya no hacen falta se quitan de la lista", () => {
+    const sobran = [
+      ...Object.keys(CLASE_SIN_REGLA_PERMITIDA).filter((c) => !sinRegla[c]),
+      ...Object.keys(CLASE_ARMADA_PERMITIDA).filter((c) => !armadas[c]),
+    ];
+    expect(sobran).toEqual([]);
   });
 });

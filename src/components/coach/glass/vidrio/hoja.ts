@@ -326,9 +326,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.min-h-11):where(.s-vidrio, .s-vidrio *) {
   min-height: calc(var(--spacing) * 11);
 }
-:is(.min-h-12):where(.s-vidrio, .s-vidrio *) {
-  min-height: calc(var(--spacing) * 12);
-}
 :is(.min-h-14):where(.s-vidrio, .s-vidrio *) {
   min-height: calc(var(--spacing) * 14);
 }
@@ -637,10 +634,6 @@ export const HOJA_VIDRIO = String.raw`
 :is(.border-0):where(.s-vidrio, .s-vidrio *) {
   border-style: var(--tw-border-style);
   border-width: 0px;
-}
-:is(.border-b):where(.s-vidrio, .s-vidrio *) {
-  border-bottom-style: var(--tw-border-style);
-  border-bottom-width: 1px;
 }
 :is(.border-black\/8):where(.s-vidrio, .s-vidrio *) {
   border-color: color-mix(in srgb, var(--s-fg) 8%, transparent);
@@ -1904,9 +1897,6 @@ export const HOJA_VIDRIO = String.raw`
 @media (pointer:coarse) {
   :is(.\[\@media\(pointer\:coarse\)\]\:min-h-12):where(.s-vidrio, .s-vidrio *) {
     min-height: calc(var(--spacing) * 12);
-  }
-  :is(.\[\@media\(pointer\:coarse\)\]\:\[\&_\[role\=tab\]\]\:min-h-11 [role=tab]):where(.s-vidrio, .s-vidrio *) {
-    min-height: calc(var(--spacing) * 11);
   }
 }
 :is([data-closed] + .\[\[data-closed\]\+\&\]\:data-\[closed\]\:-mt-px[data-closed]):where(.s-vidrio, .s-vidrio *) {
