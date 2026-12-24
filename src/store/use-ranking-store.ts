@@ -622,7 +622,7 @@ export const useRankingStore = create<RankingState>()(
             ),
         );
         set({
-          prs: conMejorMarcaGeneral([...prsActuales, nuevoPr], nuevoPr),
+          prs: [...prsActuales, nuevoPr],
           guardandoPrId: null,
           aviso: "PR guardado con éxito.",
         });
