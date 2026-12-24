@@ -1576,7 +1576,7 @@ isOneToOne: false
 { Args: { "p_dia_id"?: string,"p_ejercicio_en_rutina_id"?: string,"p_ejercicio_id": string,"p_eva": number,"p_id": string,"p_momento"?: string,"p_notas"?: string,"p_numero_serie"?: number,"p_sesion_id": string,"p_sintomas"?: (string)[],"p_zona": string }; Returns: string
                            },
 "registrar_pago":
-{ Args: { "p_cobro_id": string,"p_metodo": string,"p_monto": number,"p_nota": string }; Returns: {
+{ Args: { "p_cobro_id": string,"p_fecha_pago"?: string,"p_metodo": string,"p_monto": number,"p_nota": string }; Returns: {
               "alumno_id": string,
 "concepto": string | null,
 "contratacion_id": string,
