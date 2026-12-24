@@ -62,3 +62,41 @@ export async function actualizarPlanMembresia(
   const { error } = await supabase.from("planes_membresia").update(cambios).eq("id", planId);
   if (error) throw new Error(error.message);
 }
+
+/** Un cambio proporcional: `arancel × lista_despues ÷ lista_antes` da `exacto` y, redondeado, `queda`. */
+export interface CuentaArancel {
+  arancel: number;
+  lista_antes: number;
+  lista_despues: number;
+  exacto: number;
+  queda: number;
+}
+
+/** Qué pasa con quienes ya tienen el plan si cambia su precio (`impacto_precio_plan`). */
+export interface ImpactoPrecioPlan {
+  cambian: number;
+  de_otros: number;
+  especiales_de_otros: number;
+  /** Alumnos propios que hoy pagan algo distinto al precio del plan. Sin `calculado`, su arancel no cambia. */
+  especiales: Array<{
+    alumno: string;
+    arancel: number | null;
+    nuevo: number | null;
+    calculado: boolean;
+    /** Vacía si no hubo cuenta: beca de $0 o sin precio anterior. */
+    cuenta: CuentaArancel[];
+  }>;
+  en_pausa: number;
+}
+
+/** `null` si la base todavía no aplica los precios sola (sin la migración 20261231242000). */
+export async function leerImpactoPrecioPlan(planId: string, precio: number, desde: string): Promise<ImpactoPrecioPlan | null> {
+  const { data, error } = await (await cliente()).rpc("impacto_precio_plan", {
+    p_plan_id: planId,
+    p_precio: precio,
+    p_desde: desde,
+  });
+  if (error?.code === "PGRST202") return null;
+  if (error || !data) throw new Error(error?.message ?? "sin respuesta");
+  return data as unknown as ImpactoPrecioPlan;
+}

@@ -39,6 +39,9 @@ const DEFINER_EXPUESTAS = [
   "eliminar_clase_vacia",
   "extender_contratacion_excepcional",
   "guardar_rutina",
+  // El precio de un plan alcanza a alumnos de otros entrenadores y la RLS no dejaría contarlos. Exige acceso
+  // financiero y nombra solo a los alumnos que quien pregunta ya puede ver (aplicar-precios-vigentes.db.spec.ts).
+  "impacto_precio_plan",
   "listar_entrenadores_staff",
   "marcar_ausente",
   "marcar_mensajes_leidos",
