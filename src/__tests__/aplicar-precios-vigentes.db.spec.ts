@@ -195,6 +195,10 @@ describe("aplicar_precios_vigentes", () => {
       for (const e of v!.r.especiales) {
         const k = e.alumno.slice(-2);
         expect([Number(e.arancel), Number(e.nuevo)]).toEqual([antes[k], despues[k]]);
+        // La cuenta que se muestra llega al mismo número, paso por paso; la beca no tiene cuenta.
+        expect(e.cuenta).toHaveLength(k === "a3" ? 0 : previos.length + 1);
+        if (e.cuenta.length > 0) expect([Number(e.cuenta[0].arancel), Number(e.cuenta.at(-1).queda)]).toEqual([antes[k], despues[k]]);
+        for (const c of e.cuenta) expect(Number(c.exacto)).toBeCloseTo((c.arancel * c.lista_despues) / c.lista_antes, 1);
       }
     },
   );

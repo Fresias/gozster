@@ -246,16 +246,24 @@ BEGIN
   WHERE ap.estado = 'PROGRAMADO' AND pr.plan_membresia_id = p_plan_id AND pr.vigente_desde < p_desde;
 
   WITH RECURSIVE pasos AS (
-    SELECT x.contratacion_id, x.alumno_id, x.arancel, x.arancel AS nuevo, true AS calculado, 1 AS n
+    SELECT x.contratacion_id, x.alumno_id, x.arancel, x.arancel AS nuevo, true AS calculado, '[]'::jsonb AS cuenta, 1 AS n
     FROM private.contrataciones_para_precio(p_plan_id) x
     UNION ALL
-    SELECT p.contratacion_id, p.alumno_id, p.arancel, COALESCE(q.nuevo, p.nuevo), p.calculado AND q.nuevo IS NOT NULL, p.n + 1
+    SELECT p.contratacion_id, p.alumno_id, p.arancel, COALESCE(q.nuevo, p.nuevo), p.calculado AND q.nuevo IS NOT NULL,
+      -- De dónde sale cada arancel proporcional: el monto exacto y con cuánto queda después de redondear.
+      CASE
+        WHEN p.nuevo = 0 OR p.nuevo = v_escalones[p.n] OR q.nuevo IS NULL THEN p.cuenta
+        ELSE p.cuenta || jsonb_build_object(
+          'arancel', p.nuevo, 'lista_antes', v_escalones[p.n], 'lista_despues', v_escalones[p.n + 1],
+          'exacto', round(p.nuevo * v_escalones[p.n + 1] / v_escalones[p.n], 2), 'queda', q.nuevo)
+      END,
+      p.n + 1
     FROM pasos p
     CROSS JOIN LATERAL (SELECT private.arancel_nuevo(p.nuevo, v_escalones[p.n], v_escalones[p.n + 1]) AS nuevo) q
     WHERE p.n < cardinality(v_escalones)
   ),
   filas AS (
-    SELECT p.arancel, p.nuevo, p.calculado, pf.nombre_completo,
+    SELECT p.arancel, p.nuevo, p.calculado, p.cuenta, pf.nombre_completo,
       p.nuevo IS DISTINCT FROM p.arancel AS cambia,
       p.arancel IS DISTINCT FROM v_lista OR NOT p.calculado AS especial,
       ((SELECT private.es_admin()) OR p.alumno_id IN (SELECT private.mis_alumnos_finanzas())) AS propio
@@ -269,7 +277,7 @@ BEGIN
     'especiales_de_otros', count(*) FILTER (WHERE especial AND NOT propio),
     'especiales', COALESCE(
       jsonb_agg(
-        jsonb_build_object('alumno', nombre_completo, 'arancel', arancel, 'nuevo', nuevo, 'calculado', calculado)
+        jsonb_build_object('alumno', nombre_completo, 'arancel', arancel, 'nuevo', nuevo, 'calculado', calculado, 'cuenta', cuenta)
         ORDER BY arancel, nombre_completo
       ) FILTER (WHERE especial AND propio), '[]'::jsonb),
     'en_pausa', (SELECT count(*) FROM public.contrataciones c WHERE c.plan_membresia_id = p_plan_id AND c.estado = 'EN_PAUSA')
