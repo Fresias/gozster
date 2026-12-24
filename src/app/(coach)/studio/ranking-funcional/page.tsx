@@ -13,7 +13,7 @@ type Params = Promise<{ claseId?: string; ejercicioId?: string }> | undefined;
 // límite de carga en la primera carga (el esqueleto va en el armazón); al navegar se conserva la página.
 export default function StudioRankingFuncionalPage({ searchParams }: { searchParams?: Params }) {
   return (
-    <ConDatosServidor titulo="Ranking">
+    <ConDatosServidor titulo="Ranking" sinMarcador>
       <RankingConDatos searchParams={searchParams} />
     </ConDatosServidor>
   );

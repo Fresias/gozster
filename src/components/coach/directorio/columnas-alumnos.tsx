@@ -1,17 +1,11 @@
 import * as React from "react";
 import type { ColumnDef } from "@/components/ui/data-table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { MessageSquare, MoreHorizontal, Pencil, Plus, User, WhatsApp } from "@/components/ui/icons-iniciales";
 import { ListRow } from "@/components/ui/list-row";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { CuotaBadge } from "@/components/coach/cuota-badge";
-import { StudioRowActions } from "@/components/coach/glass";
+import { StudioMenu, StudioMenuContent, StudioMenuItem, StudioMenuTrigger, StudioRowActions } from "@/components/coach/glass";
 import { MontoOculto } from "@/components/coach/monto-oculto";
 import { PersonaFila } from "@/components/coach/persona-fila";
 import {
@@ -478,20 +472,20 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
               acciones={acciones.slice(0, 2)}
               menu={acciones.slice(2).map(({ icono: _icono, ...accion }) => accion)}
             >
-              <DropdownMenu open={c.menuAbiertoId === alumno.id || c.menuAbiertoId === "all" ? true : undefined}>
-                <DropdownMenuTrigger
-                  className="s-icon-btn"
+              <StudioMenu plano open={c.menuAbiertoId === alumno.id || c.menuAbiertoId === "all" ? true : undefined}>
+                <StudioMenuTrigger
+                  claseClasica="s-icon-btn"
                   aria-label={`Acciones para ${alumno.nombre_completo}`}
                   data-testid={`btn-acciones-alumno-${alumno.id}`}
                 >
                   <MoreHorizontal className="s-ic s-ic-16" aria-hidden="true" />
                   <span className="sr-only">Acciones</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 z-50">
+                </StudioMenuTrigger>
+                <StudioMenuContent align="end" className="w-48">
                   {opciones.map(({ id, etiqueta, nombre, Icono, prueba, elegir }) => (
-                    <DropdownMenuItem
+                    <StudioMenuItem
                       key={id}
-                      onClick={elegir}
+                      onSelect={elegir}
                       data-testid={`${prueba}-${alumno.id}`}
                       title={etiqueta}
                       aria-label={`${nombre} ${alumno.nombre_completo}`}
@@ -499,10 +493,10 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
                     >
                       <Icono className="s-ic s-ic-16 mr-2 text-muted-foreground" aria-hidden="true" />
                       <span>{etiqueta}</span>
-                    </DropdownMenuItem>
+                    </StudioMenuItem>
                   ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                </StudioMenuContent>
+              </StudioMenu>
             </StudioRowActions>
           </div>
         );

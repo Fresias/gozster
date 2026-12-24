@@ -15,6 +15,7 @@ import { GlassSwap } from "@/components/liquid-glass/glass-layer";
 import { ChevronsLeft, ChevronsRight, Dumbbell, LogOut, Moon, Sun } from "@/components/ui/icons";
 import { useTheme } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
+import { repetirClicTemprano } from "../clic-temprano";
 import { AMBITO_VIDRIO } from "../interruptor";
 import { HojaVidrio } from "./estilo";
 import { SUPERFICIE } from "./piezas";
@@ -112,6 +113,8 @@ export function RielVidrio({
   puedeFijar,
 }: Omit<StudioRailProps, "children">) {
   const abierto = fijo && puedeFijar;
+  // El riel es parte del armazón: si está montado, los botones de la página ya responden.
+  React.useLayoutEffect(() => repetirClicTemprano(), []);
   // El destino elegido muestra un anillo de espera hasta que su página llega (M22).
   const [enCurso, setEnCurso] = React.useState<string | null>(null);
   const [pendiente, iniciar] = React.useTransition();

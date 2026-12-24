@@ -127,7 +127,7 @@ describe("Studio v3 · los controles salen de los envoltorios (etapa 5b)", () =>
   });
 
   it("ningún envoltorio recibe el control de siempre como hijo", () => {
-    // El riel y el buscador en capas no tienen par clásico: reciben la barra y el buscador enteros. Alumnos es temporal.
+    // El riel y el buscador en capas no tienen par clásico: reciben la barra y el buscador enteros. Alumnos pone su menú en reposo, plano.
     const permitidos = new Set([
       "src/components/coach/studio-shell.tsx · StudioRail",
       "src/components/coach/studio-shell.tsx · StudioSearch",

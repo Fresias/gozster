@@ -559,7 +559,7 @@ export function RankingMovil({
         )}
       </div>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-10">
+      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-[var(--s-z-acciones)]">
         <StudioButton
           type="button"
           block

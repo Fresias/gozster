@@ -6,7 +6,7 @@ const esAsync = (f: unknown): f is (p: unknown) => Promise<unknown> =>
   typeof f === "function" && f.constructor.name === "AsyncFunction";
 
 /** Lo que `<ConDatos>` recibe además del contenido: el encabezado de su armazón de carga. */
-const DEL_ARMAZON = new Set(["children", "titulo", "descripcion", "indicadores"]);
+const DEL_ARMAZON = new Set(["children", "titulo", "descripcion", "indicadores", "sinMarcador"]);
 
 /** Envoltorio sin props propias (`<ConDatos>`): la página entrega lo que tiene adentro. */
 const soloEnvuelve = (el: Elemento) =>

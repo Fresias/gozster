@@ -87,7 +87,7 @@
 /* ───────── M15 Arrastre y reordenamiento ───────── */
 .theme-studio[data-v3] [data-arrastrable="true"] { cursor: grab; touch-action: none; transition: transform var(--s-mo-espacial-rapido), box-shadow var(--s-mo-efecto); }
 .theme-studio[data-v3] [data-arrastrando="true"] {
-  cursor: grabbing; z-index: 10;
+  cursor: grabbing; z-index: var(--s-z-arrastre);
   box-shadow: var(--s-elev-3);
   transform: scale(1.02) rotate(-0.5deg);
   transition-duration: var(--s-d-presion);

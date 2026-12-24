@@ -120,8 +120,8 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
       expect(viewSource).toContain("md:min-w-[130px] md:max-w-[190px]");
     });
 
-    it("GIVEN columna acciones THEN DropdownMenuTrigger usa size-target (36px desktop / 48px touch)", () => {
-      expect(viewSource).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/);
+    it("GIVEN columna acciones THEN el botón del menú usa size-target (36px desktop / 48px touch)", () => {
+      expect(viewSource).toMatch(/<StudioMenuTrigger\s+claseClasica="s-icon-btn"/);
     });
   });
 

@@ -276,8 +276,8 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
       expect(src.match(/<StudioRowActions\b/g)).toHaveLength(1);
       expect(src).not.toMatch(/<StudioRowActions[^>]*\bsiempre\b/);
     }
-    // Alumnos todavía arma las suyas adentro (excepción temporal); Cobros las describe y las dibuja el envoltorio.
-    expect(alumnos).toMatch(/<StudioRowActions[\s\S]*?<DropdownMenu[\s\S]*?<\/DropdownMenu>\s*<\/StudioRowActions>/);
+    // Alumnos arma las suyas adentro, con el menú plano (uno por fila); Cobros las describe y las dibuja el envoltorio.
+    expect(alumnos).toMatch(/<StudioRowActions[\s\S]*?<StudioMenu plano [\s\S]*?<\/StudioMenu>\s*<\/StudioRowActions>/);
     const filaCobros = cobros.slice(cobros.indexOf("<StudioRowActions"));
     expect(filaCobros.slice(0, filaCobros.search(/\n\s*\/>/))).toContain('"data-testid": "registrar-pago-btn"');
     expect(cobros).not.toContain("</StudioRowActions>");
