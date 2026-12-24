@@ -75,14 +75,14 @@ describe("aplicar_precios_vigentes", () => {
     }
   }, 60_000);
 
-  it("en la fecha sube el plan y quienes lo tienen, con el descuento en proporción; becas, pausas y bajas no", async () => {
+  it("en la fecha sube el plan y quienes lo tienen, con el descuento en proporción; quien está en pausa o de baja vuelve al precio de ese momento", async () => {
     await cargar(27500, 3);
     expect(await correr(2)).toEqual({ planes: 0, contrataciones: 0 });
     expect([await plan(), await aranceles()]).toEqual([25000, ORIGINALES]);
 
-    expect(await correr(3)).toEqual({ planes: 1, contrataciones: 3 });
+    expect(await correr(3)).toEqual({ planes: 1, contrataciones: 5 });
     expect(await plan()).toBe(27500);
-    expect(await aranceles()).toEqual({ a1: 27500, a2: 17600, a3: 0, a4: 25000, a5: 27500, a6: 25000 });
+    expect(await aranceles()).toEqual({ a1: 27500, a2: 17600, a3: 0, a4: 27500, a5: 27500, a6: 27500 });
     // Las cuotas ya generadas no cambian.
     expect(await filas(`SELECT 1 FROM public.cobros WHERE monto <> 25000`)).toEqual([]);
   });
@@ -159,6 +159,17 @@ describe("aplicar_precios_vigentes", () => {
     expect(await aranceles()).toEqual(ORIGINALES);
   });
 
+  it("TRAMPA · la contratación vieja de quien ya cambió de plan no se toca", async () => {
+    await db.query(
+      `INSERT INTO public.contrataciones (alumno_id, dia_vencimiento, fecha_inicio, fecha_fin, estado, precio_pactado, actividad)
+       VALUES ($1, 5, ${HOY}, ${HOY} + 30, 'VIGENTE', 18000, 'BOXEO')`,
+      [id("a6")],
+    );
+    await cargar(27500, 3);
+    expect((await correr(3)).contrataciones).toBe(4);
+    expect((await aranceles()).a6).toBe(25000);
+  });
+
   it("sin arancel pactado se parte de su última cuota", async () => {
     await db.query(`UPDATE public.contrataciones SET precio_pactado = NULL WHERE id = $1`, [id("a1")]);
     await cargar(27500, 3);
@@ -177,7 +188,9 @@ describe("aplicar_precios_vigentes", () => {
     expect(registro.map((r) => [r.k, Number(r.antes), Number(r.despues), r.quien])).toEqual([
       ["a1", 25000, 27500, ADMIN],
       ["a2", 16000, 17600, ADMIN],
+      ["a4", 25000, 27500, ADMIN],
       ["a5", 25000, 27500, ADMIN],
+      ["a6", 25000, 27500, ADMIN],
     ]);
   });
 
@@ -190,7 +203,7 @@ describe("aplicar_precios_vigentes", () => {
       await cargar(28100, 5);
       await correr(5);
       const despues = await aranceles();
-      expect(v!.r.cambian).toBe(Object.keys(antes).filter((k) => antes[k] !== despues[k]).length);
+      expect(v!.r.cambian + v!.r.inactivos).toBe(Object.keys(antes).filter((k) => antes[k] !== despues[k]).length);
       expect(v!.r.especiales.length).toBe(2);
       for (const e of v!.r.especiales) {
         const k = e.alumno.slice(-2);
@@ -205,7 +218,7 @@ describe("aplicar_precios_vigentes", () => {
 
   it("un entrenador ve cuántos alumnos ajenos cambian, sin sus nombres", async () => {
     const [v] = await como<{ r: any }>(COACH, `SELECT public.impacto_precio_plan($1, 27500, ${HOY} + 3) AS r`, [PLAN]);
-    expect(v!.r).toMatchObject({ cambian: 3, de_otros: 0, especiales_de_otros: 1, en_pausa: 1 });
+    expect(v!.r).toMatchObject({ cambian: 3, de_otros: 0, especiales_de_otros: 1, inactivos: 2 });
     expect(v!.r.especiales.map((e: any) => e.alumno)).toEqual(["Persona a2"]);
   });
 

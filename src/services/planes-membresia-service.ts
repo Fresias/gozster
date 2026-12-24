@@ -86,7 +86,8 @@ export interface ImpactoPrecioPlan {
     /** Vacía si no hubo cuenta: beca de $0 o sin precio anterior. */
     cuenta: CuentaArancel[];
   }>;
-  en_pausa: number;
+  /** En pausa o de baja: no pagan ahora; si vuelven, es al precio de ese momento. */
+  inactivos: number;
 }
 
 /** `null` si la base todavía no aplica los precios sola (sin la migración 20261231242000). */

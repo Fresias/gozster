@@ -510,6 +510,21 @@ describe("9 · cada cuota pagada muestra su propio pago", () => {
   });
 });
 
+describe("9b · una cuota ya generada no cambia cuando sube el arancel", () => {
+  const una = (extra: Partial<CobroItem>, pactado: number) =>
+    mapearCobrosDataset({
+      cobros: [fila(cuota(extra))],
+      contrataciones: [contrato(FUNCIONAL, { precio_pactado: pactado })],
+      planesMembresia: [],
+      alumnoActividades: [],
+      pagos: [],
+    }).cobros[0]!;
+
+  it("TRAMPA · pendiente a $50.000 con arancel nuevo de $55.000: no es un descuento", () => {
+    expect(una({ monto: 50000 }, 55000)).toMatchObject({ monto: 50000, montoLista: 50000, descuento: undefined });
+  });
+});
+
 describe("10 · textos que dicen lo que pasa", () => {
   it("sin permiso de montos, Cobros dice que falta permiso y no «Todos 0»", () => {
     const html = renderToStaticMarkup(
