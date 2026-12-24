@@ -169,6 +169,12 @@ describe("Historial de cambios · nombres en lugar de ids", () => {
     ]);
     expect(JSON.stringify(resumirCambio(null, { asignacion: { profesor: ANA } }, new Map([[ANA, "Ana Paz"]])))).toContain("Ana Paz");
   });
+
+  it("un cambio de precio del plan muestra el arancel y no el id del precio", () => {
+    expect(resumirCambio({ precio_pactado: 25000 }, { precio_pactado: 27500, precio_id: ANA })).toEqual([
+      { campo: "precio_pactado", antes: "25000", despues: "27500" },
+    ]);
+  });
 });
 
 describe("Documentación · dice lo que hace la app", () => {
@@ -182,5 +188,14 @@ describe("Documentación · dice lo que hace la app", () => {
     expect(t).not.toMatch(/\d%/);
     expect(t).not.toMatch(/único que ve los montos|Solo lo ve el dueño/);
     expect(t).toMatch(/permiso para ver dinero/);
+  });
+
+  it("el cambio de precio cuenta la regla que aplica la base", () => {
+    const sql = fs.readFileSync(path.resolve(raiz, "../supabase/migrations/20261231242000_aplicar_precios_vigentes.sql"), "utf8");
+    expect(sql).toContain("round(p_arancel * p_nuevo / p_anterior, -2)");
+    const t = visible();
+    expect(t).toMatch(/misma proporción, redondeado a \$100/);
+    expect(t).toContain("$22.000"); // 20.000 × 27.500 / 25.000
+    expect(t).not.toMatch(/no le cambia solo|editar el arancel/);
   });
 });

@@ -1168,6 +1168,9 @@ isOneToOne: false
               "aviso": string,"requiere_confirmacion": boolean,"reserva_id": string,"sobrecupo": boolean,"tipo_aviso": string
             }[]
                            },
+"aplicar_precios_vigentes":
+{ Args: { "p_fecha"?: string }; Returns: Json
+                           },
 "asignar_clase_fija":
 { Args: { "p_alumno_id"?: string,"p_horario_id": string }; Returns: string
                            },
@@ -1384,6 +1387,9 @@ isOneToOne: false
                            },
 "historial_sesiones_alumno":
 { Args: { "p_antes_fecha"?: string,"p_antes_id"?: string,"p_limite"?: number }; Returns: Json
+                           },
+"impacto_precio_plan":
+{ Args: { "p_desde": string,"p_plan_id": string,"p_precio": number }; Returns: Json
                            },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
