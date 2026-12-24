@@ -1,5 +1,4 @@
 import * as React from "react";
-import { act } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Indicadores de Inicio con más de 50 alumnos y sin permiso de montos: ni cuentas parciales presentadas como
@@ -159,10 +158,8 @@ describe("Inicio", () => {
       />,
     );
     montada = v;
-    await act(async () => {
-      for (let i = 0; i < 40; i++) await Promise.resolve();
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    // Los KPIs llegan después del arranque: sin ellos la tarjeta no tiene la línea de lo pendiente.
+    await vi.waitFor(() => expect(v.queryByTestId("kpi-ingresos-a-cobrar")).not.toBeNull());
     const texto = (id: string) => limpio(v.getByTestId(id).textContent);
     return { v, texto };
   };
@@ -194,13 +191,9 @@ describe("Inicio", () => {
     expect(texto("revisar-parcial")).toContain("Lista de los primeros 50 de 120 alumnos.");
     expect(texto("revisar-filtro")).toMatch(/Todo ?11\+.*Cuota vencida ?11.*Sin rutina ?7.*Sin entrenar ?3/);
 
-    await act(async () => {
-      fireEvent.click(v.getByText("Revisar a todos"));
-      for (let i = 0; i < 80; i++) await Promise.resolve();
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    fireEvent.click(v.getByText("Revisar a todos"));
+    await vi.waitFor(() => expect(v.queryByTestId("revisar-parcial")).toBeNull());
     expect(paginas() - alArrancar).toBe(2);
-    expect(v.queryByTestId("revisar-parcial")).toBeNull();
     // 11 con cuota vencida, 7 sin rutina y 3 sin entrenar, sin nadie repetido.
     expect(texto("revisar-filtro")).toMatch(/Todo ?21.*Cuota vencida ?11.*Sin rutina ?7.*Sin entrenar ?3/);
   });
