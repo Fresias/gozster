@@ -453,7 +453,8 @@ export function CobrosPanel({
       } else if (contaba && cobroSeleccionado.fechaVencimiento.slice(0, 10) <= rangoPeriodo("mes").hasta) {
         setOptimisticPorCobrarDelta((prev) => prev + montoNum);
       }
-      setOptimisticCobradoDelta((prev) => prev + montoNum);
+      // Un pago de otro mes no suma a lo cobrado en este.
+      if (valores.fecha.slice(0, 7) === hoyIso.slice(0, 7)) setOptimisticCobradoDelta((prev) => prev + montoNum);
 
       setSheetPagoAbierto(false);
       setComprobanteActivo(comprobante);

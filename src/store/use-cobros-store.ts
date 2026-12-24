@@ -924,6 +924,8 @@ export const useCobrosStore = create<CobrosState>()(
                 monto,
                 metodo: medioPago,
                 nota: notas?.trim() || null,
+                // La de hoy no se manda: el pago conserva la hora real de la carga.
+                ...(fechaPago && fechaPago.slice(0, 10) !== claveDia(new Date()) ? { fechaPago: fechaPago.slice(0, 10) } : {}),
               },
               supabase,
             );

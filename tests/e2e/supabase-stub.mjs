@@ -1815,7 +1815,12 @@ http
         if (!(monto > 0)) {
           return send(400, { code: "22023", message: "El monto debe ser mayor a 0" });
         }
+        const fechaPago = body?.p_fecha_pago ?? null;
+        if (fechaPago && fechaPago > getHoyArgentinaIso()) {
+          return send(400, { code: "22023", message: "La fecha de cobro no puede ser futura" });
+        }
         const ahoraIso = new Date().toISOString();
+        const confirmadoAt = fechaPago && fechaPago !== getHoyArgentinaIso() ? `${fechaPago}T15:00:00.000Z` : ahoraIso;
         const nota = typeof body?.p_nota === "string" && body.p_nota.trim() ? body.p_nota.trim() : null;
         if (!Array.isArray(fixtures.cobros)) fixtures.cobros = [];
         const cobro = fixtures.cobros.find((c) => c.id === cobroId);
@@ -1838,7 +1843,7 @@ http
           medio_pago: metodo,
           estado: "CONFIRMADO",
           nota,
-          confirmado_at: ahoraIso,
+          confirmado_at: confirmadoAt,
           created_at: ahoraIso,
           updated_at: ahoraIso,
         });

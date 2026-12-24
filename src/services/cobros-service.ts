@@ -49,6 +49,8 @@ export interface RegistrarPagoParams {
   monto: number;
   metodo: MedioPago | "MERCADO_PAGO";
   nota?: string | null;
+  /** `YYYY-MM-DD`. Sin ella, el pago queda con el momento de la carga. */
+  fechaPago?: string;
 }
 
 /**
@@ -142,7 +144,7 @@ export async function asignarSuscripcionYCobro(
 }
 
 /**
- * Invoca la RPC `registrar_pago` en Supabase permitiendo monto ajustado y nota opcional.
+ * Invoca la RPC `registrar_pago` en Supabase permitiendo monto ajustado, nota y fecha de cobro opcionales.
  */
 export async function registrarPagoReal(
   params: RegistrarPagoParams,
@@ -154,9 +156,17 @@ export async function registrarPagoReal(
     p_monto: params.monto,
     p_metodo: params.metodo,
     p_nota: params.nota ?? null,
+    ...(params.fechaPago ? { p_fecha_pago: params.fechaPago } : {}),
   });
 
   if (error) {
+    // PGRST202: esta base todavía no tiene la variante con fecha (20261231237000). No se guardó nada.
+    if (error.code === "PGRST202" && params.fechaPago) {
+      throw Object.assign(
+        new Error("Todavía no se puede registrar un pago con otra fecha. No se guardó nada: elegí la fecha de hoy."),
+        { code: "P0001" },
+      );
+    }
     throw new Error(error.message);
   }
   if (!data) {
