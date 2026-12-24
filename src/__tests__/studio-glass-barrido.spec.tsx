@@ -20,6 +20,7 @@ import { Check } from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
+import { fuenteCobros } from "./helpers/fuente-cobros";
 import { leerCssStudioV3 } from "./helpers/studio-v3-css";
 
 /**
@@ -36,7 +37,8 @@ const nada = () => {};
 const leer = (ruta: string) => fs.readFileSync(path.join(process.cwd(), ruta), "utf8");
 
 const COACH = "src/components/coach";
-const fuente = (archivo: string) => leer(`${COACH}/${archivo}`);
+// Cobros se lee entero: el panel y sus partes de `cobros/`.
+const fuente = (archivo: string) => (archivo === "cobros-panel.tsx" ? fuenteCobros() : leer(`${COACH}/${archivo}`));
 
 /** Todos los `.tsx` de las pantallas de Studio, sin la carpeta del vidrio. */
 function pantallas(dir = COACH, salida: string[] = []): string[] {

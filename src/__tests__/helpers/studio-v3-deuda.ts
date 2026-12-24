@@ -134,6 +134,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/cobros/page.tsx": "L05",
   "src/app/(coach)/studio/ingresos/page.tsx": "L05",
   "src/components/coach/cobros-panel.tsx": "L05",
+  "src/components/coach/cobros/*": "L05",
   "src/components/coach/historial-cobros-drawer.tsx": "L05",
   // Etapa 4: «Registrar pago», la misma hoja en Cobros y en la ficha.
   "src/components/coach/registrar-pago-hoja.tsx": "L05",
