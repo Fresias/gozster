@@ -1,10 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import {
-  DEMO_GIMNASIO,
-  DEMO_KPIS_NEGOCIO,
-} from "@/__tests__/fixtures/coach-demo-dataset";
-import { generarDemoPlanesIniciales } from "@/__tests__/fixtures/store-seeders";
+import { prepararStudio } from "./helpers/studio-v3";
 
 /**
  * GOZS-388 (QA-02): Auditoría de Regresión E2E y Capturas Visuales Multi-Viewport (1440, 1366, 768, 390)
@@ -27,9 +23,6 @@ import { generarDemoPlanesIniciales } from "@/__tests__/fixtures/store-seeders";
  *   4. Generación y almacenamiento de capturas de evidencia en test-results/evidencia/<proyecto>/UX-*.png (ignorada por git).
  */
 
-const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
-const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
-const COACH_ID = "00000000-0000-4000-8000-000000000001";
 const EVIDENCIA_BASE = "test-results/evidencia";
 
 interface ResultadoEscenario {
@@ -42,91 +35,6 @@ interface ResultadoEscenario {
   erroresConsola: number;
   evidencia: string;
   detalle?: string;
-}
-
-const b64url = (o: unknown) =>
-  Buffer.from(JSON.stringify(o)).toString("base64url");
-
-const SESSION_COOKIE = {
-  access_token: `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({
-    sub: COACH_ID,
-    exp: 4102444800,
-    role: "authenticated",
-  })}.sig`,
-  refresh_token: "e2e-refresh",
-  expires_at: 4102444800,
-  expires_in: 3600,
-  token_type: "bearer",
-  user: {
-    id: COACH_ID,
-    aud: "authenticated",
-    role: "authenticated",
-    email: "coach-e2e@gozster.test",
-    app_metadata: {},
-    user_metadata: {},
-  },
-};
-
-async function prepararAmbiente(page: Page) {
-  // 1. Cargar fixtures completos en el stub de Supabase
-  await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
-    data: {
-      rol: "ADMIN",
-      alumnos: DEMO_GIMNASIO.alumnos,
-      planes_entrenamiento: DEMO_GIMNASIO.planes,
-      dias_rutina: DEMO_GIMNASIO.dias,
-      ejercicios_en_rutina: DEMO_GIMNASIO.ejerciciosEnRutina,
-      ejercicios: DEMO_GIMNASIO.ejercicios,
-      kpis_negocio: [
-        {
-          ingresos: 800_000,
-          ingresos_6m: DEMO_KPIS_NEGOCIO.ingresos_ultimos_6_meses,
-          ingresos_periodo_anterior: 736_000,
-          cobranza_esperada: 995_000,
-          cobranza_pendiente_monto: 195_000,
-          cobranza_vencidas_cant: 6,
-          sin_entrenar_7d_ids: DEMO_KPIS_NEGOCIO.sin_entrenar_7d_ids,
-          activos_fin: 32,
-          altas: 5,
-          bajas: 2,
-          ingresos_presencial: 520_000,
-          ingresos_online: 280_000,
-          cobranza_vencida_monto: 120_000,
-          cobranza_por_vencer_monto: 75_000,
-          alumnos_al_dia: 32,
-          alumnos_morosos: 6,
-        },
-      ],
-    },
-  });
-
-  // 2. Cookie de autenticación para Coach Studio
-  await page.context().addCookies([
-    {
-      name: "sb-localhost-auth-token",
-      value: `base64-${b64url(SESSION_COOKIE)}`,
-      url: APP_URL,
-    },
-  ]);
-
-  // 3. Inicializar stores locales de cobros y flags
-  const planes = generarDemoPlanesIniciales();
-  await page.addInitScript(
-    ({ planes }) => {
-      window.localStorage.setItem("gozster-dev-mode", "false");
-      window.localStorage.setItem(
-        "gozster-cobros",
-        JSON.stringify({
-          state: {
-            filtroEstado: "TODOS",
-            planes,
-          },
-          version: 0,
-        })
-      );
-    },
-    { planes }
-  );
 }
 
 const desbordeHorizontal = (page: Page) =>
@@ -168,6 +76,8 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
         if (
           !txt.includes("webpack-hmr") &&
           !txt.includes("favicon.ico") &&
+          // El stub no atiende Realtime: la conexión se rechaza siempre y no dice nada de la pantalla.
+          !/^WebSocket connection to '\S+\/realtime\/v1\/websocket/.test(txt) &&
           !txt.includes("Failed to load resource")
         ) {
           erroresConsola.push(`[console] ${txt.slice(0, 160)}`);
@@ -178,7 +88,7 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
       erroresConsola.push(`[pageerror] ${err.message.slice(0, 160)}`);
     });
 
-    await prepararAmbiente(page);
+    await prepararStudio(page);
 
     const resultados: ResultadoEscenario[] = [];
 
@@ -244,17 +154,18 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
         await page.goto("/studio");
         await page.waitForLoadState("domcontentloaded");
 
-        if (vpSize && vpSize.width < 1024) {
-          // En viewports < lg (tablet 768 y móvil 390) está activa la barra de navegación inferior
+        if (vpSize && vpSize.width < 768) {
+          // Bajo 768 (móvil 390) está activa la barra de navegación inferior; la tablet ya lleva el riel
           await expect(
             page.getByTestId("studio-mobile-bottom-nav")
           ).toBeVisible({ timeout: 15_000 });
         } else {
-          // En viewports >= lg (desktop 1440 y desktop-1366) está activo el sidebar lateral
+          // Desde 768 está activa la barra lateral, plegada en riel hasta el escritorio
           await expect(
             page
               .getByTestId("sidebar-ranking-link")
               .or(page.getByTestId("sidebar-toggle-btn"))
+              .filter({ visible: true })
               .first()
           ).toBeVisible({ timeout: 15_000 });
         }
@@ -296,7 +207,7 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
         await dir.scrollIntoViewIfNeeded();
 
         // Verificar que hay filas de alumnos renderizadas en el directorio abierto por defecto
-        const filas = dir.locator("tbody tr, [data-testid^='btn-ver-ficha-']");
+        const filas = dir.getByRole("button", { name: /^Ver ficha de / }).filter({ visible: true });
         await expect(filas.first()).toBeVisible({ timeout: 15_000 });
         await expect(dir.getByTestId("directorio-ver-todos")).toBeVisible();
       }
@@ -312,8 +223,10 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
 
         // Localizar el botón de ver ficha del primer alumno en el directorio
         const btnFicha = page
-          .getByTestId("btn-ver-ficha-demo-alumno-01-lucas")
-          .or(page.locator("[data-testid^='btn-ver-ficha-']").first());
+          .getByTestId("alumnos-directory")
+          .getByRole("button", { name: /^Ver ficha de / })
+          .filter({ visible: true })
+          .first();
 
         await expect(btnFicha).toBeVisible({ timeout: 15_000 });
         await btnFicha.scrollIntoViewIfNeeded();

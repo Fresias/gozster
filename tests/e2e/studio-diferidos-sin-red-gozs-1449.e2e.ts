@@ -58,17 +58,19 @@ test.describe("GOZS-1449 · módulos diferidos sin red", () => {
     const barra = page.getByTestId("studio-mobile-bottom-nav");
     await barra.getByRole("button", { name: "Más" }).click();
 
-    await expect(page.getByTestId("studio-mas-error")).toContainText("Sin conexión");
+    // Por lo que se lee y no por el `data-testid` del aviso: el de vidrio lo dibuja la librería, que no lo lleva.
+    const avisos = page.getByTestId("studio-avisos");
+    await expect(avisos.getByText("Sin conexión: no pudimos abrir el menú.")).toBeVisible();
     expect(estado.cortados).toBeGreaterThan(0);
     // El armazón y la sección siguen: el error no reemplazó Studio.
     await expect(barra).toBeVisible();
     await expect(page.locator("main.s-pagina")).toBeVisible();
 
     estado.sinRed = false;
-    await page.getByTestId("studio-mas-reintentar").click();
+    await avisos.getByRole("button", { name: "Reintentar" }).click();
 
     const hoja = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Menú de Coach Studio" }) });
     await expect(hoja).toBeVisible();
-    await expect(page.getByTestId("studio-mas-error")).toHaveCount(0);
+    await expect(avisos.getByText("Sin conexión: no pudimos abrir el menú.")).toHaveCount(0);
   });
 });

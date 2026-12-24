@@ -21,6 +21,9 @@ const DEL_DATASET = [
   "/rest/v1/planes_compartidos",
   "/rest/v1/rpc/obtener_alumnos_estancados",
   "/rest/v1/rpc/listar_entrenadores_staff",
+  // ADR-007 y GOZS-1658: el arranque y la lista de rutinas, que reemplazaron a varias de las de arriba.
+  "/rest/v1/rpc/sync_studio",
+  "/rest/v1/rpc/vista_planes_rutinas",
 ];
 
 type Peticion = { method: string; path: string; query: string };
@@ -90,30 +93,41 @@ async function irA(page: Page, enlace: string, contenido: Locator): Promise<Medi
 }
 
 test.describe("GOZS-1299 · Studio: datos una sola vez, una transición por cambio de sección", () => {
-  test("Inicio → Rutinas → Métricas → Agenda → Inicio: 1 ViewTransition y 0 pedidos del dataset por cambio", async ({ page }) => {
+  test("Inicio → Rutinas → Métricas → Agenda → Inicio → Rutinas: a lo sumo 1 ViewTransition y nada del dataset se pide dos veces", async ({ page }) => {
     await registrarTransiciones(page);
     await prepararStudio(page, "light");
     await page.request.delete(`${STUB_URL}/__peticiones`);
     await abrirStudio(page, "/studio");
     const directorio = page.getByTestId("alumnos-directory");
     await expect(directorio).toBeVisible({ timeout: 45_000 });
-    // El árbol de rutinas se pide una vez después del primer render: se espera a que llegue.
-    await expect.poll(async () => (await peticiones(page)).some((p) => p.path === "/rest/v1/dias_rutina")).toBe(true);
+    await page.waitForLoadState("networkidle");
     const cargaInicial = (await peticiones(page)).filter(esDelDataset).length;
 
     const main = page.locator("main");
     const medidas: Medida[] = [];
-    medidas.push(await irA(page, "Rutinas", main.getByRole("heading", { level: 1, name: "Rutinas" })));
+    // GOZS-1658: la lista de rutinas no viene en el arranque; se pide una sola vez, al entrar por primera vez.
+    const rutinas = main.getByRole("heading", { level: 1, name: "Rutinas" });
+    const LISTA_RUTINAS = "/rest/v1/rpc/vista_planes_rutinas";
+    const primera = await irA(page, "Rutinas", rutinas);
+    expect(primera.transiciones, "Rutinas: transiciones").toBe(0);
+    await expect(page.getByTestId("rutina-acciones-btn").first()).toBeVisible();
+    const alEntrar = (await peticiones(page)).filter(esDelDataset).map((p) => p.path);
+    expect(alEntrar.filter((p) => p === LISTA_RUTINAS)).toHaveLength(1);
+    expect(alEntrar.filter((p) => p === "/rest/v1/rpc/sync_studio")).toEqual([]);
     medidas.push(await irA(page, "Métricas", main.getByRole("heading", { level: 1, name: /Métricas/ })));
     medidas.push(await irA(page, "Agenda", main.getByTestId("class-agenda")));
     medidas.push(await irA(page, "Inicio", directorio));
+    medidas.push(await irA(page, "Rutinas", rutinas));
 
     // Evidencia para el PR (antes/después en las mismas condiciones).
     console.log(`GOZS-1299 medicion ${JSON.stringify({ cargaInicialPedidosDataset: cargaInicial, medidas })}`);
     test.info().annotations.push({ type: "medicion", description: JSON.stringify({ cargaInicial, medidas }) });
 
+    // GOZS-1567 (ADR-007 T10d): entre secciones cliente (Inicio, Agenda, Rutinas) el cambio se pinta en el cuadro
+    // del clic, sin transición; hacia y desde Métricas pasa por el router de Next y anima una vez.
+    const TRANSICIONES: Record<string, number> = { Métricas: 1, Agenda: 1, Inicio: 0, Rutinas: 0 };
     for (const m of medidas) {
-      expect(m.transiciones, `${m.seccion}: transiciones`).toBe(1);
+      expect(m.transiciones, `${m.seccion}: transiciones`).toBe(TRANSICIONES[m.seccion]);
       expect(m.pedidosDataset, `${m.seccion}: pedidos del dataset`).toEqual([]);
     }
   });
@@ -127,9 +141,9 @@ test.describe("GOZS-1299 · Studio: datos una sola vez, una transición por camb
 
     // Estas secciones siguen leyendo lo suyo al entrar (cobros, clases, PRs, auditoría): no es el dataset.
     const medidas: Medida[] = [];
-    medidas.push(await irA(page, "Ranking", main.getByRole("heading", { level: 1, name: "Ranking funcional" })));
+    medidas.push(await irA(page, "Ranking", main.getByRole("heading", { level: 1, name: "Ranking" })));
     medidas.push(await irA(page, "Cobros", main.getByTestId("cobros-panel")));
-    medidas.push(await irA(page, "Documentación", main.getByRole("heading", { level: 1, name: "Documentación de GOZSter" })));
+    medidas.push(await irA(page, "Documentación", main.getByRole("heading", { level: 1, name: "Documentación" })));
     medidas.push(await irA(page, "Historial de cambios", main.getByRole("heading", { level: 1, name: "Historial de cambios" })));
     medidas.push(await irA(page, "Inicio", page.getByTestId("alumnos-directory")));
     console.log(`GOZS-1299 medicion-otras ${JSON.stringify(medidas)}`);

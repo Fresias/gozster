@@ -211,7 +211,7 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
     await expect.poll(vivas, { message: "/studio en reposo, después de un cambio de sección" }).toEqual([]);
 
     await page.getByRole("button", { name: "Menú de cuenta" }).first().click();
-    await expect(page.locator(".s-menu:visible").first()).toBeVisible();
+    await expect(page.getByRole("menu").filter({ visible: true }).first()).toBeVisible();
     expect.soft(await vivas(), "/studio con el menú de cuenta abierto").toEqual([]);
     await page.keyboard.press("Escape");
 

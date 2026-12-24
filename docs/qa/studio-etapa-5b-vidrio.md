@@ -23,7 +23,63 @@ El vidrio sigue apagado. Medido en Chromium con GPU simulada; falta mirarlo en S
 - A densidad 1, las puntas curvas de los campos bajan de 3:1 (hasta 1,7:1 en el selector) por el suavizado del trazo de 1 px. Los lados rectos cumplen.
 - Las pestañas de «Más gestión de la membresía» usan el envoltorio con `plano`: sus cuatro rótulos no entran en la columna como pestañas de vidrio.
 - Prueba: `tests/e2e/studio-vidrio-gpu.e2e.ts`. Necesita la app compilada con `NEXT_PUBLIC_STUDIO_GLASS=on`.
-- **Pendiente:** la suite E2E completa con vidrio y sin vidrio, y la demora de Inicio → Rutinas (28,5 ms de 30).
+
+### Suite E2E de Studio, con y sin vidrio
+
+Todos los archivos menos los de Athlete, en Chromium (desktop, desktop-1366, mobile y tablet): 655 pruebas sin vidrio y 659 con vidrio.
+
+| Resultado | Cantidad | Qué son |
+| :-- | :-: | :-- |
+| Rojos iguales en los dos modos | 28 | Ver la tabla de abajo |
+| Solo sin vidrio | 1 | `studio-instant-nav:156`, 31 ms de 30 con cuatro corridas a la vez; sola, pasa |
+| Solo con vidrio | 2 | Pruebas atadas al dibujo clásico: `studio-diferidos:52` y `studio-remedicion:157`. Corregidas |
+
+Las pruebas corregidas después se repitieron en los dos modos y pasan. La suite completa no se volvió a correr entera.
+
+### Rojos: causa y arreglo
+
+Ninguno pidió tocar el producto: lo desactualizado era la prueba.
+
+| Prueba | Causa | Arreglo |
+| :-- | :-- | :-- |
+| `coherencia-datos` 941 y 1071 | Textos viejos de Inicio y ficha | Ya venía corregida en `5d47363`; 6 de 6 en cada modo |
+| `studio-v3-base:21` | El minificado escribe `#FFF` | `tokenStudio` devuelve el color entero |
+| `studio-plantillas-genericas` | Interceptaba la tabla; la app relee con `vista_planes_rutinas` | Intercepta la RPC y busca el aviso por `data-testid` |
+| `a11y-wcag:343` | Tocaba Escape antes de que React tomara la página: el menú cerraba sin devolver el foco (9 de 30; con la página lista, 0 de 30) | Espera la página lista |
+| `studio-ficha-cascada` 231 y 296 | La adherencia llega en `ficha_alumno` | Retiene esa RPC |
+| `studio-ficha-ejercicio-pie:98` | La siembra corría dentro del marco del video, sin red | Siembra solo en la app |
+| `studio-ficha-volver:21` | La página que se deja tiene un Cobros montado y oculto, que suelta al salir | Mira el filtro visible y exige que al final quede uno |
+| `studio-tactil-alta:10` | Esperaba animaciones de una sección oculta, que no terminan; después medía el interruptor «Beca» (40 × 24) y no su etiqueta | Espera las del diálogo; mide la etiqueta y prueba que tocarla en los bordes lo cambia |
+| `studio-v3-movimiento:134` | Mobile: Ranking está en «Más». Tablet: se presenta como iPad, donde Studio no anima (GOZS-1384) | Va por «Más»; en iPad afirma que no anima |
+| `studio-v3-movimiento:172` | Tablet: igual | Afirma que la transición está desactivada |
+| `studio-datos-una-vez` 93 y 121 | Títulos viejos; la lista de rutinas se pide al entrar a Rutinas | Exige que se pida una sola vez y suma las RPC nuevas al control |
+| `regresion-visual-viewports:151` | Datos sin clases, `data-testid` que ya no existen, y el stub no atiende Realtime | Usa los datos comunes de Studio y la barra que corresponde a cada ancho |
+
+**Siguen en rojo**
+
+| Prueba | Por qué |
+| :-- | :-- |
+| `constructor-reps-tablero`, `qa-constructor-*`, `rutinas-un-viaje-opt07` (11 rojos) | De la sesión de rutinas |
+| `agenda-feriados-gozs-1247` (2) | De la sesión de Agenda |
+| `qa-prelaunch-dev-badge` (5) | Hay que correrla con `E2E_EXPECT_APP_ENV=production` contra este build: así pasan las 5 |
+| `studio-recarga-caliente:61` | **Para revisar.** El directorio de React aparece a los ~341 ms (límite: 150 desde que carga React). Da lo mismo antes de los mockups. Es probable que sea la espera de 300 ms que React pone entre dos revelados. La pintura previa muestra los datos antes: `studio-recarga-prepintado`, que pide 80 ms, pasa sola |
+| `studio-recarga-prepintado:220` | Solo con la máquina cargada; sola, pasa |
+| `qa-prelaunch-flujos-criticos:262` | Inestable, de Athlete: 1 de 16 al recargar (`ERR_ABORTED`). Sin investigar |
+
+### Inicio → Rutinas
+
+**Sin vidrio no hay regresión.** La prueba del repo, en la misma máquina y con las versiones intercaladas:
+
+| Versión | Tandas 1 y 2 (24 clics) | Tanda 3, orden invertido (16 clics) | CPU a un cuarto, medidor aparte |
+| :-- | :-: | :-: | :-: |
+| Antes de los mockups (`9035153`) | 17,9 ms | 19,1 ms | 93,9 ms |
+| Con los mockups (`ab0cf36`) | 18,5 ms | 26,9 ms | 85,8 ms |
+| `1efd71f0` | 19,6 ms | 19,2 ms | 88,2 ms |
+| Esta rama | 19,3 ms | 19,4 ms | 89,4 ms |
+| Esta rama, **con vidrio** | **30,3 ms** | — | 149,1 ms |
+
+- El mismo código (`ab0cf36`) dio 18,5 y 26,9 ms en dos tandas: la diferencia de 26 a 28,5 entra en ese ruido. Estilo y layout son iguales en todas (unos 4,5 y 1 ms).
+- **Con vidrio no cumple los 30 ms** (13 de 24 clics los pasan). El perfil muestra unos 40 ms más de JS dentro del clic con la CPU a un cuarto, repartidos en montar las piezas de la librería en Rutinas. Hay que resolverlo antes de prender el vidrio; lo más directo es montar Rutinas oculta en ocio, como Cobros (`PREMONTADAS` en `seccion-cliente.tsx`).
 
 Lo que sigue describe la Etapa 5b como se entregó. En «Qué mirar para decidir D1», los dos primeros puntos de «Equipo con GPU» ya están corregidos.
 
