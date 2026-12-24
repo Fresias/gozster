@@ -211,6 +211,7 @@ test.describe("Studio · Agenda: arreglos de la auditoría", () => {
     await page.getByTestId("create-class-activity").selectOption("BOXEO");
     await page.getByTestId("create-class-time").fill("07:15");
     await crear.getByRole("button", { name: "Cancelar" }).click();
+    await page.getByRole("button", { name: "Descartar cambios" }).click();
     await expect(crear).toBeHidden();
     await page.getByTestId("create-class-btn").click();
     await expect(page.getByTestId("create-class-activity")).toHaveValue("FUNCIONAL");
@@ -226,6 +227,90 @@ test.describe("Studio · Agenda: arreglos de la auditoría", () => {
     await expect(cancelar).toBeHidden();
     await (await panelDe(page, "18:00")).getByTestId("cancel-class-dialog-btn").click();
     await expect(page.getByTestId("cancel-class-reason")).toHaveValue("");
+  });
+
+  test("«Atrás» o «Cancelar» con datos cargados en «Crear clase» piden confirmación; sin datos, no", async ({ page }) => {
+    await prepararStudio(page);
+    await abrirStudio(page, "/studio");
+    const nueva = page.getByTestId("clases-hoy-nueva");
+    const crear = page.getByTestId("create-class-dialog");
+    const hora = page.getByTestId("create-class-time");
+    const confirmar = page.getByRole("alertdialog").or(page.getByRole("dialog")).filter({ hasText: "¿Descartar los cambios?" });
+    await nueva.click();
+    await expect(crear).toBeVisible({ timeout: 30_000 });
+    await hora.fill("07:15");
+
+    // «Atrás»: pregunta, y seguir editando conserva lo cargado. Un segundo «Atrás» vuelve a preguntar.
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(() => window.history.back());
+      await expect(confirmar).toBeVisible();
+      await confirmar.getByRole("button", { name: "Seguir editando" }).click();
+      await expect(confirmar).toBeHidden();
+      await expect(crear).toBeVisible();
+      await expect(hora).toHaveValue("07:15");
+    }
+
+    // «Cancelar» pregunta igual; descartar deja al coach en la Agenda, y «Atrás» lo lleva a Inicio.
+    await crear.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await confirmar.getByRole("button", { name: "Descartar cambios" }).click();
+    await expect(crear).toBeHidden();
+    await expect(page).toHaveURL(/\/studio\/agenda$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/studio$/);
+
+    // Descartar desde «Atrás» sí sale de la Agenda, y la ventana vuelve limpia.
+    await nueva.click();
+    await expect(hora).toHaveValue("18:00");
+    await hora.fill("08:30");
+    await page.evaluate(() => window.history.back());
+    await confirmar.getByRole("button", { name: "Descartar cambios" }).click();
+    await expect(page).toHaveURL(/\/studio$/);
+    await expect(nueva).toBeVisible();
+
+    await nueva.click();
+    await expect(crear).toBeVisible();
+    await crear.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await expect(confirmar).toBeHidden();
+    await expect(crear).toBeHidden();
+  });
+
+  test("Ctrl, Cmd o Alt con una letra o una flecha no mueven la Agenda", async ({ page }) => {
+    await abrirAgenda(page);
+    for (const tecla of ["Control+m", "Meta+d", "Alt+m", "Control+ArrowRight"]) {
+      const libre = await page.evaluate((t) => {
+        const [mod, key] = t.split("+") as [string, string];
+        return window.dispatchEvent(
+          new KeyboardEvent("keydown", { key, cancelable: true, ctrlKey: mod === "Control", metaKey: mod === "Meta", altKey: mod === "Alt" }),
+        );
+      }, tecla);
+      expect(libre, `${tecla} queda para el navegador`).toBe(true);
+    }
+    await enVista(page, "Semana");
+    await expect(page.locator("#agenda-titulo").locator("..")).toContainText("semana 47");
+  });
+
+  test("la hoja de detalle escribe la fecha como el resto de Studio", async ({ page }) => {
+    await abrirAgenda(page);
+    await page.setViewportSize(CELULAR);
+    await bloque(page, "17:00").first().click();
+    const hoja = page.getByTestId("class-detail-sheet");
+    await expect(hoja).toContainText("60 min · Martes 17 de noviembre");
+    await expect(hoja).not.toContainText("2026-11-17");
+  });
+
+  test("en Inicio, «Ahora» pasa solo de una clase de hoy a la siguiente", async ({ page }) => {
+    await page.clock.install({ time: MARTES_1658 });
+    await prepararStudio(page, "light", { fechaRef: MARTES_1658 });
+    await abrirStudio(page, "/studio");
+    const filas = page.getByTestId("clase-hoy-card");
+    const ahora = (hora: string) => filas.filter({ hasText: hora }).getByText("Ahora", { exact: true });
+    await expect(filas).toHaveCount(2);
+    await expect(ahora("17:00")).toHaveCount(0);
+    await page.clock.runFor(2 * 60_000);
+    await expect(ahora("17:00")).toBeVisible();
+    await page.clock.runFor(60 * 60_000);
+    await expect(ahora("17:00")).toHaveCount(0);
+    await expect(ahora("18:00")).toBeVisible();
   });
 
   for (const tema of ["light", "dark"] as const) {

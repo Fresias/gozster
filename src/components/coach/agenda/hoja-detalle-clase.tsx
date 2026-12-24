@@ -8,7 +8,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
-import { claveDia, horaLocal } from "@/lib/clases";
+import { horaLocal } from "@/lib/clases";
+import { fechaLarga } from "@/lib/fechas-ar";
 import { AvisoCancelacion } from "./aviso-cancelacion";
 import { DetalleClase, type AccionesDetalleClase } from "./detalle-clase";
 import type { Agenda } from "./use-agenda";
@@ -40,7 +41,7 @@ export function HojaDetalleClase({ agenda, detalle, alumnos, cancelacion }: Hoja
                 Detalle de sesión · {NOMBRE_ACTIVIDAD[seleccionada.actividad]} ({horaLocal(seleccionada.inicio)})
               </SheetTitle>
               <SheetDescription>
-                Entrenador a cargo: {detalle.entrenadorNombre} · {seleccionada.duracion_minutos} min · {claveDia(seleccionada.inicio)}
+                Entrenador a cargo: {detalle.entrenadorNombre} · {seleccionada.duracion_minutos} min · {fechaLarga(seleccionada.inicio)}
               </SheetDescription>
             </SheetHeader>
             <DetalleClase

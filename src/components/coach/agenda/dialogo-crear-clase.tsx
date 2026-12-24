@@ -17,9 +17,11 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { StudioButton, VidrioAlAbrir } from "@/components/coach/glass";
+import { ConfirmarDescarte } from "@/components/coach/confirmaciones";
 import type { ActividadClase } from "@/types/database.types";
 import { diaIsoDeFecha } from "./fechas-agenda";
 import type { CrearClase } from "./use-crear-clase";
+import { useSalidaCrearClase } from "./use-salida-crear-clase";
 
 const DIAS_RECURRENCIA = [
   { iso: 1, label: "Lun" },
@@ -33,9 +35,9 @@ const DIAS_RECURRENCIA = [
 
 /** Diálogo «Crear nueva clase» (montado siempre; el vidrio de adentro recién al abrirlo). */
 export function DialogoCrearClase({ form }: { form: CrearClase }) {
+  const salida = useSalidaCrearClase(form);
   const {
     crearAbierto,
-    setCrearAbierto,
     crearActividad,
     setCrearActividad,
     crearFecha,
@@ -64,7 +66,8 @@ export function DialogoCrearClase({ form }: { form: CrearClase }) {
   } = form;
 
   return (
-    <Dialog open={crearAbierto} onOpenChange={setCrearAbierto} busy={creandoClase}>
+    <>
+    <Dialog open={crearAbierto} onOpenChange={(abierto) => !abierto && salida.pedirCerrar()} busy={creandoClase}>
       <DialogContent
         forceMount
         layout="sections"
@@ -280,7 +283,7 @@ export function DialogoCrearClase({ form }: { form: CrearClase }) {
           <StudioButton
             type="button"
             variant="outline"
-            onClick={() => setCrearAbierto(false)}
+            onClick={salida.pedirCerrar}
             disabled={creandoClase}
           >
             Cancelar
@@ -297,5 +300,12 @@ export function DialogoCrearClase({ form }: { form: CrearClase }) {
       </VidrioAlAbrir>
       </DialogContent>
     </Dialog>
+    <ConfirmarDescarte
+      open={salida.preguntando}
+      onSeguir={salida.seguirEditando}
+      onDescartar={salida.descartar}
+      data-testid="create-class-discard-dialog"
+    />
+    </>
   );
 }
