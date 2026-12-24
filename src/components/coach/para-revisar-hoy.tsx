@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FilterBar } from "@/components/ui/toolbar";
-import { AlertTriangle } from "@/components/ui/icons";
+import { AlertTriangle } from "@/components/ui/icons-iniciales";
 import { type DolorActivo } from "@/lib/dolor";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { getDemoCriticalAlerts } from "@/components/coach/critical-alerts-data";

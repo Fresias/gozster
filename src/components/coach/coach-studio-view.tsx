@@ -20,7 +20,6 @@ import {
 } from "@/lib/kpis-negocio";
 import { clienteNavegadorSiCargado, obtenerClienteNavegador, type ClienteSupabase } from "@/lib/supabase/perezoso";
 import { cerrarPorSesionVencida, esSesionVencida } from "@/lib/sesion-vencida";
-import { Button } from "@/components/ui/button";
 import { precargarFichaAlumno, StudentDetailDiferida } from "@/components/coach/student-detail-diferida";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";

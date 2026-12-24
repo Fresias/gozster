@@ -11,7 +11,7 @@ import type { Clase } from "@/types/database.types";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Calendar, Plus } from "@/components/ui/icons";
+import { Calendar, Plus } from "@/components/ui/icons-iniciales";
 import { Progress } from "@/components/ui/progress";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
