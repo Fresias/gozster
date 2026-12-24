@@ -5,10 +5,8 @@ import { DescriptionList, DescriptionItem, DescriptionTotal } from "@/components
 import { Timeline, TimelineItem, TimelineChange } from "@/components/ui/timeline";
 import { Progress, ProgressRing } from "@/components/ui/progress";
 import { Stepper } from "@/components/ui/stepper";
-import { ChartFrame } from "@/components/ui/chart-frame";
 import { NumberField } from "@/components/ui/number-field";
 import { Combobox } from "@/components/ui/combobox";
-import { Delta } from "@/components/ui/delta";
 import { OptionCardGroup, OptionCard } from "@/components/ui/option-card";
 import { SettingRow } from "@/components/ui/setting-row";
 import { CopyField } from "@/components/ui/copy-field";
@@ -61,7 +59,7 @@ export function MuestraComponentes() {
       </div>
       <H>Existentes: indicadores, pestañas, tabla</H>
       <div className="s-grilla-kpi">
-        <KpiCard label="Cobrado" periodo="dic" value="$800.000" subtitle={<>6 cuotas · <Delta value={12} unit="%" /></>} />
+        <KpiCard label="Cobrado" periodo="dic" value="$800.000" subtitle="6 cuotas" />
         <KpiCard label="Vencido" value="$120.000" tone="danger" subtitle="6 alumnos" onClick={() => {}} />
         <KpiCard label="Sin rutina" value="4" compact />
         <Card><div className="s-card__cuerpo"><Skeleton shape="title" /><Skeleton shape="metric" style={{ marginTop: 8 }} /><Skeleton shape="text" style={{ marginTop: 8 }} /></div></Card>
@@ -120,12 +118,7 @@ export function MuestraComponentes() {
           <Progress value={62} valueText="62 %" /><Progress value={90} tone="warning" valueText="90 %" />
           <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
             <ProgressRing value={75} showValue /><ProgressRing value={40} size="lg" tone="error" showValue />
-            <Delta value={8} unit="%" /><Delta value={-3} unit="%" /><Delta value={0} />
           </div>
-        </div></Card>
-        <Card><div className="s-card__cuerpo">
-          <ChartFrame title="Ingresos por mes" description="Últimos 6 meses" metric="$4,2 M"
-            legend={[{ id: "f", label: "Funcional", series: "1" }, { id: "b", label: "Boxeo", series: "2" }]} state="empty" />
         </div></Card>
       </div>
       <H>Nuevos: formularios y apoyo</H>
