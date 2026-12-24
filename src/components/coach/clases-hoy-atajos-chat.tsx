@@ -15,6 +15,7 @@ import { Calendar, Plus } from "@/components/ui/icons-iniciales";
 import { Progress } from "@/components/ui/progress";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 import { pedirCrearClase } from "./agenda/pedido-crear-clase";
+import { useReloj } from "./agenda/use-reloj";
 
 /**
  * GOZS-1560 (OPT-02): el bloque `clases_hoy` de `sync_studio` (y del snapshot local) entra al store
@@ -94,7 +95,10 @@ export function useClasesDeHoy({
     clasesProp === undefined && isLiveMode && !clasesHoyCargadas && clasesHoy.length === 0;
   const listas = clasesProp !== undefined || !isLiveMode || clasesHoyCargadas || clasesHoy.length > 0;
 
-  return { clasesHoy, fechaBase, cargando: cargando || (clasesProp === undefined && isLiveMode && cargandoClasesHoy && clasesHoy.length === 0), listas };
+  /** Hora fijada por quien la usa (pruebas); null, la del reloj. */
+  const horaFijaMs = fechaReferencia || testAhora ? fechaBase.getTime() : null;
+
+  return { clasesHoy, horaFijaMs, cargando: cargando || (clasesProp === undefined && isLiveMode && cargandoClasesHoy && clasesHoy.length === 0), listas };
 }
 
 /**
@@ -113,7 +117,7 @@ export function ClasesHoyAtajosChat({
   className,
 }: ClasesHoyAtajosChatProps) {
   const storeReservas = useClasesStore((s) => s.agendaReservas);
-  const { clasesHoy, fechaBase, cargando: cargandoClasesHoy, listas } = useClasesDeHoy({
+  const { clasesHoy, horaFijaMs, cargando: cargandoClasesHoy, listas } = useClasesDeHoy({
     clases: clasesProp,
     fechaReferencia,
     isLiveMode,
@@ -132,6 +136,19 @@ export function ClasesHoyAtajosChat({
       void useClasesStore.getState().cargarClasesHoyStudio();
     });
   }, [isLiveMode, clasesProp]);
+
+  // Las que están en curso, como texto: el bloque se vuelve a dibujar solo cuando una empieza o termina.
+  const enCurso = useReloj(
+    (ahoraMs) =>
+      clasesHoy
+        .filter((c) => {
+          const inicioMs = new Date(c.inicio).getTime();
+          return ahoraMs >= inicioMs && ahoraMs < inicioMs + (c.duracion_minutos || 60) * 60_000;
+        })
+        .map((c) => c.id)
+        .join(" "),
+    horaFijaMs,
+  ).split(" ");
 
   const conteoHoy = listas ? clasesHoy.length : null;
   React.useEffect(() => {
@@ -201,10 +218,7 @@ export function ClasesHoyAtajosChat({
             const ocupados = contarOcupados(c.id);
             const disciplina = NOMBRES_DISCIPLINA[c.actividad] || c.actividad;
             const hora = horaLocal(c.inicio);
-            const nowMs = fechaBase.getTime();
-            const inicioMs = new Date(c.inicio).getTime();
-            const finMs = inicioMs + (c.duracion_minutos || 60) * 60 * 1000;
-            const esAhora = nowMs >= inicioMs && nowMs < finMs;
+            const esAhora = enCurso.includes(c.id);
 
             return (
               <div

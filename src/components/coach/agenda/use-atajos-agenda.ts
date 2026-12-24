@@ -34,6 +34,8 @@ export function useAtajosAgenda({
     const handleKeyDown = (e: KeyboardEvent) => {
       // `defaultPrevented`: la tecla ya la usó otro control (las flechas en Día/Semana/Mes).
       if (ventanaAbierta || e.defaultPrevented || !estaVisible()) return;
+      // Ctrl+S, Cmd+D o Alt+flecha son del navegador.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
