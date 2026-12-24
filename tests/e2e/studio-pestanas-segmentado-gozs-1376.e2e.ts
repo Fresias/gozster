@@ -201,7 +201,7 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     expect(piezas(m, "group", { prefijo: "vt-etq-" }).length, "etiquetas del segmentado por encima de la pastilla").toBe(VIDRIO ? 0 : 3);
 
     await transicionQuieta(page);
-    const ida = await medir(page, () => pestana(selector, "Trimestre").click());
+    const ida = await medir(page, () => pestana(selector, "Últimos 3 meses").click());
     expect(ida.tipos.sort()).toEqual(VIDRIO ? [] : ["adelante", "segmentado"]);
     await expect(page.getByTestId("cobros-kpis")).toContainText("en los últimos 3 meses");
   });

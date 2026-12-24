@@ -47,6 +47,8 @@ export interface ConteoDirectorio {
   /** GOZS-1502 (opcionales: stubs y semillas previas no los traen). */
   debe?: number;
   inactivos?: number;
+  /** Membresía activa sin rutina activa (20261231241000); falta hasta que se aplica la migración. */
+  sin_rutina?: number;
 }
 
 export const VISTA_ALUMNOS_LIMITE = 50;

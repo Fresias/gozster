@@ -117,7 +117,7 @@ describe("GOZS-387: Coach Studio: Vista de Ingresos con tablas accesibles (WCAG 
       expect(html).toContain('data-testid="filter-periodo-mes"');
       expect(html).toContain('data-testid="filter-periodo-trimestre"');
       expect(html).toContain("Febrero 2027");
-      expect(html).toContain("T1 2027");
+      expect(html).toContain("Últimos 3 meses");
       expect(html).not.toContain("Noviembre 2026");
       expect(html).not.toContain("Q4 FY26");
     });

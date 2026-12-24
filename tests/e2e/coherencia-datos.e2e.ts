@@ -208,7 +208,8 @@ function crearEstadoCoherencia(): EstadoCoherencia {
       email: `sintetico-${s.n}@gozster.test`,
       telefono: `+54 9 11 5500-${String(s.n).padStart(4, "0")}`,
       rol: "ALUMNO",
-      estado_membresia: s.estado === "PAGADO" ? "ACTIVA" : s.estado === "PENDIENTE" ? "PENDIENTE" : "VENCIDA",
+      // Quien debe una cuota sigue con la membresía activa: la deuda está en `cobros`, y así la cuenta `obtener_kpis_negocio`.
+      estado_membresia: "ACTIVA",
       profesor_asignado_id: COACH_ID,
       profesor_apoyo_id: null,
       apoyo_acceso_financiero: true,

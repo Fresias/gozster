@@ -21,19 +21,18 @@ import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { MontoOculto } from "@/components/coach/monto-oculto";
 import { esCobroPorVencer } from "@/lib/cobros-formato";
-import { diasRelativosAr, mesAnio } from "@/lib/fechas-ar";
+import { diasRelativosAr, fechaDiaMes, mesAnio } from "@/lib/fechas-ar";
 import { capitalizar, formatearDinero as dinero, formatearPorcentaje } from "@/lib/formato";
 import { claveDia } from "@/lib/hora-gimnasio";
 import {
   cobradoPorActividad,
   repartirPorActividad,
   totalDe,
-  trimestreDe,
   type FilaActividad,
   type MontosPorEstado,
 } from "@/lib/ingresos-vista";
 import { MESES_CALENDARIO, type IngresosMensuales, type PagoMensualInput } from "@/lib/kpi-anual";
-import type { KpisNegocio } from "@/lib/kpis-negocio";
+import { ETIQUETA_TRIMESTRE, rangoPeriodo, rangoPeriodoCobros, type KpisNegocio } from "@/lib/kpis-negocio";
 import { esCobroVencido, type CobroItem } from "@/store/use-cobros-store";
 import { PersonaFila } from "@/components/coach/persona-fila";
 
@@ -49,7 +48,10 @@ export interface DetalleIngresos {
 }
 
 export interface IngresosPanelProps {
-  kpis: KpisNegocio;
+  /** null: la carga falló y no hay una lectura anterior. Los montos van como «—», nunca en cero. */
+  kpis: KpisNegocio | null;
+  /** Permiso financiero real del usuario; un error de carga no lo cambia. */
+  veMontos?: boolean;
   detalle: DetalleIngresos;
   /** Mensaje legible cuando falló la carga de KPIs (GOZS-912); nunca el error crudo. */
   errorCarga?: string | null;
@@ -184,9 +186,13 @@ function CargandoFilas({ que }: { que: string }) {
  * Ingresos, vista de Cobros (`/studio/ingresos`): cuánto se cobró de lo facturado, en qué actividad y qué
  * cuotas están vencidas. Los totales son los KPIs de Inicio y de Cuotas; sin permiso financiero llegan en
  * NULL y se muestran como ***.
+ *
+ * Lo impago cuenta a los alumnos activos, como `obtener_kpis_negocio`: el monto, la cantidad y la lista usan
+ * esa regla, y la deuda de los inactivos va aparte, escrita.
  */
 export function IngresosPanel({
   kpis,
+  veMontos = true,
   detalle,
   errorCarga = null,
   onReintentar,
@@ -202,51 +208,57 @@ export function IngresosPanel({
   const hoyIso = claveDia(fecha);
   const mes = MESES_CALENDARIO[Number(hoyIso.slice(5, 7)) - 1]!;
   const etiquetaMes = `${mes.nombre} ${hoyIso.slice(0, 4)}`;
-  const trimestre = trimestreDe(hoyIso);
-  const sinPermiso = kpis.cobrado === null && !errorCarga;
-  const { ingresos, cuotas, pagosDeLaSesion, esActivo, fallo } = detalle;
+  const finDeMes = rangoPeriodo("mes", fecha).hasta;
+  const sinPermiso = !veMontos || (kpis !== null && kpis.cobrado === null);
+  const { ingresos, cuotas: todas, pagosDeLaSesion, esActivo, fallo } = detalle;
+  const [cuotas, deInactivos] = React.useMemo(() => {
+    const activo = (c: CobroItem) => c.alumnoActivo ?? esActivo?.(c.alumnoId) ?? true;
+    return [todas.filter(activo), todas.filter((c) => !activo(c) && esCobroVencido(c, hoyIso))];
+  }, [todas, esActivo, hoyIso]);
 
   const delMes = React.useMemo(
     () => (ingresos ? cobradoPorActividad(ingresos, { desde: `${hoyIso.slice(0, 7)}-01`, hasta: hoyIso }, pagosDeLaSesion) : null),
     [ingresos, pagosDeLaSesion, hoyIso],
   );
   const delTrimestre = React.useMemo(
-    () => (ingresos ? cobradoPorActividad(ingresos, trimestreDe(hoyIso).rango, pagosDeLaSesion) : null),
-    [ingresos, pagosDeLaSesion, hoyIso],
+    () => (ingresos ? cobradoPorActividad(ingresos, rangoPeriodoCobros("trimestre", fecha), pagosDeLaSesion) : null),
+    [ingresos, pagosDeLaSesion, fecha],
   );
   const enTrimestre = periodo === "trimestre" && delTrimestre !== null;
   const cobrado = enTrimestre ? delTrimestre : delMes;
 
-  // Lo impago es el estado de hoy en los dos períodos, como lo define `obtener_kpis_negocio`: el trimestre
-  // solo cambia lo cobrado, con pagos reales de esos meses.
+  // Los dos períodos terminan a fin de mes, así que lo impago es lo mismo: los últimos tres meses solo
+  // cambian lo cobrado, con pagos reales de esos meses.
   const totales = React.useMemo<MontosPorEstado>(() => {
-    const cobradoMes = kpis.cobrado ?? 0;
+    const cobradoMes = kpis?.cobrado ?? 0;
     return {
       cobrado: enTrimestre && delMes ? delTrimestre.total - delMes.total + cobradoMes : cobradoMes,
-      porCobrar: kpis.porCobrar ?? 0,
-      vencido: kpis.vencido ?? 0,
+      porCobrar: kpis?.porCobrar ?? 0,
+      vencido: kpis?.vencido ?? 0,
     };
   }, [kpis, enTrimestre, delTrimestre, delMes]);
   const facturado = totalDe(totales);
   const pendiente = totales.porCobrar + totales.vencido;
 
   const reparto = React.useMemo(
-    () => (cobrado ? repartirPorActividad({ totales, cobrado: cobrado.porActividad, cuotas, hoyIso, esActivo }) : null),
-    [cobrado, totales, cuotas, hoyIso, esActivo],
+    () => (cobrado ? repartirPorActividad({ totales, cobrado: cobrado.porActividad, cuotas, hoyIso, hasta: finDeMes }) : null),
+    [cobrado, totales, cuotas, hoyIso, finDeMes],
   );
   const vencidas = React.useMemo(
     () => cuotas.filter((c) => esCobroVencido(c, hoyIso)).sort((a, b) => a.fechaVencimiento.localeCompare(b.fechaVencimiento)),
     [cuotas, hoyIso],
   );
-  const alumnosConVencida = new Set(vencidas.map((c) => c.alumnoId)).size;
-  const totalVencidas = vencidas.reduce((n, c) => n + c.monto, 0);
-  const porVencer = cuotas.filter((c) => esCobroPorVencer(c, hoyIso)).length;
+  const cuotasDeAlumnos = (lista: CobroItem[]) =>
+    `${plural(lista.length, "cuota", "cuotas")} de ${plural(new Set(lista.map((c) => c.alumnoId)).size, "alumno", "alumnos")}`;
+  const suma = (lista: CobroItem[]) => lista.reduce((n, c) => n + c.monto, 0);
+  const totalVencidas = suma(vencidas);
+  const porVencer = cuotas.filter((c) => esCobroPorVencer(c, hoyIso) && c.fechaVencimiento.slice(0, 10) <= finDeMes).length;
 
-  const monto = (n: number): React.ReactNode => (sinPermiso ? <MontoOculto /> : dinero(n));
+  const monto = (n: number): React.ReactNode => (sinPermiso ? <MontoOculto /> : kpis ? dinero(n) : "—");
   const notas: Record<Estado, string | null> = {
     cobrado: cobrado ? plural(cobrado.pagos, "pago", "pagos") : null,
-    porCobrar: ingresos ? plural(porVencer, "cuota por vencer", "cuotas por vencer") : null,
-    vencido: ingresos ? plural(alumnosConVencida, "alumno", "alumnos") : null,
+    porCobrar: ingresos ? `${plural(porVencer, "cuota", "cuotas")} hasta el ${fechaDiaMes(finDeMes)}` : null,
+    vencido: ingresos ? cuotasDeAlumnos(vencidas) : null,
   };
 
   // Por canal: con el reparto completo, lo facturado; si no, solo lo cobrado, que es lo que se sabe.
@@ -260,12 +272,12 @@ export function IngresosPanel({
       const sinActividad = reparto?.filas.filter((f) => f.actividad === null).reduce((n, f) => n + totalDe(f), 0) ?? 0;
       return { presencial: de(false), online: de(true), sinActividad };
     }
-    return { presencial: kpis.ingresos_presencial ?? 0, online: kpis.ingresos_online ?? 0, sinActividad: 0 };
+    return { presencial: kpis?.ingresos_presencial ?? 0, online: kpis?.ingresos_online ?? 0, sinActividad: 0 };
   })();
   const totalCanales = canal.presencial + canal.online + canal.sinActividad;
   const totalActividades = reparto?.filas.reduce((n, f) => n + totalDe(f), 0) ?? 0;
   const mayor = Math.max(1, ...(reparto?.filas.map(totalDe) ?? []));
-  const enPeriodo = enTrimestre ? trimestre.etiqueta : mes.nombre.toLowerCase();
+  const enPeriodo = enTrimestre ? `los ${ETIQUETA_TRIMESTRE.toLowerCase()}` : mes.nombre.toLowerCase();
 
   return (
     <section className="space-y-6" aria-labelledby="cobros-titulo" data-testid="ingresos-panel">
@@ -291,7 +303,7 @@ export function IngresosPanel({
       {errorCarga ? (
         <ErrorSeccion
           titulo={errorCarga}
-          detalle="Los montos se muestran en cero hasta que la carga funcione."
+          detalle={sinPermiso ? undefined : kpis ? "Los montos son los de la última carga." : "Los montos se van a ver cuando la carga funcione."}
           onReintentar={onReintentar}
           data-testid="sankey-error-carga"
         />
@@ -307,7 +319,7 @@ export function IngresosPanel({
           onChange={setPeriodo}
           options={[
             { value: "mes", label: etiquetaMes },
-            { value: "trimestre", label: trimestre.etiqueta, disabled: delTrimestre === null },
+            { value: "trimestre", label: ETIQUETA_TRIMESTRE, disabled: delTrimestre === null },
           ]}
         />
       </div>
@@ -327,7 +339,7 @@ export function IngresosPanel({
           </div>
           <div className="sm:text-right">
             <p className="s-t-metric text-foreground" data-testid="ingresos-tasa-cobro">
-              {sinPermiso ? <MontoOculto /> : pct(totales.cobrado, facturado)}
+              {sinPermiso ? <MontoOculto /> : kpis ? pct(totales.cobrado, facturado) : "—"}
             </p>
             <p className="s-t-sec text-muted-foreground">tasa de cobro</p>
           </div>
@@ -354,7 +366,7 @@ export function IngresosPanel({
                   {NOMBRE_ESTADO[e]}
                 </span>
                 <span className="s-t-num text-foreground">{monto(totales[e])}</span>
-                {notas[e] && !sinPermiso ? <span className="s-t-sec text-muted-foreground">{notas[e]}</span> : null}
+                {notas[e] && kpis && !sinPermiso ? <span className="s-t-sec text-muted-foreground">{notas[e]}</span> : null}
               </li>
             );
           })}
@@ -372,7 +384,9 @@ export function IngresosPanel({
         </Card>
       ) : (
         <>
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className={kpis ? "grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : undefined}>
+            {/* El reparto y el detalle parten de los totales: sin ellos no hay qué mostrar. */}
+            {kpis ? (
             <Card className="s-card__cuerpo min-w-0" data-testid="ingresos-por-actividad">
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <h2 className="s-t-bs text-foreground">Por actividad</h2>
@@ -418,17 +432,18 @@ export function IngresosPanel({
                 </>
               )}
             </Card>
+            ) : null}
 
             <Card className="s-card__cuerpo min-w-0" data-testid="ingresos-vencidas">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-baseline gap-x-3">
                   <h2 className="s-t-bs text-foreground">Cuotas vencidas</h2>
                   {ingresos && vencidas.length > 0 ? (
-                    <span className="s-t-sec text-muted-foreground">{plural(alumnosConVencida, "alumno", "alumnos")}</span>
+                    <span className="s-t-sec text-muted-foreground">{cuotasDeAlumnos(vencidas)}</span>
                   ) : null}
                 </div>
                 {/* Si las cuotas cargadas no suman lo mismo que el total de arriba, no se muestran dos cifras. */}
-                {totalVencidas > 0 && Math.abs(totalVencidas - totales.vencido) <= 1 ? (
+                {totalVencidas > 0 && (!kpis || Math.abs(totalVencidas - totales.vencido) <= 1) ? (
                   <Chip variant="error" icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}>
                     {dinero(totalVencidas)}
                   </Chip>
@@ -443,7 +458,7 @@ export function IngresosPanel({
                   bordered={false}
                   size="compact"
                   icon={<CheckCircle className="s-ic s-ic-24" aria-hidden="true" />}
-                  title="No hay cuotas vencidas"
+                  title={deInactivos.length > 0 ? "No hay cuotas vencidas de alumnos activos" : "No hay cuotas vencidas"}
                 />
               ) : (
                 <>
@@ -480,9 +495,15 @@ export function IngresosPanel({
                   ) : null}
                 </>
               )}
+              {deInactivos.length > 0 ? (
+                <p className="mt-3 border-t border-border pt-3 s-t-sec text-muted-foreground" data-testid="ingresos-vencidas-inactivos">
+                  Aparte, {dinero(suma(deInactivos))} en {cuotasDeAlumnos(deInactivos)} con la membresía inactiva. No entran en los totales.
+                </p>
+              ) : null}
             </Card>
           </div>
 
+          {kpis ? (
           <Card className="s-card__cuerpo" data-testid="ingresos-detalle">
             <div className="flex flex-wrap items-baseline gap-x-3">
               <h2 className="s-t-bs text-foreground">Detalle</h2>
@@ -513,15 +534,16 @@ export function IngresosPanel({
                   {
                     testId: "sankey-row-cobrado",
                     concepto: "Cobrado",
-                    incluye: enTrimestre ? "Pagos confirmados en el trimestre" : "Pagos confirmados en el mes",
+                    incluye: enTrimestre ? "Pagos confirmados en los últimos 3 meses" : "Pagos confirmados en el mes",
                     monto: totales.cobrado,
                   },
-                  { testId: "sankey-row-por-cobrar", concepto: "Por cobrar", incluye: "Cuotas que todavía no vencieron", monto: totales.porCobrar },
-                  { testId: "sankey-row-vencido", concepto: "Cuotas vencidas", incluye: "Con la fecha de pago pasada", monto: totales.vencido },
+                  { testId: "sankey-row-por-cobrar", concepto: "Por cobrar", incluye: `Cuotas que vencen hasta el ${fechaDiaMes(finDeMes)}`, monto: totales.porCobrar },
+                  { testId: "sankey-row-vencido", concepto: "Cuotas vencidas", incluye: "Con la fecha pasada, de alumnos activos", monto: totales.vencido },
                 ]}
               />
             </div>
           </Card>
+          ) : null}
         </>
       )}
     </section>

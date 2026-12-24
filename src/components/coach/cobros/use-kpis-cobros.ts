@@ -41,6 +41,8 @@ export function useKpisCobros({
   ingresosMensuales,
   pagosIncompletos,
 }: OpcionesKpisCobros) {
+  // «Por cobrar» llega hasta el fin del período elegido; el mes y los últimos tres meses terminan igual.
+  const { hasta } = rangoPeriodoCobros(periodo);
   const kpis = React.useMemo(() => {
     let ingresosMes = 0;
     let cobranzaPendiente = 0;
@@ -48,8 +50,11 @@ export function useKpisCobros({
     const alumnosMorososSet = new Set<string>();
     const alumnosPagadosSet = new Set<string>();
     const alumnosConImpagoSet = new Set<string>();
+    let cuotasPorVencer = 0;
     let totalDescuentos = 0;
     let cobrosConDescuento = 0;
+    let vencidoInactivos = 0;
+    const inactivosMorososSet = new Set<string>();
     for (const item of cobros) {
       const monto = item.ultimoPago?.monto ?? item.monto;
       if (tieneDescuentoCobro(item)) {
@@ -59,12 +64,22 @@ export function useKpisCobros({
       if (item.estado === "PAGADO") {
         ingresosMes += monto;
         alumnosPagadosSet.add(item.alumnoId);
+      } else if (item.alumnoActivo === false) {
+        // Misma regla que el monto del servidor: lo impago cuenta a los activos; esta deuda va aparte.
+        alumnosConImpagoSet.add(item.alumnoId);
+        if (esCobroVencido(item, hoyIso)) {
+          vencidoInactivos += item.monto;
+          inactivosMorososSet.add(item.alumnoId);
+        }
       } else if (esCobroVencido(item, hoyIso)) {
         cobranzaVencida += item.monto;
         alumnosMorososSet.add(item.alumnoId);
         alumnosConImpagoSet.add(item.alumnoId);
       } else if (esCobroPorVencer(item, hoyIso)) {
-        cobranzaPendiente += item.monto;
+        if (item.fechaVencimiento.slice(0, 10) <= hasta) {
+          cobranzaPendiente += item.monto;
+          cuotasPorVencer++;
+        }
         alumnosConImpagoSet.add(item.alumnoId);
       }
     }
@@ -82,8 +97,11 @@ export function useKpisCobros({
       totalCobros: cobros.length,
       totalDescuentos,
       cobrosConDescuento,
+      cuotasPorVencer,
+      vencidoInactivos,
+      inactivosMorosos: inactivosMorososSet.size,
     };
-  }, [cobros, hoyIso]);
+  }, [cobros, hoyIso, hasta]);
   const cantPagosMes = cobros.filter((c) => c.estado === "PAGADO").length;
   // OPT-12: con el agregado del servidor, semana suma sus días y trimestre sus meses, más los pagos de la sesión.
   const cobradoPeriodo = React.useMemo(() => {
@@ -93,7 +111,6 @@ export function useKpisCobros({
       ? cobradoEnRangoDesdeIngresos(ingresosMensuales.datos, rango, periodo === "semana" ? "dia" : "mes", pagosHistorial ?? [])
       : totalCobradoEnRango(pagosHistorial ?? [], rango);
   }, [periodo, pagosHistorial, ingresosMensuales]);
-  const cantCuotasPorVencer = cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length;
   const usarPropKpis = kpisServidor != null && kpisServidor.cobrado !== null;
   const cobradoMesValor =
     (usarPropKpis ? (kpisServidor.cobrado ?? 0) : kpis.ingresosMes) +
@@ -104,10 +121,11 @@ export function useKpisCobros({
   const cantPagosPeriodo = cobradoPeriodo ? cobradoPeriodo.cantidad : cantPagosMes;
   const textoPeriodo =
     periodo === "semana" ? "esta semana" : periodo === "trimestre" ? "en los últimos 3 meses" : "este mes";
+  // El servidor informa el mes: la semana se suma de las cuotas a la vista, que ya reflejan lo registrado.
+  const porCobrarDelServidor = usarPropKpis && periodo !== "semana";
   const porCobrarValor = Math.max(
     0,
-    (usarPropKpis ? (kpisServidor.porCobrar ?? 0) : kpis.cobranzaPendiente) -
-      (usarPropKpis ? deltas.porCobrar : 0)
+    porCobrarDelServidor ? (kpisServidor.porCobrar ?? 0) - deltas.porCobrar : kpis.cobranzaPendiente
   );
   const vencidoValor = Math.max(
     0,
@@ -116,9 +134,9 @@ export function useKpisCobros({
   );
   // Tasa de cobro en montos: cobrado / (cobrado + por cobrar + vencido). La leyenda dice esos
   // mismos montos (GOZS-1423), no una cuenta de contratos que podía contradecir el porcentaje.
-  // GOZS-1496: siempre sobre el mes; por cobrar y vencido son el estado de hoy, no del período.
-  const facturadoValor = cobradoMesValor + porCobrarValor + vencidoValor;
-  const tasaCobroPctValor = facturadoValor > 0 ? Math.round((cobradoMesValor / facturadoValor) * 100) : 0;
+  // Decisión de Gabriel (2026-12-24): sobre el período elegido, igual que en Ingresos.
+  const facturadoValor = cobradoValor + porCobrarValor + vencidoValor;
+  const tasaCobroPctValor = facturadoValor > 0 ? Math.round((cobradoValor / facturadoValor) * 100) : 0;
   const alumnosAlDiaValor =
     (usarPropKpis ? (kpisServidor.alumnos_al_dia ?? kpisServidor.alumnosAlDia ?? 0) : kpis.alumnosAlDia) +
     (usarPropKpis ? deltas.alumnosAlDia : 0);
@@ -131,11 +149,13 @@ export function useKpisCobros({
     cantPagosPeriodo,
     textoPeriodo,
     porCobrarValor,
-    cantCuotasPorVencer,
+    cantCuotasPorVencer: kpis.cuotasPorVencer,
+    porCobrarHasta: hasta,
     vencidoValor,
     alumnosMorososValor,
+    vencidoInactivos: kpis.vencidoInactivos,
+    inactivosMorosos: kpis.inactivosMorosos,
     tasaCobroPctValor,
-    cobradoMesValor,
     facturadoValor,
     alumnosAlDiaValor,
     totalDescuentos: kpis.totalDescuentos,

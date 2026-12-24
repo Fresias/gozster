@@ -2,6 +2,7 @@ import * as React from "react";
 import type { IndicadoresCobros } from "@/components/coach/cobros/use-kpis-cobros";
 import { StudioButton, StudioKpi } from "@/components/coach/glass";
 import { MontoOculto } from "@/components/coach/monto-oculto";
+import { fechaDiaMes } from "@/lib/fechas-ar";
 import { formatearPorcentaje } from "@/lib/formato";
 
 export interface KpisCobrosProps {
@@ -13,6 +14,9 @@ export interface KpisCobrosProps {
   formatearDinero: (monto: number) => string;
   onVerAnio: () => void;
 }
+
+/** Sin permiso la base no informa cuotas: una cuenta sería un cero falso. */
+const SIN_PERMISO = "Sin permiso para verlo";
 
 /** KPIs con la misma tarjeta que Inicio (K5): rótulo, cifra y detalle. */
 export function KpisCobros({
@@ -29,10 +33,12 @@ export function KpisCobros({
     textoPeriodo,
     porCobrarValor,
     cantCuotasPorVencer,
+    porCobrarHasta,
     vencidoValor,
     alumnosMorososValor,
+    vencidoInactivos,
+    inactivosMorosos,
     tasaCobroPctValor,
-    cobradoMesValor,
     facturadoValor,
     alumnosAlDiaValor,
   } = indicadores;
@@ -52,7 +58,9 @@ export function KpisCobros({
           // Sin «·» entre el texto y el enlace: al partirse, el separador quedaba colgando (GOZS-1282).
           <span className="flex flex-wrap items-center gap-x-2">
             <span>
-              {cobradoPeriodoCargando
+              {ocultarMontos
+                ? SIN_PERMISO
+                : cobradoPeriodoCargando
                 ? "Cargando pagos…"
                 : `${cantPagosPeriodo} ${cantPagosPeriodo === 1 ? "pago" : "pagos"} ${textoPeriodo}`}
             </span>
@@ -76,8 +84,8 @@ export function KpisCobros({
         valueTestId="kpi-cobranza-pendiente"
         value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-por-cobrar-oculto" /> : formatearDinero(porCobrarValor)}</span>}
         subtitle={
-          <>
-            {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer
+          ocultarMontos ? SIN_PERMISO : <>
+            {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer, hasta el {fechaDiaMes(porCobrarHasta)}
           </>
         }
       />
@@ -88,20 +96,31 @@ export function KpisCobros({
         valueTestId="kpi-vencido"
         value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-vencido-oculto" /> : formatearDinero(vencidoValor)}</span>}
         subtitle={
-          <span data-testid="kpi-alumnos-morosos" suppressHydrationWarning>
-            {alumnosMorososValor} {alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida
-          </span>
+          ocultarMontos ? SIN_PERMISO : <>
+            <span data-testid="kpi-alumnos-morosos" suppressHydrationWarning>
+              {alumnosMorososValor} {alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida
+            </span>
+            {inactivosMorosos > 0 ? (
+              <div data-testid="kpi-vencido-inactivos">
+                Aparte, {formatearDinero(vencidoInactivos)} de {inactivosMorosos} {inactivosMorosos === 1 ? "inactivo" : "inactivos"}
+              </div>
+            ) : null}
+          </>
         }
       />
 
       <StudioKpi
         label="Tasa de cobro"
         valueTestId="kpi-tasa-cobranza"
-        value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-tasa-oculta" /> : formatearPorcentaje(tasaCobroPctValor)}</span>}
+        value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-tasa-oculta" /> : cobradoPeriodoCargando ? "…" : formatearPorcentaje(tasaCobroPctValor)}</span>}
         subtitle={
           <span suppressHydrationWarning>
-            {formatearDinero(cobradoMesValor)} de {formatearDinero(facturadoValor)} facturado ·{" "}
-            {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
+            {ocultarMontos ? SIN_PERMISO : (
+              <>
+                {cobradoPeriodoCargando ? "…" : `${formatearDinero(cobradoValor)} de ${formatearDinero(facturadoValor)}`} facturado ·{" "}
+                {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
+              </>
+            )}
           </span>
         }
       />
