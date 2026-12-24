@@ -320,6 +320,8 @@ export function mapearCobrosDataset(
     // GOZS-1584: una cuota becada se paga $0 con monto_lista 0; su lista es el precio pactado (−100 %).
     const montoLista =
       (pagoMontoLista ? pagoMontoLista : null) ??
+      // Una cuota sin pagar vale lo que se generó: si después cambió el arancel, eso no es un descuento.
+      (c.estado !== "PAGADO" && monto > 0 ? monto : null) ??
       (contratacion?.precio_pactado
         ? Number(contratacion.precio_pactado)
         : plan?.precio

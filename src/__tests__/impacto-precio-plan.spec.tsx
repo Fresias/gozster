@@ -39,7 +39,7 @@ describe("impacto de cambiar el precio de un plan", () => {
   });
 
   it("dice desde cuándo, a cuántos y, por nombre, cuánto pasa a pagar cada arancel especial", async () => {
-    leer.mockResolvedValue({ cambian: 12, de_otros: 3, especiales_de_otros: 1, en_pausa: 1, especiales: [{ alumno: "Persona Beca", arancel: 0, nuevo: 0, calculado: true, cuenta: [] }, { alumno: "Persona Descuento", arancel: 20040, nuevo: 22000, calculado: true, cuenta: [{ arancel: 20040, lista_antes: 25000, lista_despues: 27500, exacto: 22044, queda: 22000 }] }, { alumno: "Persona Rara", arancel: 100, nuevo: 100, calculado: false, cuenta: [] }] });
+    leer.mockResolvedValue({ cambian: 12, de_otros: 3, especiales_de_otros: 1, inactivos: 1, especiales: [{ alumno: "Persona Beca", arancel: 0, nuevo: 0, calculado: true, cuenta: [] }, { alumno: "Persona Descuento", arancel: 20040, nuevo: 22000, calculado: true, cuenta: [{ arancel: 20040, lista_antes: 25000, lista_despues: 27500, exacto: 22044, queda: 22000 }] }, { alumno: "Persona Rara", arancel: 100, nuevo: 100, calculado: false, cuenta: [] }] });
     const ui = render(<Dialogo f={form(27500)} />);
     expect(deshabilitado(ui)).toBe(true);
     await esperar(ui, "impacto-precio");
@@ -50,7 +50,7 @@ describe("impacto de cambiar el precio de un plan", () => {
     expect(texto).toContain("Persona DescuentoDe $20.040 a $22.000");
     expect(texto).toContain("Persona Rara$100, no cambia: falta el precio anterior");
     expect(texto).toContain("De otros entrenadores: cambian 3 alumnos; con arancel especial hay 1");
-    expect(texto).toContain("1 alumno en pausa conserva su arancel");
+    expect(texto).toContain("Si vuelve 1 alumno en pausa o de baja, es con el precio de ese momento");
     expect(deshabilitado(ui)).toBe(false);
 
     // El «?» va solo donde hubo cuenta y muestra de dónde sale el redondeo.
@@ -63,7 +63,7 @@ describe("impacto de cambiar el precio de un plan", () => {
   });
 
   it("TRAMPA · al cambiar el precio, lo leído para el anterior ya no habilita guardar", async () => {
-    leer.mockResolvedValue({ cambian: 1, de_otros: 0, especiales_de_otros: 0, en_pausa: 0, especiales: [] });
+    leer.mockResolvedValue({ cambian: 1, de_otros: 0, especiales_de_otros: 0, inactivos: 0, especiales: [] });
     const ui = render(<Dialogo f={form(27500)} />);
     await esperar(ui, "impacto-precio");
     ui.rerender(<Dialogo f={form(30000)} />);
