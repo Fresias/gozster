@@ -1,4 +1,6 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
+import { menuDeFila } from "@/__tests__/helpers/menu-fila";
+import { fireEvent } from "@/test-utils/no-demo-literals";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -83,10 +85,12 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
 
   describe("1. En /studio, el botón de la fila del alumno abre ChatFab in-app (Criterio Gherkin 1)", () => {
     it("GIVEN la tabla de alumnos en /studio WHEN el coach visualiza la fila de un atleta THEN expone el botón de mensaje in-app con touch target ergonómico", () => {
-      expect(viewContent).toContain("btn-enviar-mensaje-${alumno.id}");
-      expect(viewContent).toContain('title="Enviar mensaje"');
-      expect(viewContent).toContain("aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}");
-      expect(viewContent).toContain("c.abrirChat(alumno.id)");
+      const abrirChat = vi.fn();
+      const opcion = menuDeFila({ id: "a1", nombre_completo: "Ana Prueba" } as any, { abrirChat }).getByTestId("btn-enviar-mensaje-a1");
+      expect(opcion.getAttribute("title")).toBe("Enviar mensaje");
+      expect(opcion.getAttribute("aria-label")).toBe("Enviar mensaje a Ana Prueba");
+      fireEvent.click(opcion);
+      expect(abrirChat).toHaveBeenCalledWith("a1");
       expect(viewContent).toContain("abrirChat: openChatForAlumno");
     });
 

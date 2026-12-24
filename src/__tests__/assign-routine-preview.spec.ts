@@ -1,4 +1,6 @@
 import * as React from "react";
+import { menuDeFila } from "@/__tests__/helpers/menu-fila";
+import { fireEvent } from "@/test-utils/no-demo-literals";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -262,9 +264,14 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
       expect(studioViewCode).toContain("<AssignRoutinePreviewModal");
 
       // Botón de rayito en la tabla de alumnos
-      expect(studioViewCode).toContain('data-testid={`btn-asignar-plan-${alumno.id}`}');
-      expect(studioViewCode).toContain('title="Asignar rutina"');
-      expect(studioViewCode).toContain('aria-label={`Asignar rutina a ${alumno.nombre_completo}`}');
+      const alumno = { id: "a1", nombre_completo: "Ana Prueba" } as any;
+      const asignarRutina = vi.fn();
+      const opcion = menuDeFila(alumno, { asignarRutina }).getByTestId("btn-asignar-plan-a1");
+      expect(opcion.getAttribute("title")).toBe("Asignar rutina");
+      expect(opcion.getAttribute("aria-label")).toBe("Asignar rutina a Ana Prueba");
+      fireEvent.click(opcion);
+      expect(asignarRutina).toHaveBeenCalledWith(alumno);
+      expect(studioViewCode).toContain("asignarRutina: setAssignRoutineTarget");
 
       // Abre el preview del alumno en vez de asignar inmediatamente
       expect(studioViewCode).toContain("setAssignRoutineTarget(alumno)");

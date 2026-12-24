@@ -454,130 +454,55 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
         const planActivo = c.planActivoDe(alumno);
         // GOZS-1374: a un alumno de baja no se le ofrece asignar rutina (se reactiva desde su ficha).
         const ofrecerAsignarRutina = Boolean(c.asignarRutina) && !planActivo && !estaDeBaja(alumno);
-        const isMenuControlledOpen =
-          c.menuAbiertoId === alumno.id || c.menuAbiertoId === "all";
+        // Una sola lista: con el vidrio, las dos primeras van a la vista; en reposo y sin vidrio, todas en «⋯».
+        const opciones = [
+          { id: "ficha", etiqueta: "Ver ficha", nombre: "Ver ficha de", Icono: User, prueba: "btn-ver-ficha", elegir: () => c.abrirFicha(alumno) },
+          { id: "mensaje", etiqueta: "Enviar mensaje", nombre: "Enviar mensaje a", Icono: MessageSquare, prueba: "btn-enviar-mensaje", elegir: () => c.abrirChat(alumno.id) },
+          { id: "editar", etiqueta: "Editar datos", nombre: "Editar datos de", Icono: Pencil, prueba: "btn-editar-datos", elegir: () => c.abrirFicha(alumno) },
+          c.enviarWhatsApp && { id: "whatsapp", etiqueta: "Enviar WhatsApp", nombre: "Enviar WhatsApp a", Icono: WhatsApp, prueba: "btn-whatsapp", elegir: () => c.enviarWhatsApp?.(alumno) },
+          ofrecerAsignarRutina && { id: "rutina", etiqueta: "Asignar rutina", nombre: "Asignar rutina a", Icono: Plus, prueba: "btn-asignar-plan", elegir: () => c.asignarRutina?.(alumno) },
+        ].filter((o) => !!o);
+        const acciones = opciones.map(({ id, etiqueta, Icono, prueba, elegir }) => ({
+          id,
+          etiqueta,
+          icono: <Icono aria-hidden="true" />,
+          onSelect: elegir,
+          "data-testid": `${prueba}-${alumno.id}`,
+        }));
 
         return (
-          <div
-            className="flex items-center justify-center gap-2"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="flex items-center justify-center gap-2" onClick={(e) => e.stopPropagation()}>
             <StudioRowActions
               aria-label={`Acciones para ${alumno.nombre_completo}`}
               etiquetaMenu={`Más acciones para ${alumno.nombre_completo}`}
-              acciones={[
-                {
-                  id: "ficha",
-                  etiqueta: "Ver ficha",
-                  icono: <User aria-hidden="true" />,
-                  onSelect: () => c.abrirFicha(alumno),
-                  "data-testid": `btn-ver-ficha-${alumno.id}`,
-                },
-                {
-                  id: "mensaje",
-                  etiqueta: "Enviar mensaje",
-                  icono: <MessageSquare aria-hidden="true" />,
-                  onSelect: () => c.abrirChat(alumno.id),
-                  "data-testid": `btn-enviar-mensaje-${alumno.id}`,
-                },
-              ]}
-              menu={[
-                {
-                  id: "editar",
-                  etiqueta: "Editar datos",
-                  onSelect: () => c.abrirFicha(alumno),
-                  "data-testid": `btn-editar-datos-${alumno.id}`,
-                },
-                ...(c.enviarWhatsApp
-                  ? [
-                      {
-                        id: "whatsapp",
-                        etiqueta: "Enviar WhatsApp",
-                        onSelect: () => c.enviarWhatsApp?.(alumno),
-                        "data-testid": `btn-whatsapp-${alumno.id}`,
-                      },
-                    ]
-                  : []),
-                ...(ofrecerAsignarRutina
-                  ? [
-                      {
-                        id: "rutina",
-                        etiqueta: "Asignar rutina",
-                        onSelect: () => c.asignarRutina?.(alumno),
-                        "data-testid": `btn-asignar-plan-${alumno.id}`,
-                      },
-                    ]
-                  : []),
-              ]}
+              acciones={acciones.slice(0, 2)}
+              menu={acciones.slice(2).map(({ icono: _icono, ...accion }) => accion)}
             >
-            <DropdownMenu
-              open={isMenuControlledOpen ? true : undefined}
-            >
-              <DropdownMenuTrigger
-                className="s-icon-btn"
-                aria-label={`Acciones para ${alumno.nombre_completo}`}
-                data-testid={`btn-acciones-alumno-${alumno.id}`}
-              >
-                <MoreHorizontal className="s-ic s-ic-16" aria-hidden="true" />
-                <span className="sr-only">Acciones</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48 z-50">
-                <DropdownMenuItem
-                  onClick={() => c.abrirFicha(alumno)}
-                  data-testid={`btn-ver-ficha-${alumno.id}`}
-                  title="Ver ficha"
-                  aria-label={`Ver ficha de ${alumno.nombre_completo}`}
-                  className="cursor-pointer flex items-center"
+              <DropdownMenu open={c.menuAbiertoId === alumno.id || c.menuAbiertoId === "all" ? true : undefined}>
+                <DropdownMenuTrigger
+                  className="s-icon-btn"
+                  aria-label={`Acciones para ${alumno.nombre_completo}`}
+                  data-testid={`btn-acciones-alumno-${alumno.id}`}
                 >
-                  <User className="s-ic s-ic-16 mr-2 text-muted-foreground" aria-hidden="true" />
-                  <span>Ver ficha</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => c.abrirChat(alumno.id)}
-                  data-testid={`btn-enviar-mensaje-${alumno.id}`}
-                  title="Enviar mensaje"
-                  aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}
-                  className="cursor-pointer flex items-center"
-                >
-                  <MessageSquare className="s-ic s-ic-16 mr-2 text-muted-foreground" aria-hidden="true" />
-                  <span>Enviar mensaje</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => c.abrirFicha(alumno)}
-                  data-testid={`btn-editar-datos-${alumno.id}`}
-                  title="Editar datos"
-                  aria-label={`Editar datos de ${alumno.nombre_completo}`}
-                  className="cursor-pointer flex items-center"
-                >
-                  <Pencil className="s-ic s-ic-16 mr-2 text-muted-foreground" aria-hidden="true" />
-                  <span>Editar datos</span>
-                </DropdownMenuItem>
-                {c.enviarWhatsApp && (
-                  <DropdownMenuItem
-                    onClick={() => c.enviarWhatsApp?.(alumno)}
-                    data-testid={`btn-whatsapp-${alumno.id}`}
-                    title="Enviar WhatsApp"
-                    aria-label={`Enviar WhatsApp a ${alumno.nombre_completo}`}
-                    className="cursor-pointer flex items-center"
-                  >
-                    <WhatsApp className="s-ic s-ic-16 mr-2 text-muted-foreground" aria-hidden="true" />
-                    <span>Enviar WhatsApp</span>
-                  </DropdownMenuItem>
-                )}
-                {ofrecerAsignarRutina && (
-                  <DropdownMenuItem
-                    onClick={() => c.asignarRutina?.(alumno)}
-                    data-testid={`btn-asignar-plan-${alumno.id}`}
-                    title="Asignar rutina"
-                    aria-label={`Asignar rutina a ${alumno.nombre_completo}`}
-                    className="cursor-pointer flex items-center"
-                  >
-                    <Plus className="s-ic s-ic-16 mr-2 text-muted-foreground" aria-hidden="true" />
-                    <span>Asignar rutina</span>
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  <MoreHorizontal className="s-ic s-ic-16" aria-hidden="true" />
+                  <span className="sr-only">Acciones</span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48 z-50">
+                  {opciones.map(({ id, etiqueta, nombre, Icono, prueba, elegir }) => (
+                    <DropdownMenuItem
+                      key={id}
+                      onClick={elegir}
+                      data-testid={`${prueba}-${alumno.id}`}
+                      title={etiqueta}
+                      aria-label={`${nombre} ${alumno.nombre_completo}`}
+                      className="cursor-pointer flex items-center"
+                    >
+                      <Icono className="s-ic s-ic-16 mr-2 text-muted-foreground" aria-hidden="true" />
+                      <span>{etiqueta}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </StudioRowActions>
           </div>
         );

@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { Plus } from "@/components/ui/icons";
+import { Plus } from "@/components/ui/icons-iniciales";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";

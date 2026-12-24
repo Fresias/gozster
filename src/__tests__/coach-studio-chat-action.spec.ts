@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { menuDeFila } from "@/__tests__/helpers/menu-fila";
+import { fireEvent } from "@/test-utils/no-demo-literals";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -43,9 +45,12 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
 
   describe("1. Criterio de Aceptación: Botón 'Enviar mensaje' en lista de acciones", () => {
     it("GIVEN un alumno en la lista de acciones, CoachStudioView expone el botón 'Enviar mensaje' con data-testid accesible", () => {
-      expect(viewContent).toContain("btn-enviar-mensaje-${alumno.id}");
-      expect(viewContent).toContain('title="Enviar mensaje"');
-      expect(viewContent).toContain("aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}");
+      const abrirChat = vi.fn();
+      const opcion = menuDeFila({ id: "a1", nombre_completo: "Ana Prueba" } as any, { abrirChat }).getByTestId("btn-enviar-mensaje-a1");
+      expect(opcion.getAttribute("title")).toBe("Enviar mensaje");
+      expect(opcion.getAttribute("aria-label")).toBe("Enviar mensaje a Ana Prueba");
+      fireEvent.click(opcion);
+      expect(abrirChat).toHaveBeenCalledWith("a1");
     });
 
     it("WHEN el coach toca 'Enviar mensaje', THEN se abre el chat en la app para ese alumno específico", () => {
@@ -99,9 +104,13 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     it("en la lista de acciones de la tabla, el botón de WhatsApp está condicionado a isWhatsAppEnabled", () => {
       // La tabla solo muestra la acción si recibe `enviarWhatsApp`, y Inicio lo pasa solo con el toggle prendido.
       expect(viewContent).toContain("enviarWhatsApp: isWhatsAppEnabled ? (alumno) => handleOpenWhatsAppModal(alumno) : undefined");
-      expect(viewContent).toContain("c.enviarWhatsApp && (");
-      expect(viewContent).toMatch(/\.\.\.\(c\.enviarWhatsApp\s*\?/);
-      expect(viewContent).toContain("btn-whatsapp-${alumno.id}");
+      const alumno = { id: "a1", nombre_completo: "Ana Prueba" } as any;
+      const sin = menuDeFila(alumno);
+      expect(sin.queryByTestId("btn-whatsapp-a1")).toBeNull();
+      sin.unmount();
+      const enviarWhatsApp = vi.fn();
+      fireEvent.click(menuDeFila(alumno, { enviarWhatsApp }).getByTestId("btn-whatsapp-a1"));
+      expect(enviarWhatsApp).toHaveBeenCalledWith(alumno);
     });
 
     it("permite al coach activar y desactivar WhatsApp opcional mediante el store", () => {
