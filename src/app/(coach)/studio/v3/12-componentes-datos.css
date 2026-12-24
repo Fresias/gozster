@@ -19,9 +19,6 @@
   .theme-studio[data-v3] .s-chip--accion { min-width: 44px; }
 }
 
-/* K22 · el esqueleto de carga ocupa el lienzo */
-.theme-studio[data-v3] .s-graf__lienzo > .s-esq { min-height: inherit; }
-
 /* K35 · disparador (un botón con aspecto de Select) y panel anclado; hoja inferior bajo 768 */
 .theme-studio[data-v3] .s-combo > .s-select { overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .theme-studio[data-v3] .s-combo > .s-select[data-vacio="true"] { color: var(--s-fg-3); }

@@ -128,7 +128,7 @@ Los estados de `DataTable` son propiedades, no ramas de la pantalla: `cargando` 
 | `StudioSelect`, `StudioInput` | Filtro y buscador de una barra. En un formulario van `Select` e `Input` dentro de `Field` |
 | `StudioMenu` | Acciones secundarias |
 | `StudioRowActions` | Acciones de una fila |
-| `StudioAccordion` | Secciones que se abren |
+| `StudioAccordion` | Secciones que se abren (se importa de `src/components/coach/glass/studio-accordion`) |
 
 ### Ventanas y avisos
 
