@@ -1,7 +1,6 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 import {
   derivarActividadFrecuencia,
   derivarEstadoPagoAlumno,
@@ -224,11 +223,7 @@ describe("FE Studio: Ficha del alumno con actividad, frecuencia, estado de pago 
   });
 
   describe("4. Criterios de Aceptación Gherkin en Ficha del Alumno (StudentDetail)", () => {
-    const studentDetailPath = path.resolve(
-      __dirname,
-      "../components/coach/student-detail.tsx",
-    );
-    const code = fs.readFileSync(studentDetailPath, "utf-8");
+    const code = fuenteFicha();
 
     it("GIVEN la ficha de un alumno WHEN se abre THEN se ven actividades/frecuencia, estado de pago, monto de la sub y un botón para registrar el pago", () => {
       // Elementos visibles al abrir la ficha del alumno:

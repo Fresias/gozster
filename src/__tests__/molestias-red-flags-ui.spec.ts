@@ -6,6 +6,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
 import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
@@ -330,7 +331,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
   });
 
   describe("7. Coach Studio: Visualización en Ficha del Alumno (StudentDetail)", () => {
-    const studentDetailContent = readSource("../components/coach/student-detail.tsx");
+    const studentDetailContent = fuenteFicha();
 
     it("renderiza la sección de Historial de Sustituciones en la pestaña de historial", () => {
       expect(studentDetailContent).toContain('data-testid="routine-substitutions-history-section"');

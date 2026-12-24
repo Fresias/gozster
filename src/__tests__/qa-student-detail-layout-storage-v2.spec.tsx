@@ -96,7 +96,7 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
   describe("Criterio 2: Versionado de storage a gozster_canvas_layout_v2_<coachId> y migración segura v1", () => {
     it("student-detail.tsx define la clave de almacenamiento v2 y limpia configuraciones viejas v1", () => {
       const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/student-detail.tsx"),
+        path.resolve(process.cwd(), "src/components/coach/student-detail/use-canvas-ficha.ts"),
         "utf-8"
       );
 

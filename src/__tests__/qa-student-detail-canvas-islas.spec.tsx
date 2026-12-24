@@ -14,6 +14,7 @@ import {
   IslaCardShell,
 } from "@/components/coach/student-detail/islas";
 import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import type { Perfil } from "@/types/database.types";
 
 describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con Islas Arrastrables y Colapsables", () => {
@@ -287,10 +288,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
 
   describe("Criterio 7: Persistencia Local y Reordenamiento Drag & Drop", () => {
     it("student-detail.tsx implementa persistencia en localStorage bajo gozster_canvas_layout_${coachId}", () => {
-      const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/student-detail.tsx"),
-        "utf-8"
-      );
+      const source = fuenteFicha();
 
       expect(source).toContain("gozster_canvas_layout_");
       expect(source).toContain("localStorage.setItem");
@@ -425,10 +423,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
 
   describe("Criterio 13: Canvas por Filas con Ancho 100% por Defecto, Split 50/50 y Resize Horizontal", () => {
     it("student-detail.tsx implementa canvasRows con soporte de filas independientes y resize adaptable", () => {
-      const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/student-detail.tsx"),
-        "utf-8"
-      );
+      const source = fuenteFicha();
 
       // Verificación del modelo de filas CanvasRow
       expect(source).toContain("DEFAULT_CANVAS_ROWS");

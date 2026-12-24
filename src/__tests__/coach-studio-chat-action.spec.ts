@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -16,10 +17,6 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     __dirname,
     "../components/coach/student-card.tsx"
   );
-  const studentDetailPath = path.resolve(
-    __dirname,
-    "../components/coach/student-detail.tsx"
-  );
   const chatFabPath = path.resolve(
     __dirname,
     "../components/coach/chat-fab.tsx"
@@ -27,7 +24,7 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
 
   const viewContent = fuenteInicio();
   const cardContent = fs.readFileSync(studentCardPath, "utf-8");
-  const detailContent = fs.readFileSync(studentDetailPath, "utf-8");
+  const detailContent = fuenteFicha();
   const chatFabContent = fs.readFileSync(chatFabPath, "utf-8");
 
   beforeEach(() => {

@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { fuenteCobros } from "./helpers/fuente-cobros";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 import { leerCssStudioV3 } from "./helpers/studio-v3-css";
 
 /**
@@ -306,7 +307,7 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
     expect(fuente("rutinas-library.tsx")).toMatch(/<StudioSelect\s[^/]*?data-testid="rutinas-objetivo-select"/);
     // Los siete filtros de Ejercicios, sea la biblioteca paginada o la local.
     expect(fuente("ejercicios-library-tab.tsx").match(/<StudioSelect\b/g)).toHaveLength(7);
-    const ficha = fuente("student-detail.tsx");
+    const ficha = fuenteFicha();
     expect(ficha).toMatch(/<StudioMenuTrigger\s+forma="icono"\s+claseClasica="inline-flex h-9 w-9/);
     expect(ficha).toContain('data-testid="student-header-menu-trigger"');
     expect(ficha).not.toContain("DropdownMenuItem");

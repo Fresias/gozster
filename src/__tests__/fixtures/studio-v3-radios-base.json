@@ -11,8 +11,12 @@
   "src/components/coach/retention-kpi-cards.tsx": 1,
   "src/components/coach/routine-builder/exercise-preview-modal.tsx": 1,
   "src/components/coach/student-card.tsx": 1,
-  "src/components/coach/student-detail.tsx": 10,
+  "src/components/coach/student-detail/cabecera-ficha.tsx": 1,
+  "src/components/coach/student-detail/chat-responsable-card.tsx": 1,
+  "src/components/coach/student-detail/contratacion-panel.tsx": 2,
+  "src/components/coach/student-detail/cuestionario-card.tsx": 1,
   "src/components/coach/student-detail/registro-agrupado.tsx": 2,
+  "src/components/coach/student-detail/rutina-pestanas.tsx": 2,
   "src/components/coach/studio-sankey-modal.tsx": 6,
   "src/components/coach/studio-sankey-view.tsx": 1
 }
