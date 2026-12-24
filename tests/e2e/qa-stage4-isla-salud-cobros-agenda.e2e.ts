@@ -73,7 +73,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
 
     // 1. Acceder a la ficha de Martina Gómez (alumna con reporte de dolor activo en Rodilla)
     await esperarDirectorio(page);
-    const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
+    const buscador = page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true });
     await buscador.fill("Martina Gómez");
     const filaMartina = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Martina Gómez" });
     await expect(filaMartina).toBeVisible({ timeout: 15_000 });
@@ -138,7 +138,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await abrirStudio(page, "/studio");
 
     await esperarDirectorio(page);
-    const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
+    const buscador = page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true });
     await buscador.fill("Ezequiel Paredes");
     const filaEzequiel = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Ezequiel Paredes" });
     await expect(filaEzequiel).toBeVisible({ timeout: 15_000 });
@@ -195,7 +195,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
 
     // 2. Ficha de Martina (ATENDIDO): muestra estado real Atendida sin datos demo
     await esperarDirectorio(page);
-    const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
+    const buscador = page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true });
     await buscador.fill("Martina Gómez");
     const filaMartina = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Martina Gómez" });
     await expect(filaMartina).toBeVisible({ timeout: 15_000 });
@@ -211,7 +211,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     // 3. Volver y abrir ficha de Cecilia (RESUELTO): muestra alert-salud-empty sin inventar dolor
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
     await esperarDirectorio(page);
-    await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill("Cecilia Godoy");
+    await page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true }).fill("Cecilia Godoy");
     const filaCecilia = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Cecilia Godoy" });
     await expect(filaCecilia).toBeVisible({ timeout: 15_000 });
     await filaCecilia.getByRole("button", { name: /Cecilia Godoy/i }).first().click();
