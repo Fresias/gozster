@@ -67,9 +67,31 @@ interface RoutineBuilderModalProps {
  * de `planInicial` está en el store: abrirlo antes lo mostraría vacío y guardar borraría los días.
  */
 export function RoutineBuilderModal(props: RoutineBuilderModalProps) {
-  const { isOpen, embedded = false, onClose, planInicial } = props;
+  const { isOpen, embedded = false, onClose, planInicial, onRoutineSaved } = props;
   const arbol = useArbolDePlan(isOpen && planInicial ? planInicial.id : null);
-  if (!isOpen || arbol.listo) return <RoutineBuilderEditor {...props} />;
+  // Rutina cuyo editor ya se montó con su árbol ("" = rutina nueva). Guardar cambia `updated_at` y `listo` da
+  // false un instante: el editor abierto sigue montado; si no, pierde el aviso, el candado y los errores.
+  const rutina = isOpen ? (planInicial?.id ?? "") : null;
+  const [rutinaMontada, setRutinaMontada] = React.useState<string | null>(null);
+  if (rutinaMontada !== rutina && (rutina === null || arbol.listo)) setRutinaMontada(rutina);
+  // Al crear una rutina (o una versión) la pantalla pasa a la recién guardada: también es la de este editor.
+  // Va en un ref porque el store avisa antes que un estado de React puesto en el mismo momento.
+  const recienGuardadaRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!isOpen) recienGuardadaRef.current = null;
+  }, [isOpen]);
+  if (!isOpen || arbol.listo || rutinaMontada === rutina || recienGuardadaRef.current === rutina) {
+    return (
+      <RoutineBuilderEditor
+        {...props}
+        arbolListo={arbol.listo}
+        onRoutineSaved={(guardada) => {
+          recienGuardadaRef.current = guardada.plan.id;
+          onRoutineSaved?.(guardada);
+        }}
+      />
+    );
+  }
 
   const contenido = (
     <div
@@ -132,7 +154,8 @@ function RoutineBuilderEditor({
   onRoutineSaved,
   embedded = false,
   initialMode = "modal",
-}: RoutineBuilderModalProps) {
+  arbolListo,
+}: RoutineBuilderModalProps & { arbolListo: boolean }) {
   // ADR-007 T07 (GOZS-1545): el catálogo de ejercicios se pide al abrir esto, no en el arranque.
   useCatalogoBajoDemanda();
   const studioBuilderMode = useCoachStudioStore((s) => s.routineBuilderMode);
@@ -158,19 +181,31 @@ function RoutineBuilderEditor({
   const guardado = useEstadoGuardado(planInicial);
   const validacion = useValidacionRutina(planName, days);
 
+  /** Rutina que está en pantalla ("" = nueva); null hasta la primera carga. */
+  const cargadaRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!isOpen) {
+      cargadaRef.current = null;
       borrador.setBaselineLista(false);
       guardado.lockRef.current = false;
       guardado.pendienteRef.current = null;
       return;
     }
     if (guardado.lockRef.current) return; // guardando o ya guardado: no pisar lo que hay en pantalla
+    // OPT-15: con el editor ya montado, un árbol que se vació o que se está releyendo no reemplaza los días.
+    if (!arbolListo) return;
+    // Un sync o el catálogo que llega tarde no pisan lo que el coach ya escribió en esta misma rutina.
+    const rutina = planInicial?.id ?? "";
+    if (cargadaRef.current === rutina && borrador.difiereDeLaBase()) {
+      borrador.completarNombres();
+      return;
+    }
+    cargadaRef.current = rutina;
     guardado.reiniciar();
     validacion.reiniciar();
     borrador.cargar();
     borrador.setBaselineLista(true);
-  }, [isOpen, planInicial, diasIniciales, ejerciciosEnRutinaIniciales, catalogoEjercicios]);
+  }, [isOpen, arbolListo, planInicial, diasIniciales, ejerciciosEnRutinaIniciales, catalogoEjercicios]);
 
   const [confirmacion, setConfirmacion] = React.useState<ConfirmacionConstructor>(null);
   const edicion = useEdicionDias({
@@ -337,6 +372,7 @@ function RoutineBuilderEditor({
           const idx = currentDay.ejercicios.findIndex((e) => e.id === exId);
           if (idx >= 0) edicion.handleMoveExercise(idx, dir);
         }}
+        onDropExercise={edicion.handleDropExercise}
         onToggleSuperserie={edicion.handleToggleSuperset}
         onSave={handleSaveToSupabase}
         isSaving={guardado.isSaving}

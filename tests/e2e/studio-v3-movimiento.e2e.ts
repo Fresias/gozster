@@ -171,7 +171,7 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
 
   test("animacionesVivas ignora solo lo finished de ::view-transition*; una finished suelta o una de ::view-transition* en curso se cuentan (D7)", async ({ page }) => {
     await prepararStudio(page, "light");
-    // Se parte de Cobros: las tarjetas de Rutinas dejan su `s-fade` terminado y retenido (`.s-cambia`, relleno `both`).
+    // Se parte de Cobros: sin tarjetas `.s-cambia`, que animan su entrada.
     await abrirStudio(page, "/studio/cobros");
     await cambiarDeSeccion(page, "/studio/agenda");
     // Tras la transición quedan residuales finished de ::view-transition*: no se cuentan.

@@ -7,7 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
-import { AlertCircle, Plus, Video, X } from "@/components/ui/icons";
+import { Plus, Video, X } from "@/components/ui/icons";
 import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
 import {
   EQUIPAMIENTO_TAGS_V12,
@@ -15,9 +15,9 @@ import {
   GRUPOS_MUSCULARES_MACRO_V12,
   MOLESTIAS_EXCLUSION_V12,
   NIVELES_CATALOGO_V12,
-  TEXTO_EJERCICIO_PROPIO,
 } from "@/lib/catalogo-ejercicios-v12";
 import type { Ejercicio } from "@/types/database.types";
+import { ChipEjercicioPropio } from "./chip-ejercicio-propio";
 import { ChipsFiltroCatalogo } from "./constructor-comunes";
 import { ExerciseHoverPreview } from "./exercise-preview-modal";
 import type { FiltrosCatalogo } from "./use-filtros-catalogo";
@@ -210,14 +210,7 @@ export function TableroBiblioteca({
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       <span>{ej.nombre}</span>
                       {esEjercicioPropio(ej) && (
-                        <Chip
-                          variant="warning"
-                          icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
-                          title={TEXTO_EJERCICIO_PROPIO}
-                          data-testid={`board-catalog-propio-${ej.id}`}
-                        >
-                          (!) Propio
-                        </Chip>
+                        <ChipEjercicioPropio data-testid={`board-catalog-propio-${ej.id}`} />
                       )}
                     </span>
                   }

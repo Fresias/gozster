@@ -105,6 +105,10 @@ export function useGuardarRutina({
     setCopiaPlantilla,
   } = guardado;
 
+  // El cierre automático es de esta apertura: si el coach cerró antes, no puede cerrar la rutina que abra después.
+  const cierreRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  React.useEffect(() => () => clearTimeout(cierreRef.current), [isOpen]);
+
   const guardarRef = React.useRef<(modo: SaveMode) => Promise<void>>(async () => {});
 
   React.useEffect(() => {
@@ -190,7 +194,8 @@ export function useGuardarRutina({
 
       // La plantilla es otro plan: la versión leída del plan del alumno no cambia
       if (comoPlantilla) setPlantillaGuardada(payload.nombre);
-      else if (guardada.plan.updated_at) versionRef.current = guardada.plan.updated_at;
+      else borrador.marcarGuardado();
+      if (!comoPlantilla && guardada.plan.updated_at) versionRef.current = guardada.plan.updated_at;
       setNeedsNewVersion(false);
       setSaveSuccess(true);
       liberar = false; // tras éxito el candado sigue hasta cerrar: ningún clic re-guarda
@@ -209,7 +214,7 @@ export function useGuardarRutina({
         }
       }
       if (!plantillaFallo) {
-        setTimeout(() => {
+        cierreRef.current = setTimeout(() => {
           setSaveSuccess(false);
           onClose();
         }, 1500);

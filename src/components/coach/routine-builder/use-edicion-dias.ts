@@ -12,7 +12,7 @@ import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import type { Ejercicio } from "@/types/database.types";
 import type { BuilderDay, BuilderExercise } from "./constructor-tipos";
-import { conCampos, conSeries, crearDia, crearEjercicio } from "./edicion-dias";
+import { conCampos, conSeries, crearDia, crearEjercicio, llevarEjercicioA } from "./edicion-dias";
 
 /** Día elegido, circuito de superserie abierto y todas las acciones sobre días y ejercicios. */
 export function useEdicionDias({
@@ -215,6 +215,10 @@ export function useEdicionDias({
     actualizarDiaActual((lista) => moverEjercicio(lista, index, direction));
   };
 
+  const handleDropExercise = (exId: string, destinoId: string) => {
+    actualizarDiaActual((lista) => llevarEjercicioA(lista, exId, destinoId));
+  };
+
   // Superserie como circuito: tocar abre uno nuevo, tocar de nuevo lo cierra
   const handleToggleSuperset = (exId: string) => {
     if (!currentDay) return;
@@ -341,6 +345,7 @@ export function useEdicionDias({
     handleUpdateMedicion,
     handleRemoveExercise,
     handleMoveExercise,
+    handleDropExercise,
     handleToggleSuperset,
     handleMoveToGroup,
     handleToggleTipoSerie,

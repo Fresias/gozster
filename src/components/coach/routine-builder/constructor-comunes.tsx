@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Chip, ChipButton } from "@/components/ui/chip";
+import { ChipButton } from "@/components/ui/chip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { AlertCircle, AlertTriangle } from "@/components/ui/icons";
-import { TEXTO_EJERCICIO_PROPIO, TEXTO_RUTINA_CON_ARCHIVADOS } from "@/lib/catalogo-ejercicios-v12";
+import { AlertTriangle } from "@/components/ui/icons";
+import { TEXTO_RUTINA_CON_ARCHIVADOS } from "@/lib/catalogo-ejercicios-v12";
 import type { Ejercicio } from "@/types/database.types";
 import { QuickSwapModal } from "../quick-swap-modal";
 import type { BuilderExercise } from "./constructor-tipos";
@@ -47,19 +47,6 @@ export function AlertaArchivados({
         {ejercicios.map((e) => e.nombre).join(", ")}{consejo}
       </AlertDescription>
     </Alert>
-  );
-}
-
-export function ChipEjercicioPropio({ "data-testid": testId }: { "data-testid": string }) {
-  return (
-    <Chip
-      variant="warning"
-      icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
-      title={TEXTO_EJERCICIO_PROPIO}
-      data-testid={testId}
-    >
-      (!) {TEXTO_EJERCICIO_PROPIO}
-    </Chip>
   );
 }
 

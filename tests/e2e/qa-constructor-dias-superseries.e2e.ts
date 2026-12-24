@@ -32,6 +32,8 @@ async function abrirCircuito(page: Page, dia: Dia, nombre: string, clave: string
 async function agregarAlCircuito(page: Page, dia: Dia, x: Ej, cabeza: string) {
   await agregar(page, dia, x);
   ej(dia, x.nombre).ss = ej(dia, cabeza).ss;
+  // Regla de dominio (GOZS-1487): el primer ejercicio de la superserie define las series de todos.
+  ej(dia, x.nombre).series = ej(dia, cabeza).series;
   expect(await etiqueta(page, dia, x.nombre), `${x.nombre} entra en el circuito de ${cabeza}`).toBe(await etiqueta(page, dia, cabeza));
 }
 
@@ -120,7 +122,8 @@ async function recorrido(page: Page, info: TestInfo) {
   const [d1, d2, d3, d4] = rutina as [Dia, Dia, Dia, Dia];
 
   // 2. Días: agrega uno, lo renombra con tildes y emoji y lo llena; agrega otro que queda vacío; renombra el Día 2.
-  await expect(m.getByRole("button", { name: /duplicar/i }), "no existe 'duplicar día' (no se prueba)").toHaveCount(0);
+  // «Duplicar día» existe desde GOZS-1498 (lo prueba su spec); acá los días se arman de cero.
+  await expect(m.getByRole("button", { name: /duplicar/i })).toHaveCount(1);
   await m.getByTestId("add-day-btn").click();
   const d5: Dia = { nombre: "Día 5", ejercicios: [] };
   rutina.push(d5);
@@ -157,6 +160,8 @@ async function recorrido(page: Page, info: TestInfo) {
   const [remo, militar] = [await etiqueta(page, d1, "Remo con Barra"), await etiqueta(page, d1, "Press Militar")];
   await chequeoBug(page, info, "bug-superserie-no-une-existentes", remo !== null && remo === militar,
     `"+ Superserie" en Remo con Barra y luego en Press Militar debería unirlos; quedan ${remo ?? "suelto"} / ${militar ?? "suelto"}`);
+  // Al unirse tomó las series del primero (GOZS-1487) y las conserva al soltarse.
+  ej(d1, "Press Militar").series = ej(d1, "Remo con Barra").series;
   await soltar(page, d1, "Remo con Barra");
   await soltar(page, d1, "Press Militar");
   await abrirCircuito(page, d1, "Press de Banca Plano", "biserie");
@@ -186,6 +191,7 @@ async function recorrido(page: Page, info: TestInfo) {
     const cabeceraCurl = builder(page).locator("h4", { hasText: /^Curl de Bíceps$/ }).locator("xpath=..");
     await expect(cabeceraCurl.getByText(biserie!)).toBeVisible({ timeout: 3_000 }).catch(() => {});
     const orden = (await tarjetas(page).allTextContents()).map((t) => t.trim());
+    ej(d1, "Curl de Bíceps").series = ej(d1, "Press de Banca Plano").series;
     d1.ejercicios.sort((a, b) => orden.indexOf(a.nombre) - orden.indexOf(b.nombre));
   } else await botonSs(page, d1, "Curl de Bíceps").click();
   const curl = await etiqueta(page, d1, "Curl de Bíceps");

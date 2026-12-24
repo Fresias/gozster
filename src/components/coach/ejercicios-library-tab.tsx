@@ -42,7 +42,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { VideoFrame } from "@/components/ui/video-frame";
 import { createClient } from "@/lib/supabase/browser";
@@ -50,8 +49,7 @@ import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { nombreVt } from "@/lib/transicion-pestana";
 import {
   AlertCircle,
-  AlertTriangle,
-    MoreHorizontal,
+  MoreHorizontal,
   Pencil,
   Play,
   Plus,
@@ -72,6 +70,7 @@ import {
   StudioMenuTrigger,
   StudioSelect,
 } from "@/components/coach/glass";
+import { ChipEjercicioPropio } from "@/components/coach/routine-builder/chip-ejercicio-propio";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { CargarMas } from "@/components/coach/cargar-mas";
 import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
@@ -1009,14 +1008,7 @@ export function EjerciciosLibraryTab({
                           </Chip>
                         )}
                         {esEjercicioPropio(ej) && (
-                          <Chip
-                            variant="warning"
-                            icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
-                            title={TEXTO_EJERCICIO_PROPIO}
-                            data-testid={`indicador-propio-${ej.id}`}
-                          >
-                            (!) {TEXTO_EJERCICIO_PROPIO}
-                          </Chip>
+                          <ChipEjercicioPropio data-testid={`indicador-propio-${ej.id}`} />
                         )}
                         {ej.nivel && <Chip variant="outline">{ej.nivel}</Chip>}
                         {(ej.musculos_principales || []).map((m, idx) => (
