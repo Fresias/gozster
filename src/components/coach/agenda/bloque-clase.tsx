@@ -10,12 +10,14 @@ import { StudioButton, useVidrio } from "@/components/coach/glass";
 import { horaLocal } from "@/lib/clases";
 import type { VistaAgenda } from "@/store/use-clases-store";
 import type { Clase } from "@/types/database.types";
+import { useReloj } from "./use-reloj";
 
 interface ClaseBlockProps {
   clase: Clase;
   ocupados: number;
   activa: boolean;
-  ahoraMs: number;
+  /** Hora fija (pruebas); sin ella, la del reloj. */
+  ahoraMs?: number | null;
   solape?: { columna: number; totalColumnas: number };
   vista: VistaAgenda;
   top: number;
@@ -28,7 +30,7 @@ export function ClaseBlock({
   clase,
   ocupados,
   activa,
-  ahoraMs,
+  ahoraMs: ahoraFijoMs,
   solape,
   vista,
   top,
@@ -41,7 +43,8 @@ export function ClaseBlock({
   const vidrio = useVidrio();
   const cancelada = clase.estado === "CANCELADA";
   const finClaseMs = new Date(clase.inicio).getTime() + (clase.duracion_minutos || 60) * 60_000;
-  const finalizada = !cancelada && finClaseMs < ahoraMs;
+  const terminada = useReloj((ahoraMs) => finClaseMs < ahoraMs, ahoraFijoMs);
+  const finalizada = !cancelada && terminada;
   const capacidad = clase.capacidad;
   const llena = !cancelada && !finalizada && capacidad !== null && ocupados === capacidad;
   const sobrecupo = !cancelada && !finalizada && capacidad !== null && ocupados > capacidad;

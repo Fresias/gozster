@@ -30,9 +30,11 @@ export function useCrearClase(
   const [creandoClase, setCreandoClase] = React.useState(false);
   const [crearErrorLocal, setCrearErrorLocal] = React.useState<string | null>(null);
 
-  /** Abre el diálogo con los valores de siempre y la fecha de `dia`. */
+  /** Abre el diálogo con los valores de siempre y la fecha de `dia`: nada queda de la vez anterior. */
   const abrirCrearClase = (dia: string) => {
+    setCrearActividad("FUNCIONAL");
     setCrearFecha(dia);
+    setCrearHora("18:00");
     setCrearDuracion(60);
     setCrearSinLimite(true);
     setCrearCapacidad(null);

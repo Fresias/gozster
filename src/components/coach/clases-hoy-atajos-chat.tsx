@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Calendar, Plus } from "@/components/ui/icons-iniciales";
 import { Progress } from "@/components/ui/progress";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { pedirCrearClase } from "./agenda/pedido-crear-clase";
 
 /**
  * GOZS-1560 (OPT-02): el bloque `clases_hoy` de `sync_studio` (y del snapshot local) entra al store
@@ -101,7 +102,7 @@ export function useClasesDeHoy({
  * - Cabecera con título `s-t-bs` y enlace "Ver agenda" (Studio v3 · L02-P07).
  * - Filas: hora `s-t-num`, clase, barra fina de ocupación y cupos "ocupados/capacidad"; la clase en curso
  *   lleva fondo `bg-accent` y ficha "Ahora".
- * - Pie con «Nueva clase» (en Agenda). Los alumnos sin entrenar pasaron a «Para revisar hoy».
+ * - Pie con «Nueva clase» (lleva a Agenda y abre «Crear clase»). Los alumnos sin entrenar pasaron a «Para revisar hoy».
  */
 export function ClasesHoyAtajosChat({
   clases: clasesProp,
@@ -242,6 +243,8 @@ export function ClasesHoyAtajosChat({
           href="/studio/agenda"
           prefetch={false}
           onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
+          // En captura: el armazón navega en captura y la Agenda se monta antes de que llegue un `onClick`.
+          onClickCapture={pedirCrearClase}
           className="s-btn s-btn--secundario s-btn--sm"
           data-testid="clases-hoy-nueva"
         >

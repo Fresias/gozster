@@ -29,6 +29,7 @@ export function useCancelarClase(
   const [avisoCopiado, setAvisoCopiado] = React.useState(false);
 
   const abrirDialogoCancelar = React.useCallback(() => {
+    setMotivo("");
     setPushearAvisoInicio(true);
     setCancelDialogAbierto(true);
   }, []);

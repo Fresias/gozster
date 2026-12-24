@@ -19,6 +19,7 @@ import { useAnotarAlumno } from "./agenda/use-anotar-alumno";
 import { useAtajosAgenda } from "./agenda/use-atajos-agenda";
 import { useCancelarClase } from "./agenda/use-cancelar-clase";
 import { useCrearClase } from "./agenda/use-crear-clase";
+import { useCrearClasePedida } from "./agenda/use-crear-clase-pedida";
 import { useDatosAgenda } from "./agenda/use-datos-agenda";
 import { useEditarClase } from "./agenda/use-editar-clase";
 import { useGrillaHoraria } from "./agenda/use-grilla-horaria";
@@ -75,10 +76,11 @@ export function ClassAgenda({
   const { cargando, accionEnCurso, feedbacksPorReserva, marcarAusente, quitarAnotadoCoach } = store;
   const alumnos = useAlumnosAgenda(alumnosDisponibles);
   const agenda = useAgenda(datos, { testAhora: testAhoraProp, initialClaseId, initialSheetOpen });
-  const { vista, isOnline, anotados, inscriptosClase, claseIniciada } = agenda;
+  const { vista, isOnline, anotados, inscriptosClase, seleccionada, sheetDetalleAbierto } = agenda;
   const grilla = useGrillaHoraria(agenda);
 
   const crear = useCrearClase(store, agenda);
+  useCrearClasePedida(agenda, crear);
   const anotar = useAnotarAlumno(store, agenda, alumnos, isLiveModeProp);
   const cancelacion = useCancelarClase(store, agenda, alumnos, initialCancelDialogOpen);
   const editar = useEditarClase(datos, agenda, { initialClaseId, initialEditDialogOpen });
@@ -91,13 +93,17 @@ export function ClassAgenda({
     anotarAbierto: anotar.anotarAbierto,
     cancelDialogAbierto: cancelacion.cancelDialogAbierto,
     editDialogAbierto: editar.editDialogAbierto,
+    hojaDetalleAbierta: sheetDetalleAbierto,
   });
 
   const nota = useNotaClase(store, agenda);
 
+  const profesores = (seleccionada && profesoresPorClase[seleccionada.id]) || [];
+
   const detalle: AccionesDetalleClase = {
     anotados,
-    claseIniciada,
+    entrenadorNombre: profesores.map((p) => p.nombre_completo || "Entrenador asignado").join(", ") || "Sin asignar",
+    ahoraFijoMs: agenda.ahoraFijoMs,
     abrirAnotarAlumno: anotar.abrirAnotarAlumno,
     abrirDialogoCancelar: cancelacion.abrirDialogoCancelar,
     abrirDialogoEditar: editar.abrirDialogoEditar,
@@ -155,7 +161,6 @@ export function ClassAgenda({
       <DialogoAnotarAlumno anotar={anotar} listaAlumnos={alumnos.listaAlumnos} />
       <HojaDetalleClase
         agenda={agenda}
-        profesoresPorClase={profesoresPorClase}
         detalle={detalle}
         alumnos={alumnos}
         cancelacion={cancelacion}
