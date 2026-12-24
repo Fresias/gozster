@@ -1,42 +1,10 @@
-/* Studio v3 · 07 · Gráficos (K22, C5, M14)
-   Marco común para cualquier gráfico: título, leyenda, lienzo, ejes, estado vacío y de carga.
-   Los colores salen siempre de --s-graf-*. El texto nunca toma el color de la serie. */
+/* Studio v3 · 07 · Gráficos (C5): anillo, medallas y reparto.
+   Los colores de datos salen de --s-graf-* y los de estado, del semáforo. El texto nunca toma el color de la serie. */
 
-.theme-studio[data-v3] .s-graf { display: grid; gap: 12px; min-width: 0; }
-.theme-studio[data-v3] .s-graf__cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
-.theme-studio[data-v3] .s-graf__sub { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-2); }
-.theme-studio[data-v3] .s-graf__lienzo { position: relative; width: 100%; min-height: 200px; }
-.theme-studio[data-v3] .s-graf__lienzo svg { display: block; width: 100%; height: auto; overflow: visible; }
-
-/* Leyenda: obligatoria con 2 o más series */
-.theme-studio[data-v3] .s-leyenda { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
-.theme-studio[data-v3] .s-leyenda li { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-2); }
-.theme-studio[data-v3] .s-leyenda i { width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--s-graf-tinta); }
-.theme-studio[data-v3] .s-leyenda .s-leyenda--linea { height: 2px; border-radius: 1px; width: 14px; }
-
-/* Series */
-.theme-studio[data-v3] .s-serie-tinta { --serie: var(--s-graf-tinta); }
-.theme-studio[data-v3] .s-serie-1 { --serie: var(--s-graf-1); }
-.theme-studio[data-v3] .s-serie-2 { --serie: var(--s-graf-2); }
-.theme-studio[data-v3] .s-serie-3 { --serie: var(--s-graf-3); }
-.theme-studio[data-v3] .s-serie-4 { --serie: var(--s-graf-4); }
-.theme-studio[data-v3] .s-serie-otros { --serie: var(--s-graf-otros); }
+/* Series de estado (anillo de progreso) */
 .theme-studio[data-v3] .s-serie-ok { --serie: var(--s-ok); }
 .theme-studio[data-v3] .s-serie-aviso { --serie: var(--s-aviso); }
 .theme-studio[data-v3] .s-serie-error { --serie: var(--s-error); }
-.theme-studio[data-v3] .s-leyenda i[class*="s-serie-"] { background: var(--serie); }
-
-/* Cuadro al pasar el mouse */
-.theme-studio[data-v3] .s-graf__tip {
-  position: absolute; z-index: 2; pointer-events: none;
-  min-width: 120px; padding: 8px 10px;
-  border: 1px solid var(--s-line); border-radius: var(--s-r-sm);
-  background: var(--s-surface-menu); color: var(--s-fg);
-  box-shadow: var(--s-elev-2);
-  font-size: 0.75rem; line-height: 1rem;
-  transition: transform var(--s-mo-efecto-rapido), opacity var(--s-mo-efecto-rapido);
-}
-.theme-studio[data-v3] .s-graf__tip b { display: block; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 
 /* Anillo de progreso */
 .theme-studio[data-v3] .s-anillo { transform: rotate(-90deg); }
