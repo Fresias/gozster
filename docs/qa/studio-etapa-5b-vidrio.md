@@ -23,7 +23,55 @@ El vidrio sigue apagado. Medido en Chromium con GPU simulada; falta mirarlo en S
 - A densidad 1, las puntas curvas de los campos bajan de 3:1 (hasta 1,7:1 en el selector) por el suavizado del trazo de 1 px. Los lados rectos cumplen.
 - Las pestañas de «Más gestión de la membresía» usan el envoltorio con `plano`: sus cuatro rótulos no entran en la columna como pestañas de vidrio.
 - Prueba: `tests/e2e/studio-vidrio-gpu.e2e.ts`. Necesita la app compilada con `NEXT_PUBLIC_STUDIO_GLASS=on`.
-- **Pendiente:** la suite E2E completa con vidrio y sin vidrio, y la demora de Inicio → Rutinas (28,5 ms de 30).
+- La suite completa en los dos modos y la demora de Inicio → Rutinas están en la sección siguiente.
+
+## Suite completa y rendimiento (rama `fix/studio-pruebas-rojas`)
+
+Suite de Studio en Chromium contra el doble de Supabase, unas 620 pruebas, antes de los arreglos: 50 rojos sin vidrio y 29 con vidrio. La segunda corrida ya tomó algunos arreglos de pruebas, así que los totales no se restan entre sí.
+
+| Prueba | Causa | Arreglo |
+| :-- | :-- | :-- |
+| `studio-v3-base:21` | El build acorta `#FFFFFF` a `#FFF` | La prueba compara en seis cifras |
+| `studio-plantillas-genericas` | La lista de planes sale de `vista_planes_rutinas`; la prueba simulaba la tabla. Con vidrio no existe `.s-toasts` | Simula la función y busca `studio-avisos` |
+| `studio-v3-movimiento:134` y `:172` | En el celular Ranking está en la hoja «Más»; `tablet` se presenta como iPad y ahí Studio no anima | La prueba abre «Más» y en iPad exige cero animaciones |
+| `studio-datos-una-vez` | El arranque ya no lee tabla por tabla y entre secciones cliente no hay transición | Dos vueltas completas: ninguna lectura se repite |
+| `studio-ficha-cascada:231` y `:296` | La adherencia llega en `ficha_alumno` | La prueba retiene ese pedido |
+| `studio-ficha-volver:24` | Queda un instante la copia anterior de Cobros, oculta | Mira la que se ve |
+| `studio-biblioteca-v12`, `studio-ficha-ejercicio-pie` | La preparación escribía `localStorage` también en el marco de YouTube, bloqueado en este equipo | Solo escribe en la app |
+| `regresion-visual-viewports` | El doble no tiene Realtime ni clases sembradas; en 768 hay riel, no barra inferior | Se siembran clases y se corrige el corte |
+| `studio-tactil-alta` | **Producto:** el interruptor «Beca» medía 40 × 24 con el dedo. Además la prueba se colgaba esperando todas las animaciones de la página | 44 × 44 de área tocable, mismo dibujo; la prueba espera solo las del diálogo |
+| `studio-remedicion-fase4:157` (solo con vidrio) | Buscaba el menú de cuenta clásico | Usa el ayudante de los dos modos |
+| `studio-diferidos-sin-red:52` (solo con vidrio) | Los avisos de vidrio no llevan `data-testid`; el aviso y «Reintentar» sí se ven | La prueba los busca por texto y rol |
+| `studio-instant-nav:347` (solo con vidrio) | **Producto:** el riel redibujaba todos sus botones dos veces por cambio de sección | Destinos, grupos y cuenta memorizados |
+| `qa-prelaunch-dev-badge` | Espera un build de desarrollo | Ninguno: con `E2E_EXPECT_APP_ENV=production` pasa |
+
+`coherencia-datos` y `a11y-wcag` ya pasaban en los dos modos.
+
+### Rojos que quedan
+
+- **Constructor de rutinas** (`qa-constructor-*`, `constructor-reps-tablero`, `rutinas-un-viaje`): son de `fix/studio-constructor-rutinas`.
+- **`studio-recarga-caliente:61`** (unos 285 ms, tope 150), igual en la Etapa 3 (302 ms). React no muestra un `Suspense` antes de los 300 ms de empezada la navegación; con React cargado a los 80 ms, esa espera domina. No depende de la red: con `sync_studio` demorado 2 s da lo mismo. El entrenador ve la copia guardada desde el principio, pero todavía no puede usarla.
+- **Tiempos al límite en este equipo:** `studio-recarga-prepintado:220` (DCL de 43 a 44 ms, tope 40) y `studio-instant-nav:229` y `:573`.
+- **`studio-instant-nav:347` con vidrio** pasa 6 de 8 (antes 0 de 6; en la Etapa 3, 0 de 6). Sin vidrio, 6 de 6.
+
+Con los arreglos, la suite con vidrio, sin las pruebas del constructor, da 585 en verde y 5 en rojo: cuatro de tiempo (`instant-nav:229` y `:573`, `recarga-caliente:61`, `recarga-prepintado:220`) y `diferidos-sin-red:52`, que se arregló después y pasa 4 de 4 en cada modo. Sin vidrio se repitieron los archivos tocados, no la suite entera.
+
+Sin corregir: con vidrio, la región de avisos y su botón de cerrar se anuncian en inglés («Notifications», «Close»). Está en `components/liquid-glass/glass-toast.tsx`.
+
+### Inicio → Rutinas con vidrio
+
+Medianas del clic al título nuevo, versiones alternadas en la misma máquina. Este equipo es más lento que el de la medición anterior: valen las diferencias, no los valores.
+
+| Tanda | Etapa 3 (`9c3df6e0`) | Mockups (`e353ae07`) | Rama antes del riel | Rama con el riel |
+| :-- | :-: | :-: | :-: | :-: |
+| 1 (n = 25) | 38,3 | 41,8 | 42,5 | |
+| 2 (n = 50) | 45,6 | 46,6 | 50,8 y 49,9 (dos copias iguales) | |
+| 3 (n = 45) | 44,3 | | 45,2 | 44,0 |
+
+- Mockups contra Etapa 3, tanda 2: +1,0 ms (IC 95 % de −2,9 a +5,0). React dibuja lo mismo en las dos: 273 componentes, 116 nuevos.
+- Rama final contra Etapa 3: −0,3 ms (IC 95 % de −5,0 a +3,0). La tanda 2 había dado +5,2 (de +1,8 a +9,1) y no se repitió en la 3.
+- La misma versión varió de 38 a 46 ms entre tandas: más que la diferencia buscada.
+- **Para decidir D1:** acá el vidrio cuesta unos 14 ms por clic (38,3 contra 24,9 en la Etapa 3) y supera el límite de 30 en todas las muestras. Hay que medirlo en un equipo real antes de prenderlo.
 
 Lo que sigue describe la Etapa 5b como se entregó. En «Qué mirar para decidir D1», los dos primeros puntos de «Equipo con GPU» ya están corregidos.
 

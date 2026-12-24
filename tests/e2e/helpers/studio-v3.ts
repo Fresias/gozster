@@ -86,6 +86,8 @@ export async function prepararStudio(
   ]);
   await page.addInitScript(
     ({ planes, tema, clases, reservasAgenda }) => {
+      // Solo la app: en el marco del video (otro origen) no hay nada que sembrar y puede no haber localStorage.
+      if (window.top !== window) return;
       window.localStorage.setItem("gozster-dev-mode", "false");
       window.localStorage.setItem("gozster-theme", tema);
       window.localStorage.setItem(
@@ -411,11 +413,19 @@ export interface CambioDeSeccion {
 }
 
 /**
- * Hace clic en el enlace de la barra lateral y, dentro de la misma evaluación (sin viajes de ida y vuelta
+ * Hace clic en el enlace de la barra (o de la hoja «Más», si la barra no lo trae) y, dentro de la misma evaluación (sin viajes de ida y vuelta
  * que se pierdan la transición), muestrea la barra y el encabezado cuadro a cuadro durante `ventanaMs`
  * y lee con getAnimations() las animaciones de `::view-transition*`.
  */
 export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 1200): Promise<CambioDeSeccion> {
+  // En el celular la barra inferior trae solo las secciones de todos los días: el resto está en la hoja «Más».
+  const enBarra = await page.locator(`.s-lado a[href="${href}"]:visible, .s-abajo a[href="${href}"]:visible`).count();
+  if (enBarra === 0) {
+    await page.getByRole("button", { name: "Más", exact: true }).click();
+    await page.locator(`dialog[open] a[href="${href}"]`).waitFor();
+    // La hoja termina de subir antes del clic: solo se miden las animaciones del cambio.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => null))));
+  }
   return page.evaluate(
     async ({ href: destino, ventana }) => {
       const caja = (el: Element | null): CajaMedida => {
@@ -455,7 +465,8 @@ export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 120
       const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find(
         (e) => getComputedStyle(e).display !== "none",
       )!;
-      (barra.querySelector(`a[href="${destino}"]`) as HTMLElement).click();
+      const enlace = barra.querySelector(`a[href="${destino}"]`) ?? document.querySelector(`dialog[open] a[href="${destino}"]`);
+      (enlace as HTMLElement).click();
       const fin = performance.now() + ventana;
       while (performance.now() < fin) {
         await new Promise<void>((r) => requestAnimationFrame(() => r()));

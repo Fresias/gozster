@@ -8,6 +8,9 @@ import {
   tokenStudio,
 } from "./helpers/studio-v3";
 
+/** El build acorta los colores (`#FFFFFF` → `#FFF`): es el mismo color, se compara en seis cifras. */
+const hexLargo = (hex: string) => hex.replace(/^#([0-9A-F])([0-9A-F])([0-9A-F])$/, "#$1$1$2$2$3$3");
+
 /**
  * Studio v3 · Fase 0 (base): ámbito, tokens, fuentes y movimiento reducido en el navegador.
  * Los valores esperados salen de 02-FUNDAMENTOS §2.2. El par unitario es
@@ -21,10 +24,10 @@ test.describe("@multi-viewport Studio v3 · base", () => {
     test(`tokens del ámbito (${tema})`, async ({ page }) => {
       await prepararStudio(page, tema);
       await abrirStudio(page, "/studio");
-      expect(await tokenStudio(page, "--s-primary")).toBe(esperado.primario);
-      expect(await tokenStudio(page, "--s-bg")).toBe(esperado.lienzo);
-      expect(await tokenStudio(page, "--s-surface")).toBe(esperado.superficie);
-      expect(await tokenStudio(page, "--s-fg")).toBe(esperado.texto);
+      expect(hexLargo(await tokenStudio(page, "--s-primary"))).toBe(esperado.primario);
+      expect(hexLargo(await tokenStudio(page, "--s-bg"))).toBe(esperado.lienzo);
+      expect(hexLargo(await tokenStudio(page, "--s-surface"))).toBe(esperado.superficie);
+      expect(hexLargo(await tokenStudio(page, "--s-fg"))).toBe(esperado.texto);
     });
 
     test(`las utilidades de Tailwind toman el sistema por el puente (${tema})`, async ({ page }) => {
