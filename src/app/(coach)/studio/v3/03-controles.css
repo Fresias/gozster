@@ -74,7 +74,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--s-z-fondo);
   border-radius: inherit;
   background: currentColor;
   opacity: 0;
@@ -372,7 +372,7 @@
 }
 .theme-studio[data-v3] .s-seg__op::before {
   content: "";
-  position: absolute; inset: 0; z-index: -1;
+  position: absolute; inset: 0; z-index: var(--s-z-fondo);
   border-radius: inherit;
   background: var(--s-surface);
   box-shadow: var(--s-elev-1);
@@ -387,7 +387,7 @@
 /* GOZS-1376: en <Segmented> y <Tabs> la pastilla y la tinta son un elemento real (no ::before/::after),
    para que viajen con view-transition-name al cambiar de opción. */
 .theme-studio[data-v3] .s-seg__pastilla {
-  position: absolute; inset: 0; z-index: -1;
+  position: absolute; inset: 0; z-index: var(--s-z-fondo);
   border-radius: inherit;
   background: var(--s-surface);
   box-shadow: var(--s-elev-1);

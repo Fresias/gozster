@@ -101,6 +101,23 @@
   --s-h-fila-compacta: 40px;
   --s-h-fila-doble: 56px;
 
+  /* ── Capas (z-index), de abajo hacia arriba. Ninguna regla escribe el número: un nivel nuevo se agrega acá. ── */
+  --s-z-fondo: -1;            /* detrás del contenido de su propia pieza */
+  --s-z-encima: 1;            /* dentro de una pieza: el botón de cerrar */
+  --s-z-dato: 2;              /* globo de un gráfico, columna de horas */
+  --s-z-pegado: 5;            /* barras pegadas dentro de una sección */
+  --s-z-acciones: 10;         /* barra de acciones fija */
+  --s-z-arrastre: 10;         /* lo que se arrastra */
+  --s-z-cab: 20;              /* encabezado */
+  --s-z-abierta: 20;          /* tarjeta con su menú abierto */
+  --s-z-lado: 30;             /* barra lateral */
+  --s-z-nav: 40;              /* barra inferior y riel de vidrio */
+  --s-z-ayuda: 50;            /* ayuda anclada a un botón */
+  --s-z-capas: 60;            /* ventanas y #s-capas */
+  --s-z-menu: 70;
+  --s-z-tip: 80;
+  --s-z-avisos: 90;
+
   /* ── Íconos ── */
   --s-icon-stroke: 2;
 

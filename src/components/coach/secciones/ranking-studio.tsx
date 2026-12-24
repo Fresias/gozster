@@ -85,7 +85,7 @@ function Ranking(props: Props) {
 
 export function RankingFuncionalStudio(props: Props) {
   return (
-    <ConDatos titulo="Ranking">
+    <ConDatos titulo="Ranking" sinMarcador>
       <Ranking {...props} />
     </ConDatos>
   );

@@ -2,14 +2,24 @@ import * as React from "react";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible } from "@/components/ui/collapsible";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreditCard, ClipboardList, MessageSquare, Plus, Settings } from "@/components/ui/icons";
-import { StudioButton } from "@/components/coach/glass";
+import { StudioButton, type StudioTabsSeccionOption } from "@/components/coach/glass";
+import { StudioTabsRaiz, StudioTabsSeccion } from "@/components/coach/glass/studio-tabs-seccion";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { MontoOculto } from "@/components/coach/monto-oculto";
 import { formatearDinero } from "@/lib/formato";
 import { CUOTA, type EstadoCuota } from "@/lib/estado-cuota";
 import { CuotaBadge } from "@/components/coach/cuota-badge";
+
+type PestanaGestion = "pagos" | "contratacion" | "atencion" | "config";
+
+/** Pestañas de «Más gestión». Las de `finanzas` no existen para quien no ve montos. */
+const PESTANAS_GESTION: readonly (StudioTabsSeccionOption<PestanaGestion> & { finanzas?: boolean })[] = [
+  { value: "pagos", finanzas: true, label: <><CreditCard className="s-ic s-ic-16" aria-hidden="true" /> Cuota &amp; Historial</> },
+  { value: "contratacion", finanzas: true, label: <><ClipboardList className="s-ic s-ic-16" aria-hidden="true" /> Contratación &amp; Renovación</> },
+  { value: "atencion", label: <><MessageSquare className="s-ic s-ic-16" aria-hidden="true" /> Equipo y chat</> },
+  { value: "config", label: <><Settings className="s-ic s-ic-16" aria-hidden="true" /> Nivel de vista y anamnesis</> },
+];
 
 /** GOZS-1586: una fila por actividad contratada (una suscripción por actividad, sin combos). */
 export interface ActividadMembresia {
@@ -122,7 +132,7 @@ export function IslaAdministrativa({
   canMoveLeft,
   canMoveRight,
 }: IslaAdministrativaProps) {
-  const [activeTab, setActiveTab] = React.useState<"pagos" | "contratacion" | "atencion" | "config">(
+  const [activeTab, setActiveTab] = React.useState<PestanaGestion>(
     ocultarFinanzas ? "atencion" : "pagos",
   );
 
@@ -379,26 +389,17 @@ export function IslaAdministrativa({
           open={gestionAbierta}
           onOpenChange={setGestionAbierta}
         >
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mb-4">
-          <TabsList className="flex-wrap border-b border-border pb-2">
-            {!ocultarFinanzas && (
-              <>
-                <TabsTrigger value="pagos">
-                  <CreditCard className="s-ic s-ic-16" aria-hidden="true" /> Cuota &amp; Historial
-                </TabsTrigger>
-                <TabsTrigger value="contratacion">
-                  <ClipboardList className="s-ic s-ic-16" aria-hidden="true" /> Contratación &amp; Renovación
-                </TabsTrigger>
-              </>
-            )}
-            <TabsTrigger value="atencion">
-              <MessageSquare className="s-ic s-ic-16" aria-hidden="true" /> Equipo y chat
-            </TabsTrigger>
-            <TabsTrigger value="config">
-              <Settings className="s-ic s-ic-16" aria-hidden="true" /> Nivel de vista y anamnesis
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <StudioTabsRaiz value={activeTab} onValueChange={(v) => setActiveTab(v as PestanaGestion)} className="mb-4">
+          {/* Cuatro rótulos largos en una columna: pasan de renglón, y las de vidrio no pueden. */}
+          <StudioTabsSeccion
+            plano
+            aria-label="Gestión de la membresía"
+            className="flex-wrap border-b border-border pb-2"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={PESTANAS_GESTION.filter((p) => !ocultarFinanzas || !p.finanzas)}
+          />
+        </StudioTabsRaiz>
 
         {/* Tab 1: Pagos y Suscripción */}
         {!ocultarFinanzas && (

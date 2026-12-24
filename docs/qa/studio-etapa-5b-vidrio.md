@@ -8,6 +8,25 @@ Rama `feat/studio-ux-etapa-5b`, tres commits de código (más este documento) so
 | `b194ff6` | E2E del filtro de Ejercicios en los dos modos |
 | `4492f25` | Riel de vidrio con 44 px por destino al tacto |
 
+## Actualización: arreglos posteriores (rama `fix/studio-vidrio-y-pruebas`)
+
+El vidrio sigue apagado. Medido en Chromium con GPU simulada; falta mirarlo en Safari, iPad y un equipo con GPU.
+
+| Qué | Antes | Ahora |
+| :-- | :-- | :-- |
+| Texto del botón presionado, el peor de los cinco tipos | 1,15:1 (peligro suave, de noche); contorno 2,4:1 | 4,8:1 o más en todos, en los dos temas |
+| Borde de campo, buscador y selector | casi sin borde de día | 3:1 o más en los lados rectos, a densidad 1 y 2 |
+| Buscador del encabezado | 48 px | 36 px con mouse, 48 con dedo |
+| Clic en un botón antes de que baje la librería | se perdía | se repite solo cuando la página responde |
+| Controles importados directo | cuatro archivos | uno: el menú de cuenta, deliberado |
+
+- A densidad 1, las puntas curvas de los campos bajan de 3:1 (hasta 1,7:1 en el selector) por el suavizado del trazo de 1 px. Los lados rectos cumplen.
+- Las pestañas de «Más gestión de la membresía» usan el envoltorio con `plano`: sus cuatro rótulos no entran en la columna como pestañas de vidrio.
+- Prueba: `tests/e2e/studio-vidrio-gpu.e2e.ts`. Necesita la app compilada con `NEXT_PUBLIC_STUDIO_GLASS=on`.
+- **Pendiente:** la suite E2E completa con vidrio y sin vidrio, y la demora de Inicio → Rutinas (28,5 ms de 30).
+
+Lo que sigue describe la Etapa 5b como se entregó. En «Qué mirar para decidir D1», los dos primeros puntos de «Equipo con GPU» ya están corregidos.
+
 ## Qué tiene que hacer el PM
 
 1. Integrar la rama junto con las etapas 1 a 5a (base: `feat/studio-ux-etapa-3`, `9c3df6e0`).

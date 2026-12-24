@@ -975,7 +975,7 @@ export function EjerciciosLibraryTab({
                     onMouseEnter={() => handleCardMouseEnter(ej)}
                     onMouseLeave={() => handleCardMouseLeave(ej)}
                     // Con el menú «⋯» abierto la tarjeta sube: si no, la tarjeta de abajo tapa el menú.
-                    className="s-cambia relative flex flex-col justify-between p-4 has-[[aria-expanded=true]]:z-20"
+                    className="s-cambia relative flex flex-col justify-between p-4 has-[[aria-expanded=true]]:z-[var(--s-z-abierta)]"
                   >
                     <div>
                       <div className="mb-2.5 flex items-start justify-between gap-2">

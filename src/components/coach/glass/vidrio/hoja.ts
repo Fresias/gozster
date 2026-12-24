@@ -184,6 +184,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.mt-3):where(.s-vidrio, .s-vidrio *) {
   margin-top: calc(var(--spacing) * 3);
 }
+:is(.mb-4):where(.s-vidrio, .s-vidrio *) {
+  margin-bottom: calc(var(--spacing) * 4);
+}
 :is(.-ml-2):where(.s-vidrio, .s-vidrio *) {
   margin-left: calc(var(--spacing) * -2);
 }
@@ -340,6 +343,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.w-44):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 44);
+}
+:is(.w-48):where(.s-vidrio, .s-vidrio *) {
+  width: calc(var(--spacing) * 48);
 }
 :is(.w-56):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 56);

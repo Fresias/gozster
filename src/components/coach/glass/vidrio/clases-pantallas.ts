@@ -20,6 +20,7 @@ export const CLASES_DE_PANTALLAS = [
   "h-9",
   "items-center",
   "lg:hidden",
+  "mb-4",
   "md:w-72",
   "min-h-11",
   "min-h-14",
@@ -41,6 +42,7 @@ export const CLASES_DE_PANTALLAS = [
   "touch-manipulation",
   "w-16",
   "w-44",
+  "w-48",
   "w-56",
   "w-full",
 ] as const;

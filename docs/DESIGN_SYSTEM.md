@@ -75,6 +75,7 @@ Cada forma tiene un solo valor, se escriba como token o como utilidad.
 
 - **Elevación:** `--s-elev-1` (tarjeta), `--s-elev-2` (menú, barra flotante), `--s-elev-3` (ventana, aviso).
 - **Alto de un control:** `--s-h-sm`, `--s-h-md` y `--s-h-lg` (32, 36 y 40 px con mouse; 48 con el dedo). Con el dedo, nada que se toque mide menos de 44 px.
+- **Capas:** `--s-z-fondo` a `--s-z-avisos`, en `v3/01-tokens-base.css`. Una pantalla usa `z-[var(--s-z-cab)]`, nunca el número.
 - **Espaciado:** la escala de Tailwind (`gap-2`, `p-4`). No hay tokens propios.
 - **Movimiento:** solo `transform` y `opacity`, con los tiempos de `v3/01-tokens-base.css` (`--s-mo-*`, `--s-d-*`). `data-motion` fija la velocidad. Con «reducir movimiento» no se anima nada: `v3/09-movimiento-reducido.css`, siempre la última hoja.
 
@@ -87,6 +88,8 @@ El vidrio (Liquid Glass) está **apagado por defecto**. Se prende al compilar co
 - **Lo que se repite** por fila o por tarjeta usa el mismo envoltorio con `plano`.
 
 Las pantallas no se enteran: importan de `@/components/coach/glass` y el envoltorio dibuja un modo o el otro. No importan `ui/button`, `ui/tabs` ni `ui/dropdown-menu`; las excepciones están en `CONTROL_DIRECTO_PERMITIDO`.
+
+La librería (`src/components/liquid-glass`) no se edita. Lo que Studio le cambia va en `PARCHES` de `scripts/glass-vendor.mjs` o en las perillas que ella exporta (`src/components/coach/glass/vidrio/luz.ts`).
 
 La hoja del vidrio se genera: si cambia una clase que una pantalla le pasa a un envoltorio, corré `npm run glass:css`.
 
@@ -153,6 +156,7 @@ Mientras guarda, el botón muestra el verbo en curso («Guardando…») y no se 
 | Toda clase `s-*` usada tiene regla, toda regla se usa y las clases se escriben enteras | `studio-v3-deuda-visual.spec.ts` |
 | Controles desde los envoltorios | `studio-v3-deuda-visual.spec.ts` |
 | Radios de la escala | `studio-v3-radios.spec.ts` |
+| Capas (`z-index`) con token | `studio-v3-capas.spec.ts` |
 | Vocabulario, voz y formatos | `studio-v3-texto.spec.tsx` |
 | Reglas dentro del ámbito, paridad con Athlete y contraste | `studio-v3-base.spec.ts` |
 | Tiempos con tokens y movimiento reducido | `studio-v3-movimiento.spec.ts` |

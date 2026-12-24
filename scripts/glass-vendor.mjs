@@ -3,7 +3,7 @@
 //   node scripts/glass-vendor.mjs <ruta-a-un-checkout-de-liquid-glass>
 //
 // Copia cada archivo tal cual y le antepone UNA línea (`// @ts-nocheck`): la librería se escribe sin
-// `noUncheckedIndexedAccess` y este repo lo exige. Nada más cambia: ORIGEN.json guarda el commit y el
+// `noUncheckedIndexedAccess` y este repo lo exige. Fuera de `PARCHES`, nada más cambia: ORIGEN.json guarda el commit y el
 // SHA-256 de cada archivo de origen, y src/__tests__/studio-glass-base.spec.ts falla si alguien los edita.
 //
 // La copia es PODADA: solo entran los archivos de `EN_USO` (las piezas que envuelve
@@ -40,6 +40,43 @@ export const EN_USO = [
   "glass-toast.tsx",
 ];
 
+/**
+ * Lo único que Studio cambia de la librería, y por qué. Cada cambio reemplaza un texto que aparece una sola vez.
+ * Se aplica al traerla; la prueba lo deshace y exige que lo que queda sea el archivo de origen, byte por byte.
+ */
+export const PARCHES = [
+  {
+    archivo: "glass-search.tsx",
+    motivo: "El alto del buscador era fijo (48 px): en el encabezado va junto a controles de 36 px con mouse.",
+    cambios: [
+      [
+        "// The field is 48 px tall and so are its droplets. The engine draws four droplets at most.\nconst HEIGHT = 48\n",
+        "// The engine draws four droplets at most.\n",
+      ],
+      [
+        "  /** Sizes the field: its width is yours (`w-96`, `w-full max-w-xl`). */\n  className?: string\n}",
+        "  /** Sizes the field: its width is yours (`w-96`, `w-full max-w-xl`). */\n  className?: string\n  /** Studio: the field's height and its droplets', in px (default 48). */\n  height?: number\n}",
+      ],
+      ["  tempo,\n  className = '',\n}: GlassSearchProps) {", "  tempo,\n  className = '',\n  height: HEIGHT = 48,\n}: GlassSearchProps) {"],
+    ],
+  },
+];
+
+function reemplazar(texto, de, a, rel) {
+  if (texto.split(de).length !== 2) throw new Error(`Parche de ${rel}: el texto tiene que aparecer una sola vez:\n${de}`);
+  return texto.replace(de, () => a);
+}
+
+/** Aplica los parches de Studio al texto de origen de `rel`. */
+export function aplicarParches(rel, texto) {
+  return PARCHES.filter((p) => p.archivo === rel).flatMap((p) => p.cambios).reduce((t, [de, a]) => reemplazar(t, de, a, rel), texto);
+}
+
+/** Deshace los parches de Studio: devuelve el texto de origen de `rel`. */
+export function quitarParches(rel, texto) {
+  return PARCHES.filter((p) => p.archivo === rel).flatMap((p) => p.cambios).reduceRight((t, [de, a]) => reemplazar(t, a, de, rel), texto);
+}
+
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 
 function archivosDe(dir, base = dir, out = []) {
@@ -66,7 +103,7 @@ function traer(checkout) {
     archivos[rel] = sha256(bytes);
     const salida = path.join(destino, rel);
     fs.mkdirSync(path.dirname(salida), { recursive: true });
-    fs.writeFileSync(salida, Buffer.concat([Buffer.from(CABECERA, "utf8"), bytes]));
+    fs.writeFileSync(salida, CABECERA + aplicarParches(rel, bytes.toString("utf8")));
   }
   fs.copyFileSync(path.join(checkout, "LICENSE"), path.join(destino, "LICENSE"));
   const pkg = JSON.parse(fs.readFileSync(path.join(checkout, "package.json"), "utf8"));

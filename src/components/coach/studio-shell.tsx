@@ -967,7 +967,7 @@ export function StudioShell({
         {/* Encabezado de escritorio (≥ 768): nombre de sección o migas (no es h1) · ⌘K · Mensajes · Tema */}
         <header
           className={cn(
-            "s-cab s-cab--escritorio sticky top-0 z-30 hidden md:flex h-14 items-center justify-between",
+            "s-cab s-cab--escritorio sticky top-0 hidden md:flex h-14 items-center justify-between",
             vidrio && "s-cab--vidrio",
           )}
           data-scroll={conScroll ? "true" : undefined}
@@ -1103,7 +1103,7 @@ export function StudioShell({
 
         {/* Encabezado de celular (< 768) */}
         <header
-          className="s-cab s-cab--movil sticky top-0 z-30 md:hidden flex h-14 items-center justify-between"
+          className="s-cab s-cab--movil sticky top-0 md:hidden flex h-14 items-center justify-between"
           data-scroll={conScroll ? "true" : undefined}
         >
           <div className="s-cab__titulo">

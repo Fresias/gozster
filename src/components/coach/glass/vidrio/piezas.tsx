@@ -209,6 +209,9 @@ export function KpiVidrio({
   );
 }
 
+/** Sombra de los campos: la de la librería (una mancha de 40 px) sobra ahora que el borde se ve. */
+const SOMBRA_CAMPO = { shadow: 0.7, shadowSoftness: 1.2, shadowOffset: 0.7 };
+
 export function CampoVidrio({
   value,
   onValueChange,
@@ -224,6 +227,7 @@ export function CampoVidrio({
       <GlassInput
       {...resto}
       material="tinted"
+      optics={SOMBRA_CAMPO}
       size={size}
       value={value}
       onValueChange={(v: string) => onValueChange(v)}
@@ -274,6 +278,21 @@ export function SelectorVidrio({
   );
 }
 
+const CONSULTA_DEDO = "(pointer: coarse)";
+
+/** Alto del buscador del encabezado, el de sus vecinos: 36 px con mouse y 48 con dedo (`--s-h-md`). */
+function useAltoBuscador(): number {
+  return React.useSyncExternalStore(
+    (alCambiar) => {
+      const mq = window.matchMedia?.(CONSULTA_DEDO);
+      mq?.addEventListener("change", alCambiar);
+      return () => mq?.removeEventListener("change", alCambiar);
+    },
+    () => (window.matchMedia?.(CONSULTA_DEDO).matches ? 48 : 36),
+    () => 36,
+  );
+}
+
 export function BuscadorVidrio({
   label,
   placeholder,
@@ -283,10 +302,31 @@ export function BuscadorVidrio({
   empty,
   className,
 }: Omit<StudioSearchProps, "children">) {
+  const alto = useAltoBuscador();
+  const caja = React.useRef<HTMLDivElement>(null);
+  const [filo, setFilo] = React.useState("");
+  // El motor resuelve los colores fuera del ámbito de Studio: el token se le pasa ya resuelto, y otra vez al cambiar de tema.
+  React.useLayoutEffect(() => {
+    const leer = () => {
+      if (caja.current) setFilo(getComputedStyle(caja.current).getPropertyValue("--s-vidrio-filo").trim());
+    };
+    leer();
+    const tema = new MutationObserver(leer);
+    tema.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => tema.disconnect();
+  }, []);
+  const optica = React.useMemo(
+    () => ({ ...SOMBRA_CAMPO, outlineAlpha: 0, borderColor: filo, borderAlpha: 1, borderWidth: 1 }),
+    [filo],
+  );
   return (
-    <div className={cn(AMBITO_VIDRIO, "s-vidrio-caja", className)}>
+    <div ref={caja} className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-buscador", className)}>
       <HojaVidrio />
       <GlassSearch
+        // Otro alto es otro campo: así no crece a la vista al hidratar en una pantalla táctil.
+        key={alto}
+        height={alto}
+        optics={optica}
         label={label}
         placeholder={placeholder}
         layers={layers}
