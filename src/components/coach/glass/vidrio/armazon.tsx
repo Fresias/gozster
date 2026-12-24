@@ -90,7 +90,7 @@ function Destino({
         ) : (
           destino.icono
         )}
-        {destino.cuenta !== undefined && destino.cuenta > 0 ? (
+        {destino.cuenta ? (
           <span className={cn("s-rielv__n", destino.alerta && "s-rielv__n--alerta")} aria-hidden="true">
             {destino.cuenta}
           </span>
