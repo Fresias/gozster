@@ -65,7 +65,7 @@ export function useKpisCobros({
         ingresosMes += monto;
         alumnosPagadosSet.add(item.alumnoId);
       } else if (item.alumnoActivo === false) {
-        // Misma regla que el monto del servidor: lo impago cuenta a los activos; esta deuda va aparte.
+        // Misma regla que el monto del servidor: lo impago cuenta a quien sigue; esta deuda va aparte.
         alumnosConImpagoSet.add(item.alumnoId);
         if (esCobroVencido(item, hoyIso)) {
           vencidoInactivos += item.monto;
@@ -153,6 +153,9 @@ export function useKpisCobros({
     porCobrarHasta: hasta,
     vencidoValor,
     alumnosMorososValor,
+    // Lo que suman las cuotas a la vista: si no cierra con el monto del servidor, la tarjeta lo dice.
+    porCobrarEnLista: kpis.cobranzaPendiente,
+    vencidoEnLista: kpis.cobranzaVencida,
     vencidoInactivos: kpis.vencidoInactivos,
     inactivosMorosos: kpis.inactivosMorosos,
     tasaCobroPctValor,

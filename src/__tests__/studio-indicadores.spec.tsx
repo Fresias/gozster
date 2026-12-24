@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Indicadores de Coach Studio: que ninguna cifra sea un cero falso ni una cuenta parcial presentada como total.
 
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
+import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { IngresosPanel, type IngresosPanelProps } from "@/components/coach/ingresos-panel";
 import {
@@ -12,7 +13,7 @@ import {
   obtenerKpisNegocio,
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
-import { mapearCobrosDataset, useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
+import { contarCuotasVencidas, mapearCobrosDataset, useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 
 (globalThis as { React?: typeof React }).React = React;
 
@@ -187,12 +188,79 @@ describe("Cuotas", () => {
     expect(tarjeta("kpi-vencido")).toContain("Aparte, $30.000 de 1 inactivo");
   });
 
-  it("el estado del alumno sale del perfil leído con las cuotas", () => {
-    const cobro = { id: "c", contratacion_id: "x", alumno_id: "al", monto: 1, fecha_vencimiento: "2026-12-10", estado: "PENDIENTE" };
-    const { cobros } = mapearCobrosDataset(
-      { cobros: [cobro], contrataciones: [], planesMembresia: [], alumnoActividades: [], pagos: [] } as never,
-      [{ id: "al", nombre_completo: "A", email: "a@t", telefono: null, estado_membresia: "INACTIVA" }] as never,
+  const ESTADOS = [
+    ["ACTIVA", true],
+    ["PENDIENTE", true],
+    ["VENCIDA", true],
+    ["INACTIVA", false],
+    ["BAJA", false],
+  ] as const;
+  const leidas = (vence: string) =>
+    mapearCobrosDataset(
+      {
+        cobros: ESTADOS.map(([e]) => ({ id: `c-${e}`, contratacion_id: `x-${e}`, alumno_id: e, monto: 10_000, fecha_vencimiento: vence, estado: "PENDIENTE" })),
+        contrataciones: [],
+        planesMembresia: [],
+        alumnoActividades: [],
+        pagos: [],
+      } as never,
+      ESTADOS.map(([e]) => ({ id: e, nombre_completo: `Alumno ${e}`, email: "a@t", telefono: null, estado_membresia: e })) as never,
+    ).cobros;
+
+  it.each(ESTADOS)("membresía %s: su deuda entra en los totales = %s", (estado, entra) => {
+    expect(leidas("2026-12-10").find((c) => c.alumnoId === estado)!.alumnoActivo).toBe(entra);
+  });
+
+  it("PENDIENTE y VENCIDA cuentan igual en Inicio, el riel, el filtro y las tarjetas", () => {
+    const cobros = [...leidas("2026-12-10"), ...leidas("2026-12-28").map((c) => ({ ...c, id: `f-${c.id}` }))].filter(
+      (c) => c.alumnoActivo,
     );
-    expect(cobros[0]!.alumnoActivo).toBe(false);
+    const kpis: KpisNegocio = { ...KPIS, porCobrar: 30_000, vencido: 30_000, a_cobrar: 60_000 };
+    useCobrosStore.setState({ cobros, pagosHistorial: [], pagosIncompletos: false, cuotasFrescas: true });
+    const v = render(
+      <>
+        <CobrosPanel kpis={kpis} userRole="ADMIN" />
+        <BusinessKpiStrip kpis={kpis} rol="ADMIN" />
+      </>,
+    );
+    montada = v;
+    const tarjeta = (id: string) => limpio(v.getByTestId(id).parentElement!.textContent);
+    // El globo del riel (`studio-shell`) es esta misma cuenta sobre el store.
+    expect(contarCuotasVencidas(cobros, "2026-12-23")).toBe(3);
+    expect(limpio(v.getByTestId("filtro-vencidos-btn").textContent)).toMatch(/3$/);
+    expect(tarjeta("kpi-vencido")).toContain("3 alumnos con cuota vencida");
+    expect(tarjeta("kpi-vencido")).not.toContain("Aparte");
+    expect(tarjeta("kpi-vencido")).not.toContain("suman");
+    expect(tarjeta("kpi-cobranza-pendiente")).toContain("3 cuotas próximas a vencer, hasta el 31 dic");
+    expect(limpio(v.getByTestId("kpi-ingresos-a-cobrar").textContent)).toBe("$60.000 por cobrar · 3 cuotas vencidas de 3 alumnos");
+  });
+
+  it("con la función vieja, si el monto no cierra con las cuotas de la lista, lo dice", () => {
+    // La función vieja suma solo las de membresía ACTIVA: $10.000 de $30.000.
+    const cobros = leidas("2026-12-10").filter((c) => c.alumnoActivo);
+    useCobrosStore.setState({ cobros, pagosHistorial: [], pagosIncompletos: false, cuotasFrescas: true });
+    const kpis: KpisNegocio = { ...KPIS, porCobrar: 0, vencido: 10_000, a_cobrar: 10_000 };
+    const v = render(
+      <>
+        <CobrosPanel kpis={kpis} userRole="ADMIN" />
+        <BusinessKpiStrip kpis={kpis} rol="ADMIN" />
+      </>,
+    );
+    montada = v;
+    expect(limpio(v.getByTestId("kpi-vencido").parentElement!.textContent)).toContain(
+      "3 alumnos con cuota vencidaLas cuotas de la lista suman $30.000",
+    );
+    expect(limpio(v.getByTestId("kpi-ingresos-a-cobrar").textContent)).toContain("$30.000 por cobrar");
+  });
+
+  it("un monto sin ninguna cuota en la lista no dice «0 alumnos» ni «0 cuotas»", () => {
+    useCobrosStore.setState({ cobros: [], pagosHistorial: [], pagosIncompletos: false });
+    const v = render(<CobrosPanel kpis={KPIS} userRole="ADMIN" />);
+    montada = v;
+    for (const id of ["kpi-vencido", "kpi-cobranza-pendiente"]) {
+      const texto = limpio(v.getByTestId(id).parentElement!.textContent);
+      expect(texto).toContain("En contratos sin cuotas cargadas");
+      expect(texto).not.toMatch(/\b0 (alumnos|cuotas)/);
+    }
   });
 });

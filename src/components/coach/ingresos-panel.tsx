@@ -72,6 +72,8 @@ const NOMBRE_ESTADO: Record<Estado, string> = { cobrado: "Cobrado", porCobrar: "
 const ICONO_ESTADO: Record<Estado, typeof Check> = { cobrado: Check, porCobrar: Timer, vencido: AlertTriangle };
 const NOMBRE_ACTIVIDAD = { FUNCIONAL: "Funcional", BOXEO: "Boxeo", RUTINAS: "Rutina online" } as const;
 const VENCIDAS_A_LA_VISTA = 5;
+/** El servidor también suma contratos viejos que nunca tuvieron una cuota. */
+const SIN_CUOTAS = "en contratos sin cuotas cargadas";
 /** Con menos lugar que esto, el porcentaje no entra dentro de su parte de la barra. */
 const PARTE_CON_TEXTO = 7;
 
@@ -187,7 +189,7 @@ function CargandoFilas({ que }: { que: string }) {
  * cuotas están vencidas. Los totales son los KPIs de Inicio y de Cuotas; sin permiso financiero llegan en
  * NULL y se muestran como ***.
  *
- * Lo impago cuenta a los alumnos activos, como `obtener_kpis_negocio`: el monto, la cantidad y la lista usan
+ * Lo impago cuenta a quien sigue en el gimnasio (todos menos INACTIVA y BAJA), como `obtener_kpis_negocio`: el monto, la cantidad y la lista usan
  * esa regla, y la deuda de los inactivos va aparte, escrita.
  */
 export function IngresosPanel({
@@ -252,13 +254,15 @@ export function IngresosPanel({
     `${plural(lista.length, "cuota", "cuotas")} de ${plural(new Set(lista.map((c) => c.alumnoId)).size, "alumno", "alumnos")}`;
   const suma = (lista: CobroItem[]) => lista.reduce((n, c) => n + c.monto, 0);
   const totalVencidas = suma(vencidas);
+  const vencidasCierran = Math.abs(totalVencidas - totales.vencido) <= 1;
+  const vencidasSinCargar = vencidas.length === 0 && totales.vencido > 0;
   const porVencer = cuotas.filter((c) => esCobroPorVencer(c, hoyIso) && c.fechaVencimiento.slice(0, 10) <= finDeMes).length;
 
   const monto = (n: number): React.ReactNode => (sinPermiso ? <MontoOculto /> : kpis ? dinero(n) : "—");
   const notas: Record<Estado, string | null> = {
     cobrado: cobrado ? plural(cobrado.pagos, "pago", "pagos") : null,
-    porCobrar: ingresos ? `${plural(porVencer, "cuota", "cuotas")} hasta el ${fechaDiaMes(finDeMes)}` : null,
-    vencido: ingresos ? cuotasDeAlumnos(vencidas) : null,
+    porCobrar: ingresos ? (porVencer === 0 && totales.porCobrar > 0 ? SIN_CUOTAS : `${plural(porVencer, "cuota", "cuotas")} hasta el ${fechaDiaMes(finDeMes)}`) : null,
+    vencido: ingresos ? (vencidasSinCargar ? SIN_CUOTAS : cuotasDeAlumnos(vencidas)) : null,
   };
 
   // Por canal: con el reparto completo, lo facturado; si no, solo lo cobrado, que es lo que se sabe.
@@ -439,11 +443,13 @@ export function IngresosPanel({
                 <div className="flex flex-wrap items-baseline gap-x-3">
                   <h2 className="s-t-bs text-foreground">Cuotas vencidas</h2>
                   {ingresos && vencidas.length > 0 ? (
-                    <span className="s-t-sec text-muted-foreground">{cuotasDeAlumnos(vencidas)}</span>
+                    <span className="s-t-sec text-muted-foreground">{cuotasDeAlumnos(vencidas)}
+                      {kpis && !vencidasCierran ? ` · suman ${dinero(totalVencidas)}` : null}
+                    </span>
                   ) : null}
                 </div>
                 {/* Si las cuotas cargadas no suman lo mismo que el total de arriba, no se muestran dos cifras. */}
-                {totalVencidas > 0 && (!kpis || Math.abs(totalVencidas - totales.vencido) <= 1) ? (
+                {totalVencidas > 0 && (!kpis || vencidasCierran) ? (
                   <Chip variant="error" icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}>
                     {dinero(totalVencidas)}
                   </Chip>
@@ -458,7 +464,7 @@ export function IngresosPanel({
                   bordered={false}
                   size="compact"
                   icon={<CheckCircle className="s-ic s-ic-24" aria-hidden="true" />}
-                  title={deInactivos.length > 0 ? "No hay cuotas vencidas de alumnos activos" : "No hay cuotas vencidas"}
+                  title={vencidasSinCargar ? "Lo vencido está en contratos sin cuotas cargadas" : deInactivos.length > 0 ? "No hay cuotas vencidas de alumnos activos" : "No hay cuotas vencidas"}
                 />
               ) : (
                 <>

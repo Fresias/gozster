@@ -29,7 +29,7 @@ function useDetalleIngresos(veFinanzas: boolean): DetalleIngresos {
     if (veFinanzas) void useCobrosStore.getState().cargarCobros({ reusarSiFresco: true });
   }, [veFinanzas]);
   const inactivos = React.useMemo(
-    () => new Set((alumnos ?? []).filter((a) => a.estado_membresia !== "ACTIVA").map((a) => a.id)),
+    () => new Set((alumnos ?? []).filter((a) => a.estado_membresia === "INACTIVA" || a.estado_membresia === "BAJA").map((a) => a.id)),
     [alumnos],
   );
   const listo = veFinanzas && cuotasFrescas;
