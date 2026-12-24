@@ -71,6 +71,7 @@ export async function pedirPaginaAuditoria(
 
 export const ENTIDADES_AUDITADAS: Record<string, string> = {
   contrataciones: "Contratación",
+  planes_membresia: "Plan",
   conversaciones: "Conversación",
   planes_entrenamiento: "Rutina",
   dias_rutina: "Día de rutina",

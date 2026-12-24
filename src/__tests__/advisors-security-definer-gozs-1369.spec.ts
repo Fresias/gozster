@@ -32,6 +32,9 @@ const DEFINER_EXPUESTAS = [
   "asignar_rutina_a_alumno",
   "asignar_suscripcion_y_cobro",
   "cancelar_clase_con_aviso",
+  // El historial de precios no admite DELETE desde la app: borra solo un precio que todavía no rige ni se aplicó,
+  // exige acceso financiero y deja registro (aplicar-precios-vigentes.db.spec.ts).
+  "cancelar_precio_programado",
   "cancelar_reserva",
   "clonar_plan_entrenamiento",
   "completar_onboarding_alumno",

@@ -17,6 +17,8 @@ import { EliminarPlanDialog } from "@/components/coach/cobros/eliminar-plan-dial
 import { PlanFormDialog } from "@/components/coach/cobros/plan-form-dialog";
 import { useEliminarPlan } from "@/components/coach/cobros/use-eliminar-plan";
 import { useFormularioPlan } from "@/components/coach/cobros/use-formulario-plan";
+import { usePreciosProgramados } from "@/components/coach/cobros/use-precios-programados";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton } from "@/components/coach/glass";
 import { fechaCorta } from "@/lib/fechas-ar";
 import type { PlanMembresiaConVigencia } from "@/lib/planes";
@@ -41,6 +43,7 @@ export function GestionPlanes({
 }: GestionPlanesProps): React.JSX.Element {
   const formulario = useFormularioPlan(hoyIso);
   const eliminacion = useEliminarPlan();
+  const precios = usePreciosProgramados(abierto, planes, hoyIso);
 
   return (
     <>
@@ -119,6 +122,33 @@ export function GestionPlanes({
                       </TableCell>
                       <TableCell data-rot="Vigencia" className="s-t-body text-muted-foreground">
                         {p.vigente_desde ? `Desde ${fechaCorta(p.vigente_desde)}` : "Actual"}
+                        {precios.programados
+                          .filter((pr) => pr.plan_membresia_id === p.id)
+                          .map((pr) => (
+                            <div
+                              key={pr.vigente_desde}
+                              className="mt-1 flex flex-wrap items-center gap-2"
+                              data-testid={`precio-programado-${p.id}`}
+                            >
+                              {/* Recién programado, la fila ya muestra ese precio y su fecha: alcanza con el botón. */}
+                              {p.vigente_desde !== pr.vigente_desde && (
+                                <span>
+                                  Cambia a {formatearDinero(pr.precio)} el {fechaCorta(pr.vigente_desde)}
+                                </span>
+                              )}
+                              <StudioButton
+                                plano
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => precios.abrir(p, pr)}
+                                aria-label={`Cancelar el cambio de precio de ${p.nombre} del ${fechaCorta(pr.vigente_desde)}`}
+                                data-testid={`btn-cancelar-precio-${p.id}`}
+                              >
+                                Cancelar cambio
+                              </StudioButton>
+                            </div>
+                          ))}
                       </TableCell>
                       {/* Acciones con ícono (mismas variantes de botón): con nombres o vigencias largas la tabla
                           no entraba en el diálogo y «Eliminar» quedaba fuera de la tarjeta. */}
@@ -169,6 +199,35 @@ export function GestionPlanes({
 
       <PlanFormDialog formulario={formulario} hoyIso={hoyIso} />
       <EliminarPlanDialog eliminacion={eliminacion} />
+      <ConfirmacionStudio
+        open={precios.confirmando}
+        onOpenChange={(sigueAbierto) => !sigueAbierto && precios.cerrar()}
+        forceMount
+        title={
+          precios.elegido
+            ? `¿Cancelar el cambio de precio de «${precios.elegido.plan.nombre}»?`
+            : "¿Cancelar el cambio de precio?"
+        }
+        titleId="cancelar-precio-titulo"
+        description={
+          precios.elegido
+            ? `El plan no pasa a ${formatearDinero(precios.elegido.precio.precio)} el ${fechaCorta(precios.elegido.precio.vigente_desde)} y nadie cambia de arancel. Sigue con el precio de hoy.`
+            : undefined
+        }
+        confirmLabel="Cancelar el cambio"
+        busyLabel="Cancelando…"
+        cancelLabel="Volver"
+        destructive
+        busy={precios.cancelando}
+        error={precios.error}
+        onConfirm={() => void precios.confirmar()}
+        testIds={{
+          cancel: "btn-volver-cancelar-precio",
+          confirm: "btn-confirmar-cancelar-precio",
+          error: "alerta-error-cancelar-precio",
+        }}
+        data-testid="dialog-cancelar-precio"
+      />
     </>
   );
 }

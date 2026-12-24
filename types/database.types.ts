@@ -1234,6 +1234,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"cancelar_precio_programado":
+{ Args: { "p_precio_id": string }; Returns: undefined
+                           },
 "cancelar_reserva":
 { Args: { "p_reserva_id": string }; Returns: {
               "alumno_id": string,

@@ -554,6 +554,9 @@ interface CobrosState {
     notas?: string | null;
   }) => Promise<PlanMembresiaConVigencia>;
 
+  /** Saca un precio que todavía no rige. `precioId` es `null` en modo demo. */
+  cancelarPrecioProgramado: (params: { planId: string; precioId: string | null; vigenteDesde: string }) => Promise<void>;
+
   eliminarPlan: (planId: string) => Promise<void>;
   tieneContratacionesActivas: (
     planId: string,
@@ -1403,6 +1406,27 @@ export const useCobrosStore = create<CobrosState>()(
         }));
 
         return planActualizado;
+      },
+
+      cancelarPrecioProgramado: async ({ planId, precioId, vigenteDesde }) => {
+        if (get().isLiveMode && precioId) {
+          const { cancelarPrecioProgramado } = await import("@/services/planes-membresia-service");
+          try {
+            await cancelarPrecioProgramado(precioId);
+          } catch (e) {
+            throw new Error(mensajeDeError(e, "No pudimos cancelar el cambio de precio.", "coach.cobros.cancelar_precio"));
+          }
+        }
+        set((state) => ({
+          // Si el plan quedó mostrando ese precio (se programó en esta sesión), vuelve al que rige hoy.
+          planes: state.planes.map((p) =>
+            p.id === planId && p.vigente_desde === vigenteDesde && p.precio_anterior != null
+              ? { ...p, precio: p.precio_anterior, vigente_desde: undefined, precio_anterior: undefined }
+              : p,
+          ),
+          aviso: `Cancelaste el cambio de precio del ${fechaCorta(vigenteDesde)}. El plan sigue con el precio de hoy.`,
+          error: null,
+        }));
       },
 
       tieneContratacionesActivas: (planId, contratacionesExternas) => {

@@ -132,6 +132,52 @@ describe("aplicar_precios_vigentes", () => {
     expect([await plan(), await aranceles()]).toEqual([30000, subidos]);
   });
 
+  it("cancelar un precio programado: no se aplica, deja registro y la fecha queda libre", async () => {
+    const programado = await cargar(30000, 3);
+    await como(COACH, `SELECT public.cancelar_precio_programado($1)`, [programado]);
+
+    expect(await filas(`SELECT 1 FROM public.planes_membresia_precios WHERE id = $1`, [programado])).toEqual([]);
+    expect(await filas(`SELECT 1 FROM public.planes_precios_aplicacion WHERE precio_id = $1`, [programado])).toEqual([]);
+    expect(await correr(3)).toEqual({ planes: 0, contrataciones: 0 });
+    expect([await plan(), await aranceles()]).toEqual([25000, ORIGINALES]);
+    expect(
+      await filas<{ motivo: string; usuario_id: string }>(
+        `SELECT motivo, usuario_id FROM public.auditoria_cambios WHERE entidad = 'planes_membresia' AND entidad_id = $1`,
+        [PLAN],
+      ),
+    ).toEqual([{ motivo: expect.stringMatching(/Se canceló el precio de \$30000 programado para el .+ «Funcional prueba»/), usuario_id: COACH }]);
+
+    // La misma fecha se puede volver a usar, y ese precio sí se aplica.
+    await cargar(27500, 3);
+    expect((await correr(3)).planes).toBe(1);
+    expect(await plan()).toBe(27500);
+  });
+
+  it("TRAMPA · cancelar no abre el historial: sin permiso, ya aplicado o por DELETE directo se rechaza", async () => {
+    const programado = await cargar(30000, 3);
+    await expect(como(OTRO, `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/No tenés permiso/);
+    await expect(como(id("a1"), `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/No tenés permiso/);
+    await expect(como(COACH, `DELETE FROM public.planes_membresia_precios WHERE id = $1`, [programado])).rejects.toThrow();
+    await expect(db.query(`DELETE FROM public.planes_membresia_precios WHERE id = $1`, [programado])).rejects.toThrow(/inmutable/);
+    await expect(db.query(`UPDATE public.planes_membresia_precios SET precio = 1 WHERE id = $1`, [programado])).rejects.toThrow(/inmutable/);
+
+    await correr(3);
+    await expect(como(COACH, `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/ya se aplicó/);
+    await expect(como(COACH, `SELECT public.cancelar_precio_programado($1)`, [id("99")])).rejects.toThrow(/ya no está programado/);
+    expect(await plan()).toBe(30000);
+  });
+
+  it("TRAMPA · un plan con alumnos que pagan no pasa a $0; uno sin alumnos que pagan, sí", async () => {
+    await expect(cargar(0, 3)).rejects.toThrow(/quedan todos becados/);
+    expect(await filas(`SELECT 1 FROM public.planes_precios_aplicacion`)).toEqual([]);
+
+    // Con todos becados no hay nadie a quien dejar en $0 sin vuelta atrás.
+    await db.query(`UPDATE public.contrataciones SET precio_pactado = 0`);
+    await cargar(0, 3);
+    expect((await correr(3)).planes).toBe(1);
+    expect(await plan()).toBe(0);
+  });
+
   it("confirmar tarde un precio viejo no pisa uno posterior ya aplicado", async () => {
     const viejo = await cargar(40000, 1);
     await db.query(`DELETE FROM public.planes_precios_aplicacion`);
