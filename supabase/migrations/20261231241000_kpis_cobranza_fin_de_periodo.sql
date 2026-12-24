@@ -5,7 +5,10 @@
 --    las cuotas que vencen hasta el fin del período elegido; las personas (activos, al día, altas y bajas)
 --    siguen contando hasta hoy. La app pide el mes entero (`p_hasta` = último día), así que la función acota
 --    con `v_corte` (el menor entre `p_hasta` y hoy) lo que no es cobranza. Con `p_hasta` de hoy o anterior
---    devuelve lo mismo que antes. Parte del cuerpo vigente (20261230170000): cambian solo esos seis límites.
+--    devuelve lo mismo que antes. Parte del cuerpo vigente (20261230170000): cambian esos seis límites
+--    y a quién se le cuenta la deuda: a todos menos INACTIVA y BAJA. Antes era solo ACTIVA, y dejaba afuera a
+--    PENDIENTE y VENCIDA, que siguen en el gimnasio. Vale para los montos impagos, la cantidad de cuotas
+--    vencidas y los morosos. Activos, al día y sin entrenar siguen con ACTIVA, como el directorio y Métricas.
 --
 -- 2) `contar_alumnos`: suma la clave `sin_rutina` (membresía activa y sin rutina activa), con los mismos
 --    filtros que el resto de los chips. `sync_studio` la trae en `contadores`, sin otro pedido en el arranque
@@ -75,6 +78,7 @@ BEGIN
   v_corte := LEAST(p_hasta, v_hoy);
 
   -- 1. Métricas operativas no monetarias (visibles para ADMIN y ENTRENADOR)
+  -- La deuda (cuotas, morosos y montos) cuenta a todos menos INACTIVA y BAJA: PENDIENTE y VENCIDA siguen.
   -- Cantidad de cuotas/cobros vencidos (cobros reales + contrataciones legacy sin cobros)
   SELECT
     (
@@ -87,7 +91,7 @@ BEGIN
           OR cb.fecha_vencimiento < v_corte
         )
         AND public.es_alumno(a.rol, a.tambien_entrena)
-        AND a.estado_membresia IN ('ACTIVA')
+        AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
     )
     +
     (
@@ -97,7 +101,7 @@ BEGIN
       WHERE c.estado IN ('VIGENTE', 'POR_VENCER', 'PENDIENTE_RENOVACION', 'VENCIDA')
         AND c.fecha_fin < v_corte
         AND public.es_alumno(a.rol, a.tambien_entrena)
-        AND a.estado_membresia IN ('ACTIVA')
+        AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
         AND NOT EXISTS (
           SELECT 1 FROM public.cobros cb WHERE cb.contratacion_id = c.id
         )
@@ -116,7 +120,7 @@ BEGIN
         OR cb.fecha_vencimiento < v_corte
       )
       AND public.es_alumno(a.rol, a.tambien_entrena)
-      AND a.estado_membresia IN ('ACTIVA')
+      AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
     UNION
     SELECT c.alumno_id
     FROM public.contrataciones c
@@ -124,7 +128,7 @@ BEGIN
     WHERE c.estado IN ('VIGENTE', 'POR_VENCER', 'PENDIENTE_RENOVACION', 'VENCIDA')
       AND c.fecha_fin < v_corte
       AND public.es_alumno(a.rol, a.tambien_entrena)
-      AND a.estado_membresia IN ('ACTIVA')
+      AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
       AND NOT EXISTS (
         SELECT 1 FROM public.cobros cb WHERE cb.contratacion_id = c.id
       )
@@ -258,7 +262,7 @@ BEGIN
             OR cb.fecha_vencimiento < v_corte
           )
           AND public.es_alumno(a.rol, a.tambien_entrena)
-          AND a.estado_membresia IN ('ACTIVA')
+          AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
       ), 0)
       +
       COALESCE((
@@ -275,7 +279,7 @@ BEGIN
         WHERE c.estado IN ('VIGENTE', 'POR_VENCER', 'PENDIENTE_RENOVACION', 'VENCIDA')
           AND c.fecha_fin < v_corte
           AND public.es_alumno(a.rol, a.tambien_entrena)
-          AND a.estado_membresia IN ('ACTIVA')
+          AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
           AND NOT EXISTS (
             SELECT 1 FROM public.cobros cb WHERE cb.contratacion_id = c.id
           )
@@ -292,7 +296,7 @@ BEGIN
           AND cb.fecha_vencimiento >= v_corte
           AND cb.fecha_vencimiento <= p_hasta
           AND public.es_alumno(a.rol, a.tambien_entrena)
-          AND a.estado_membresia IN ('ACTIVA')
+          AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
       ), 0)
       +
       COALESCE((
@@ -310,7 +314,7 @@ BEGIN
           AND c.fecha_fin >= v_corte
           AND c.fecha_fin <= p_hasta
           AND public.es_alumno(a.rol, a.tambien_entrena)
-          AND a.estado_membresia IN ('ACTIVA')
+          AND a.estado_membresia NOT IN ('INACTIVA', 'BAJA')
           AND NOT EXISTS (
             SELECT 1 FROM public.cobros cb WHERE cb.contratacion_id = c.id
           )

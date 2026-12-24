@@ -17,6 +17,8 @@ export interface KpisCobrosProps {
 
 /** Sin permiso la base no informa cuotas: una cuenta sería un cero falso. */
 const SIN_PERMISO = "Sin permiso para verlo";
+/** El servidor también suma contratos viejos que nunca tuvieron una cuota. */
+const SIN_CUOTAS = "En contratos sin cuotas cargadas";
 
 /** KPIs con la misma tarjeta que Inicio (K5): rótulo, cifra y detalle. */
 export function KpisCobros({
@@ -36,12 +38,18 @@ export function KpisCobros({
     porCobrarHasta,
     vencidoValor,
     alumnosMorososValor,
+    porCobrarEnLista,
+    vencidoEnLista,
     vencidoInactivos,
     inactivosMorosos,
     tasaCobroPctValor,
     facturadoValor,
     alumnosAlDiaValor,
   } = indicadores;
+
+  // Más de un peso de diferencia: no es redondeo.
+  const noCierra = (monto: number, enLista: number) =>
+    enLista > 0 && Math.abs(monto - enLista) > 1 ? <div>Las cuotas de la lista suman {formatearDinero(enLista)}</div> : null;
 
   return (
     <div className={yaPintados ? "s-grilla-kpi [&>*]:!animate-none" : "s-grilla-kpi"} data-testid="cobros-kpis" suppressHydrationWarning>
@@ -85,7 +93,10 @@ export function KpisCobros({
         value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-por-cobrar-oculto" /> : formatearDinero(porCobrarValor)}</span>}
         subtitle={
           ocultarMontos ? SIN_PERMISO : <>
-            {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer, hasta el {fechaDiaMes(porCobrarHasta)}
+            {porCobrarValor > 0 && cantCuotasPorVencer === 0
+              ? SIN_CUOTAS
+              : `${cantCuotasPorVencer} ${cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer, hasta el ${fechaDiaMes(porCobrarHasta)}`}
+            {noCierra(porCobrarValor, porCobrarEnLista)}
           </>
         }
       />
@@ -98,8 +109,11 @@ export function KpisCobros({
         subtitle={
           ocultarMontos ? SIN_PERMISO : <>
             <span data-testid="kpi-alumnos-morosos" suppressHydrationWarning>
-              {alumnosMorososValor} {alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida
+              {vencidoValor > 0 && alumnosMorososValor === 0
+                ? SIN_CUOTAS
+                : `${alumnosMorososValor} ${alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida`}
             </span>
+            {noCierra(vencidoValor, vencidoEnLista)}
             {inactivosMorosos > 0 ? (
               <div data-testid="kpi-vencido-inactivos">
                 Aparte, {formatearDinero(vencidoInactivos)} de {inactivosMorosos} {inactivosMorosos === 1 ? "inactivo" : "inactivos"}

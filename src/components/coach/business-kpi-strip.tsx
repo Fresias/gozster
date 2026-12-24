@@ -96,9 +96,7 @@ function LineaError({ onRetry }: { onRetry?: () => void }) {
         >
           Reintentar
         </StudioButton>
-      ) : (
-        <span className="text-foreground">Reintentar</span>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -141,12 +139,9 @@ export function BusinessKpiStrip({
   const storeCobros = useCobrosStore((s) => s.cobros);
   const storeCuotasFrescas = useCobrosStore((s) => s.cuotasFrescas);
 
-  const kpisAny = kpis as any;
   const cobradoMonto = kpis.ingresos_mes ?? kpis.cobrado ?? 0;
   const ingresosPresencial = kpis.ingresos_presencial ?? Math.round(cobradoMonto * 0.65);
   const ingresosOnline = kpis.ingresos_online ?? cobradoMonto - ingresosPresencial;
-  const totalACobrar = kpis.a_cobrar ?? (kpis.porCobrar ?? 0) + (kpis.vencido ?? 0);
-
   // GOZS-1423: misma cuenta que el sidebar, el directorio y Cobros, sobre cuotas reales de esta carga:
   // la que pasa Inicio (dataset del layout o store hidratado) o el store si ya trae cuotas del servidor.
   // El RPC queda solo como respaldo sin cuotas a la vista.
@@ -156,10 +151,14 @@ export function BusinessKpiStrip({
     storeCuotasFrescas && veCuotas
       ? storeCobros.filter((c) => c.alumnoActivo !== false && esCobroVencido(c, hoyIso))
       : null;
+  // Nunca menos que las vencidas que se cuentan al lado.
+  const totalACobrar = Math.max(
+    kpis.a_cobrar ?? (kpis.porCobrar ?? 0) + (kpis.vencido ?? 0),
+    vencidas?.reduce((n, c) => n + c.monto, 0) ?? 0,
+  );
   const cuotasRojasCant: number =
     (veCuotas ? cuotasEnMora : undefined) ??
     vencidas?.length ??
-    kpisAny.cuotas_en_rojo ??
     kpis.cobranza_vencidas ??
     0;
   const alumnosEnMora = veCuotas && cuotasEnMora !== undefined ? 0 : vencidas ? new Set(vencidas.map((c) => c.alumnoId)).size : kpis.alumnos_morosos;
