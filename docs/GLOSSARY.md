@@ -66,7 +66,7 @@ Lo que ve el coach en `/studio`. Las tablas, RPC, enums e identificadores conser
 | **Membresía** | El vínculo comercial del alumno con el gimnasio: qué plan tiene, desde cuándo y con qué día de vencimiento (`public.contrataciones`). | La cuenta (`public.perfiles`), que existe aunque no haya membresía. |
 | **Plan** | Lo que se contrata: actividad, clases por semana y precio (`public.planes_membresia`). | La rutina. «Plan» nunca nombra el entrenamiento. |
 | **Rutina** | El entrenamiento asignado: días, ejercicios y series (`public.planes_entrenamiento`). Una **plantilla** es una rutina sin alumno. | El plan de membresía. |
-| **Arancel** | El precio mensual pactado con un alumno para su membresía (`contrataciones.precio_pactado`). Puede diferir del precio de lista del plan. | La cuota: el arancel es el precio, la cuota es lo que se cobra cada mes. |
+| **Arancel** | El precio mensual pactado con un alumno para su membresía (`contrataciones.precio_pactado`). Puede diferir del precio de lista del plan. Cuando cambia el precio del plan, cambia en la misma proporción (`aplicar_precios_vigentes`). | La cuota: el arancel es el precio, la cuota es lo que se cobra cada mes. |
 | **Cuota** | Lo que se cobra por un período de la membresía, con su fecha de vencimiento (`public.cobros`). | El pago (`public.pagos`), que es el registro de que se cobró. |
 | **Ficha** | La pantalla de un alumno en Studio. Está dividida en **paneles**. | «Isla»: queda solo en el código (`islas/`, ids, `data-testid`). |
 | **Personalizar paneles** | Elegir qué paneles se ven en las fichas. El orden y lo elegido son de quien mira y se guardan en su cuenta. | «Configurar islas». No cambia lo que ve el alumno. |
