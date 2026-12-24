@@ -144,6 +144,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L06 · Agenda
   "src/app/(coach)/studio/agenda/page.tsx": "L06",
   "src/components/coach/class-agenda.tsx": "L06",
+  // Etapa 6: piezas de la Agenda (vistas, detalle de clase y diálogos).
+  "src/components/coach/agenda/*": "L06",
   "src/components/coach/clases-fijas-panel.tsx": "L06",
   "src/components/coach/sparring-alumno-panel.tsx": "L06",
   "src/components/coach/activity-labels.tsx": "L06",
