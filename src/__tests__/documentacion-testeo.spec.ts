@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
@@ -8,7 +9,7 @@ import { SECCIONES } from "@/components/coach/documentacion/documentacion-conten
 import { calcularEjemplosDocumentacion } from "@/lib/documentacion-ejemplos";
 import { calculateBrzycki1RM, calculateEpley1RM } from "@/lib/strength-metrics";
 
-const shell = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-shell.tsx"), "utf-8");
+const shell = fuentePantalla("studio-shell.tsx");
 const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
 const html = () => renderToStaticMarkup(createElement(DocumentacionPagina));
 

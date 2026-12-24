@@ -1,3 +1,4 @@
+import { fuentePantalla, rutasPantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
@@ -80,10 +81,7 @@ import type { Perfil } from "@/types/database.types";
 describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y Ficha Base)", () => {
   // Los destinos de la navegación viven en el registro de secciones, no en el armazón.
   const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
-  const shellSource = fs.readFileSync(
-    path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
-    "utf-8"
-  );
+  const shellSource = fuentePantalla("studio-shell.tsx");
   const chatFabSource = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/chat-fab.tsx"),
     "utf-8"
@@ -161,7 +159,10 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       }
 
       // No existen botones sueltos de cerrar sesión en topbar o header
-      expect(shellSource).not.toMatch(/<header[^>]*>[\s\S]*?aria-label="Cerrar sesión"[\s\S]*?<\/header>/);
+      // Archivo por archivo: el armazón está partido y un encabezado no puede «cerrar» en el de otra parte.
+      for (const ruta of rutasPantalla("studio-shell.tsx")) {
+        expect(fs.readFileSync(ruta, "utf-8"), ruta).not.toMatch(/<header[^>]*>[\s\S]*?aria-label="Cerrar sesión"[\s\S]*?<\/header>/);
+      }
     });
 
     it("GIVEN desktop (1440px) THEN el sidebar agrupa la navegación en Alumnos, Operación y Negocio con Tooltips", () => {

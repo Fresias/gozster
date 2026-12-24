@@ -30,7 +30,7 @@ import type {
   AvisoBloqueCatalogo,
   ReglaSustitutoMolestia,
 } from "@/lib/sustitutos-molestia-v12";
-import { fetchSustitutosYAvisosMolestia } from "@/services/alumnos-service";
+import { fetchSustitutosYAvisosMolestia } from "@/services/sustitutos-molestia-service";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";

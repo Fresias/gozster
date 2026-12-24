@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { AlertaSobrecargaProgresiva } from "@/store/use-coach-studio";
+import type { AlertaSobrecargaProgresiva } from "@/lib/analitica-studio";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ChipButton } from "@/components/ui/chip";

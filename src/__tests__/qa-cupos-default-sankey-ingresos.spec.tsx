@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,10 +10,7 @@ import {
 import { useClasesStore } from "@/store/use-clases-store";
 import { fuenteAgenda } from "./helpers/fuente-agenda";
 
-const coachStudioViewCode = fs.readFileSync(
-  path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-  "utf-8"
-);
+const coachStudioViewCode = fuentePantalla("coach-studio-view.tsx");
 const ingresosPageCode = fs.readFileSync(
   path.resolve(__dirname, "../app/(coach)/studio/ingresos/page.tsx"),
   "utf-8"

@@ -11,6 +11,11 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 const fetchArbolRutinas = vi.fn();
+vi.mock("@/store/acciones-rutina-studio", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/acciones-rutina-studio")>()),
+  recargarRutinasAfectadas: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("@/services/alumnos-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/alumnos-service")>()),
   fetchArbolRutinas: (...args: unknown[]) => fetchArbolRutinas(...args),
@@ -21,6 +26,7 @@ import { RoutineBuilderModal, type BuilderDay, type BuilderExercise } from "@/co
 import { agregarDiaCopiado, copiarDia, duplicarDia } from "@/lib/copiar-dia";
 import { numerosSuperserieDelDia } from "@/lib/superseries";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { recargarRutinasAfectadas } from "@/store/acciones-rutina-studio";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 
 const ahora = "2026-12-14T00:00:00Z";
@@ -276,7 +282,6 @@ describe("GOZS-1498 · constructor: copiar día a otra rutina", () => {
         planDe("plan-ajeno", "Rutina de otro coach", { profesor_id: "prof-2" }),
       ],
       alumnos: [{ id: "al-ana", nombre_completo: "Ana Pérez" } as any],
-      recargarRutinasAfectadas: vi.fn().mockResolvedValue(null),
       aplicarRutinaGuardada: vi.fn().mockResolvedValue(undefined),
     });
   });
@@ -318,7 +323,7 @@ describe("GOZS-1498 · constructor: copiar día a otra rutina", () => {
     const aplicada = (useCoachStudioStore.getState().aplicarRutinaGuardada as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     expect(aplicada.plan.id).toBe(destino.id);
     expect(aplicada.dias.map((d: DiaRutina) => d.id)).toEqual(["t1", "t2"]);
-    expect(useCoachStudioStore.getState().recargarRutinasAfectadas).not.toHaveBeenCalled();
+    expect(recargarRutinasAfectadas).not.toHaveBeenCalled();
     // La rutina abierta no cambia
     expect(pestanasDias(r)).toEqual(["Día 1 (2)", "Día 2 (2)"]);
   });

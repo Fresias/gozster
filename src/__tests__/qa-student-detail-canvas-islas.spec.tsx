@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
@@ -405,10 +406,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
 
   describe("Criterio 12: Sidebar Colapsable a la Izquierda sin Desbordamiento ni Superposición", () => {
     it("studio-shell.tsx oculta etiquetas de texto y aplica overflow-x-hidden cuando isSidebarCollapsed es true", () => {
-      const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/studio-shell.tsx"),
-        "utf-8"
-      );
+      const source = fuentePantalla("studio-shell.tsx");
 
       // Verificación de overflow-x-hidden en el aside
       expect(source).toContain("overflow-x-hidden");

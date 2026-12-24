@@ -130,7 +130,7 @@ describe("Studio v3 · los controles salen de los envoltorios (etapa 5b)", () =>
     // El riel y el buscador en capas no tienen par clásico: reciben la barra y el buscador enteros. Alumnos pone su menú en reposo, plano.
     const permitidos = new Set([
       "src/components/coach/studio-shell.tsx · StudioRail",
-      "src/components/coach/studio-shell.tsx · StudioSearch",
+      "src/components/coach/armazon/cabecera-escritorio.tsx · StudioSearch",
       "src/components/coach/directorio/columnas-alumnos.tsx · StudioRowActions",
     ]);
     const conHijo = archivosStudio(ROOT).flatMap((a) =>

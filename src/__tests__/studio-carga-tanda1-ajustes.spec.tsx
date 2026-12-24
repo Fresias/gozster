@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -448,7 +449,7 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
     }
     // En studio-shell.tsx, GOZS-1057 mantiene prefetch en las rutas estáticas /studio/documentacion y /athlete;
     // todos los demás <Link> (incluido "/") llevan prefetch={false}.
-    const shell = readFileSync(join(process.cwd(), "src/components/coach/studio-shell.tsx"), "utf8");
+    const shell = fuentePantalla("studio-shell.tsx");
     const tagsShell = [...shell.matchAll(/<Link\b[\s\S]*?>/g)].map((m) => m[0]);
     for (const tag of tagsShell) {
       if (tag.includes('href="/studio/documentacion"') || tag.includes('href="/athlete"')) continue;

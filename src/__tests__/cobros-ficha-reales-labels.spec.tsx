@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -689,10 +690,7 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       expect(htmlInviteSinPlanes).not.toContain("25000");
       expect(htmlInviteSinPlanes).not.toContain("40000");
 
-      const inviteCode = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/invite-student-modal.tsx"),
-        "utf-8",
-      );
+      const inviteCode = fuentePantalla("invite-student-modal.tsx");
       expect(inviteCode).not.toContain("PENDIENTE_PAGO");
       expect(inviteCode).not.toContain("supabase as any");
       expect(inviteCode).toContain("asignarSuscripcionYCobro");

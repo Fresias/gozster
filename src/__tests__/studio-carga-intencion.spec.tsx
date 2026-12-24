@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -275,7 +276,7 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
   const fuente = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
 
   it("GIVEN el armazón de Studio THEN atiende señalar, enfocar y presionar enlaces desde la raíz, y los enlaces del riel siguen sin precarga automática", () => {
-    const shell = fuente("src/components/coach/studio-shell.tsx");
+    const shell = fuentePantalla("studio-shell.tsx");
     for (const evento of ["onPointerOver", "onFocus", "onPointerDown"]) {
       expect(shell, evento).toContain(`${evento}={adelantarDesdeEnlace}`);
     }
@@ -290,7 +291,7 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
   });
 
   it("GIVEN el riel de vidrio THEN Inicio, Rutinas, Agenda, Cobros y Auditoría avisan la intención y el botón la escucha", () => {
-    const shell = fuente("src/components/coach/studio-shell.tsx");
+    const shell = fuentePantalla("studio-shell.tsx");
     for (const href of ["/studio", "/studio/rutinas", "/studio/agenda", "/studio/cobros", "/studio/auditoria"]) {
       expect(seAdelanta(href), href).toBe(true);
     }

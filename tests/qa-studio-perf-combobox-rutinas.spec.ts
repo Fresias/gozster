@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -62,7 +63,7 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     it("GIVEN CoachStudioView WHEN se evalúa el código THEN no debe renderizar el botón obsoleto 'Vista Analíticas Completa'", () => {
       const studioViewPath = path.resolve(__dirname, "../src/components/coach/coach-studio-view.tsx");
       expect(fs.existsSync(studioViewPath)).toBe(true);
-      const content = fs.readFileSync(studioViewPath, "utf-8");
+      const content = fuentePantalla("coach-studio-view.tsx");
 
       // El botón distractor 'Vista Analíticas Completa →' debe haber sido erradicado o comentado
       const tieneBotonObsoletoActivo = /<button[^>]*>[^<]*Vista Analíticas Completa[^<]*<\/button>/i.test(content) ||
@@ -75,7 +76,7 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     it("GIVEN StudioShell y CoachDashboardView WHEN se revisa la navegación y cabecera THEN figura 'Métricas & Retención' en lugar del nombre genérico previo", () => {
       const shellPath = path.resolve(__dirname, "../src/components/coach/studio-shell.tsx");
       expect(fs.existsSync(shellPath)).toBe(true);
-      const shellContent = fs.readFileSync(shellPath, "utf-8");
+      const shellContent = fuentePantalla("studio-shell.tsx");
 
       // En StudioShell debe estar el enlace a Métricas & Retención o Dashboard
       expect(shellContent).toMatch(/Métricas|Dashboard/);
@@ -332,7 +333,7 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     it("GIVEN el código de ranking-funcional.tsx WHEN se audita la estructura THEN expone el selector de ejercicio con buscador", () => {
       const rankingPath = path.resolve(__dirname, "../src/components/coach/ranking-funcional.tsx");
       expect(fs.existsSync(rankingPath)).toBe(true);
-      const content = fs.readFileSync(rankingPath, "utf-8");
+      const content = fuentePantalla("ranking-funcional.tsx");
 
       // Debe incluir referencias al buscador de ejercicio y filtrado dinámico
       expect(content).toMatch(/htmlFor="select-ejercicio"/);
@@ -347,7 +348,7 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     it("GIVEN el modal de alta invite-student-modal.tsx WHEN se audita el código THEN contiene campos para sexo ('F' | 'M') y peso corporal en kg", () => {
       const modalPath = path.resolve(__dirname, "../src/components/coach/invite-student-modal.tsx");
       expect(fs.existsSync(modalPath)).toBe(true);
-      const content = fs.readFileSync(modalPath, "utf-8");
+      const content = fuentePantalla("invite-student-modal.tsx");
 
       // Si la rama feature/344 ya fue integrada o cuando se ejecute tras el merge:
       const capturaSexo = /sexo/i.test(content);
@@ -444,7 +445,7 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     it("GIVEN StudioShell WHEN se audita el código lateral THEN no expone un modal emergente aislado de 'Constructor de Rutinas'", () => {
       const shellPath = path.resolve(__dirname, "../src/components/coach/studio-shell.tsx");
       expect(fs.existsSync(shellPath)).toBe(true);
-      const content = fs.readFileSync(shellPath, "utf-8");
+      const content = fuentePantalla("studio-shell.tsx");
 
       // La sección principal debe ser /studio/rutinas
       expect(content).toMatch(/\/studio\/rutinas/);
@@ -453,7 +454,7 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     it("GIVEN la biblioteca de rutinas WHEN se evalúa la arquitectura 2x1 THEN aloja tanto la biblioteca como el constructor a pantalla completa", () => {
       const rutinasPath = path.resolve(__dirname, "../src/components/coach/rutinas-library.tsx");
       expect(fs.existsSync(rutinasPath)).toBe(true);
-      const content = fs.readFileSync(rutinasPath, "utf-8");
+      const content = fuentePantalla("rutinas-library.tsx");
 
       // Debe contener referencias a biblioteca y constructor
       expect(content).toMatch(/rutina|constructor|biblioteca/i);

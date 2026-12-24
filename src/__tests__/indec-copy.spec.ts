@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -5,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
 describe("GOZS-128: sin la palabra INDEC en el copy del Coach Studio", () => {
-  const view = read("../components/coach/coach-studio-view.tsx");
+  const view = fuentePantalla("coach-studio-view.tsx");
 
   it("título del cuadro y footer no dicen INDEC ni nombran un modo", () => {
     expect(view).not.toContain("Cuadro 1.1</span>");

@@ -1,5 +1,6 @@
 import * as React from "react";
-import { dolorActivoToCriticalAlert, type CriticalAlert } from "@/components/coach/critical-alerts-data";
+import { dolorActivoToCriticalAlert } from "@/components/coach/alerta-desde-dolor";
+import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
 import type { StudentDetailProps } from "@/components/coach/student-detail";
 import type { DolorActivo, EstadoDolor } from "@/lib/dolor";
 import type { Perfil } from "@/types/database.types";

@@ -1,3 +1,4 @@
+import { fuentePantalla, rutasPantalla } from "@/__tests__/helpers/fuente-pantallas";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,10 +35,7 @@ import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topbar y Barra Inferior Móvil", () => {
   // Los destinos de la navegación viven en el registro de secciones, no en el armazón.
   const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
-  const shellSource = fs.readFileSync(
-    path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
-    "utf-8"
-  );
+  const shellSource = fuentePantalla("studio-shell.tsx");
   const chatFabSource = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/chat-fab.tsx"),
     "utf-8"
@@ -78,7 +76,10 @@ describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topba
 
     it("no existen botones 'Cerrar sesión' sueltos en el topbar o en el header móvil", () => {
       // El header no debe contener Cerrar sesión duplicado
-      expect(shellSource).not.toMatch(/<header[^>]*>[\s\S]*?aria-label="Cerrar sesión"[\s\S]*?<\/header>/);
+      // Archivo por archivo: el armazón está partido y un encabezado no puede «cerrar» en el de otra parte.
+      for (const ruta of rutasPantalla("studio-shell.tsx")) {
+        expect(fs.readFileSync(ruta, "utf-8"), ruta).not.toMatch(/<header[^>]*>[\s\S]*?aria-label="Cerrar sesión"[\s\S]*?<\/header>/);
+      }
     });
   });
 

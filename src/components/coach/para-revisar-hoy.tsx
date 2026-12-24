@@ -11,7 +11,7 @@ import { AlertTriangle } from "@/components/ui/icons-iniciales";
 import { type DolorActivo } from "@/lib/dolor";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { getDemoCriticalAlerts } from "@/components/coach/critical-alerts-data";
-import { useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
+import { useDemoAlertEstados } from "@/components/coach/demo-alert-estados";
 import { StudioButton } from "@/components/coach/glass";
 import { PersonaFila } from "@/components/coach/persona-fila";
 import {

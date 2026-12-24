@@ -1,4 +1,5 @@
 ﻿import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as fs from "fs";
 import * as path from "path";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
@@ -439,14 +440,13 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
     const rutinaDelDiaPath = path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx");
     const useLiveWorkoutPath = path.resolve(__dirname, "../components/athlete/use-live-workout.ts");
     const cuestionarioPath = path.resolve(__dirname, "../components/athlete/cuestionario-inicial.tsx");
-    const coachStudioViewPath = path.resolve(__dirname, "../components/coach/coach-studio-view.tsx");
 
     const rutinaDelDiaCode = fs.readFileSync(rutinaDelDiaPath, "utf-8");
     const ejercicioActivoCode = leerFuenteEjercicioActivo();
     const useLiveWorkoutCode = fs.readFileSync(useLiveWorkoutPath, "utf-8");
     const cuestionarioCode = fs.readFileSync(cuestionarioPath, "utf-8");
     const studentDetailCode = fuenteFicha();
-    const coachStudioViewCode = fs.readFileSync(coachStudioViewPath, "utf-8");
+    const coachStudioViewCode = fuentePantalla("coach-studio-view.tsx");
 
     it("Athlete App (RutinaDelDia) contiene el acceso al Cuestionario Inicial sin bloquear el entrenamiento", () => {
       expect(rutinaDelDiaCode).toContain("onAbrirCuestionario=");

@@ -2,34 +2,14 @@
 
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardTitle } from "@/components/ui/card";
-import { Combobox } from "@/components/ui/combobox";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Field } from "@/components/ui/field";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronsUpDown,
-  CloudOff,
-  Loader2,
-  Trophy,
-  Users,
-} from "@/components/ui/icons";
-import { Input } from "@/components/ui/input";
-import { NumberField } from "@/components/ui/number-field";
+import { AlertTriangle, Check, CloudOff, Loader2, Trophy } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
-import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StudioButton } from "@/components/coach/glass";
-import { claveDia, horaLocal } from "@/lib/clases";
-import { cn } from "@/lib/utils";
+import { horaLocal } from "@/lib/clases";
 import { useClasesStore } from "@/store/use-clases-store";
 import {
   RANKING_GENERAL_ID,
@@ -43,36 +23,12 @@ import { SESSION_ACTIONS, useOfflineQueueStore } from "@/store/use-offline-queue
 import { useSesionSincronizando } from "@/store/athlete/sesion-sincronizando";
 import type { Clase, Ejercicio, Perfil, RankingPR } from "@/types/database.types";
 import type { ReservaAgenda } from "@/store/use-clases-store";
-import { capitalizar, formatearNumero, formatearRatio } from "@/lib/formato";
-import { fechaConDia } from "@/lib/fechas-ar";
+import { type SortCol, type SortDir, TablaRanking } from "@/components/coach/ranking/tabla-ranking";
+import { SelectoresRanking } from "@/components/coach/ranking/selectores-ranking";
+import { ParticipantesRanking } from "@/components/coach/ranking/participantes-ranking";
+import { SinClasificarRanking } from "@/components/coach/ranking/sin-clasificar";
 
-/**
- * Chip semántico neutro de categoría (Masculino / Femenino).
- * Garantiza contraste de color >= 4.5:1 (WCAG AA) en modo claro y oscuro,
- * sin recurrir a tonalidades pastel inaccesibles.
- */
-export function CategoryChip({
-  categoria,
-  className,
-}: {
-  categoria: "Masculino" | "Femenino" | "M" | "F";
-  className?: string;
-}) {
-  const isMale = categoria === "Masculino" || categoria === "M";
-  const label = isMale ? "Masculino" : "Femenino";
-  return (
-    <span
-      data-testid={`chip-categoria-${isMale ? "masculino" : "femenino"}`}
-      className={cn(
-        "s-chip inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold select-none border",
-        "border-neutral-soft-border bg-neutral-soft text-neutral-soft-foreground",
-        className,
-      )}
-    >
-      {label}
-    </span>
-  );
-}
+export { CategoryChip } from "@/components/coach/ranking/tabla-ranking";
 
 interface RankingFuncionalProps {
   initialClaseId?: string | null;
@@ -91,9 +47,6 @@ interface RankingFuncionalProps {
   /** Error de la carga SSR (clases/reservas/PRs); se limpia al reintentar. */
   initialSyncError?: string | null;
 }
-
-type SortCol = "posicion" | "atleta" | "carga" | "peso_corporal" | "ratio";
-type SortDir = "asc" | "desc";
 
 export function RankingFuncional({
   initialClaseId,
@@ -611,325 +564,44 @@ export function RankingFuncional({
       )}
 
       {/* Barra superior de Clase, Ejercicio y Sumar Alumno (Página 9) */}
-      <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-12">
-        {/* Selector de Clase */}
-        <Field label="Clase" htmlFor="select-clase" className="lg:col-span-5">
-          <Select
-            id="select-clase"
-            data-testid="clase-select"
-            value={activeClaseId ?? ""}
-            onChange={(e) => setClaseId(e.target.value || null)}
-          >
-            <option value="">Elegí una clase</option>
-            {listaClases.map((c) => {
-              const fecha = claveDia(c.inicio);
-              const hora = horaLocal(c.inicio);
-              const insc = reservasClase.filter((r) => r.clase_id === c.id && r.estado === "ANOTADO").length;
-              return (
-                <option key={c.id} value={c.id}>
-                  {`${fechaConDia(c.inicio)} · ${hora} · ${capitalizar(c.actividad.toLowerCase())} (${insc})`}
-                </option>
-              );
-            })}
-          </Select>
-        </Field>
-
-        {/* Selector de Ejercicio */}
-        <Field label="Ejercicio" htmlFor="select-ejercicio" className="lg:col-span-4">
-          <div ref={comboboxRef} data-testid="ejercicio-combobox">
-            <Combobox
-              id="select-ejercicio"
-              data-testid="ejercicio-select"
-              panelTestId="ejercicio-combobox-dropdown"
-              searchTestId="ejercicio-combobox-input"
-              options={opcionesEjercicio}
-              value={ejercicioActivo?.id ?? null}
-              onValueChange={(id) => setEjercicioId(id)}
-              open={comboboxAbierto}
-              onOpenChange={setComboboxAbierto}
-              placeholder="-- Seleccionar ejercicio --"
-              searchPlaceholder="Buscar ejercicio…"
-              searchLabel="Buscar ejercicio"
-              emptyText="No se encontraron ejercicios"
-              allowNone
-              noneLabel="-- Ninguno / Deseleccionar --"
-            />
-          </div>
-        </Field>
-
-        {/* Selector Sumar Alumno */}
-        <div className="flex justify-end lg:col-span-3">
-          {alumnosNoParticipantes.length > 0 ? (
-            <div className="flex w-full items-center gap-2">
-              <Select
-                data-testid="add-student-select"
-                aria-label="Sumar alumno"
-                value={alumnoAnotarId}
-                onChange={(e) => setAlumnoAnotarId(e.target.value)}
-                className="min-w-0 flex-1"
-              >
-                <option value="">Sumar alumno</option>
-                {alumnosNoParticipantes.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.nombre_completo}
-                  </option>
-                ))}
-              </Select>
-              <StudioButton
-                variant="outline"
-                disabled={!alumnoAnotarId}
-                loading={agregandoAlumno}
-                onClick={handleAgregarParticipante}
-                data-testid="add-student-btn"
-              >
-                {agregandoAlumno ? "Sumando…" : "Sumar"}
-              </StudioButton>
-            </div>
-          ) : (
-            <StudioButton variant="outline" block disabled data-testid="add-student-btn">
-              Sumar alumno
-            </StudioButton>
-          )}
-        </div>
-      </div>
+      <SelectoresRanking
+        activeClaseId={activeClaseId}
+        setClaseId={setClaseId}
+        listaClases={listaClases}
+        reservasClase={reservasClase}
+        comboboxRef={comboboxRef}
+        opcionesEjercicio={opcionesEjercicio}
+        ejercicioActivo={ejercicioActivo}
+        setEjercicioId={setEjercicioId}
+        comboboxAbierto={comboboxAbierto}
+        setComboboxAbierto={setComboboxAbierto}
+        alumnosNoParticipantes={alumnosNoParticipantes}
+        alumnoAnotarId={alumnoAnotarId}
+        setAlumnoAnotarId={setAlumnoAnotarId}
+        agregandoAlumno={agregandoAlumno}
+        handleAgregarParticipante={handleAgregarParticipante}
+      />
 
       {/* SECCIÓN PARTICIPANTES: Fila Unificada de Guardado Rápido */}
       {claseActiva && ejercicioActivo && (
-        <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-baseline gap-2 border-b border-border p-4 lg:px-5">
-            <CardTitle className="s-t-bs">Participantes</CardTitle>
-            <p className="s-t-sec m-0 tabular-nums text-subtle-foreground">
-              {participantesConRecord} de {participantes.length} con récord cargado
-            </p>
-          </div>
-
-          {errorFila && (
-            <div className="p-4 pb-0 lg:px-5">
-              <Alert
-                id="ranking-error-fila"
-                variant="destructive"
-                icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
-                data-testid="ranking-error-fila"
-              >
-                {errorFila.mensaje}
-              </Alert>
-            </div>
-          )}
-
-          {participantes.length === 0 ? (
-            <EmptyState
-              bordered={false}
-              icon={<Users className="s-ic s-ic-24" />}
-              title="Todavía no hay alumnos anotados en esta clase."
-              description="Usá el selector superior para sumar alumnos y registrar sus marcas."
-            />
-          ) : (
-            <Table stacked embedded data-testid="participants-table">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Alumno</TableHead>
-                  <TableHead>Categoría</TableHead>
-                  <TableHead>Peso corporal</TableHead>
-                  <TableHead>Carga</TableHead>
-                  <TableHead>Reps</TableHead>
-                  <TableHead className="text-right">Acción</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {participantes.map((part) => {
-                  const alumno = todosAlumnos.find((a) => a.id === part.alumno_id);
-                  const prExistente = prs.find(
-                    (p) =>
-                      p.clase_id === claseActiva.id &&
-                      p.alumno_id === part.alumno_id &&
-                      p.ejercicio_id === ejercicioActivo.id,
-                  );
-
-                  const inputVal = prInputs[part.alumno_id] ?? {
-                    peso_kg: prExistente ? String(prExistente.peso_kg) : "",
-                    reps: prExistente ? String(prExistente.reps) : "1",
-                  };
-
-                  const perfilInput = perfilInputs[part.alumno_id] ?? {
-                    peso_corporal_kg: alumno?.peso_corporal_kg ? String(alumno.peso_corporal_kg) : "",
-                    sexo: alumno?.sexo ?? "M",
-                  };
-
-                  const estaGuardado =
-                    filasGuardadasLocal[part.alumno_id] ||
-                    Boolean(
-                      prExistente &&
-                        String(prExistente.peso_kg) === inputVal.peso_kg &&
-                        String(prExistente.reps) === inputVal.reps,
-                    );
-
-                  const isSaving = guardandoPrId === part.alumno_id;
-
-                  return (
-                    <TableRow key={part.id} data-testid={`student-row-${part.alumno_id}`}>
-                      {/* Alumno */}
-                      <TableCell className="s-tabla__principal">
-                        <span className="s-t-strong block text-foreground">{part.alumno_nombre}</span>
-                        {part.estado !== "ANOTADO" && (
-                          <StatusBadge variant="neutral">
-                            {part.estado === "AUSENTE" ? "Ausente" : part.estado}
-                          </StatusBadge>
-                        )}
-                      </TableCell>
-
-                      {/* Categoría (Select neutro de Masculino / Femenino) */}
-                      <TableCell data-rot="Categoría">
-                        <Select
-                          size="sm"
-                          aria-label={`Categoría de ${part.alumno_nombre}`}
-                          data-testid={`select-categoria-${part.alumno_id}`}
-                          value={perfilInput.sexo}
-                          onChange={(e) => {
-                            const nuevoSexo = e.target.value as "M" | "F";
-                            setPerfilInputs((prev) => ({
-                              ...prev,
-                              [part.alumno_id]: {
-                                ...perfilInput,
-                                sexo: nuevoSexo,
-                              },
-                            }));
-                            marcarFilaSinGuardar(part.alumno_id);
-                          }}
-                        >
-                          <option value="M">Masculino</option>
-                          <option value="F">Femenino</option>
-                        </Select>
-                      </TableCell>
-
-                      {/* Peso Corporal */}
-                      <TableCell data-rot="Peso corporal">
-                        <NumberField
-                          align="end"
-                          unit="kg"
-                          invalid={Boolean(conError(part.alumno_id, "peso"))}
-                          control={
-                            <Input
-                              type="number"
-                              step="0.5"
-                              min="1"
-                              placeholder="65"
-                              aria-label={`Peso corporal de ${part.alumno_nombre}`}
-                              data-testid={`input-peso-corporal-${part.alumno_id}`}
-                              {...conError(part.alumno_id, "peso")}
-                              value={perfilInput.peso_corporal_kg}
-                              onChange={(e) => {
-                                const nuevoVal = e.target.value;
-                                setPerfilInputs((prev) => ({
-                                  ...prev,
-                                  [part.alumno_id]: {
-                                    ...perfilInput,
-                                    peso_corporal_kg: nuevoVal,
-                                  },
-                                }));
-                                marcarFilaSinGuardar(part.alumno_id);
-                              }}
-                            />
-                          }
-                        />
-                      </TableCell>
-
-                      {/* Carga (PR peso en kg) */}
-                      <TableCell data-rot="Carga">
-                        <NumberField
-                          align="end"
-                          unit="kg"
-                          invalid={Boolean(conError(part.alumno_id, "carga"))}
-                          control={
-                            <Input
-                              type="number"
-                              step="0.5"
-                              min="0"
-                              placeholder="0"
-                              aria-label={`Carga de ${part.alumno_nombre} en kg`}
-                              data-testid={`input-pr-peso-${part.alumno_id}`}
-                              {...conError(part.alumno_id, "carga")}
-                              value={inputVal.peso_kg}
-                              onChange={(e) => {
-                                const nuevoVal = e.target.value;
-                                setPrInputs((prev) => ({
-                                  ...prev,
-                                  [part.alumno_id]: {
-                                    ...inputVal,
-                                    peso_kg: nuevoVal,
-                                  },
-                                }));
-                                marcarFilaSinGuardar(part.alumno_id);
-                              }}
-                            />
-                          }
-                        />
-                      </TableCell>
-
-                      {/* Reps */}
-                      <TableCell data-rot="Reps">
-                        <NumberField
-                          control={
-                            <Input
-                              type="number"
-                              step="1"
-                              min="1"
-                              placeholder="1"
-                              aria-label={`Reps de ${part.alumno_nombre}`}
-                              data-testid={`input-pr-reps-${part.alumno_id}`}
-                              value={inputVal.reps}
-                              onChange={(e) => {
-                                const nuevoVal = e.target.value;
-                                setPrInputs((prev) => ({
-                                  ...prev,
-                                  [part.alumno_id]: {
-                                    ...inputVal,
-                                    reps: nuevoVal,
-                                  },
-                                }));
-                                marcarFilaSinGuardar(part.alumno_id);
-                              }}
-                            />
-                          }
-                        />
-                      </TableCell>
-
-                      {/* Botón Único de Guardado / Guardado (Página 9) */}
-                      <TableCell className="s-tabla__accion text-right">
-                        {estaGuardado ? (
-                          <StudioButton
-                            plano
-                            size="sm"
-                            variant="outline"
-                            done
-                            data-testid={`save-pr-btn-${part.alumno_id}`}
-                            data-state="guardado"
-                            disabled={isSaving}
-                            onClick={() => handleGuardarFila(part.alumno_id)}
-                          >
-                            <Check className="s-ic s-ic-16" aria-hidden="true" />
-                            {isSaving ? "Guardando…" : "Guardado"}
-                          </StudioButton>
-                        ) : (
-                          <StudioButton
-                            plano
-                            size="sm"
-                            variant="default"
-                            disabled={isSaving || !inputVal.peso_kg}
-                            onClick={() => handleGuardarFila(part.alumno_id)}
-                            data-testid={`save-pr-btn-${part.alumno_id}`}
-                            data-state="guardar"
-                          >
-                            {isSaving ? "Guardando…" : "Guardar"}
-                          </StudioButton>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </Card>
+        <ParticipantesRanking
+          participantesConRecord={participantesConRecord}
+          participantes={participantes}
+          errorFila={errorFila}
+          todosAlumnos={todosAlumnos}
+          prs={prs}
+          claseActiva={claseActiva}
+          ejercicioActivo={ejercicioActivo}
+          prInputs={prInputs}
+          perfilInputs={perfilInputs}
+          filasGuardadasLocal={filasGuardadasLocal}
+          guardandoPrId={guardandoPrId}
+          setPerfilInputs={setPerfilInputs}
+          marcarFilaSinGuardar={marcarFilaSinGuardar}
+          conError={conError}
+          setPrInputs={setPrInputs}
+          handleGuardarFila={handleGuardarFila}
+        />
       )}
 
       {/* Tablas de Ranking Relativo por Sexo (Página 9) */}
@@ -987,112 +659,12 @@ export function RankingFuncional({
 
           {/* ALUMNOS PENDIENTES DE PESO O SEXO */}
           {ranking.sinClasificar.length > 0 && (
-            <Card className="overflow-hidden">
-              <div className="s-aviso s-aviso--aviso rounded-none border-0 border-b">
-                <AlertTriangle className="s-ic s-ic-20" aria-hidden="true" />
-                <div>
-                  <CardTitle className="s-t-bs text-warning-soft-foreground">
-                    Alumnos con PR registrado pero sin clasificar ({ranking.sinClasificar.length})
-                  </CardTitle>
-                  <p className="s-t-sec text-muted-foreground">
-                    Tienen marca, pero les falta cargar sexo y/o peso corporal: el ranking se calcula como carga ÷
-                    peso corporal y separa por sexo. Completalos en la ficha del alumno o pedile que los cargue en su
-                    onboarding.
-                  </p>
-                </div>
-              </div>
-              <Table compact stacked embedded>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Alumno</TableHead>
-                    <TableHead className="text-right">PR (kg)</TableHead>
-                    <TableHead>Motivo</TableHead>
-                    <TableHead>Cargar datos</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {ranking.sinClasificar.map((sc) => {
-                    const perfilInput = perfilInputs[sc.alumno_id] ?? {
-                      peso_corporal_kg: sc.peso_corporal_kg ? String(sc.peso_corporal_kg) : "",
-                      sexo: sc.sexo ?? "M",
-                    };
-
-                    return (
-                      <TableRow key={sc.alumno_id}>
-                        <TableCell className="s-tabla__principal s-t-strong">{sc.nombre_completo}</TableCell>
-                        <TableCell data-rot="PR (kg)" className="s-t-num text-right">
-                          {formatearNumero(sc.peso_kg ?? 0)} kg
-                        </TableCell>
-                        <TableCell data-rot="Motivo">
-                          <StatusBadge variant="warning">
-                            {sc.motivo_exclusion === "SIN_PESO_CORPORAL"
-                              ? "Falta peso"
-                              : sc.motivo_exclusion === "SIN_SEXO"
-                              ? "Falta sexo"
-                              : "Faltan peso y sexo"}
-                          </StatusBadge>
-                        </TableCell>
-                        <TableCell data-rot="Cargar datos">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <NumberField
-                              align="end"
-                              unit="kg"
-                              control={
-                                <Input
-                                  type="number"
-                                  step="0.5"
-                                  min="1"
-                                  placeholder="Peso kg"
-                                  value={perfilInput.peso_corporal_kg}
-                                  onChange={(e) =>
-                                    setPerfilInputs((prev) => ({
-                                      ...prev,
-                                      [sc.alumno_id]: {
-                                        ...perfilInput,
-                                        peso_corporal_kg: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              }
-                            />
-                            <Select
-                              size="sm"
-                              value={perfilInput.sexo}
-                              onChange={(e) =>
-                                setPerfilInputs((prev) => ({
-                                  ...prev,
-                                  [sc.alumno_id]: {
-                                    ...perfilInput,
-                                    sexo: e.target.value as "M" | "F",
-                                  },
-                                }))
-                              }
-                            >
-                              <option value="M">Masculino</option>
-                              <option value="F">Femenino</option>
-                            </Select>
-                            <StudioButton
-                              plano
-                              size="sm"
-                              variant="outline"
-                              onClick={async () => {
-                                const peso = parseFloat(perfilInput.peso_corporal_kg);
-                                if (peso > 0) {
-                                  await actualizarPerfilAlumno(sc.alumno_id, peso, perfilInput.sexo);
-                                }
-                              }}
-                            >
-                              Clasificar
-                            </StudioButton>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </Card>
+            <SinClasificarRanking
+              ranking={ranking}
+              perfilInputs={perfilInputs}
+              setPerfilInputs={setPerfilInputs}
+              actualizarPerfilAlumno={actualizarPerfilAlumno}
+            />
           )}
         </div>
       )}
@@ -1100,164 +672,3 @@ export function RankingFuncional({
   );
 }
 
-type FilaRanking = ResultadoRanking["hombres"][number];
-
-const ETIQUETA_ORDEN: Record<SortCol, string> = {
-  posicion: "Ordenar por posición",
-  atleta: "Ordenar por nombre de alumno",
-  carga: "Ordenar por carga levantada",
-  peso_corporal: "Ordenar por peso corporal",
-  ratio: "Ordenar por ratio de fuerza relativa",
-};
-
-/** Encabezado ordenable de K6: `<th>` con rol, foco, `aria-sort` y el ícono del orden. */
-function EncabezadoOrden({
-  col,
-  sortCol,
-  sortDir,
-  onSort,
-  align = "start",
-  children,
-}: {
-  col: SortCol;
-  sortCol: SortCol;
-  sortDir: SortDir;
-  onSort: (col: SortCol) => void;
-  align?: "start" | "center" | "end";
-  children: React.ReactNode;
-}) {
-  const activa = sortCol === col;
-  const Icono = !activa ? ChevronsUpDown : sortDir === "desc" ? ArrowDown : ArrowUp;
-  return (
-    <TableHead
-      scope="col"
-      role="columnheader"
-      tabIndex={0}
-      aria-sort={activa ? (sortDir === "desc" ? "descending" : "ascending") : "none"}
-      aria-label={ETIQUETA_ORDEN[col]}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSort(col);
-        }
-      }}
-      onClick={() => onSort(col)}
-      className={cn(
-        "cursor-pointer select-none",
-        align === "end" && "text-right",
-        align === "center" && "text-center",
-      )}
-    >
-      {/* `s-tabla__orden` va adentro: es `inline-flex` y sobre el `<th>` lo sacaba de la grilla de la tabla. */}
-      <span
-        className={cn(
-          "s-tabla__orden",
-          align === "end" && "justify-end",
-          align === "center" && "justify-center",
-        )}
-      >
-        {children}
-        <Icono className={cn("s-ic s-ic-16", !activa && "text-subtle-foreground")} aria-hidden="true" />
-      </span>
-    </TableHead>
-  );
-}
-
-/** Medalla (K40): disco con el número. Oro, plata y bronce por token (C4). */
-function Medalla({ posicion }: { posicion: number | null | undefined }) {
-  if (posicion === 1 || posicion === 2 || posicion === 3) {
-    const clase = posicion === 1 ? "s-medalla--1" : posicion === 2 ? "s-medalla--2" : "s-medalla--3";
-    return (
-      <span className={cn("s-medalla", clase)} title={`${posicion}º lugar`}>
-        {posicion}
-      </span>
-    );
-  }
-  return <span className="s-t-num text-subtle-foreground">{posicion}º</span>;
-}
-
-function TablaRanking({
-  titulo,
-  cardTestId,
-  tableTestId,
-  rowTestIdPrefix,
-  vacio,
-  items,
-  sortCol,
-  sortDir,
-  onSort,
-}: {
-  titulo: "Masculino" | "Femenino";
-  cardTestId: string;
-  tableTestId: string;
-  rowTestIdPrefix: string;
-  vacio: string;
-  items: FilaRanking[];
-  sortCol: SortCol;
-  sortDir: SortDir;
-  onSort: (col: SortCol) => void;
-}) {
-  const orden = { sortCol, sortDir, onSort };
-  return (
-    <Card className="overflow-hidden" data-testid={cardTestId}>
-      <div className="flex items-center justify-between gap-2 border-b border-border p-4 lg:px-5">
-        <CardTitle className="s-t-bs">{titulo}</CardTitle>
-        <span className="s-t-sec tabular-nums text-subtle-foreground">{items.length} con récord</span>
-      </div>
-
-      {items.length === 0 ? (
-        <EmptyState size="compact" bordered={false} title={vacio} />
-      ) : (
-        <Table stacked embedded data-testid={tableTestId}>
-          <TableHeader>
-            <TableRow>
-              <EncabezadoOrden col="posicion" align="center" {...orden}>
-                #
-              </EncabezadoOrden>
-              <EncabezadoOrden col="atleta" {...orden}>
-                Alumno
-              </EncabezadoOrden>
-              <EncabezadoOrden col="carga" align="end" {...orden}>
-                PR (kg)
-              </EncabezadoOrden>
-              <EncabezadoOrden col="peso_corporal" align="end" {...orden}>
-                Peso corp.
-              </EncabezadoOrden>
-              <EncabezadoOrden col="ratio" align="end" {...orden}>
-                Ratio relativo
-              </EncabezadoOrden>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((item) => (
-              <TableRow
-                key={item.alumno_id}
-                className={item.posicion === 1 ? "bg-muted" : undefined}
-                data-testid={`${rowTestIdPrefix}${item.alumno_id}`}
-              >
-                <TableCell className="s-tabla__accion text-center">
-                  <Medalla posicion={item.posicion} />
-                </TableCell>
-                <TableCell className="s-tabla__principal s-t-strong text-foreground">
-                  {item.nombre_completo}
-                </TableCell>
-                <TableCell data-rot="PR (kg)" className="text-right">
-                  <span className="s-t-num text-foreground">{formatearNumero(item.peso_kg ?? 0)} kg</span>
-                  <span className="s-t-sec block text-subtle-foreground">× {item.reps}</span>
-                </TableCell>
-                <TableCell data-rot="Peso corp." className="s-t-num text-right text-muted-foreground">
-                  {formatearNumero(item.peso_corporal_kg ?? 0)} kg
-                </TableCell>
-                <TableCell data-rot="Ratio relativo" className="text-right">
-                  <Badge variant="neutral" className="s-t-num">
-                    {`${formatearRatio(item.ratio ?? 0)}×`}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Card>
-  );
-}

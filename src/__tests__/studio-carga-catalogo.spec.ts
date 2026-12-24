@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -246,7 +247,7 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
 
     const store = fuente("src/store/use-coach-studio.ts");
     expect(store).toContain("syncStudioDesdeSupabase(");
-    const biblioteca = fuente("src/components/coach/rutinas-library.tsx");
+    const biblioteca = fuentePantalla("rutinas-library.tsx");
     expect(biblioteca).toContain("fetchPlanesYCompartidosLazy(");
     // GOZS-1591: Rutinas ya no relee el catálogo (lo edita la sección Ejercicios).
     expect(biblioteca).not.toContain("fetchCatalogoEjercicios");

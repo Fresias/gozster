@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -40,10 +41,7 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
   describe("1. Rutinas 2x1 en Pantalla Completa & Sidebar Unificado", () => {
     it("elimina el botón modal flotante aislado del sidebar y deja una única sección 'Rutinas & Constructor'", () => {
       const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
-      const shellSource = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
-        "utf-8",
-      );
+      const shellSource = fuentePantalla("studio-shell.tsx");
 
       // No debe existir el botón aislado con setRoutineBuilderOpen(true)
       expect(shellSource).not.toContain("setRoutineBuilderOpen(true)");
@@ -104,10 +102,7 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
     });
 
     it("CoachStudioView incluye control de vista previa rápida de alumno", () => {
-      const viewSource = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-        "utf-8",
-      );
+      const viewSource = fuentePantalla("coach-studio-view.tsx");
 
       expect(viewSource).toContain('data-testid="preview-athlete-control"');
       expect(viewSource).toContain('data-testid="preview-athlete-select"');

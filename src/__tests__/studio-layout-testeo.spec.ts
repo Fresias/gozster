@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +8,7 @@ import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critic
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
 describe("GOZS-134: ancho de página y alertas atendidas", () => {
-  const shell = read("../components/coach/studio-shell.tsx");
+  const shell = fuentePantalla("studio-shell.tsx");
 
   beforeEach(() => useDemoAlertEstados.setState({ estados: {} }));
 

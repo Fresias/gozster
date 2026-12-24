@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { describe, expect, it } from "vitest";
 import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
@@ -24,10 +25,6 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     __dirname,
     "../components/coach/whatsapp-template-modal.tsx"
   );
-  const studioShellPath = path.resolve(
-    __dirname,
-    "../components/coach/studio-shell.tsx"
-  );
 
   const viewContent = fuenteInicio();
   const alertsContent = fs.readFileSync(criticalAlertsPath, "utf-8");
@@ -40,7 +37,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   const whatsappContent = fs.readFileSync(whatsappModalPath, "utf-8");
   // Los destinos de la navegación viven en el registro de secciones, no en el armazón.
   const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
-  const shellContent = fs.readFileSync(studioShellPath, "utf-8");
+  const shellContent = fuentePantalla("studio-shell.tsx");
 
   // ==========================================================================
   // 1. PODA RADICAL DE BLOATWARE (FILOSOFÍAS KARPATHY & PONYTAIL)

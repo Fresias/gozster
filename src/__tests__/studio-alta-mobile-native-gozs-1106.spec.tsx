@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as React from "react";
@@ -174,10 +175,7 @@ describe("GOZS-1106: Coach Studio mobile-native — modal Alta de alumno", () =>
       <InviteStudentModal isOpen={true} onClose={vi.fn()} onInvited={vi.fn()} />,
     );
     const successHtml = renderToStaticMarkup(<AltaExitosaResumen alta={ALTA_COMPLETA} />);
-    const source = fs.readFileSync(
-      path.resolve(__dirname, "../components/coach/invite-student-modal.tsx"),
-      "utf8",
-    );
+    const source = fuentePantalla("invite-student-modal.tsx");
 
     expect(EMOJI_RE.test(formHtml), "El formulario no debe renderizar emojis Unicode").toBe(false);
     expect(EMOJI_RE.test(successHtml), "AltaExitosaResumen no debe renderizar emojis Unicode").toBe(false);

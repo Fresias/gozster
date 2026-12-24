@@ -7,7 +7,8 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
-import { calcularMetricasRetencion, useCoachStudioStore } from "@/store/use-coach-studio";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { calcularMetricasRetencion, getAlertasSobrecargaProgresiva } from "@/lib/analitica-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
@@ -132,7 +133,6 @@ export function CoachDashboardView({
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
-    getAlertasSobrecargaProgresiva,
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
     getHistorialCargasAlumno,
