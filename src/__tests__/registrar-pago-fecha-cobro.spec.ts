@@ -11,7 +11,7 @@ import type { Database } from "@/types/database.types";
  * La «Fecha de cobro» de «Registrar pago» no se guardaba. Escenario trampa: un pago del mes pasado
  * cargado hoy cuenta en el mes pasado, no en este.
  */
-const MIGRACION = "20261231236000_registrar_pago_con_fecha.sql";
+const MIGRACION = "20261231237000_registrar_pago_con_fecha.sql";
 const COACH = "00000000-0000-0000-0000-00000000cfec";
 const OTRO = "00000000-0000-0000-0000-00000000cfed";
 const ALUMNO = "00000000-0000-0000-0000-00000000afec";
@@ -102,10 +102,16 @@ describe("registrar_pago guarda la fecha de cobro", () => {
     const id = await cuota();
     await expect(pagarConFecha(OTRO, id, await dia(-1))).rejects.toThrow(/No autorizado/);
     expect(await pago(id)).toEqual([]);
-    const r = await db.query<{ anon: boolean }>(
-      `SELECT has_function_privilege('anon', 'public.registrar_pago(uuid,numeric,text,text,date)', 'EXECUTE') AS anon`,
-    );
-    expect(r.rows[0]!.anon).toBe(false);
+    for (const firma of ["uuid,numeric,text,text", "uuid,numeric,text,text,date"]) {
+      const r = await db.query<{ anon: boolean; authenticated: boolean; service_role: boolean }>(
+        `SELECT has_function_privilege('anon', f, 'EXECUTE') AS anon,
+                has_function_privilege('authenticated', f, 'EXECUTE') AS authenticated,
+                has_function_privilege('service_role', f, 'EXECUTE') AS service_role
+           FROM (SELECT $1::text AS f) q`,
+        [`public.registrar_pago(${firma})`],
+      );
+      expect(r.rows[0]).toEqual({ anon: false, authenticated: true, service_role: true });
+    }
   });
 
   it("la fecha de un pago no se filtra al siguiente de la misma transacción", async () => {
