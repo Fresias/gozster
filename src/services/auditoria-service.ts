@@ -117,14 +117,15 @@ function comoObjeto(valor: Json | null): Record<string, Json | undefined> {
 
 /**
  * Resumen acotado de los campos que cambiaron entre `valores_anteriores` y `valores_nuevos`. Los ids se escriben
- * con su nombre y el `id` de la propia fila no se muestra: no le dice nada al coach.
+ * con su nombre y ni el `id` de la propia fila ni el del precio aplicado se
+ * muestran: no le dicen nada al coach.
  */
 export function resumirCambio(anteriores: Json | null, nuevos: Json | null, nombres: NombresPorId = new Map()): CampoCambiado[] {
   const antes = comoObjeto(anteriores);
   const despues = comoObjeto(nuevos);
   const campos = Array.from(new Set([...Object.keys(antes), ...Object.keys(despues)]));
   return campos
-    .filter((campo) => campo !== "id" && JSON.stringify(antes[campo] ?? null) !== JSON.stringify(despues[campo] ?? null))
+    .filter((campo) => campo !== "id" && campo !== "precio_id" && JSON.stringify(antes[campo] ?? null) !== JSON.stringify(despues[campo] ?? null))
     .slice(0, MAX_CAMPOS)
     .map((campo) => ({ campo, antes: comoTexto(campo, antes[campo], nombres), despues: comoTexto(campo, despues[campo], nombres) }));
 }
