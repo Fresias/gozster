@@ -5,7 +5,7 @@ import { asignarGrupo, moverEjercicio, normalizarSuperseries } from "@/lib/super
 import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import type { Ejercicio } from "@/types/database.types";
 import { DEFAULT_BUILDER_DAYS, type BuilderDay, type BuilderExercise } from "./constructor-tipos";
-import { conCampos, conSeries, crearDia, crearEjercicio } from "./edicion-dias";
+import { conCampos, conSeries, crearDia, crearEjercicio, llevarEjercicioA } from "./edicion-dias";
 import { mapPlanToBuilderDays } from "./rutina-payload";
 import type { RoutineBuilderWeeklyBoardProps } from "./routine-builder-weekly-board";
 
@@ -36,6 +36,7 @@ export function useTableroEdicion({
   onUpdateDescanso: controlledUpdateDescanso,
   onRemoveExercise: controlledRemoveExercise,
   onMoveExercise: controlledMoveExercise,
+  onDropExercise: controlledDropExercise,
   onToggleSuperserie: controlledToggleSuperserie,
 }: RoutineBuilderWeeklyBoardProps) {
   // Estado local si se usa como componente no controlado
@@ -206,6 +207,18 @@ export function useTableroEdicion({
     }
   };
 
+  const handleDropExercise = (exId: string, destinoId: string) => {
+    if (controlledDropExercise) {
+      controlledDropExercise(exId, destinoId);
+    } else {
+      setInternalDays((prev) =>
+        prev.map((d, i) =>
+          i === selectedDayIdx ? { ...d, ejercicios: llevarEjercicioA(d.ejercicios, exId, destinoId) } : d
+        )
+      );
+    }
+  };
+
   const handleToggleSuperserie = (exId: string) => {
     if (controlledToggleSuperserie) {
       controlledToggleSuperserie(exId);
@@ -250,6 +263,7 @@ export function useTableroEdicion({
     handleUpdateRangoDescanso,
     handleRemoveExercise,
     handleMoveExercise,
+    handleDropExercise,
     handleToggleSuperserie,
     handleReplaceExerciseFromSwap,
   };

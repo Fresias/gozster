@@ -105,6 +105,9 @@ export function resumenPayload(p: ReturnType<typeof buildGuardarRutinaPayload>) 
   };
 }
 
+/** Nombre provisorio de un ejercicio mientras no llegó el catálogo. */
+export const NOMBRE_SIN_CATALOGO = "Ejercicio";
+
 export function mapPlanToBuilderDays(
   planId: string,
   dias: DiaRutina[],
@@ -132,7 +135,7 @@ export function mapPlanToBuilderDays(
         return {
           id: er.id,
           ejercicio_id: er.ejercicio_id ?? "",
-          nombre: (er as any).nombre_ejercicio_custom || ej?.nombre || "Ejercicio",
+          nombre: (er as any).nombre_ejercicio_custom || ej?.nombre || NOMBRE_SIN_CATALOGO,
           series: er.series,
           repeticiones: er.repeticiones,
           descanso_segundos: er.descanso_segundos,

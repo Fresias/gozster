@@ -303,6 +303,10 @@ async function guardar(page: Page, boton: Locator = btnGuardar(page)): Promise<{
 
 async function cerrarSinGuardar(page: Page) {
   await builder(page).getByRole("button", { name: "Cancelar" }).click();
+  // Con cambios sin guardar pregunta la ventana propia (antes, el `confirm` nativo que aceptaba el navegador).
+  const descarte = page.getByTestId("constructor-descartar");
+  await expect(descarte.or(page.getByTestId("rutinas-library")).first()).toBeVisible();
+  if (await descarte.isVisible()) await descarte.getByRole("button", { name: /descartar|salir/i }).click();
   await expect(builder(page)).toBeHidden();
 }
 

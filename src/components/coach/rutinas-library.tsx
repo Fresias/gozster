@@ -51,6 +51,8 @@ import {
   fusionarRutinaGuardada,
   conteosDePlan,
 } from "@/lib/rutinas-biblioteca";
+import { registrarArbolesListos } from "@/lib/arbol-de-plan";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
 import {
   fetchPlanesYArbolAfectado,
   fetchPlanesYCompartidosLazy,
@@ -227,6 +229,13 @@ export function RutinasLibrary({
       ...prev,
       ...fusionarRutinaGuardada(prev, guardada.plan, guardada, guardada.otrosPlanes),
     }));
+    // OPT-15: el árbol que vino con el guardado ya es el de la versión nueva; sin anotarlo se volvía a pedir.
+    const { id, updated_at } = guardada.plan;
+    useCoachStudioStore.setState((s) =>
+      s.planes.some((p) => p.id === id && p.updated_at === updated_at)
+        ? registrarArbolesListos(s, { [id]: updated_at ?? null })
+        : s,
+    );
   };
 
   /** OPT-07: aplica las filas que devolvió `activar_rutina` (la activada y las archivadas), sin recargar. */

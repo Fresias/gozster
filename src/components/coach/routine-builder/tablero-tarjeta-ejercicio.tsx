@@ -15,7 +15,7 @@ import { esEjercicioArchivado, esEjercicioPropio } from "@/lib/catalogo-ejercici
 import { etiquetaSuperserieDelDia } from "@/lib/superseries";
 import { mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
 import type { Ejercicio } from "@/types/database.types";
-import { ChipEjercicioPropio } from "./constructor-comunes";
+import { ChipEjercicioPropio } from "./chip-ejercicio-propio";
 import type { BuilderExercise } from "./constructor-tipos";
 import type { ExercisePreviewData } from "./exercise-preview-modal";
 import type { TableroEdicion } from "./use-tablero-edicion";
