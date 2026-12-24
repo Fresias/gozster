@@ -47,14 +47,14 @@ describe("GOZS-420: Finanzas: Eliminación y desactivación de Planes de Membres
       expect(html).toContain("border-danger-soft-border");
     });
 
-    it("GIVEN el diálogo de confirmación, THEN incluye encabezado accesible con el formato '¿Estás seguro de eliminar el plan {nombre}?'", () => {
+    it("GIVEN el diálogo de confirmación, THEN incluye encabezado accesible con el formato '¿Eliminar el plan «{nombre}»?'", () => {
       const html = renderToStaticMarkup(<CobrosPanel />);
 
       expect(html).toContain('data-testid="dialog-eliminar-plan"');
       expect(html).toContain('aria-labelledby="eliminar-plan-titulo"');
       expect(html).toContain('data-testid="btn-cancelar-eliminar-plan"');
       expect(html).toContain('data-testid="btn-confirmar-eliminar-plan"');
-      expect(html).toContain("¿Estás seguro de eliminar el plan");
+      expect(html).toContain("¿Eliminar el plan");
     });
   });
 

@@ -41,7 +41,6 @@ import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Stepper, type StepStatus } from "@/components/ui/stepper";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmarDescarte } from "@/components/coach/confirmaciones";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { useClasesStore } from "@/store/use-clases-store";

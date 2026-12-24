@@ -5,9 +5,7 @@ import { computeAnchoredRenewalDate, derivarEstadoContratacion } from "@/lib/con
 import { esSinEntrenar7d } from "@/lib/sin-entrenar";
 import {
   calculateBrzycki1RM,
-  calculateEffectiveVolume,
   calculateEpley1RM,
-  calculateStudentHealthScore,
   calculateTotalTonnage,
 } from "@/lib/strength-metrics";
 import { formatearDinero, formatearNumero } from "@/lib/formato";
@@ -18,9 +16,10 @@ const DIA = 86_400_000;
 export const formatoPesos = (n: number) => formatearDinero(n);
 const un = (n: number) => (Math.round(n * 10) / 10).toString().replace(".", ",");
 
-/** Pagos confirmados de ejemplo (monto en $) para ingresos del mes y del mes anterior. */
+/** Pagos confirmados de ejemplo (monto en $) para lo cobrado en el mes. */
 const PAGOS_MES = [25_000, 25_000, 40_000, 40_000, 40_000];
-const PAGOS_MES_ANTERIOR = [25_000, 40_000, 40_000, 40_000];
+/** Las dos cuotas del ejemplo que ya vencieron (10/10 y 15/10). */
+const CUOTAS_VENCIDAS = [25_000, 25_000];
 const suma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 export function calcularEjemplosDocumentacion(ahora: number = Date.parse("2026-10-20T12:00:00Z")) {
@@ -36,9 +35,7 @@ export function calcularEjemplosDocumentacion(ahora: number = Date.parse("2026-1
 
   // Ingresos y cobranza (la cuenta vive en la base; acá se repite con los pagos de ejemplo).
   const ingresos = suma(PAGOS_MES);
-  const ingresosAnterior = suma(PAGOS_MES_ANTERIOR);
-  const variacionPct = Math.round(((ingresos - ingresosAnterior) / ingresosAnterior) * 100);
-  const cuotasPendientes = [25_000, 40_000]; // cuotas con fecha de cobro cumplida y sin pagar
+  const cuotasPendientes = [25_000, 40_000]; // cuotas sin pagar que todavía no vencieron
   const pendiente = suma(cuotasPendientes);
   const vencidas = [
     derivarEstadoContratacion("2026-10-10", 5, hoy),
@@ -59,32 +56,24 @@ export function calcularEjemplosDocumentacion(ahora: number = Date.parse("2026-1
     { series: 3, reps: 10, peso: 60 },
     { series: 4, reps: 8, peso: 80 },
   ]);
-  const volumenEfectivo = calculateEffectiveVolume([
-    { peso_kg: 40, reps_hechas: 10, set_type: "WARMUP" },
-    { peso_kg: 80, reps_hechas: 5, set_type: "NORMAL" },
-    { peso_kg: 80, reps_hechas: 5, set_type: "NORMAL" },
-  ]);
-  const salud = calculateStudentHealthScore({ adherencia: 80, frecuencia: 75, interaccionChat: 70, estadoCuota: 100 });
   const pesoPrevio = 70;
   const pesoHoy = 75;
 
   return {
     ciclo: { proximoVencimiento },
     estados,
-    ingresos: { mes: formatoPesos(ingresos), anterior: formatoPesos(ingresosAnterior), variacionPct },
+    ingresos: { mes: formatoPesos(ingresos) },
     cobranza: {
-      esperada: formatoPesos(ingresos + pendiente),
       pendiente: formatoPesos(pendiente),
       vencidas,
+      facturado: formatoPesos(ingresos + pendiente + suma(CUOTAS_VENCIDAS)),
+      vencido: formatoPesos(suma(CUOTAS_VENCIDAS)),
     },
     actividad: { ceciliaSinEntrenar: esSinEntrenar7d(cecilia, ahora), facundoSinEntrenar: esSinEntrenar7d(facundo, ahora), nuevo, noNuevo },
     fuerza: {
       epley: un(epley),
       brzycki: un(brzycki),
-      tonelaje: `${formatearNumero(tonelaje)} kg`,
-      volumenEfectivo: `${formatearNumero(volumenEfectivo)} kg`,
-      saludPuntaje: un(salud.score),
-      saludEstado: salud.badgeLabel,
+      volumen: `${formatearNumero(tonelaje)} kg`,
       sobrecargaDelta: `+${pesoHoy - pesoPrevio} kg`,
     },
   };

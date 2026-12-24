@@ -3,8 +3,7 @@ import { type PGlite, type Transaction } from '@electric-sql/pglite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from './helpers/pglite-migrada';
-import { formatearMedioPago, MEDIO_PAGO_LABEL, normalizarMedioPago } from '@/lib/cobros';
-import { formatearMedioPago as formatearDesdeFormat } from '@/lib/format-medio-pago';
+import { formatearMedioPago, MEDIO_PAGO_LABEL, normalizarMedioPago } from '@/lib/format-medio-pago';
 import { nivelDesdeEva, derivarSeveridadDesdeEva } from '@/lib/dolor';
 
 const MIGRACION_OLA1 = '20261107000000_ola1_dolor_nivel_permisos_registrar_pago.sql';
@@ -80,11 +79,10 @@ describe('GOZS-406: Ola 1 Base Backend — v_dolor_activo.nivel, permisos, actua
       expect(formatearMedioPago('PASARELA_ONLINE')).toBe('Mercado Pago');
       expect(formatearMedioPago('OTRO')).toBe('Otro');
 
-      // También soporta MERCADO_PAGO y re-export desde format-medio-pago
+      // También soporta MERCADO_PAGO
       expect(formatearMedioPago('MERCADO_PAGO')).toBe('Mercado Pago');
       expect(formatearMedioPago(null)).toBe('—');
       expect(formatearMedioPago(undefined)).toBe('—');
-      expect(formatearDesdeFormat('PASARELA_ONLINE')).toBe('Mercado Pago');
       expect(MEDIO_PAGO_LABEL.PASARELA_ONLINE).toBe('Mercado Pago');
       expect(normalizarMedioPago('MERCADO_PAGO')).toBe('PASARELA_ONLINE');
     });

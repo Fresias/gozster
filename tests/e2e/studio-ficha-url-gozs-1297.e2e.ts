@@ -174,7 +174,7 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
     expect(m.pedidos).toEqual([]);
   });
 
-  test("@safari-escritorio con la lista desplazada: al abrir sube arriba y al volver (Alumnos › …) la lista queda en el mismo scroll, con `ficha-sale`", async ({ page, browserName }) => {
+  test("@safari-escritorio con la lista desplazada: al abrir sube arriba y al volver la lista queda en el mismo scroll, con `ficha-sale`", async ({ page, browserName }) => {
     await abrirInicio(page);
     const fila = filaDe(page, "Cecilia Godoy");
     // Lista desplazada hasta la mitad, con la fila a la vista (un avatar fuera de pantalla no viaja).
@@ -194,7 +194,7 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
     await transicionQuieta(page);
 
     const m = await medir(page, () =>
-      page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click(),
+      page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click(),
     );
     await expect(page.getByTestId("alumnos-directory")).toBeVisible();
     expect(m.tipos).toEqual(tiposEn(browserName, "ficha-sale"));
@@ -210,7 +210,7 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
     const lateral = page.locator("aside.s-lado");
     await expect(lateral.getByRole("link", { name: "Alumnos" })).toHaveAttribute("aria-current", "page");
     await expect(lateral.getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current", "page");
-    const migas = page.locator(".s-cab").getByRole("navigation", { name: "Breadcrumb" });
+    const migas = page.locator(".s-cab").getByRole("navigation", { name: "Ruta de navegación" });
     await expect(migas.getByRole("button", { name: "Alumnos" })).toBeVisible();
     await expect(migas).toContainText("Cecilia");
   });

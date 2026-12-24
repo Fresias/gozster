@@ -155,6 +155,10 @@ describe("Studio v3 · clases `s-*` y sus reglas (etapa 7)", () => {
     });
   });
 
+  it("una fracción pegada a la clase (`s-a.5`) no pasa por `s-a`", () => {
+    expect(cruzarClases(".s-a { }", new Map([["a.tsx", '<div className="s-a.5 p-2.5" />']])).sinRegla).toEqual({ "s-a.5": ["a.tsx"] });
+  });
+
   it("toda clase `s-*` que usa el código tiene su regla", () => {
     const faltan = Object.entries(sinRegla).filter(([c]) => !(c in CLASE_SIN_REGLA_PERMITIDA));
     expect(faltan, "Definir la clase en src/app/(coach)/studio/v3/ o sacarla del código").toEqual([]);

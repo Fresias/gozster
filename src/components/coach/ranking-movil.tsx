@@ -727,9 +727,7 @@ export function RankingMovil({
                   </label>
                 )}
                 {errorCarga && (
-                  <p role="alert" data-testid="ranking-movil-error" className="m-0 text-sm font-medium text-destructive">
-                    {errorCarga}
-                  </p>
+                  <ErrorSeccion titulo={errorCarga} detalle={null} data-testid="ranking-movil-error" />
                 )}
               </div>
               <div className="border-t border-border px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">

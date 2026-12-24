@@ -1,5 +1,5 @@
 import { StudioButton } from "@/components/coach/glass";
-import type { CanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { NOMBRE_PANEL, type CanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
 import {
   Dialog,
   DialogBody,
@@ -12,7 +12,7 @@ import {
 import { Activity, ClipboardList, CreditCard, Dumbbell, Settings, Timer, TrendingUp } from "@/components/ui/icons";
 import { SettingRow } from "@/components/ui/setting-row";
 
-/** Qué islas se ven en la ficha. */
+/** Qué paneles («islas» en el código) se ven en la ficha. */
 export function ConfigurarIslasDialog({ canvas }: { canvas: CanvasFicha }) {
   const { isConfigModalOpen, setIsConfigModalOpen, visibleIslands, toggleIslandVisibility, mostrarTodas } = canvas;
 
@@ -31,23 +31,23 @@ export function ConfigurarIslasDialog({ canvas }: { canvas: CanvasFicha }) {
             Personalizar paneles
           </DialogTitle>
           <DialogDescription>
-            Elegí qué componentes ver u ocultar en la vista del alumno.
+            Elegí qué paneles ver u ocultar en las fichas de tus alumnos. Solo cambia lo que ves vos.
           </DialogDescription>
         </DialogHeader>
 
         <DialogBody>
           {[
-            { id: "timeline", title: "Sesiones", desc: "Últimas sesiones, en la pestaña Registros", icon: Timer },
-            { id: "activity_feed", title: "Actividad", desc: "Eventos, cobros y mensajes en vivo", icon: ClipboardList },
-            { id: "routine_workbench", title: "Rutina", desc: "Rutina activa, pasadas y registros", icon: Dumbbell },
-            { id: "metricas_1rm", title: "Cargas y 1RM", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },
-            { id: "salud_anamnesis", title: "Salud y molestias", desc: "Anamnesis, molestias y bitácora del coach", icon: Activity },
-            { id: "administracion", title: "Gestión administrativa", desc: "Cuotas, historial de pagos y equipo", icon: CreditCard },
+            { id: "timeline", desc: "Últimas sesiones, en la pestaña Registros", icon: Timer },
+            { id: "activity_feed", desc: "Sesiones registradas y molestias", icon: ClipboardList },
+            { id: "routine_workbench", desc: "Rutina activa, pasadas y registros", icon: Dumbbell },
+            { id: "metricas_1rm", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },
+            { id: "salud_anamnesis", desc: "Anamnesis, molestias y bitácora del coach", icon: Activity },
+            { id: "administracion", desc: "Cuotas, historial de pagos y equipo", icon: CreditCard },
           ].map((item) => (
             <SettingRow
               key={item.id}
               icon={item.icon}
-              title={item.title}
+              title={NOMBRE_PANEL[item.id] ?? ""}
               description={item.desc}
               control="checkbox"
               checked={visibleIslands[item.id] !== false}

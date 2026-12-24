@@ -326,13 +326,28 @@ function caminarTs(dir: string, out: string[]): void {
   }
 }
 
-/** Apariciones de cada regla de texto («archivo · regla · lo que encontró») en todo Studio, `.ts` incluidos. */
+/**
+ * Stores que no son de Studio: los del alumno (`/athlete`) escriben con su propio vocabulario. El resto de
+ * `src/store/` sí llega a las pantallas del coach (avisos, nombres de respaldo del chat) y entra al contrato.
+ */
+const STORE_DE_ATHLETE = /^src\/store\/(?:athlete\/|use-athlete-)/;
+
+/** Lo que un store compartido con `/athlete` escribe para el alumno: se permite solo esa regla, con su motivo. */
+export const TEXTO_DE_STORE_PERMITIDO: Readonly<Record<string, string>> = {
+  "src/store/use-chat-store.ts · formatoLocal": "`formatHora` da la hora de los mensajes también en el chat de /athlete",
+  "src/store/use-ranking-store.ts · noSePudo": "RANKING_ALUMNO_ERROR_MSG se muestra solo en el ranking de /athlete",
+};
+
+/** Apariciones de cada regla de texto («archivo · regla · lo que encontró») en todo Studio, `.ts` y stores incluidos. */
 export function medirTexto(root = process.cwd()): string[] {
   const ts: string[] = [];
   const previo = process.cwd();
   process.chdir(root);
   try {
     caminarTs("src/components/coach", ts);
+    const stores: string[] = [];
+    caminarTs("src/store", stores);
+    ts.push(...stores.filter((a) => !STORE_DE_ATHLETE.test(a)));
   } finally {
     process.chdir(previo);
   }
@@ -340,6 +355,7 @@ export function medirTexto(root = process.cwd()): string[] {
   for (const a of [...archivosStudio(root), ...ts].sort()) {
     const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
     for (const [regla, re] of Object.entries(REGLAS_DE_TEXTO)) {
+      if (`${a} · ${regla}` in TEXTO_DE_STORE_PERMITIDO) continue;
       for (const m of src.match(re) ?? []) out.push(`${a} · ${regla} · ${m}`);
     }
   }
@@ -380,7 +396,10 @@ export interface UsoDeClases {
   armadas: Record<string, string[]>;
 }
 
-/** Cruza las clases `s-*` de un juego de hojas con las que escribe un juego de fuentes (`archivo → texto`). */
+/**
+ * Cruza las clases `s-*` de un juego de hojas con las que escribe un juego de fuentes (`archivo → texto`).
+ * Una fracción pegada (`s-bloque.5`, resto de un `py-2.5`) es parte del nombre: el navegador busca esa clase y no existe.
+ */
 export function cruzarClases(css: string, fuentes: ReadonlyMap<string, string>): UsoDeClases {
   const hojas = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const definidas = new Set([...hojas.matchAll(/\.(s-[\w-]+)/g)].map((m) => m[1]!));
@@ -388,7 +407,7 @@ export function cruzarClases(css: string, fuentes: ReadonlyMap<string, string>):
   const sinRegla: Record<string, string[]> = {};
   const armadas: Record<string, string[]> = {};
   for (const [archivo, src] of fuentes) {
-    for (const [, clase, plantilla] of sinComentarios(src).matchAll(/(?<![\w.-])(s-[a-z0-9][\w-]*)(\$\{)?/g)) {
+    for (const [, clase, plantilla] of sinComentarios(src).matchAll(/(?<![\w.-])(s-[a-z0-9][\w-]*(?:\.\d+)?)(\$\{)?/g)) {
       usadas.add(clase!);
       if (definidas.has(clase!)) continue;
       const donde = ((plantilla ? armadas : sinRegla)[clase!] ??= []);

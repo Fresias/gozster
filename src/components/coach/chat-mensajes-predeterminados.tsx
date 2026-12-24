@@ -6,6 +6,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { AlertCircle, Check, Pencil, Trash2 } from "@/components/ui/icons";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { StudioButton } from "@/components/coach/glass";
 import {
   MAX_LARGO_MENSAJE_PREDETERMINADO,
@@ -113,15 +114,12 @@ export function ChatMensajesPredeterminados({ isLive, onEnviar }: ChatMensajesPr
   };
 
   const errorMsg = error ? (
-    <p className="s-msj s-msj--error" role="alert" data-testid="chat-predeterminados-error">
-      <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
-      {error}
-      {mensajes.length === 0 && !editando && (
-        <StudioButton type="button" variant="link" size="sm" onClick={() => void cargar()}>
-          Reintentar
-        </StudioButton>
-      )}
-    </p>
+    <ErrorSeccion
+      titulo={error}
+      detalle={null}
+      onReintentar={mensajes.length === 0 && !editando ? () => void cargar() : undefined}
+      data-testid="chat-predeterminados-error"
+    />
   ) : null;
 
   if (editando) {

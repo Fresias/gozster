@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import Link, { useLinkStatus } from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
-import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
+import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, irAAlumnosDesdeFicha, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
@@ -722,7 +722,7 @@ export function StudioShell({
     >
       <div className="s-cuenta__id">
         <p className="s-t-strong truncate">{userName}</p>
-        <p className="s-t-sec text-muted-foreground truncate">{userEmail || "coach@gozster.ar"}</p>
+        {userEmail && <p className="s-t-sec text-muted-foreground truncate">{userEmail}</p>}
         <EstadoConexion isOnline={isOnline} />
       </div>
       <DropdownMenuSeparator />
@@ -782,7 +782,7 @@ export function StudioShell({
         cuenta={{
           iniciales: userInitials,
           nombre: userName ?? "Entrenador",
-          detalle: userEmail || "coach@gozster.ar",
+          detalle: userEmail ?? undefined,
           estado: isOnline ? "Sincronizado" : "Sin conexión · reintentando",
           onCerrarSesion: () => void cerrarSesion(),
           onTambienEntrena: ofrecerTambienEntreno ? () => setTambienEntrenaOpen(true) : undefined,
@@ -977,8 +977,8 @@ export function StudioShell({
               {(idAlumnoUrl) => {
                 const selectedAlumno = idAlumnoUrl ? alumnosList.find((a) => a.id === idAlumnoUrl) ?? null : null;
                 return selectedAlumno ? (
-              <nav aria-label="Breadcrumb" className="s-migas">
-                <StudioButton variant="link" size="sm" onClick={cerrarFichaEnUrl}>
+              <nav aria-label="Ruta de navegación" className="s-migas">
+                <StudioButton variant="link" size="sm" onClick={() => irAAlumnosDesdeFicha(router.push)}>
                   Alumnos
                 </StudioButton>
                 <ChevronRight className="s-ic s-ic-16 s-c-3" aria-hidden="true" />

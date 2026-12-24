@@ -87,7 +87,6 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
 
     it("comunica el estado de Cuota con palabra + color (StatusBadge), no con un punto aislado (00-PM §6)", () => {
-      expect(viewContent).toContain("cuotaDotColor");
       expect(viewContent).toContain("<CuotaBadge\n              estado={estadoVisible}");
       expect(viewContent).toContain("role=\"status\"");
       // No debe contener badges textuales en la columna Cuota
@@ -102,8 +101,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
 
     it("implementa Vigencia de Rutina como micro-barra o pill sin nombre de archivo visible", () => {
       expect(viewContent).toContain("Vigencia Rutina");
-      expect(viewContent).toContain("rutinaPillColor");
-      expect(viewContent).toContain("h-2.5 w-10 rounded-full");
+      expect(viewContent).toContain("getRutinaVigenciaInfo(planConFechas)");
       // No debe renderizar el nombre de la rutina o 'SIN PLAN ASIGNADO' como texto plano en esa celda
       expect(viewContent).not.toContain("{planActivo.nombre}");
       expect(viewContent).not.toContain("SIN PLAN ASIGNADO");

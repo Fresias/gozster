@@ -147,11 +147,11 @@ export function AthletePreviewModal({
       <DialogContent
         layout="sections"
         fullOnMobile
-        closeLabel="Cerrar vista previa"
+        closeLabel="Cerrar «Ver como alumno»"
         data-testid="athlete-simulator-modal"
       >
         <DialogHeader data-testid="banner-modo-entrenador">
-          <DialogTitle>Vista previa de {nombreMostrado}</DialogTitle>
+          <DialogTitle>Ver como alumno: {nombreMostrado}</DialogTitle>
           <DialogDescription>Así ve su rutina en GOZSter Athlete. Lo que marques acá no se guarda.</DialogDescription>
         </DialogHeader>
 

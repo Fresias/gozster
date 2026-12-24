@@ -351,7 +351,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       expect(html).toContain("Personalizar");
     });
 
-    it("4.2 La opción 'Configurar islas' del menú ⋯ exhibe el contador de visibilidad 6/6 por defecto", () => {
+    it("4.2 La opción 'Personalizar paneles' del menú ⋯ exhibe el contador de visibilidad 6/6 por defecto", () => {
       const html = renderDefaultStudentDetail({ headerMenuOpen: true });
 
       expect(html).toContain('data-testid="btn-configurar-islas"');
@@ -425,7 +425,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       );
 
       // Botón muestra estado expandir
-      expect(html).toContain('aria-label="Expandir isla Métricas de Carga"');
+      expect(html).toContain('aria-label="Expandir panel Métricas de Carga"');
       // Resumen compacto visible
       expect(html).toContain('data-testid="isla-collapsed-summary-sample-collapse"');
       expect(html).toContain("Resumen: 1RM Sentadilla 140kg");
@@ -542,7 +542,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       expect(html).not.toContain("📱");
     });
 
-    it("8.2 Expone Personalizar como botón de ícono y Configurar islas en el menú ⋯", () => {
+    it("8.2 Expone Personalizar como botón de ícono y Personalizar paneles en el menú ⋯", () => {
       const html = renderDefaultStudentDetail({ headerMenuOpen: true });
 
       expect(html).toContain('data-testid="btn-modo-canvas"');

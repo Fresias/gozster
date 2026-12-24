@@ -205,7 +205,7 @@ describe("GOZS-1502 · Gestión de alumnos", () => {
     ventana.location = new URL(`http://localhost/studio?alumno=${id(4)}`);
     const push = vi.fn();
     volverDeFicha(push);
-    expect(push).toHaveBeenCalledWith("/studio/alumnos?estado=bajas&pago=debe");
+    expect(push).toHaveBeenCalledWith("/studio/alumnos?estado=bajas&pago=debe", { scroll: false });
     expect(leerFiltroGestion(new URLSearchParams("estado=bajas&pago=debe"))).toEqual({ estado: "bajas", pago: "debe", modalidad: null, q: "" });
     cerrarFichaEnUrl();
   });

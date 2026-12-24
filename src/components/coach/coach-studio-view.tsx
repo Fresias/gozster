@@ -219,7 +219,7 @@ function CoachStudioViewContenido({
   estadoUrl,
   idAlumnoUrl,
   navegar,
-}: PropsCoachStudioView & { estadoUrl: string | null; idAlumnoUrl: string | null; navegar: (url: string) => void }) {
+}: PropsCoachStudioView & { estadoUrl: string | null; idAlumnoUrl: string | null; navegar: (url: string, opciones?: { scroll: boolean }) => void }) {
   const store = useCoachStudioStore();
   const demoAlertEstados = useDemoAlertEstados((s) => s.estados);
   const coachFirstName = (coachName ?? "").trim().split(" ")[0];
@@ -1372,9 +1372,9 @@ function CoachStudioViewContenido({
                               }}
                               className="min-w-0 flex-1"
                               data-testid="preview-athlete-select"
-                              aria-label="Previsualizar experiencia de alumno"
+                              aria-label="Alumno para «Ver como alumno»"
                             >
-                              <option value="">Vista previa de…</option>
+                              <option value="">Ver como alumno…</option>
                               {alumnos.map((a) => (
                                 <option key={a.id} value={a.id}>
                                   {a.nombre_completo}
@@ -1389,7 +1389,7 @@ function CoachStudioViewContenido({
                                 setPreviewAlumno(target);
                               }}
                               data-testid="preview-athlete-btn"
-                              aria-label="Ver vista previa del alumno"
+                              aria-label="Ver como alumno"
                             >
                               <Eye className="s-ic s-ic-16" aria-hidden="true" />
                               Ver
@@ -1464,7 +1464,7 @@ function CoachStudioViewContenido({
           onTabChange={setActiveTab}
           onBack={() => {
             // GOZS-1490: a la pantalla de origen (Cobros, Rutinas…) o, sin origen, a la lista de Inicio.
-            volverDeFicha((url) => navegar(url));
+            volverDeFicha(navegar);
             void cargarMolestias();
           }}
           rutinaActiva={activePlan}

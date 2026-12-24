@@ -209,7 +209,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(islaSalud).not.toContainText("28 oct: agarre neutro");
 
     // 3. Volver y abrir ficha de Cecilia (RESUELTO): muestra alert-salud-empty sin inventar dolor
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
+    await page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click();
     await esperarDirectorio(page);
     await page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true }).fill("Cecilia Godoy");
     const filaCecilia = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Cecilia Godoy" });

@@ -16,6 +16,9 @@ import {
   type FiltroAuditoria,
   type PaginaAuditoria,
 } from "@/services/auditoria-service";
+import { useChatStore } from "@/store/use-chat-store";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import { claveAuditoria, useAuditoriaStore } from "@/store/use-auditoria-store";
 import { despuesDelPintado } from "@/lib/despues-del-pintado";
 import { fechaHora } from "@/lib/fechas-ar";
@@ -25,6 +28,23 @@ const TRAMO_REGISTROS = 10;
 
 /** Flecha entre el valor anterior y el nuevo: es texto del dato, no un ícono (I8). */
 const FLECHA_DATO = String.fromCharCode(0x2192);
+
+/** Nombres de lo que Studio ya tiene en memoria (alumnos, equipo, rutinas y ejercicios): no pide nada. */
+function useNombresCargados(): ReadonlyMap<string, string> {
+  const alumnos = useCoachStudioStore((s) => s.alumnos);
+  const planes = useCoachStudioStore((s) => s.planes);
+  const dias = useCoachStudioStore((s) => s.dias);
+  const ejercicios = useCoachStudioStore((s) => s.ejercicios);
+  const equipo = useRestoDatasetStudio((s) => s.resto?.entrenadoresStaff);
+  const equipoDeBaja = useChatStore((s) => s.staffBaja);
+  return React.useMemo(() => {
+    const nombres = new Map<string, string>();
+    const sumar = (id: string, nombre: string | null | undefined) => nombre && nombres.set(id, nombre);
+    for (const x of [...(planes ?? []), ...(dias ?? []), ...(ejercicios ?? []), ...(equipoDeBaja ?? [])]) sumar(x.id, x.nombre);
+    for (const p of [...(alumnos ?? []), ...(equipo ?? [])]) sumar(p.id, p.nombre_completo);
+    return nombres;
+  }, [alumnos, planes, dias, ejercicios, equipo, equipoDeBaja]);
+}
 
 /**
  * Lista del «Historial de cambios» (GOZS-1447). Arranca con la primera página que trajo el servidor;
@@ -49,6 +69,8 @@ export function AuditoriaHistorial({
   React.useEffect(() => {
     useAuditoriaStore.getState().sembrar(userId, { entidad, accion }, primeraPagina);
   }, [userId, entidad, accion, primeraPagina]);
+
+  const nombres = useNombresCargados();
 
   // Antes de sembrar (y en el HTML del servidor) se ve la página del servidor tal cual.
   const filas = historial?.filas ?? primeraPagina.filas;
@@ -81,7 +103,7 @@ export function AuditoriaHistorial({
     <Card className="p-4 lg:p-5">
       <Timeline data-testid="auditoria-lista">
         {filas.slice(0, hasta).map((r) => {
-          const campos = resumirCambio(r.valores_anteriores, r.valores_nuevos);
+          const campos = resumirCambio(r.valores_anteriores, r.valores_nuevos, nombres);
           return (
             <TimelineItem
               key={r.id}
@@ -101,7 +123,7 @@ export function AuditoriaHistorial({
                 <DescriptionList className="mt-2">
                   {campos.map((c) => (
                     <DescriptionItem key={c.campo} label={`${nombreCampoLegible(c.campo)}:`}>
-                      <span className="break-all">{`${c.antes} ${FLECHA_DATO} ${c.despues}`}</span>
+                      <span className="break-words">{`${c.antes} ${FLECHA_DATO} ${c.despues}`}</span>
                     </DescriptionItem>
                   ))}
                 </DescriptionList>

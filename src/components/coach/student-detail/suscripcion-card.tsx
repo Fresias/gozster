@@ -24,7 +24,7 @@ export function SuscripcionCard({ alumno, finanzas }: { alumno: Perfil; finanzas
           <div className="s-cuota">
             <div className="s-cuota__datos">
               {/* 1. Actividad y frecuencia */}
-              <div className="s-bloque.5 space-y-1">
+              <div className="s-bloque space-y-1">
                 <p className="s-t-label">
                   Actividad y frecuencia
                 </p>
@@ -42,7 +42,7 @@ export function SuscripcionCard({ alumno, finanzas }: { alumno: Perfil; finanzas
               </div>
 
               {/* 2. Estado de pago (si pagó o no) */}
-              <div className="s-bloque.5 space-y-1">
+              <div className="s-bloque space-y-1">
                 <p className="s-t-label">
                   Estado de la cuota
                 </p>
@@ -58,7 +58,7 @@ export function SuscripcionCard({ alumno, finanzas }: { alumno: Perfil; finanzas
               </div>
 
               {/* 3. Monto de la suscripción */}
-              <div className="s-bloque.5 space-y-1">
+              <div className="s-bloque space-y-1">
                 <p className="s-t-label">
                   Monto de la suscripción
                 </p>

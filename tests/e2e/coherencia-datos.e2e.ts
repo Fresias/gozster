@@ -1006,7 +1006,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await esperarPestanaElegida(tabPendiente, false);
 
     // Volver al inicio y verificar que 'Para revisar hoy' ya no muestra la molestia pendiente
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
+    await page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click();
     await expect(bandeja).toBeVisible({ timeout: 30_000 });
     await expect(bandeja.getByTestId("revisar-item-molestia").filter({ hasText: ALUMNA_DOLOR_NOMBRE })).toHaveCount(0);
   });

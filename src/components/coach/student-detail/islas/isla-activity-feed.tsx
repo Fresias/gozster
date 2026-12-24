@@ -9,6 +9,8 @@ import {
   Dumbbell,
   MessageSquare,
 } from "@/components/ui/icons";
+import { CargarMas } from "@/components/coach/cargar-mas";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { StudioButton, StudioIconButton } from "@/components/coach/glass";
 
 export interface ActivityFeedItem {
@@ -32,6 +34,11 @@ export interface IslaActivityFeedProps {
   onDragLeave?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
   items?: ActivityFeedItem[];
+  /** Hay sesiones más viejas sin traer: la ficha solo carga las últimas. */
+  hayMas?: boolean;
+  cargandoMas?: boolean;
+  errorMas?: boolean;
+  onCargarMas?: () => void;
   chatPanelNode?: React.ReactNode;
   historialPagosNode?: React.ReactNode;
   onMoveUp?: () => void;
@@ -64,6 +71,10 @@ export function IslaActivityFeed({
   onDragLeave,
   onDrop,
   items = [],
+  hayMas = false,
+  cargandoMas = false,
+  errorMas = false,
+  onCargarMas,
   chatPanelNode,
   historialPagosNode,
   onMoveUp,
@@ -217,7 +228,7 @@ export function IslaActivityFeed({
       canMoveRight={canMoveRight}
       compactSummary={
         <div className="flex items-center justify-between">
-          <span className="tabular-nums">Actividad ({items.length} eventos registrados)</span>
+          <span className="tabular-nums">{hayMas ? `Actividad (últimos ${items.length} eventos)` : `Actividad (${items.length} eventos registrados)`}</span>
         </div>
       }
     >
@@ -254,6 +265,25 @@ export function IslaActivityFeed({
             ))}
           </div>
         )}
+
+        {verTodo && hayMas && onCargarMas &&
+          (errorMas ? (
+            <ErrorSeccion
+              titulo="No pudimos traer más actividad."
+              detalle={null}
+              onReintentar={onCargarMas}
+              reintentando={cargandoMas}
+              data-testid="activity-feed-error-mas"
+            />
+          ) : (
+            <CargarMas
+              que="actividad"
+              className="px-0 py-0"
+              onCargar={onCargarMas}
+              cargando={cargandoMas}
+              testIdBoton="activity-feed-cargar-mas"
+            />
+          ))}
 
         {(items.length > EVENTOS_VISIBLES || isCanvasMode) && (
           <div className="flex flex-wrap items-center justify-between gap-2">
