@@ -457,7 +457,6 @@ export function StudentDetail({
                   rutinaActiva={rutinaActiva}
                   isLiveStudent={isLiveStudent}
                   errorAccion={errorAccion}
-                  onRegistrarRenovacion={onRegistrarRenovacion}
                   onExtenderExcepcional={onExtenderExcepcional}
                 />
               ) : undefined
@@ -728,7 +727,6 @@ export function StudentDetail({
         alumno={alumno}
         finanzas={finanzas}
         puedeVerFinanzas={puedeVerFinanzas}
-        onRegistrarRenovacion={onRegistrarRenovacion}
       />
     </div>
   );

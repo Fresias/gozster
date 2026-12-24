@@ -149,12 +149,11 @@ describe("Etapa 4 · un solo «Registrar pago»", () => {
     expect(con).toContain('data-testid="n"');
   });
 
-  it("$0 vale en la ficha (cuota bonificada) y no en Cobros", () => {
+  it("$0 no vale en ningún lado: la base exige más de 0", () => {
     const pago = { ...props().pago!, monto: 0, montoLista: undefined };
-    const cobros = renderToStaticMarkup(<RegistrarPagoHoja {...props({ pago })} />);
-    expect(cobros).toContain('data-testid="error-pago-monto"');
-    const ficha = renderToStaticMarkup(<RegistrarPagoHoja {...props({ pago, permiteCero: true })} />);
-    expect(ficha).not.toContain('data-testid="error-pago-monto"');
+    const html = renderToStaticMarkup(<RegistrarPagoHoja {...props({ pago })} />);
+    expect(html).toContain('data-testid="error-pago-monto"');
+    expect(html).not.toContain("bonificado");
   });
 });
 

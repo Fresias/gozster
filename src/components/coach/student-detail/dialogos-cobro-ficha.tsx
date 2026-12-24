@@ -14,7 +14,7 @@ const TEST_IDS_PAGO = {
   confirmar: "btn-confirmar-pago",
 } as const;
 
-interface DialogosCobroFichaProps extends Pick<StudentDetailProps, "alumno" | "onRegistrarRenovacion"> {
+interface DialogosCobroFichaProps extends Pick<StudentDetailProps, "alumno"> {
   finanzas: FichaFinanzas;
   puedeVerFinanzas: boolean;
 }
@@ -24,17 +24,16 @@ export function DialogosCobroFicha({
   alumno,
   finanzas,
   puedeVerFinanzas,
-  onRegistrarRenovacion,
 }: DialogosCobroFichaProps) {
   const {
     contratacion,
-    cobroItem,
     planesCobros,
     todasContratacionesAlumno,
     actividadesContratadas,
     actividadFrecuencia,
-    montoSuscripcion,
     pago: {
+      actual: pagoActual,
+      otrasImpagas,
       abierto: pagoAbierto,
       setAbierto: setPagoAbierto,
       registrando: isRegistrandoPago,
@@ -60,18 +59,25 @@ export function DialogosCobroFicha({
         forceMount
         pago={{
           alumnoNombre: alumno.nombre_completo,
-          concepto: actividadFrecuencia.etiqueta,
-          diaVencimiento: contratacion.dia_vencimiento,
-          monto: montoSuscripcion.monto,
-          montoLista: cobroItem?.montoLista,
+          concepto: pagoActual?.concepto ?? actividadFrecuencia.etiqueta,
+          diaVencimiento: pagoActual?.dia ?? contratacion.dia_vencimiento,
+          monto: pagoActual?.monto ?? 0,
+          montoLista: pagoActual?.montoLista,
+          vence: pagoActual?.vence,
+          detalle:
+            pagoActual?.tipo === "RENOVACION"
+              ? "No debe ninguna cuota: se paga el próximo período."
+              : otrasImpagas > 0
+              ? `Es la más vieja. ${otrasImpagas === 1 ? "Queda 1 cuota más" : `Quedan ${otrasImpagas} cuotas más`} sin pagar.`
+              : null,
+          sinCuota: pagoActual ? undefined : "Si el alumno todavía no tiene un plan, asignale uno para poder cobrarle.",
         }}
         guardando={isRegistrandoPago}
         error={errorPago}
         onConfirmar={(valores) => void handleConfirmarRegistroPago(valores)}
         formatearDinero={formatearDinero}
         // La renovación (RPC `renovar_contratacion`) no guarda nota: el campo va solo donde se registra.
-        conNota={!onRegistrarRenovacion}
-        permiteCero
+        conNota={pagoActual?.tipo === "CUOTA"}
         tituloId="dialog-registrar-pago-titulo"
         testIds={TEST_IDS_PAGO}
         data-testid="dialog-registrar-pago"

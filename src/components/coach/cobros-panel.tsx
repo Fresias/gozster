@@ -28,6 +28,8 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Check, ChevronDown, ChevronUp, CloudOff, Tag } from "@/components/ui/icons";
 import { fechaCorta, fechaHora, mesAnio } from "@/lib/fechas-ar";
 import { formatearDinero as dinero } from "@/lib/formato";
+import { descuentoDeCobro, tieneDescuentoCobro } from "@/lib/descuento-cobro";
+import { mensajeDeError } from "@/lib/mensaje-error";
 import { PageHeader } from "@/components/ui/page-header";
 import { useAlCambiarVisibilidad, useEstaVisible } from "@/lib/seccion-visible";
 import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registrar-pago-hoja";
@@ -144,7 +146,6 @@ export function CobrosPanel({
     ingresosMensuales,
     guardarIngresosMensuales,
     registrarPago,
-    recuperarMontoOriginal,
     pedidoCuotas,
     obtenerComprobante,
   } = useCobrosStore();
@@ -362,15 +363,7 @@ export function CobrosPanel({
     pagosIncompletos,
   });
 
-  const cobrosConDescuento = React.useMemo(() => {
-    return cobros.filter(
-      (c) =>
-        (c.montoLista && c.monto < c.montoLista) ||
-        (c.ultimoPago?.montoLista && c.ultimoPago.monto < c.ultimoPago.montoLista) ||
-        Boolean(c.descuento && c.descuento > 0) ||
-        Boolean(c.ultimoPago?.descuento && c.ultimoPago.descuento > 0),
-    );
-  }, [cobros]);
+  const cobrosConDescuento = React.useMemo(() => cobros.filter(tieneDescuentoCobro), [cobros]);
 
   const abrirModalPago = (item: CobroItem, triggerEl?: HTMLElement | null) => {
     if (triggerEl) {
@@ -430,8 +423,10 @@ export function CobrosPanel({
     }
   };
 
+  const enviandoPagoRef = React.useRef(false);
   const handleConfirmarPago = async (valores: ValoresPago) => {
-    if (!cobroSeleccionado) return;
+    if (!cobroSeleccionado || enviandoPagoRef.current) return;
+    enviandoPagoRef.current = true;
     const montoNum = valores.monto;
     setErrorPago(null);
 
@@ -462,9 +457,11 @@ export function CobrosPanel({
       setComprobanteActivo(comprobante);
       retornarFocoAFila(contratacionId);
       setReciboAbierto(true);
-    } catch {
-      // El detalle queda en el aviso de la página (store); acá, el motivo a la vista en la hoja abierta.
-      setErrorPago("No pudimos registrar el pago. Revisá tu conexión e intentá de nuevo.");
+    } catch (e) {
+      // El store ya lo dejó escrito para el coach (y reportó el detalle técnico).
+      setErrorPago(mensajeDeError(e, "No pudimos registrar el pago.", "coach.cobros.registrar_pago"));
+    } finally {
+      enviandoPagoRef.current = false;
     }
   };
 
@@ -541,17 +538,19 @@ export function CobrosPanel({
                 Planes y precios
               </StudioButton>
             )}
-            <StudioButton
-              type="button"
-              onClick={() => {
-                // Registrar pago: se elige el alumno desde la tabla (vencidos primero)
-                setFiltroEstado("VENCIDOS");
-                cobrosSearchRef.current?.focus();
-              }}
-              data-testid="btn-registrar-pago-cabecera"
-            >
-              Registrar pago
-            </StudioButton>
+            {!ocultarMontos && (
+              <StudioButton
+                type="button"
+                onClick={() => {
+                  // Registrar pago: se elige el alumno desde la tabla (vencidos primero)
+                  setFiltroEstado("VENCIDOS");
+                  cobrosSearchRef.current?.focus();
+                }}
+                data-testid="btn-registrar-pago-cabecera"
+              >
+                Registrar pago
+              </StudioButton>
+            )}
           </>
         }
       />
@@ -594,7 +593,7 @@ export function CobrosPanel({
         onVerAnio={() => setKpiAnualAbierto(true)}
       />
 
-      {/* VISTA PARA RECUPERAR DESCUENTOS / MONTOS MENORES A LA SUB (solo visible bajo filtro DESCUENTOS) */}
+      {/* DESCUENTOS: MONTOS MENORES A LA SUB (solo visible bajo filtro DESCUENTOS) */}
       {filtroEstado === "DESCUENTOS" && cobrosConDescuento.length > 0 && (
         <Card data-testid="vista-recuperar-descuentos">
           <div className="s-card__cab flex flex-wrap items-center justify-between gap-3">
@@ -605,7 +604,7 @@ export function CobrosPanel({
                   Descuentos y montos menores a la suscripción
                 </h2>
                 <p className="s-t-sec text-muted-foreground">
-                  Consulta de cuotas con monto menor a la suscripción con opción para recuperar el valor de lista.
+                  Cuotas cobradas por debajo del precio de lista.
                 </p>
               </div>
             </div>
@@ -635,7 +634,7 @@ export function CobrosPanel({
               {cobrosConDescuento.map((itemDesc) => {
                 const lista = itemDesc.montoLista ?? itemDesc.monto;
                 const cobrado = itemDesc.monto;
-                const diferencia = lista > cobrado ? lista - cobrado : (itemDesc.descuento ?? 0);
+                const diferencia = descuentoDeCobro(itemDesc);
                 const nota = itemDesc.ultimoPago?.notas ?? itemDesc.notaDescuento ?? "Descuento acordado";
 
                 return (
@@ -678,17 +677,6 @@ export function CobrosPanel({
                       <span className="text-foreground">Nota: </span>
                       <span>{nota}</span>
                     </p>
-
-                    <StudioButton
-                      plano
-                      variant="outline"
-                      size="sm"
-                      block
-                      onClick={() => recuperarMontoOriginal(itemDesc.contratacionId)}
-                      data-testid="recuperar-monto-btn"
-                    >
-                      Recuperar monto lista ({formatearDinero(lista)})
-                    </StudioButton>
                   </Card>
                 );
               })}
@@ -714,6 +702,7 @@ export function CobrosPanel({
           cobroSeleccionado && {
             alumnoNombre: cobroSeleccionado.alumnoNombre,
             concepto: cobroSeleccionado.servicioNombre,
+            vence: cobroSeleccionado.fechaVencimiento,
             diaVencimiento: cobroSeleccionado.diaVencimiento,
             monto: cobroSeleccionado.monto,
             montoLista: cobroSeleccionado.montoLista,
@@ -762,7 +751,7 @@ export function CobrosPanel({
                     <DescriptionItem label="Alumno:">{comprobanteActivo.alumnoNombre}</DescriptionItem>
                     <DescriptionItem label="Servicio / Membresía:">{comprobanteActivo.servicio}</DescriptionItem>
                     <DescriptionItem label="Medio de pago:">{comprobanteActivo.medioPago}</DescriptionItem>
-                    <DescriptionItem label="Fecha y hora:" numeric>
+                    <DescriptionItem label={comprobanteActivo.fechaPago.includes("T") ? "Fecha y hora:" : "Fecha:"} numeric>
                       {fechaHora(comprobanteActivo.fechaPago)}
                     </DescriptionItem>
                     <DescriptionItem label="Confirmado por:">{comprobanteActivo.confirmadoPor}</DescriptionItem>

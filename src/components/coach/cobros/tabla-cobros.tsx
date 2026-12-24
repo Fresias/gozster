@@ -4,7 +4,7 @@ import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { CargarMas } from "@/components/coach/cargar-mas";
-import { tieneDescuentoCobro } from "@/components/coach/cobros/descuento-cobro";
+import { tieneDescuentoCobro } from "@/lib/descuento-cobro";
 import { StudioButton, StudioInput } from "@/components/coach/glass";
 import { esCobroPorVencer } from "@/lib/cobros-formato";
 import {

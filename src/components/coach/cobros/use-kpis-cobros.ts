@@ -8,6 +8,7 @@ import {
   type KpisNegocio,
   type PeriodoCobros,
 } from "@/lib/kpis-negocio";
+import { descuentoDeCobro, tieneDescuentoCobro } from "@/lib/descuento-cobro";
 import { esCobroVencido, type CobroItem } from "@/store/use-cobros-store";
 
 /** Lo registrado en esta visita, que los KPIs del servidor todavía no traen. */
@@ -51,16 +52,9 @@ export function useKpisCobros({
     let cobrosConDescuento = 0;
     for (const item of cobros) {
       const monto = item.ultimoPago?.monto ?? item.monto;
-      const tieneDescuento =
-        (item.montoLista && item.monto < item.montoLista) ||
-        (item.ultimoPago?.montoLista && item.ultimoPago.monto < item.ultimoPago.montoLista) ||
-        Boolean(item.descuento && item.descuento > 0) ||
-        Boolean(item.ultimoPago?.descuento && item.ultimoPago.descuento > 0);
-      if (tieneDescuento) {
+      if (tieneDescuentoCobro(item)) {
         cobrosConDescuento++;
-        totalDescuentos +=
-          item.descuento ??
-          (item.montoLista && item.montoLista > item.monto ? item.montoLista - item.monto : (item.ultimoPago?.descuento ?? 0));
+        totalDescuentos += descuentoDeCobro(item);
       }
       if (item.estado === "PAGADO") {
         ingresosMes += monto;

@@ -8,26 +8,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { FileText, Plus } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { fechaCorta } from "@/lib/fechas-ar";
 import { formatearDinero } from "@/lib/formato";
-import type { MedioPago } from "@/types/database.types";
 
 interface ContratacionPanelProps
-  extends Pick<StudentDetailProps, "rutinaActiva" | "onRegistrarRenovacion" | "onExtenderExcepcional"> {
+  extends Pick<StudentDetailProps, "rutinaActiva" | "onExtenderExcepcional"> {
   finanzas: FichaFinanzas;
   isLiveStudent: boolean;
   errorAccion: string | null;
 }
 
-/** Contratación, planes de membresía, renovación manual y extensión excepcional. */
+/** Contratación, planes de membresía, pago de la cuota y extensión excepcional. */
 export function ContratacionPanel({
   finanzas,
   rutinaActiva,
   isLiveStudent,
   errorAccion,
-  onRegistrarRenovacion,
   onExtenderExcepcional,
 }: ContratacionPanelProps) {
   // Sin React Compiler: `getPlanBadge` compara con la hora actual en cada render.
@@ -36,19 +33,11 @@ export function ContratacionPanel({
   const {
     contratacion,
     estadoCuenta,
-    proximaFechaAnclada,
     cobroItem,
     planesCobros,
     todasContratacionesAlumno,
     planes: { setAsignarAbierto: setModalAsignarPlanAbierto },
-    renovacion: {
-      medio: renovMedio,
-      setMedio: setRenovMedio,
-      monto: renovMonto,
-      setMonto: setRenovMonto,
-      guardando: isRenovando,
-      confirmar: handleRegistrarRenovacion,
-    },
+    pago: { siguiente: pagoActual, abrir: abrirPago },
     extension: {
       fecha: extFecha,
       setFecha: setExtFecha,
@@ -268,55 +257,28 @@ export function ContratacionPanel({
           </div>
 
           <div className="s-form s-form--2">
-            {/* Renovación manual (Transferencia / Efectivo) */}
+            {/* El pago se carga en la misma hoja que el resto de Studio (`RegistrarPagoHoja`). */}
             <div
               className="space-y-3 rounded-lg border border-border p-3.5"
               data-testid="renovacion-manual"
             >
               <div>
                 <h4 className="text-sm font-semibold text-foreground">
-                  Renovación manual
+                  {pagoActual?.tipo === "RENOVACION" ? "Renovación" : "Pago de la cuota"}
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  No se corre la fecha: el próximo corte queda el{" "}
-                  <strong className="text-foreground">
-                    {fechaCorta(proximaFechaAnclada)}
-                  </strong>{" "}
-                  (día {contratacion.dia_vencimiento}).
+                  {pagoActual ? (
+                    <>
+                      {pagoActual.tipo === "CUOTA" ? "Cuota sin pagar" : "No debe ninguna cuota. Próximo período"}: vence el{" "}
+                      <strong className="text-foreground">{fechaCorta(pagoActual.vence)}</strong>.
+                    </>
+                  ) : (
+                    "Sin cuota para pagar."
+                  )}
                 </p>
               </div>
-              <div className="s-form s-form--2">
-                <Field label="Medio de pago">
-                  <Select
-                    value={renovMedio}
-                    onChange={(e) => setRenovMedio(e.target.value as MedioPago)}
-                    data-testid="renovacion-medio"
-                  >
-                    <option value="TRANSFERENCIA">Transferencia</option>
-                    <option value="EFECTIVO">Efectivo</option>
-                  </Select>
-                </Field>
-                <Field label="Monto">
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    value={renovMonto}
-                    onChange={(e) => setRenovMonto(e.target.value)}
-                    placeholder="0"
-                    data-testid="renovacion-monto"
-                  />
-                </Field>
-              </div>
-              <StudioButton
-                className="w-full"
-                onClick={handleRegistrarRenovacion}
-                disabled={isRenovando || !onRegistrarRenovacion}
-                data-testid="renovacion-confirmar"
-              >
-                {isRenovando
-                  ? "Confirmando…"
-                  : "Confirmar renovación y pago"}
+              <StudioButton className="w-full" onClick={abrirPago} disabled={!pagoActual} data-testid="renovacion-confirmar">
+                Registrar pago
               </StudioButton>
             </div>
 

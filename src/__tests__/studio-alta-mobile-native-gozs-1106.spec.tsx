@@ -25,6 +25,7 @@ import {
   obtenerCamposFaltantesAlta,
   type AltaExitosa,
 } from "@/components/coach/invite-student-modal";
+import { RegistrarPagoHoja } from "@/components/coach/registrar-pago-hoja";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -229,14 +230,29 @@ describe("GOZS-1106: Ficha del alumno (student-detail.tsx) — inputs 16px y bot
 
   it("GIVEN la ficha del alumno THEN campos y botones usan los componentes de ui/ (el tamaño y el alto táctil los resuelve el componente, v3 T7/S2)", () => {
     const html = renderToStaticMarkup(<StudentDetail {...defaultProps} />);
+    // La nota va solo cuando hay una cuota impaga (la renovación no la guarda): se mira en la hoja.
+    const hoja = renderToStaticMarkup(
+      <RegistrarPagoHoja
+        open
+        conNota
+        onOpenChange={vi.fn()}
+        pago={{ alumnoNombre: "Sofía Morales", concepto: "Funcional", diaVencimiento: 10, monto: 1000 }}
+        guardando={false}
+        onConfirmar={vi.fn()}
+        formatearDinero={String}
+        tituloId="t"
+        testIds={{ monto: "m", transferencia: "tr", efectivo: "ef", nota: "input-nota-pago", cancelar: "ca", confirmar: "co" }}
+        data-testid="hoja"
+      />,
+    );
+    const nota = extractElementTag(hoja, "input-nota-pago");
+    expect(nota).toContain("s-input");
+    expect(nota).not.toMatch(/text-(?:base|xs|sm)|min-h-\d+/);
 
     // Campos de membresía/cuotas y transferencia: K3 resuelve 16 px bajo 768, 14 por encima y 48 px con dedo.
     for (const [testId, clase] of [
-      ["renovacion-medio", "s-select"],
-      ["renovacion-monto", "s-input"],
       ["extension-fecha", "s-input"],
       ["extension-motivo", "s-textarea"],
-      ["input-nota-pago", "s-input"],
       ["input-monto-pago", "s-input"],
       ["student-transfer-target-select", "s-select"],
       ["student-transfer-motivo-input", "s-input"],

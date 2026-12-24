@@ -36,7 +36,6 @@ import { elegirConversacionChat } from "@/store/chat-store-registro";
 import {
   fetchAlumnosDirectorioLazy,
   fetchEstadosAlumno,
-  fetchFichaAlumnoComercialLazy,
   fetchFichasComercialesLazy,
   FICHAS_COMERCIALES_LOTE_MAX,
   fetchHistorialCargasAlumno,
@@ -1378,6 +1377,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     },
 
     registrarRenovacionManual: async ({ contratacion, monto, medioPago }) => {
+      const { releerCuotasAlumno, revisarAntesDeRenovar } = await import("@/store/cuotas-alumno");
+      if (esUuid(contratacion.id)) await revisarAntesDeRenovar(contratacion);
+
       // Clave estable por contratación + vencimiento + medio: un reintento no duplica el pago.
       const idempotencyKey = `renov-${contratacion.id}-${contratacion.fecha_fin}-${medioPago}`;
 
@@ -1408,26 +1410,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         },
       }));
 
-      // La cuota pagada del período vive en Cobros: se relee solo el alumno afectado (sin volcado masivo).
-      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-      const ficha = await fetchFichaAlumnoComercialLazy(contratacion.alumno_id, supabase);
-      if (ficha) {
-        const alumno = get().alumnos.find((a) => a.id === contratacion.alumno_id);
-        useCobrosStore.getState().fusionarCobrosAlumno({
-          alumnoId: contratacion.alumno_id,
-          cobros: ficha.cobros,
-          contrataciones: ficha.contrataciones,
-          perfiles: alumno ? [alumno] : [],
-        });
-        if (ficha.estadosAlumno) {
-          set((prev) => ({
-            estadosAlumno: [
-              ...(prev.estadosAlumno ?? []).filter((e) => e.alumno_id !== contratacion.alumno_id),
-              ...ficha.estadosAlumno!,
-            ],
-          }));
-        }
-      }
+      // La cuota pagada del período vive en Cobros: se relee solo el alumno afectado. El pago ya entró: si la
+      // relectura falla no se informa como error.
+      await releerCuotasAlumno(contratacion.alumno_id, actualizada).catch(() => null);
 
       return actualizada;
     },

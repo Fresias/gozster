@@ -18,6 +18,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { claveDia } from "@/lib/clases";
+import { fechaCorta } from "@/lib/fechas-ar";
 
 export type MedioPagoManual = "TRANSFERENCIA" | "EFECTIVO";
 
@@ -26,6 +27,12 @@ export interface DatosPago {
   alumnoNombre: string;
   /** Plan o actividad que se paga. */
   concepto: string;
+  /** Vencimiento de la cuota que se paga (`YYYY-MM-DD`). */
+  vence?: string;
+  /** Aclaración sobre esa cuota: es un adelanto, quedan otras sin pagar… */
+  detalle?: string | null;
+  /** Todavía no hay una cuota para pagar: no deja confirmar y muestra el motivo. */
+  sinCuota?: string;
   diaVencimiento: number;
   monto: number;
   /** Precio de lista: si el monto es menor, se avisa el descuento. */
@@ -56,8 +63,6 @@ export interface RegistrarPagoHojaProps {
   conFecha?: boolean;
   /** Muestra la nota. Va solo donde el guardado la registra. */
   conNota?: boolean;
-  /** Acepta cuotas de $0 (bonificadas). */
-  permiteCero?: boolean;
   forceMount?: boolean;
   tituloId: string;
   testIds: Readonly<Record<ParteConTestId, string>>;
@@ -84,13 +89,15 @@ export function RegistrarPagoHoja({
   formatearDinero,
   conFecha = false,
   conNota = false,
-  permiteCero = false,
   forceMount,
   tituloId,
   testIds,
   "data-testid": dataTestId,
 }: RegistrarPagoHojaProps) {
-  const [monto, setMonto] = React.useState<number | "">(pago?.monto ?? "");
+  // `null`: el coach no lo tocó y se ve el de la cuota, aunque llegue o cambie con la hoja abierta.
+  const [montoEscrito, setMontoEscrito] = React.useState<number | "" | null>(null);
+  const sinCuota = pago?.sinCuota;
+  const monto = montoEscrito ?? (sinCuota ? "" : (pago?.monto ?? ""));
   const [medio, setMedio] = React.useState<MedioPagoManual>("TRANSFERENCIA");
   const [fecha, setFecha] = React.useState(() => claveDia(new Date()));
   const [nota, setNota] = React.useState(pago?.nota ?? "");
@@ -100,21 +107,22 @@ export function RegistrarPagoHoja({
   if (open !== estabaAbierta) {
     setEstabaAbierta(open);
     if (open) {
-      setMonto(pago?.monto ?? "");
+      setMontoEscrito(null);
       setMedio("TRANSFERENCIA");
       setFecha(claveDia(new Date()));
       setNota(pago?.nota ?? "");
     }
   }
 
-  const montoValido = monto !== "" && (permiteCero ? monto >= 0 : monto > 0);
+  const montoValido = monto !== "" && monto > 0;
+  const montoConError = !montoValido && !sinCuota;
   const fechaValida = !conFecha || fecha !== "";
   const montoLista = pago?.montoLista ?? pago?.monto ?? 0;
   const descuento = monto !== "" && monto > 0 ? montoLista - monto : 0;
 
   const enviar = (e: React.FormEvent) => {
     e.preventDefault();
-    if (guardando || !montoValido || !fechaValida) return;
+    if (guardando || sinCuota || !montoValido || !fechaValida) return;
     onConfirmar({ monto: Number(monto), medio, fecha, nota: nota.trim() || undefined });
   };
 
@@ -139,6 +147,17 @@ export function RegistrarPagoHoja({
             <SheetBody>
               {error ? <Alert variant="destructive">{error}</Alert> : null}
 
+              {(sinCuota || pago.vence) && (
+                <div className="s-bloque" data-testid="pago-cuota">
+                  <p className="s-t-strong text-foreground">
+                    {sinCuota ? "Sin cuota para pagar" : `Cuota que vence el ${fechaCorta(pago.vence)}`}
+                  </p>
+                  {(sinCuota || pago.detalle) && (
+                    <p className="s-t-sec text-muted-foreground">{sinCuota ?? pago.detalle}</p>
+                  )}
+                </div>
+              )}
+
               <Field label="Monto" htmlFor={testIds.monto}>
                 {() => (
                   <>
@@ -148,20 +167,16 @@ export function RegistrarPagoHoja({
                       variant="numeric"
                       inputMode="decimal"
                       required
-                      min={permiteCero ? "0" : "1"}
+                      min="1"
                       step="100"
                       value={monto}
-                      onChange={(e) => setMonto(e.target.value === "" ? "" : Number(e.target.value))}
-                      invalid={!montoValido}
-                      aria-invalid={!montoValido}
-                      aria-describedby={montoValido ? undefined : "error-pago-monto"}
+                      onChange={(e) => setMontoEscrito(e.target.value === "" ? "" : Number(e.target.value))}
+                      invalid={montoConError}
+                      aria-invalid={montoConError}
+                      aria-describedby={montoConError ? "error-pago-monto" : undefined}
                       data-testid={testIds.monto}
                     />
-                    {!montoValido && (
-                      <ErrorCampo id="error-pago-monto">
-                        {permiteCero ? "Ingresá el monto (0 si está bonificado)" : "El monto debe ser mayor a 0"}
-                      </ErrorCampo>
-                    )}
+                    {montoConError && <ErrorCampo id="error-pago-monto">El monto debe ser mayor a 0</ErrorCampo>}
                   </>
                 )}
               </Field>
@@ -228,9 +243,11 @@ export function RegistrarPagoHoja({
                 </Field>
               )}
 
-              <p className="s-t-sec text-muted-foreground">
-                La cuota se renueva y sigue venciendo el día {pago.diaVencimiento} de cada mes.
-              </p>
+              {!sinCuota && (
+                <p className="s-t-sec text-muted-foreground">
+                  Las cuotas siguen venciendo el día {pago.diaVencimiento} de cada mes.
+                </p>
+              )}
             </SheetBody>
 
             <SheetFooter>
@@ -246,7 +263,7 @@ export function RegistrarPagoHoja({
               <StudioButton
                 type="submit"
                 loading={guardando}
-                disabled={!montoValido || !fechaValida}
+                disabled={Boolean(sinCuota) || !montoValido || !fechaValida}
                 data-testid={testIds.confirmar}
               >
                 {guardando ? "Guardando…" : "Registrar pago"}

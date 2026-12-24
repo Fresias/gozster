@@ -39,6 +39,7 @@ import {
   calcularKpiAnualIngresos,
   gruposIngresoComoPagos,
 } from "@/lib/kpi-anual";
+import { descuentoDeCobro, tieneDescuentoCobro } from "@/lib/descuento-cobro";
 import { formatearDinero } from "@/lib/formato";
 import { mensajeDeError } from "@/lib/mensaje-error";
 import { fechaCorta } from "@/lib/fechas-ar";
@@ -493,7 +494,6 @@ interface CobrosState {
     notas?: string;
     actividad?: string;
   }) => Promise<CobroItem>;
-  recuperarMontoOriginal: (contratacionId: string) => void;
   obtenerDescuentos: () => CobroItem[];
   obtenerComprobante: (contratacionId: string) => ComprobanteInterno | null;
   obtenerPagosAnuales: () => PagoMensualInput[];
@@ -635,13 +635,17 @@ export const useCobrosStore = create<CobrosState>()(
           },
           perfiles,
         );
-        set((state) => ({
-          isLiveMode: true,
-          cobros: [
-            ...state.cobros.filter((c) => !isDemoCobro(c) && c.alumnoId !== alumnoId),
-            ...mapped.cobros,
-          ],
-        }));
+        set((state) => {
+          // Esta lectura no trae pagos: una cuota que sigue pagada conserva el suyo (y su recibo).
+          const pagoDe = new Map(state.cobros.map((c) => [c.id, c.ultimoPago]));
+          return {
+            isLiveMode: true,
+            cobros: [
+              ...state.cobros.filter((c) => !isDemoCobro(c) && c.alumnoId !== alumnoId),
+              ...mapped.cobros.map((c) => (c.estado === "PAGADO" ? { ...c, ultimoPago: pagoDe.get(c.id) } : c)),
+            ],
+          };
+        });
       },
 
       guardarIngresosMensuales: (clave, datos) => {
@@ -796,11 +800,12 @@ export const useCobrosStore = create<CobrosState>()(
         const prevCobros = get().cobros;
         const prevAviso = get().aviso;
 
-        const item =
-          (cobroId ? prevCobros.find((c) => c.id === cobroId) : undefined) ??
-          prevCobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
+        // Con el id de la cuota se paga esa o ninguna: nunca otra de la misma contratación.
+        const item = prevCobros.find((c) =>
+          cobroId ? c.id === cobroId : c.contratacionId === contratacionId || c.id === contratacionId,
+        );
         if (!item) {
-          throw new Error("Contratación no encontrada");
+          throw new Error("No encontramos esa cuota. Recargá la página.");
         }
 
         const precioLista = montoLista ?? item.montoLista ?? item.monto;
@@ -808,9 +813,9 @@ export const useCobrosStore = create<CobrosState>()(
         // Regla ADR-001: anclaje de fecha (vence 10/10, paga 18/10 -> vence 10/11)
         const fechaFinOptimista = computeAnchoredRenewalDate(item.fechaVencimiento, item.diaVencimiento);
         const pagoId = `pago-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        const ahoraIso = fechaPago
-          ? (fechaPago.includes("T") ? fechaPago : `${fechaPago}T12:00:00.000Z`)
-          : new Date().toISOString();
+        // De hoy, la hora real; de otro día se conoce solo la fecha (`YYYY-MM-DD`) y así se muestra.
+        const ahora = new Date();
+        const ahoraIso = fechaPago && fechaPago !== claveDia(ahora) ? fechaPago : ahora.toISOString();
         const reciboNumero = `REC-${pagoId.slice(-6).toUpperCase()}`;
         const vigenciaNueva = vigenciaTrasPagar(item);
 
@@ -872,14 +877,15 @@ export const useCobrosStore = create<CobrosState>()(
           aviso: null,
         }));
 
-        // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
-        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-        const { userId } = await obtenerIdentidadAlumno(supabase);
-        const user: { id: string } | null = userId ? { id: userId } : null;
-
+        let userId: string | null = null;
         let cobroRemoto: Cobro | null = null;
-        if (user && esUuid(item.id)) {
-          try {
+        try {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+          // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
+          userId = (await obtenerIdentidadAlumno(supabase)).userId;
+          if (esUuid(item.id)) {
+            // Sin sesión no se guarda nada: una cuota real no se puede mostrar como pagada.
+            if (!userId) throw new Error("Tu sesión venció. Volvé a entrar para registrar el pago.");
             cobroRemoto = await registrarPagoReal(
               {
                 cobroId: item.id,
@@ -889,30 +895,35 @@ export const useCobrosStore = create<CobrosState>()(
               },
               supabase,
             );
-          } catch (err: unknown) {
-            const msg = mensajeDeError(err, "No pudimos registrar el pago.", "coach.cobros.registrar_pago");
-            // Rollback determinista al estado exacto previo al click + aviso claro.
-            // Solo se revierten las filas que tocó este pago, contra el estado vigente: un cobro
-            // concurrente de otra fila (o un cambio de Realtime) no se pisa.
-            const previoPorId = new Map(prevCobros.map((c) => [c.id, c] as const));
-            const idsTocados = new Set(
-              construirCobrosActualizados(prevCobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas)
-                .filter((c, i) => c !== prevCobros[i])
-                .map((c) => c.id),
-            );
-            set((s) => ({
-              cobros: s.cobros.map((c) => (idsTocados.has(c.id) ? (previoPorId.get(c.id) ?? c) : c)),
-              pagosHistorial: (s.pagosHistorial ?? []).filter((p) => p.id !== pagoId),
-              accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
-              error: msg,
-              aviso: prevAviso,
-            }));
-            throw err;
           }
+        } catch (err: unknown) {
+          const msg = mensajeDeError(
+            err,
+            "No pudimos registrar el pago. Revisá tu conexión e intentá de nuevo.",
+            "coach.cobros.registrar_pago",
+          );
+          // Rollback determinista al estado exacto previo al click + aviso claro.
+          // Solo se revierten las filas que tocó este pago, contra el estado vigente: un cobro
+          // concurrente de otra fila (o un cambio de Realtime) no se pisa.
+          const previoPorId = new Map(prevCobros.map((c) => [c.id, c] as const));
+          const idsTocados = new Set(
+            construirCobrosActualizados(prevCobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas)
+              .filter((c, i) => c !== prevCobros[i])
+              .map((c) => c.id),
+          );
+          set((s) => ({
+            cobros: s.cobros.map((c) => (idsTocados.has(c.id) ? (previoPorId.get(c.id) ?? c) : c)),
+            pagosHistorial: (s.pagosHistorial ?? []).filter((p) => p.id !== pagoId),
+            accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
+            error: msg,
+            aviso: prevAviso,
+          }));
+          // Con el texto para el coach: quien llama lo muestra en la hoja abierta.
+          throw new Error(msg);
         }
 
         const nuevaFechaFin = cobroRemoto?.fecha_vencimiento ?? fechaFinOptimista;
-        const confirmadoPor = user ? "Coach" : "Lucía Ferraro";
+        const confirmadoPor = userId ? "Coach" : "Lucía Ferraro";
         const comprobante: ComprobanteInterno = {
           reciboNumero,
           fechaEmision: ahoraIso,
@@ -1053,45 +1064,7 @@ export const useCobrosStore = create<CobrosState>()(
         return nuevoItem;
       },
 
-      recuperarMontoOriginal: (contratacionId: string) => {
-        const item = get().cobros.find((c) => c.contratacionId === contratacionId);
-        if (!item) return;
-
-        const precioLista = item.montoLista ?? item.monto;
-        const cobrosActualizados = get().cobros.map((c) => {
-          if (c.contratacionId === contratacionId) {
-            return {
-              ...c,
-              monto: precioLista,
-              descuento: 0,
-              notaDescuento: undefined,
-              ultimoPago: c.ultimoPago
-                ? {
-                    ...c.ultimoPago,
-                    monto: precioLista,
-                    descuento: 0,
-                  }
-                : undefined,
-            };
-          }
-          return c;
-        });
-
-        set({
-          cobros: cobrosActualizados,
-          aviso: `Monto de suscripción (${formatearDinero(precioLista)}) recuperado para ${item.alumnoNombre}.`,
-        });
-      },
-
-      obtenerDescuentos: () => {
-        return get().cobros.filter(
-          (c) =>
-            (c.montoLista && c.monto < c.montoLista) ||
-            (c.ultimoPago?.montoLista && c.ultimoPago.monto < c.ultimoPago.montoLista) ||
-            Boolean(c.descuento && c.descuento > 0) ||
-            Boolean(c.ultimoPago?.descuento && c.ultimoPago.descuento > 0),
-        );
-      },
+      obtenerDescuentos: () => get().cobros.filter(tieneDescuentoCobro),
 
       obtenerComprobante: (contratacionId) => {
         const item = get().cobros.find((c) => c.contratacionId === contratacionId);
@@ -1210,20 +1183,10 @@ export const useCobrosStore = create<CobrosState>()(
             item.actividad === "FUNCIONAL" ||
             item.actividad === "BOXEO" ||
             (item.servicioNombre && /funcional|boxeo|presencial/i.test(item.servicioNombre));
-          const tieneDescuento =
-            (item.montoLista && item.monto < item.montoLista) ||
-            (item.ultimoPago?.montoLista && item.ultimoPago.monto < item.ultimoPago.montoLista) ||
-            Boolean(item.descuento && item.descuento > 0) ||
-            Boolean(item.ultimoPago?.descuento && item.ultimoPago.descuento > 0);
 
-          if (tieneDescuento) {
+          if (tieneDescuentoCobro(item)) {
             cobrosConDescuento++;
-            const desc =
-              item.descuento ??
-              (item.montoLista && item.montoLista > item.monto
-                ? item.montoLista - item.monto
-                : (item.ultimoPago?.descuento ?? 0));
-            totalDescuentos += desc;
+            totalDescuentos += descuentoDeCobro(item);
           }
 
           if (item.estado === "PAGADO") {

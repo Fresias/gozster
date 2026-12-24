@@ -10,8 +10,9 @@ import {
 } from "@/lib/alumno-ficha";
 import { esUuid } from "@/lib/athlete/uuid";
 import { claveDia } from "@/lib/clases";
+import { cuotasImpagas, elegirPagoFicha, type PagoFicha } from "@/lib/cuota-a-pagar";
+import { fechaCorta } from "@/lib/fechas-ar";
 import {
-  computeAnchoredRenewalDate,
   derivarContratacionDesdePerfil,
   derivarEstadoContratacion,
   toDateOnly,
@@ -20,9 +21,10 @@ import { estadoCuotaDe, type EstadoCuota } from "@/lib/estado-cuota";
 import { formatearDinero } from "@/lib/formato";
 import { derivarMembresiaPorActividad } from "@/lib/membresia-por-actividad";
 import { mensajeDeError } from "@/lib/mensaje-error";
+import { releerCuotasAlumno } from "@/store/cuotas-alumno";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore, vencimientoVisible } from "@/store/use-cobros-store";
-import type { EstadoCuenta, MedioPago } from "@/types/database.types";
+import type { EstadoCuenta } from "@/types/database.types";
 
 type Entrada = Pick<
   StudentDetailProps,
@@ -77,16 +79,6 @@ export function useFichaFinanzas({
       ? "SUSPENDIDO"
       : "ACTIVO");
 
-  // Fecha de corte anclada que resultará de la próxima renovación ("no se corre
-  // la fecha": mantiene el día de vencimiento original).
-  const proximaFechaAnclada = computeAnchoredRenewalDate(
-    contratacion.fecha_fin,
-    contratacion.dia_vencimiento,
-  );
-
-  const [renovMedio, setRenovMedio] = React.useState<MedioPago>("TRANSFERENCIA");
-  const [renovMonto, setRenovMonto] = React.useState("");
-  const [isRenovando, setIsRenovando] = React.useState(false);
   const [extFecha, setExtFecha] = React.useState("");
   const [extMotivo, setExtMotivo] = React.useState("");
   const [isExtendiendoExc, setIsExtendiendoExc] = React.useState(false);
@@ -102,21 +94,13 @@ export function useFichaFinanzas({
     [estadosAlumnoStudio, alumno.id],
   );
 
-  const cobroItem = React.useMemo(() => {
-    const delAlumno = cobros.filter(
-      (c) => c.alumnoId === alumno.id || c.contratacionId === contratacion.id,
-    );
-    if (delAlumno.length === 0) return null;
-    const esVenc = (c: (typeof delAlumno)[number]) =>
-      c.estado === "VENCIDO" ||
-      (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIsoAr && c.estado !== "PAGADO");
-    return (
-      delAlumno.find(esVenc) ??
-      delAlumno.find((c) => c.estado === "PENDIENTE") ??
-      delAlumno[0] ??
-      null
-    );
-  }, [cobros, alumno.id, contratacion.id, hoyIsoAr]);
+  const cobrosAlumno = React.useMemo(
+    () => cobros.filter((c) => c.alumnoId === alumno.id || c.contratacionId === contratacion.id),
+    [cobros, alumno.id, contratacion.id],
+  );
+  const impagas = React.useMemo(() => cuotasImpagas(cobrosAlumno), [cobrosAlumno]);
+  // La impaga más vieja (la misma que paga «Registrar pago») y, si no debe nada, una pagada.
+  const cobroItem = impagas[0] ?? cobrosAlumno[0] ?? null;
 
   const historialCobros = React.useMemo(
     () =>
@@ -126,7 +110,9 @@ export function useFichaFinanzas({
     [cobros, alumno.id],
   );
 
-  const [pagoRegistradoEnSesion, setPagoRegistradoEnSesion] = React.useState(false);
+  const [pagoRegistrado, setPagoRegistrado] = React.useState(false);
+  // Pagar una cuota no pone al día a quien debe otras.
+  const pagoRegistradoEnSesion = pagoRegistrado && impagas.length === 0;
   const [isRegistrandoPago, setIsRegistrandoPago] = React.useState(false);
   const [avisoPago, setAvisoPago] = React.useState<string | null>(null);
 
@@ -289,61 +275,75 @@ export function useFichaFinanzas({
   const [pagoAbierto, setPagoAbierto] = React.useState(false);
   const [errorPago, setErrorPago] = React.useState<string | null>(null);
 
+  // Qué se paga: la cuota impaga más vieja de cualquiera de sus actividades o, si no debe nada, la renovación.
+  const pagoVigente = React.useMemo(() => {
+    // Sin contrataciones activas se renueva la última vencida.
+    const ultimaVencida = contratacionesStudio
+      .filter((c) => c.alumno_id === alumno.id)
+      .sort((a, b) => b.fecha_fin.localeCompare(a.fecha_fin))
+      .slice(0, 1);
+    return elegirPagoFicha(
+      cobrosAlumno,
+      todasContratacionesAlumno.length > 0 ? todasContratacionesAlumno : ultimaVencida,
+      planesCobros,
+    );
+  }, [cobrosAlumno, todasContratacionesAlumno, contratacionesStudio, alumno.id, planesCobros]);
+  // Al confirmar queda fijo lo que el coach vio: el pago optimista, una relectura o un reintento no lo cambian
+  // por la cuota siguiente. Solo una renovación rechazada porque apareció una cuota impaga pasa a esa cuota.
+  const [pagoConfirmado, setPagoConfirmado] = React.useState<PagoFicha | null>(null);
+  const pagoFicha =
+    pagoConfirmado && (isRegistrandoPago || !errorPago || pagoConfirmado.tipo === "CUOTA" || pagoVigente?.tipo !== "CUOTA")
+      ? pagoConfirmado
+      : pagoVigente;
+  const enviandoPagoRef = React.useRef(false);
+
   const handleAbrirDialogoPago = () => {
     if (!puedeVerFinanzas) return;
     setErrorPago(null);
+    setPagoConfirmado(null);
     setPagoAbierto(true);
   };
 
-  const handleConfirmarRegistroPago = async ({ monto, medio, nota }: ValoresPago) => {
-    if (isRegistrandoPago) return;
+  const handleConfirmarRegistroPago = async ({ monto, medio, nota, fecha }: ValoresPago) => {
+    if (enviandoPagoRef.current || !puedeVerFinanzas || !pagoFicha) return;
+    enviandoPagoRef.current = true;
     setErrorPago(null);
     setIsRegistrandoPago(true);
+    setPagoConfirmado(pagoFicha);
     setAvisoPago(null);
     try {
-      if (onRegistrarRenovacion) {
+      if (pagoFicha.tipo === "CUOTA") {
+        const { cuota } = pagoFicha;
+        try {
+          await registrarPagoStore({
+            contratacionId: cuota.contratacionId,
+            cobroId: cuota.id,
+            monto,
+            montoLista: cuota.montoLista,
+            medioPago: medio,
+            notas: nota,
+            fechaPago: fecha,
+          });
+        } finally {
+          // Haya entrado o no (pudo pagarla otra persona), la ficha queda con lo que dice la base.
+          if (esUuid(alumno.id)) void releerCuotasAlumno(alumno.id).catch(() => null);
+        }
+      } else {
+        if (!onRegistrarRenovacion) throw new Error("No encontramos una cuota para pagar.");
         // La RPC renovar_contratacion crea la cuota, registra el pago y extiende, todo en una transacción.
-        await onRegistrarRenovacion({
-          contratacion,
-          monto,
-          medioPago: medio,
-        });
-      } else if (cobroItem) {
-        await registrarPagoStore({
-          contratacionId: cobroItem.contratacionId,
-          monto,
-          montoLista: cobroItem.montoLista,
-          medioPago: medio,
-          notas: nota,
-        });
+        await onRegistrarRenovacion({ contratacion: pagoFicha.contratacion, monto, medioPago: medio });
       }
 
-      setPagoRegistradoEnSesion(true);
-      setAvisoPago(`Registraste el pago de ${formatearDinero(monto)}.`);
+      setPagoRegistrado(true);
+      setAvisoPago(`Registraste el pago de ${formatearDinero(monto)}: cuota que vence el ${fechaCorta(pagoFicha.vence)}.`);
       setPagoAbierto(false);
-    } catch {
-      setErrorPago("No pudimos registrar el pago. Revisá tu conexión e intentá de nuevo.");
-    } finally {
-      setIsRegistrandoPago(false);
-    }
-  };
-
-  const handleRegistrarRenovacion = async () => {
-    if (!onRegistrarRenovacion) return;
-    setIsRenovando(true);
-    setErrorAccion(null);
-    try {
-      const monto = Number.parseFloat(renovMonto);
-      await onRegistrarRenovacion({
-        contratacion,
-        monto: Number.isFinite(monto) ? monto : 0,
-        medioPago: renovMedio,
-      });
-      setRenovMonto("");
     } catch (e) {
-      setErrorAccion(mensajeDeError(e, "No pudimos completar la acción. Intentá de nuevo.", "coach.ficha.accion"));
+      setErrorPago(
+        mensajeDeError(e, "No pudimos registrar el pago. Revisá tu conexión e intentá de nuevo.", "coach.ficha.registrar_pago"),
+      );
     } finally {
-      setIsRenovando(false);
+      enviandoPagoRef.current = false;
+      setIsRegistrandoPago(false);
     }
   };
 
@@ -393,7 +393,6 @@ export function useFichaFinanzas({
   return {
     contratacion,
     estadoCuenta,
-    proximaFechaAnclada,
     cobroItem,
     historialCobros,
     planesCobros,
@@ -419,14 +418,11 @@ export function useFichaFinanzas({
       error: errorPago,
       aviso: avisoPago,
       confirmar: handleConfirmarRegistroPago,
-    },
-    renovacion: {
-      medio: renovMedio,
-      setMedio: setRenovMedio,
-      monto: renovMonto,
-      setMonto: setRenovMonto,
-      guardando: isRenovando,
-      confirmar: handleRegistrarRenovacion,
+      /** Lo que paga la hoja abierta; `null` si todavía no hay ninguna cuota. */
+      actual: pagoFicha,
+      /** Lo que se pagaría ahora: después de un pago, ya es la cuota siguiente. */
+      siguiente: pagoVigente,
+      otrasImpagas: Math.max(0, impagas.length - 1),
     },
     extension: {
       fecha: extFecha,

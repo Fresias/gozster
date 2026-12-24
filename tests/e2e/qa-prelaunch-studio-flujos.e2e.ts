@@ -246,9 +246,14 @@ test.describe("@smoke QA pre-lanzamiento · Coach Studio (GOZS-813)", () => {
     await expect(page.locator("body")).not.toContainText(/extender vigencia/i);
 
     await expect(page.getByTestId("fecha-vencimiento")).toContainText("2026");
-    await page.getByTestId("renovacion-medio").selectOption("EFECTIVO");
-    await page.getByTestId("renovacion-monto").fill("15000");
+    // Un solo formulario de pago: «Contratación» abre la hoja «Registrar pago».
     await page.getByTestId("renovacion-confirmar").click();
+    const hoja = page.getByTestId("dialog-registrar-pago");
+    await expect(hoja.getByTestId("pago-cuota")).toContainText("10 dic 2026");
+    await hoja.getByTestId("btn-medio-efectivo").check({ force: true });
+    await hoja.getByTestId("input-monto-pago").fill("15000");
+    await hoja.getByTestId("btn-confirmar-pago").click();
+    await expect(hoja).toBeHidden({ timeout: 15_000 });
     await expect(page.getByTestId("fecha-vencimiento")).toContainText("2027", { timeout: 15_000 });
     expect(renovar).toEqual([
       {

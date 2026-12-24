@@ -279,7 +279,7 @@ export function IngresosPanel({
                 Planes y precios
               </StudioButton>
             ) : null}
-            {onRegistrarPago ? (
+            {!sinPermiso && onRegistrarPago ? (
               <StudioButton type="button" onClick={onRegistrarPago}>
                 Registrar pago
               </StudioButton>
