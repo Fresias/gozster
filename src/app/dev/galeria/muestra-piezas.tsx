@@ -6,7 +6,6 @@ import { ConfirmarDescarte, ConfirmacionStudio } from "@/components/coach/confir
 import { CuotaBadge } from "@/components/coach/cuota-badge";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import {
-  StudioAccordion,
   StudioButton,
   StudioIconButton,
   StudioInput,
@@ -21,6 +20,7 @@ import {
   StudioTabs,
   StudioToaster,
 } from "@/components/coach/glass";
+import { StudioAccordion } from "@/components/coach/glass/studio-accordion";
 import { StudioTabsSeccion } from "@/components/coach/glass/studio-tabs-seccion";
 import { PersonaFila } from "@/components/coach/persona-fila";
 import { AgendaDia, AgendaMesDia } from "@/components/ui/agenda";

@@ -15,7 +15,6 @@ import { Toaster, toast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PageHeader } from "@/components/ui/page-header";
 import { Toolbar, FilterBar, BulkActionsBar } from "@/components/ui/toolbar";
-import { Pagination } from "@/components/ui/pagination";
 import { Collapsible } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Pencil, Plus, X, MoreHorizontal } from "@/components/ui/icons";
@@ -23,8 +22,6 @@ import { Pencil, Plus, X, MoreHorizontal } from "@/components/ui/icons";
 export function MuestraFormularios() {
   const [q, setQ] = React.useState("ana");
   const [filtro, setFiltro] = React.useState("todos");
-  const [page, setPage] = React.useState(1);
-  const [size, setSize] = React.useState(20);
   const [confirma, setConfirma] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [sel, setSel] = React.useState(2);
@@ -162,15 +159,6 @@ export function MuestraFormularios() {
             Plan: Rutina online <button data-testid="dentro-memb">foco</button>
           </div>
         </Collapsible>
-        <Pagination
-          data-testid="pag"
-          page={page}
-          pageSize={size}
-          total={143}
-          onPageChange={setPage}
-          pageSizeOptions={[10, 20, 50]}
-          onPageSizeChange={setSize}
-        />
         <div style={{ padding: 16, display: "flex", gap: 8 }}>
           <Button
             data-testid="t-ok"

@@ -72,8 +72,8 @@ async function asignarEnModal(page: Page, plantillaId: string, nombrePlantilla: 
   await page.getByTestId("btn-continuar-confirmacion").click();
   await expect(page.getByTestId("seccion-confirmacion-asignacion")).toContainText(nombrePlantilla);
   await page.getByTestId("btn-confirmar-asignacion").click();
-  await expect(page.locator(".s-toasts")).toContainText(`Se asignó "${nombrePlantilla}" a ${nombreAlumno}`);
-  await expect(page.locator(".s-toasts")).not.toContainText("ya no existe");
+  await expect(page.getByTestId("studio-avisos")).toContainText(`Se asignó "${nombrePlantilla}" a ${nombreAlumno}`);
+  await expect(page.getByTestId("studio-avisos")).not.toContainText("ya no existe");
 }
 
 test.describe("GOZS-1381: plantillas genéricas asignables", () => {

@@ -10,6 +10,7 @@ import {
   tokenMovimiento,
   type MedidaMovimiento,
 } from "./helpers/studio-v3";
+import { esWebKit } from "@/lib/transicion-soporte";
 import { VIDRIO } from "./helpers/vidrio";
 
 /**
@@ -144,16 +145,21 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     // GOZS-1567 (ADR-007 T10d): entre secciones cliente (Rutinas → Agenda) el cambio ya no anima; la
     // transición de sección se mide en un cambio por el router de Next (Ranking).
     const { animaciones, lado, cab } = await cambiarDeSeccion(page, "/studio/ranking-funcional");
-    const sale = animaciones.find((a) => a.pseudo.startsWith("::view-transition-old(") && a.nombre === "s-vt-sale-y");
-    const entra = animaciones.find((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y");
-    expect(sale, "animación de salida de la página").toBeDefined();
-    expect(entra, "animación de entrada de la página").toBeDefined();
-    expect(sale!.duracion).toBeCloseTo(150, 1);
-    expect(sale!.retardo).toBe(0);
-    expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
-    expect(entra!.duracion).toBeCloseTo(450, 1);
-    expect(entra!.retardo).toBeCloseTo(150, 1);
-    expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
+    if (esWebKit(await page.evaluate(() => navigator.userAgent))) {
+      // `tablet` se presenta como iPad: en WebKit Studio cambia de sección sin animar (GOZS-1384).
+      expect(animaciones).toEqual([]);
+    } else {
+      const sale = animaciones.find((a) => a.pseudo.startsWith("::view-transition-old(") && a.nombre === "s-vt-sale-y");
+      const entra = animaciones.find((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y");
+      expect(sale, "animación de salida de la página").toBeDefined();
+      expect(entra, "animación de entrada de la página").toBeDefined();
+      expect(sale!.duracion).toBeCloseTo(150, 1);
+      expect(sale!.retardo).toBe(0);
+      expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
+      expect(entra!.duracion).toBeCloseTo(450, 1);
+      expect(entra!.retardo).toBeCloseTo(150, 1);
+      expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
+    }
     // La barra lateral y el encabezado ni se mueven ni se funden en ningún cuadro.
     expect(lado.length).toBeGreaterThan(5);
     for (const c of lado) {
@@ -185,7 +191,8 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     // Una de ::view-transition* que sigue corriendo se cuenta: se congela una transición en curso.
     await page.evaluate(() => document.getAnimations().forEach((a) => a.cancel()));
     const enCurso = await page.evaluate(async () => {
-      const t = (document as Document & { startViewTransition: (f: () => void) => { ready: Promise<void> } }).startViewTransition(() => {
+      // La del navegador: con identidad de iPad (`tablet`) Studio tapa la del documento para no animar.
+      const t = Document.prototype.startViewTransition.call(document, () => {
         // El documento no se captura en Studio (view-transition-name: none): se captura un nombre propio.
         document.body.style.viewTransitionName = "prueba-d7";
         document.body.dataset.vt = "1";
