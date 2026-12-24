@@ -137,6 +137,99 @@ export function formatearReporteError(resultado) {
   return lines.join("\n");
 }
 
+const OCULTO = "[oculto]";
+/** Marca interna de una sola posición: evita que una pasada vuelva a procesar el texto ya reemplazado. */
+const MARCA = "\u0000";
+
+/**
+ * Regex que encuentra `valor` aunque cada carácter venga literal, escapado (JSON) o codificado en la URL.
+ * Las repeticiones están acotadas para que una salida larga del CLI no cuelgue el check.
+ */
+function regexDeSecreto(valor) {
+  const patron = [...valor].map((c) => {
+    // `\u{…}` para todos: un patrón inválido lanzaría un error que imprime el propio secreto.
+    const literal = `\\u{${c.codePointAt(0).toString(16)}}`;
+    const hex = [...Buffer.from(c, "utf8")].map((b) => `%(?:25){0,4}${porHex(b, 2)}`).join("");
+    const unicode = c.split("").map((u) => `\\\\{1,8}u${porHex(u.charCodeAt(0), 4)}`).join("");
+    const formas = [/[\p{L}\p{N}]/u.test(c) ? literal : `\\\\{0,8}${literal}`, hex, unicode];
+    if (c === " ") formas.push("\\+");
+    return `(?:${formas.join("|")})`;
+  });
+  return new RegExp(patron.join(""), "gu");
+}
+
+/** Dígitos hexadecimales en mayúscula o minúscula, sin volver insensible al resto del patrón. */
+function porHex(numero, largo) {
+  return numero
+    .toString(16)
+    .padStart(largo, "0")
+    .replace(/[a-f]/g, (d) => `[${d}${d.toUpperCase()}]`);
+}
+
+/** Contraseñas que viajan en `--remote`, `--password` o el entorno, tal como vienen y decodificadas. */
+function listarContrasenas({ remote, password }) {
+  const sinEsquema = remote.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  // Las dos lecturas difieren si la contraseña trae `/`, `?` o `#` sin codificar.
+  const candidatas = [sinEsquema.split(/[/?#]/)[0], sinEsquema].map(
+    (texto) => /^[^:@/?#]*:(.*)@/s.exec(texto)?.[1]
+  );
+  for (const [, valor] of remote.matchAll(/(?:^|[\s?&])(?:ssl)?password=([^&\s]*)/gi)) {
+    candidatas.push(valor);
+  }
+  candidatas.push(password, process.env.SUPABASE_DB_PASSWORD, process.env.SUPABASE_ACCESS_TOKEN);
+
+  const valores = new Set();
+  for (const candidata of candidatas) {
+    const valor = candidata?.trim();
+    if (!valor) continue;
+    valores.add(valor);
+    try {
+      valores.add(decodeURIComponent(valor));
+    } catch {
+      // `%` suelto: no es una codificación válida, alcanza con el valor tal como vino.
+    }
+  }
+  return [...valores].sort((a, b) => b.length - a.length);
+}
+
+/** Quita de `texto` la URL de conexión y las contraseñas; conserva el resto del motivo. */
+function ocultarCredenciales(texto, opts) {
+  const remote = opts.remote.trim();
+  // Un ref de proyecto no es secreto; cualquier otra forma de `--remote` puede llevar credenciales.
+  const secretos = /^[\w.-]*$/.test(remote) ? [] : [remote];
+  secretos.push(...listarContrasenas({ ...opts, remote }));
+
+  return secretos
+    .reduce((acc, secreto) => acc.replace(regexDeSecreto(secreto), MARCA), texto)
+    .replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, MARCA)
+    .replace(/[a-z][a-z0-9+.-]{0,30}:\/\/[^\s"'`/]*@[^\s"'`]*/gi, MARCA)
+    .replace(/(?<![^\s"'`])[^\s"'`]*\u0000(?:@|%(?:25){0,4}40)[^\s"'`]*/g, MARCA)
+    // Go cita el tramo inválido de la URL, que puede ser un fragmento de la contraseña.
+    .replace(/(invalid (?:URL escape|port) )\\{0,8}"(?:\\.|[^"\\\n])*"/g, `$1${MARCA}`)
+    .replaceAll(MARCA, OCULTO);
+}
+
+/**
+ * Error publicable de una falla del CLI. El `message` original incluye los argumentos;
+ * tampoco se adjunta como `cause`, porque los conserva en `spawnargs`.
+ */
+function sanearErrorCli(err, opts) {
+  const estado = [
+    err?.code,
+    typeof err?.status === "number" ? `código ${err.status}` : null,
+    err?.signal ? `señal ${err.signal}` : null,
+  ].filter(Boolean);
+  const terminoConFalla = typeof err?.status === "number" || Boolean(err?.signal);
+  if (!terminoConFalla) {
+    return new Error(ocultarCredenciales(String(err?.message ?? err), opts));
+  }
+  const motivo =
+    String(err.stderr ?? "").trim() || String(err.stdout ?? "").trim() || "el CLI no informó el motivo.";
+  return new Error(
+    `Command failed: supabase migration list (${estado.join(", ")})\n${ocultarCredenciales(motivo, opts)}`
+  );
+}
+
 function parseArgs(argv) {
   const opts = {
     inputFile: "",
@@ -208,9 +301,16 @@ export function ejecutarCheckMigraciones(argv = process.argv.slice(2), deps = {}
     throw new Error(`No se encontraron migraciones .sql en ${opts.migrationsDir}`);
   }
 
-  const rawOutput = opts.inputFile
-    ? readFileSync(opts.inputFile, "utf8")
-    : (deps.obtenerSalida ?? obtenerSalidaSupabaseCli)(opts);
+  let rawOutput;
+  if (opts.inputFile) {
+    rawOutput = readFileSync(opts.inputFile, "utf8");
+  } else {
+    try {
+      rawOutput = (deps.obtenerSalida ?? obtenerSalidaSupabaseCli)(opts);
+    } catch (err) {
+      throw sanearErrorCli(err, opts);
+    }
+  }
 
   const registrosRemotos = parsearSalidaMigrationList(rawOutput);
   const resultado = evaluarParidadMigraciones({ locales, registrosRemotos });
