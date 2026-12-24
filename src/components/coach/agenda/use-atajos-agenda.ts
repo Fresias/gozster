@@ -9,9 +9,13 @@ interface AtajosAgenda extends Pick<Agenda, "setVista" | "irAHoy" | "navegarFech
   anotarAbierto: boolean;
   cancelDialogAbierto: boolean;
   editDialogAbierto: boolean;
+  hojaDetalleAbierta: boolean;
 }
 
-/** T, D, S, M y flechas en toda la página, salvo escribiendo o con un diálogo abierto. */
+/** Menús y ventanas del armazón (cuenta, avisos, «Más»), que la Agenda no maneja. */
+const CAPA_ABIERTA = 'dialog[open], [role="menu"]:not([hidden])';
+
+/** T, D, S, M y flechas en toda la página, salvo escribiendo o con una ventana o un menú abierto. */
 export function useAtajosAgenda({
   setVista,
   irAHoy,
@@ -20,12 +24,16 @@ export function useAtajosAgenda({
   anotarAbierto,
   cancelDialogAbierto,
   editDialogAbierto,
+  hojaDetalleAbierta,
 }: AtajosAgenda) {
   // Atajos de teclado (Sección 4). GOZS-1581: solo con la Agenda a la vista (oculta sigue montada).
   const estaVisible = useEstaVisible();
+  const ventanaAbierta =
+    crearAbierto || anotarAbierto || cancelDialogAbierto || editDialogAbierto || hojaDetalleAbierta;
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!estaVisible()) return;
+      // `defaultPrevented`: la tecla ya la usó otro control (las flechas en Día/Semana/Mes).
+      if (ventanaAbierta || e.defaultPrevented || !estaVisible()) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -36,14 +44,7 @@ export function useAtajosAgenda({
       ) {
         return;
       }
-      if (
-        crearAbierto ||
-        anotarAbierto ||
-        cancelDialogAbierto ||
-        editDialogAbierto
-      ) {
-        return;
-      }
+      if (typeof document !== "undefined" && document.querySelector?.(CAPA_ABIERTA)) return;
 
       const key = e.key.toUpperCase();
       if (key === "T") {
@@ -69,5 +70,5 @@ export function useAtajosAgenda({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [estaVisible, irAHoy, navegarFecha, setVista, cancelDialogAbierto, editDialogAbierto]);
+  }, [estaVisible, irAHoy, navegarFecha, setVista, ventanaAbierta]);
 }

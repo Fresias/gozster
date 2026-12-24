@@ -12,6 +12,7 @@ import { DetalleClase, type AccionesDetalleClase } from "./detalle-clase";
 import { parseHoraMinutoLocal } from "./fechas-agenda";
 import { HuecoAgenda } from "./hueco-agenda";
 import { LeyendaActividades } from "./leyenda-actividades";
+import { LineaAhora } from "./linea-ahora";
 import { NavegacionAgenda } from "./navegacion-agenda";
 import type { Agenda } from "./use-agenda";
 import type { GrillaHoraria } from "./use-grilla-horaria";
@@ -29,7 +30,7 @@ export function VistaSemana({ agenda, grilla, detalle, abrirDialogoEditar }: Vis
   const {
     vista,
     hoy,
-    ahoraMs,
+    ahoraFijoMs,
     dia,
     setDia,
     diasSemana,
@@ -43,7 +44,7 @@ export function VistaSemana({ agenda, grilla, detalle, abrirDialogoEditar }: Vis
     cerrarDetalle,
     sheetDetalleAbierto,
   } = agenda;
-  const { slots, totalAlturaGrid, calcularTop, toggleGap, mostrarLineaAhora, topAhora, textoLeyenda } = grilla;
+  const { slots, totalAlturaGrid, calcularTop, toggleGap, textoLeyenda } = grilla;
   const navegacion = <NavegacionAgenda vista={vista} navegarFecha={navegarFecha} irAHoy={irAHoy} />;
 
   const solapesSemanaPorDia = React.useMemo(() => {
@@ -80,6 +81,7 @@ export function VistaSemana({ agenda, grilla, detalle, abrirDialogoEditar }: Vis
                     hoy={esHoy}
                     seleccionado={esSeleccionado}
                     feriado={Boolean(feriado)}
+                    title={feriado?.nombre}
                     onClick={() => setDia(d.clave)}
                     className={`flex h-14 flex-col items-center justify-center gap-1 border-r border-border p-2 text-center last:border-r-0 ${
                       esSeleccionado && !esHoy ? "bg-muted" : ""
@@ -150,16 +152,7 @@ export function VistaSemana({ agenda, grilla, detalle, abrirDialogoEditar }: Vis
                   return (
                     <div key={`layer-${d.clave}`} className="relative h-full">
                       {/* Línea de "ahora": solo en columna de hoy */}
-                      {esHoy && mostrarLineaAhora && (
-                        <div
-                          className="absolute left-0 right-0 z-20 pointer-events-none"
-                          style={{ top: `${topAhora}px` }}
-                        >
-                          <div className="relative w-full h-0.5 bg-primary">
-                            <div className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-primary" />
-                          </div>
-                        </div>
-                      )}
+                      <LineaAhora esHoy={esHoy} grilla={grilla} ahoraFijoMs={ahoraFijoMs} />
 
                       {/* Bloques de clases del día */}
                       {clasesDia.map((c) => {
@@ -174,7 +167,7 @@ export function VistaSemana({ agenda, grilla, detalle, abrirDialogoEditar }: Vis
                             clase={c}
                             ocupados={ocupacion(c.id)}
                             activa={seleccionada?.id === c.id}
-                            ahoraMs={ahoraMs}
+                            ahoraMs={ahoraFijoMs}
                             solape={solape}
                             vista="semana"
                             top={topPx}
