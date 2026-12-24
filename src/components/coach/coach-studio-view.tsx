@@ -45,7 +45,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { esAlumno } from "@/lib/es-alumno";
 import { StudioButton, StudioInput } from "@/components/coach/glass";
-import { contarCuotasVencidas, contarCuotasVencidasDataset, useCobrosStore } from "@/store/use-cobros-store";
+import { contarCuotasVencidasDataset, useCobrosStore } from "@/store/use-cobros-store";
 import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import {
   claveKpisNegocio,
@@ -59,7 +59,7 @@ import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { estaDeBaja } from "@/lib/baja-alumno";
 
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
-import type { FiltroDirectorio, SemillaDirectorio } from "@/services/vista-alumnos-service";
+import { FILTRO_INICIAL_DIRECTORIO, type FiltroDirectorio, type SemillaDirectorio } from "@/services/vista-alumnos-service";
 import { claveConteoAlumnos, claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil } from "@/types/database.types";
@@ -430,14 +430,13 @@ function CoachStudioViewContenido({
 
   // GOZS-1423: «cuotas en mora» de Inicio sale de las mismas cuotas que el directorio: el dataset del
   // layout hasta que el store lo hidrata, y el store (con las mutaciones de la sesión) desde ahí.
-  const cuotasFrescas = useCobrosStore((s) => s.cuotasFrescas);
   const cuotasEnMoraInicio = React.useMemo(() => {
     if (hasInitialData && !useHydratedStore && Array.isArray(initialDataset!.cobros)) {
       return contarCuotasVencidasDataset(initialDataset!.cobros, hoyIsoAr);
     }
-    if (cuotasFrescas) return contarCuotasVencidas(cobrosInicio, hoyIsoAr);
+    // Con las cuotas en el store, la tarjeta las cuenta ella.
     return undefined;
-  }, [hasInitialData, useHydratedStore, initialDataset, cuotasFrescas, cobrosInicio, hoyIsoAr]);
+  }, [hasInitialData, useHydratedStore, initialDataset, hoyIsoAr]);
 
   const estadosAlumnoLive = hasInitialData
     ? (useHydratedStore ? store.estadosAlumno : initialDataset!.estadosAlumno)
@@ -559,7 +558,7 @@ function CoachStudioViewContenido({
 
   // GOZS-1389: en modo real los KPIs salen del último valor conocido de la sesión (o null mientras no
   // hay dato): nunca un 0 inicial que se confunda con el cero real. Sin modo real, estructura vacía.
-  // GOZS-1560 (decisión de Gabriel): del día 1 del mes a HOY, igual que Dashboard, Ingresos y Cobros.
+  // El mes en curso entero (decisión de Gabriel, 2026-12-24), igual que Dashboard, Ingresos y Cobros.
   // La clave lleva las fechas reales del pedido: las cuatro pantallas comparten la entrada.
   const periodoMes = calcularPeriodoMesEnCurso();
   const claveKpis = claveKpisNegocio(activeUserId, activeRole, periodoKpis(periodoMes.p_desde, periodoMes.p_hasta));
@@ -585,12 +584,6 @@ function CoachStudioViewContenido({
   const kpisVivos = kpisCache ?? kpisDesdeSync;
   const kpisSinModoReal = React.useMemo(() => crearKpisNegocioVacios(activeRole), [activeRole]);
   const kpis: KpisNegocio | null = isLiveInicio ? kpisVivos : kpisSinModoReal;
-  const alumnosSinEntrenarInicio = React.useMemo(() => {
-    const ids = kpis?.sin_entrenar_7d_ids ?? [];
-    return alumnos
-      .filter((a) => ids.includes(a.id))
-      .map((a) => ({ id: a.id, nombreCompleto: a.nombre_completo || "Alumno", ultimoEntreno: a.ultimo_entreno_at }));
-  }, [kpis?.sin_entrenar_7d_ids, alumnos]);
   const [kpisError, setKpisError] = React.useState(false);
   // Al volver a Inicio se parte de la última lectura de esta pestaña; en una recarga, del bloque
   // `dolor_activo` del snapshot (GOZS-1560); vacío solo si no hay ninguno de los dos.
@@ -757,26 +750,6 @@ function CoachStudioViewContenido({
   };
 
 
-  // Retention metrics (calculadas en vivo o para dataset demo)
-  const metricas = {
-        cantActivas: alumnos.filter(
-          (a) => a.estado_membresia === "ACTIVA",
-        ).length,
-        cantSinPlanEntrenamiento: alumnos.filter(
-          (a) => a.estado_membresia === "ACTIVA" && !planActivoDe(a),
-        ).length,
-        cantClientesPerdidosMes: alumnos.filter(
-          (a) => a.estado_membresia === "INACTIVA",
-        ).length,
-      };
-
-  const alumnosSinPlan = alumnos.filter((a) => {
-    if (!esAlumno(a)) return false;
-    const isActiva = a.estado_membresia === "ACTIVA";
-    if (!isActiva) return false;
-    return !planActivoDe(a);
-  });
-
   const alumnosActivosFiltrados = alumnos.filter((a) => {
     if (estaDeBaja(a)) return false;
     const planActivo =
@@ -873,6 +846,37 @@ function CoachStudioViewContenido({
   const filteredAlumnos: Perfil[] = directorioEnBase
     ? (paymentFilter === "PENDIENTE" ? filasPorVencer(filasBase) : filasBase).map((f) => alumnoPorId.get(f.id) ?? (f as Perfil))
     : alumnosActivosFiltrados;
+  // Inicio cuenta a todos los alumnos, no a los 50 de la primera página: los totales salen de los contadores
+  // y los ids que ya trae `sync_studio`; las listas se completan cuando el coach lo pide (ADR-007).
+  const claveInicial = claveVistaAlumnos(usuarioDirectorio, FILTRO_INICIAL_DIRECTORIO);
+  const listaInicialGuardada = useVistaAlumnos((s) => (claveInicial ? s.porClave[claveInicial] : undefined));
+  const conteoInicialGuardado = useVistaAlumnos((s) => s.conteos[claveConteoAlumnos(usuarioDirectorio, FILTRO_INICIAL_DIRECTORIO)]);
+  const listaInicial = directorioEnBase ? listaInicialGuardada ?? semillaVigente?.pagina : undefined;
+  const conteoInicial = conteoInicialGuardado ?? semillaVigente?.conteo;
+  const faltanAlumnos = Boolean(listaInicial?.siguiente);
+  const personas = React.useMemo<Perfil[]>(
+    () => [...alumnos, ...(listaInicial?.filas ?? []).filter((f) => !alumnoPorId.has(f.id))],
+    [alumnos, alumnoPorId, listaInicial?.filas],
+  );
+  const [revisandoTodos, setRevisandoTodos] = React.useState(false);
+  const revisarTodos = async () => {
+    setRevisandoTodos(true);
+    try {
+      const cliente = await obtenerClienteNavegador();
+      const leer = useVistaAlumnos.getState;
+      // Corta al llegar al final o si una página no avanza (error u otro pedido en curso).
+      for (let previo: unknown; ; ) {
+        const siguiente = leer().porClave[claveInicial!]?.siguiente;
+        if (!siguiente || siguiente === previo) break;
+        previo = siguiente;
+        await leer().cargarMas(cliente, usuarioDirectorio, FILTRO_INICIAL_DIRECTORIO);
+      }
+    } finally {
+      setRevisandoTodos(false);
+    }
+  };
+  const alumnosSinPlan = personas.filter((a) => esAlumno(a) && a.estado_membresia === "ACTIVA" && !planActivoDe(a));
+  const sinEntrenarInicio = personas.filter((a) => kpis?.sin_entrenar_7d_ids?.includes(a.id));
   const conteoDirectorio = directorioEnBase ? conteoGuardado ?? semillaVigente?.conteo ?? null : null;
   // GOZS-1665: al señalar una fila se piden juntas las filas cargadas (1 pedido por tabla, no por alumno).
   const adelantarFila = (id: string) => adelantarFichaAlumno(id, Date.now(), filteredAlumnos.map((a) => a.id));
@@ -914,7 +918,7 @@ function CoachStudioViewContenido({
   const hayFiltros = paymentFilter !== "ALL" || sinEntrenarFilter || Boolean(filterQuery.trim());
 
   const selectedAlumno = idAlumnoUrl
-    ? alumnos.find((a) => a.id === idAlumnoUrl) ??
+    ? personas.find((a) => a.id === idAlumnoUrl) ??
       store.alumnos.find((a) => a.id === idAlumnoUrl) ??
       (listaDirectorio?.filas.find((a) => a.id === idAlumnoUrl) as Perfil | undefined) ??
       null
@@ -928,10 +932,10 @@ function CoachStudioViewContenido({
   );
   const chatAlumno = React.useMemo(() => {
     if (chatAlumnoId) {
-      return alumnos.find((a) => a.id === chatAlumnoId) ?? null;
+      return personas.find((a) => a.id === chatAlumnoId) ?? null;
     }
     return null;
-  }, [chatAlumnoId, alumnos]);
+  }, [chatAlumnoId, personas]);
   const activePlan = React.useMemo(() => {
     if (!selectedAlumno) return null;
     return (
@@ -1095,7 +1099,7 @@ function CoachStudioViewContenido({
     menuAbiertoId: openMenuAlumnoIdProp,
   };
 
-  const alumnosVencidos = alumnos.filter((a) => !estaDeBaja(a) && puedeVerFinanzasDe(a) && esCuotaVencida(a));
+  const alumnosVencidos = personas.filter((a) => !estaDeBaja(a) && puedeVerFinanzasDe(a) && esCuotaVencida(a));
   const cuotasParaRevisar: CuotaPendiente[] = alumnosVencidos.map((a) => {
     // El monto y la fecha exacta están solo si las cuotas ya se leyeron (Cobros); si no, la fecha del perfil.
     const cuota = cobrosInicio.find((c) => c.alumnoId === a.id && c.estado === "VENCIDO");
@@ -1146,7 +1150,7 @@ function CoachStudioViewContenido({
               <span className="tabular-nums">
                 <span className="sm:hidden">{fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")}</span>
                 <span className="hidden sm:inline">{fechaSaludo}</span>
-                {` · ${conteoClasesHoy ?? "—"} ${conteoClasesHoy === 1 ? "clase" : "clases"} hoy · ${totalParaRevisar ?? "—"} ${
+                {` · ${conteoClasesHoy ?? "—"} ${conteoClasesHoy === 1 ? "clase" : "clases"} hoy · ${totalParaRevisar ?? "—"}${faltanAlumnos && totalParaRevisar !== null ? "+" : ""} ${
                   totalParaRevisar === 1 ? "pendiente" : "pendientes"
                 }`}
                 <span className="hidden sm:inline"> para revisar</span>
@@ -1177,15 +1181,19 @@ function CoachStudioViewContenido({
               error={kpisError}
               onRetry={actualizarKpis}
               puedeVer={puedeVerMontos(activeRole, accesoFinanciero)}
+              veCuotas={veFinanzas}
               rol={activeRole}
               periodo={tipoPeriodo}
-              totalAlumnos={alumnos.length}
-              alumnosAlDia={isLiveInicio ? alumnos.filter((a) => puedeVerFinanzasDe(a) && esCuotaAlDia(a)).length : undefined}
-              sinEntrenarNombres={alumnosSinEntrenarInicio.map((a) => a.nombreCompleto)}
-              sinEntrenarAlDia={
-                alumnos.filter((a) => alumnosSinEntrenarInicio.some((x) => x.id === a.id) && puedeVerFinanzasDe(a) && esCuotaAlDia(a)).length
+              totalAlumnos={(faltanAlumnos && conteoInicial?.todos) || personas.length}
+              alumnosAlDia={
+                isLiveInicio
+                  ? (faltanAlumnos ? conteoInicial?.al_dia : undefined) ?? (veFinanzas ? personas.filter(esCuotaAlDia).length : 0)
+                  : undefined
               }
-              sinRutina={metricas.cantSinPlanEntrenamiento}
+              sinEntrenarNombres={sinEntrenarInicio.map((a) => a.nombre_completo)}
+              sinEntrenarAlDia={veFinanzas && !faltanAlumnos ? sinEntrenarInicio.filter(esCuotaAlDia).length : undefined}
+              sinRutina={(faltanAlumnos ? conteoInicial?.sin_rutina : undefined) ?? alumnosSinPlan.length}
+              sinRutinaParcial={faltanAlumnos && conteoInicial?.sin_rutina === undefined}
               cuotasEnMora={cuotasEnMoraInicio}
               onAsignarClick={() => setIsAssignModalOpen(true)}
               onIngresosClick={() => {
@@ -1208,11 +1216,26 @@ function CoachStudioViewContenido({
                 sinEntrenar={
                   isLiveInicio && kpis === null
                     ? null
-                    : alumnosSinEntrenarInicio.map((a) => ({
+                    : sinEntrenarInicio.map((a) => ({
                         alumnoId: a.id,
-                        alumnoNombre: a.nombreCompleto,
-                        ultimoEntreno: a.ultimoEntreno,
+                        alumnoNombre: a.nombre_completo || "Alumno",
+                        ultimoEntreno: a.ultimo_entreno_at,
                       }))
+                }
+                parcial={
+                  faltanAlumnos
+                    ? {
+                        revisados: listaInicial!.filas.length,
+                        total: conteoInicial?.todos,
+                        totales: {
+                          ...(veFinanzas && conteoInicial?.debe !== undefined && { cuota: conteoInicial.debe }),
+                          ...(conteoInicial?.sin_rutina !== undefined && { sin_rutina: conteoInicial.sin_rutina }),
+                          ...(kpis && { sin_entrenar: kpis.sin_entrenar_7d_ids.length }),
+                        },
+                        cargando: revisandoTodos,
+                        onRevisarTodos: revisarTodos,
+                      }
+                    : null
                 }
                 veCuotas={veFinanzas}
                 isLiveMode={isLiveInicio}
@@ -1221,7 +1244,7 @@ function CoachStudioViewContenido({
                   pedirCobroDeAlumno(id);
                   navegar("/studio/cobros");
                 }}
-                onAsignarRutina={(id) => setAssignRoutineTarget(alumnos.find((a) => a.id === id) ?? null)}
+                onAsignarRutina={(id) => setAssignRoutineTarget(personas.find((a) => a.id === id) ?? null)}
                 onEscribirle={openChatForAlumno}
                 onTotalChange={setTotalParaRevisar}
               />

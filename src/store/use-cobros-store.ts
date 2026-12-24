@@ -64,6 +64,8 @@ export interface CobroItem {
   alumnoNombre: string;
   alumnoEmail: string;
   alumnoTelefono: string | null;
+  /** false: la membresía no está activa y su deuda va aparte de los totales. Sin dato, cuenta como activo. */
+  alumnoActivo?: boolean;
   contratacionId: string;
   planId?: string;
   servicioNombre: string;
@@ -208,7 +210,7 @@ export function mapearPlanesMembresia(planes: PlanMembresia[]): PlanMembresiaCon
   }));
 }
 
-type PerfilCobro = Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">;
+type PerfilCobro = Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono"> & Partial<Pick<Perfil, "estado_membresia">>;
 
 /**
  * OPT-12: suma al store de Studio las contrataciones y actividades leídas por Cobros (por id), sin
@@ -238,7 +240,7 @@ function fusionarEnStudio(contrataciones: Contratacion[], alumnoActividades: Cob
 
 export function mapearCobrosDataset(
   dataset: CobrosSupabaseDataset,
-  perfiles: Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">> = [],
+  perfiles: PerfilCobro[] = [],
 ): {
   cobros: CobroItem[];
   planes: PlanMembresiaConVigencia[];
@@ -316,6 +318,7 @@ export function mapearCobrosDataset(
       alumnoNombre: perfil?.nombre_completo ?? "Alumno",
       alumnoEmail: perfil?.email ?? "",
       alumnoTelefono: perfil?.telefono ?? null,
+      ...(perfil?.estado_membresia ? { alumnoActivo: perfil.estado_membresia === "ACTIVA" } : null),
       contratacionId: c.contratacion_id,
       planId: contratacion?.plan_membresia_id ?? plan?.id,
       servicioNombre,

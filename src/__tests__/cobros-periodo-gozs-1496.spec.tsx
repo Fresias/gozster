@@ -90,7 +90,7 @@ describe("GOZS-1496: selector de período en Cobros", () => {
     const html = renderToStaticMarkup(<CobrosPanel />);
     expect(html).toContain('data-testid="selector-periodo"');
     expect(html.indexOf('data-testid="selector-periodo"')).toBeLessThan(html.indexOf('data-testid="cobros-kpis"'));
-    for (const etiqueta of ["Semana", "Mes", "Trimestre"]) expect(html).toContain(`>${etiqueta}<`);
+    for (const etiqueta of ["Semana", "Mes", "Últimos 3 meses"]) expect(html).toContain(`>${etiqueta}<`);
     expect(html).toMatch(/aria-selected="true"[^>]*>(?:<[^>]+>)*Mes</);
   });
 
@@ -108,12 +108,18 @@ describe("GOZS-1496: selector de período en Cobros", () => {
     expect(html).not.toContain("$15.000");
   });
 
-  it("la tasa de cobro no cambia con el período (se calcula sobre el mes)", () => {
+  it("la tasa de cobro es del período elegido: lo cobrado en él sobre eso más lo impago hasta su fin", () => {
     const tasa = (html: string) => html.match(/data-testid="kpi-tasa-cobranza"[^>]*>(?:<[^>]+>)*([^<]+)/)?.[1]?.trim();
     const mes = renderToStaticMarkup(<CobrosPanel />);
     const trimestre = renderToStaticMarkup(<CobrosPanel initialPeriodo="trimestre" />);
     expect(tasa(mes)).toMatch(/^\d+(,\d)? %$/);
-    expect(tasa(trimestre)).toBe(tasa(mes));
+    const pesos = (id: string) => {
+      const cifra = trimestre.split(`data-testid="${id}"`)[1]!.match(/\$([\d.]+)/)![1]!;
+      return Number(cifra.split(".").join(""));
+    };
+    const [c, p, v] = [pesos("kpi-ingresos-mes"), pesos("kpi-cobranza-pendiente"), pesos("kpi-vencido")];
+    expect(c).toBe(15_000);
+    expect(tasa(trimestre)).toBe(`${Math.round((c / (c + p + v)) * 100)} %`);
   });
 
   it("GIVEN elijo 'Semana' THEN el Cobrado refleja solo la semana en curso", () => {

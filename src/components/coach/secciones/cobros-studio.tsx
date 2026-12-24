@@ -138,7 +138,7 @@ export async function cargarDatosCobros(
   vigilarCambiosDeKpis();
   const periodoPagos = periodoPagosCobros();
   const errores: string[] = [];
-  // OPT-11 (b4): la RPC sin rango usa el mes en curso (día 1 a hoy), igual que Inicio, Dashboard e
+  // OPT-11 (b4): la RPC sin rango usa el mes en curso entero, igual que Inicio, Dashboard e
   // Ingresos; la lectura se siembra con esa misma clave para que entrar ahí no la repita.
   const claveKpis = claveKpisMesEnCurso(userId, userRole);
   // OPT-12: el gráfico anual y los totales de semana/trimestre salen de un agregado del servidor, en el

@@ -126,6 +126,7 @@ import {
 } from "@/lib/catalogo-ejercicios-cache";
 import { StudioLocalFirstProvider } from "@/components/coach/studio-local-first-provider";
 import { ConDatosStudio, useDatosStudio, useDatosStudioSinSuspender } from "@/components/coach/studio-datos";
+import { rangoPeriodo } from "@/lib/kpis-negocio";
 import { resetearHidratacionStudio } from "@/lib/studio-hidratacion";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import {
@@ -340,6 +341,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
               clases_hoy: null,
               estancados: null,
               kpis_mes: null,
+              kpis_rango: rangoPeriodo("mes"),
             },
           },
         },

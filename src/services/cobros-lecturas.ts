@@ -9,6 +9,7 @@ import type {
   Contratacion,
   Database,
   Pago,
+  Perfil,
   PlanMembresia,
 } from "@/types/database.types";
 
@@ -216,11 +217,11 @@ export async function fetchPagosDeContrataciones(
 export async function fetchPerfilesPorIds(
   client: SupabaseClient<Database>,
   ids: string[],
-): Promise<Array<{ id: string; nombre_completo: string; email: string | null; telefono: string | null }>> {
+): Promise<Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono" | "estado_membresia">>> {
   return porLotes(
     unicos(ids),
     IDS_POR_LOTE,
-    (lote) => client.from("perfiles").select("id, nombre_completo, email, telefono").in("id", lote),
+    (lote) => client.from("perfiles").select("id, nombre_completo, email, telefono, estado_membresia").in("id", lote),
     "los perfiles de alumnos",
   );
 }

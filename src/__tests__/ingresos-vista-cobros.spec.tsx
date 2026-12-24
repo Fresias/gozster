@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { IngresosPanel, type IngresosPanelProps } from "@/components/coach/ingresos-panel";
 import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
-import { cobradoPorActividad, repartirPorActividad, trimestreDe } from "@/lib/ingresos-vista";
+import { cobradoPorActividad, repartirPorActividad } from "@/lib/ingresos-vista";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import type { CobroItem } from "@/store/use-cobros-store";
 
@@ -43,12 +43,12 @@ const cuota = (id: string, c: Partial<CobroItem>): CobroItem =>
     estado: "PENDIENTE",
     ...c,
   }) as CobroItem;
-/** Suman exactamente lo impago de los KPIs. */
+/** Suman exactamente lo impago de los KPIs; `f1` vence después de fin de mes y no cuenta. */
 const CUOTAS = [
   cuota("v1", { monto: 50_000 }),
   cuota("v2", { monto: 70_000, actividad: "RUTINAS", servicioNombre: "Rutina online", fechaVencimiento: "2026-12-16" }),
   cuota("h1", { monto: 75_000, fechaVencimiento: HOY }),
-  cuota("f1", { monto: 40_000, fechaVencimiento: "2026-12-26" }),
+  cuota("f1", { monto: 40_000, fechaVencimiento: "2027-01-05" }),
   cuota("p1", { monto: 25_000, estado: "PAGADO" }),
 ];
 const pintar = (props: Partial<IngresosPanelProps> = {}) =>
@@ -132,9 +132,7 @@ describe("Ingresos · reparto por actividad", () => {
 });
 
 describe("Ingresos · período", () => {
-  it("el trimestre suma pagos reales de sus meses y no estira lo impago", () => {
-    expect(trimestreDe(HOY)).toEqual({ etiqueta: "T4 2026", rango: { desde: "2026-10-01", hasta: HOY } });
-    expect(trimestreDe("2027-02-10").etiqueta).toBe("T1 2027");
+  it("los últimos tres meses suman pagos reales de esos meses y no estiran lo impago", () => {
     const v = pintar();
     expect(texto(v.getByTestId("filter-periodo-mes"))).toBe("Diciembre 2026");
     fireEvent.click(v.getByTestId("filter-periodo-trimestre"));

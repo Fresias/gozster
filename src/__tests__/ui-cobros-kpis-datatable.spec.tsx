@@ -24,7 +24,7 @@ vi.mock("@/store/use-cobros-store", async (importOriginal) => {
 
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import type { KpisNegocio } from "@/lib/kpis-negocio";
+import { rangoPeriodo, type KpisNegocio } from "@/lib/kpis-negocio";
 
 describe("GOZS-384: Coach Studio - Vista de Cobros (KPIs Superiores y DataTable 15 Filas)", () => {
   beforeEach(() => {
@@ -93,7 +93,11 @@ describe("GOZS-384: Coach Studio - Vista de Cobros (KPIs Superiores y DataTable 
 
       // 2. Por cobrar
       expect(html).toContain('data-testid="kpi-cobranza-pendiente"');
-      expect(html).toContain(`$${metricas.cobranzaPendiente.toLocaleString("es-AR")}`);
+      const finDeMes = rangoPeriodo("mes").hasta;
+      const porCobrar = store.cobros
+        .filter((c) => c.estado === "PENDIENTE" && c.fechaVencimiento <= finDeMes)
+        .reduce((n, c) => n + c.monto, 0);
+      expect(html).toContain(`$${porCobrar.toLocaleString("es-AR")}`);
 
       // 3. Vencido
       expect(html).toContain('data-testid="kpi-alumnos-morosos"');
@@ -101,7 +105,8 @@ describe("GOZS-384: Coach Studio - Vista de Cobros (KPIs Superiores y DataTable 
 
       // 4. Tasa de cobro
       expect(html).toContain('data-testid="kpi-tasa-cobranza"');
-      expect(html).toContain(`${metricas.tasaCobranzaPct} %`);
+      const facturado = metricas.ingresosMes + porCobrar + metricas.cobranzaVencida;
+      expect(html).toContain(`${Math.round((metricas.ingresosMes / facturado) * 100)} %`);
 
       // Alumnos al día sincronizados
       expect(html).toContain(`${metricas.alumnosAlDia} alumnos al día`);

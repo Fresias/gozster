@@ -38,9 +38,20 @@ export interface ParaRevisarHoyProps {
   onAsignarRutina?: (alumnoId: string) => void;
   onEscribirle?: (alumnoId: string) => void;
   isLiveMode?: boolean;
+  /** Faltan alumnos por leer: las listas son de los ya leídos y las cuentas salen del servidor. */
+  parcial?: PendientesParciales | null;
   /** Informa cuántos alumnos hay para revisar (para el subtítulo del saludo). */
   onTotalChange?: (total: number) => void;
   className?: string;
+}
+
+export interface PendientesParciales {
+  revisados: number;
+  total?: number;
+  /** Cuenta real por motivo; el que falta no se sabe y se muestra como mínimo («3+»). */
+  totales: Partial<Record<TipoPendiente, number>>;
+  cargando: boolean;
+  onRevisarTodos: () => void;
 }
 
 const SIN_ALUMNOS: AlumnoPendiente[] = [];
@@ -85,6 +96,7 @@ export function ParaRevisarHoy({
   onAsignarRutina,
   onEscribirle,
   isLiveMode = false,
+  parcial,
   onTotalChange,
   className,
 }: ParaRevisarHoyProps) {
@@ -137,7 +149,9 @@ export function ParaRevisarHoy({
   const filas = filtro === "todo" ? todo : porTipo[filtro];
   const visibles = abierto ? filas : filas.slice(0, FILAS);
 
-  const total = todo.length;
+  // Con la lista parcial, «Todo» es al menos el motivo más numeroso.
+  const total = Math.max(todo.length, ...Object.values(parcial?.totales ?? {}));
+  const mas = parcial ? "+" : "";
   React.useEffect(() => {
     onTotalChange?.(total);
   }, [onTotalChange, total]);
@@ -161,9 +175,9 @@ export function ParaRevisarHoy({
           <h2 id="hoy-t" className="s-t-bs text-base font-semibold text-foreground m-0">
             Para revisar hoy
           </h2>
-          <span className="s-t-sec hidden sm:inline text-xs text-subtle-foreground">Ordenado por prioridad</span>
+          <span className="s-t-sec hidden sm:inline text-xs text-subtle-foreground">Ordenado por prioridad · una fila por alumno</span>
         </div>
-        {total > 0 && (
+        {(total > 0 || parcial) && (
           <FilterBar<TipoPendiente | "todo">
             aria-label="Filtrar pendientes por motivo"
             data-testid="revisar-filtro"
@@ -173,11 +187,11 @@ export function ParaRevisarHoy({
               setAbierto(false);
             }}
             options={[
-              { value: "todo", label: "Todo", count: total },
+              { value: "todo", label: "Todo", count: `${total}${mas}` },
               ...TIPOS_PENDIENTE.filter((t) => t !== "cuota" || veCuotas).map((t) => ({
                 value: t,
                 label: ROTULO_PENDIENTE[t],
-                count: t === "sin_entrenar" && sinEntrenar === null ? undefined : porTipo[t].length,
+                count: t === "sin_entrenar" && sinEntrenar === null ? undefined : (parcial?.totales[t] ?? `${porTipo[t].length}${t === "dolor" ? "" : mas}`),
               })),
             ]}
           />
@@ -187,9 +201,11 @@ export function ParaRevisarHoy({
       {filas.length === 0 ? (
         <EmptyState
           data-testid="para-revisar-hoy-empty"
-          title={total === 0 ? "Nada urgente por hoy." : "Nadie con este motivo."}
+          title={parcial ? "Nadie entre los alumnos leídos." : total === 0 ? "Nada urgente por hoy." : "Nadie con este motivo."}
           description={
-            total === 0
+            parcial
+              ? "Falta revisar al resto."
+              : total === 0
               ? "No hay dolores sin atender, cuotas vencidas ni alumnos sin rutina o sin entrenar."
               : "Probá con otro filtro."
           }
@@ -222,6 +238,17 @@ export function ParaRevisarHoy({
             data-testid="revisar-ver-todos"
           >
             {abierto ? "Ver menos" : `Ver los ${filas.length} pendientes`}
+          </StudioButton>
+        </div>
+      )}
+      {parcial && (
+        <div className="s-card__pie flex flex-wrap items-center gap-x-3 border-t border-border" data-testid="revisar-parcial">
+          <span className="s-t-sec text-xs text-muted-foreground">
+            Lista de los primeros {parcial.revisados}
+            {parcial.total ? ` de ${parcial.total}` : ""} alumnos.
+          </span>
+          <StudioButton type="button" variant="link" size="sm" disabled={parcial.cargando} onClick={parcial.onRevisarTodos}>
+            {parcial.cargando ? "Revisando…" : "Revisar a todos"}
           </StudioButton>
         </div>
       )}

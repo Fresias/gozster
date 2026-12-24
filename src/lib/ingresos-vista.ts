@@ -32,16 +32,6 @@ const ACTIVIDADES: readonly ActividadIngresos[] = ["FUNCIONAL", "RUTINAS", "BOXE
 /** Diferencia que se atribuye al redondeo. */
 const TOLERANCIA = 1;
 
-/** Trimestre calendario del día, hasta ese día: «T4 2026». */
-export function trimestreDe(hoyIso: string): { etiqueta: string; rango: RangoPeriodoResultado } {
-  const anio = hoyIso.slice(0, 4);
-  const n = Math.ceil(Number(hoyIso.slice(5, 7)) / 3);
-  return {
-    etiqueta: `T${n} ${anio}`,
-    rango: { desde: `${anio}-${String((n - 1) * 3 + 1).padStart(2, "0")}-01`, hasta: hoyIso },
-  };
-}
-
 /** Cobrado por actividad dentro del rango (meses enteros), con los pagos registrados en esta sesión. */
 export function cobradoPorActividad(
   ingresos: Pick<IngresosMensuales, "meses">,

@@ -6,7 +6,6 @@ import { CobrosVistas } from "@/components/coach/cobros-vistas";
 import { IngresosPanel, type DetalleIngresos } from "@/components/coach/ingresos-panel";
 import { useKpisNegocioCliente } from "@/components/coach/use-kpis-negocio-cliente";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
-import { crearKpisNegocioVacios } from "@/lib/kpis-negocio";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore, type PedidoCuotas } from "@/store/use-cobros-store";
 import { ArmazonCargando } from "./armazon-cargando";
@@ -62,7 +61,8 @@ function Ingresos() {
   };
   return (
     <IngresosPanel
-      kpis={kpis ?? crearKpisNegocioVacios(userRole)}
+      kpis={kpis}
+      veMontos={veFinanzas}
       detalle={detalle}
       errorCarga={error}
       onReintentar={reintentar}

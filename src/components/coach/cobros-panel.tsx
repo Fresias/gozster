@@ -34,7 +34,7 @@ import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registra
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
-import { type KpisNegocio, type PeriodoCobros } from "@/lib/kpis-negocio";
+import { ETIQUETA_TRIMESTRE, rangoPeriodo, type KpisNegocio, type PeriodoCobros } from "@/lib/kpis-negocio";
 import type { IngresosMensuales } from "@/lib/kpi-anual";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { useAvisoPasajero } from "@/components/coach/avisos-studio";
@@ -450,10 +450,12 @@ export function CobrosPanel({
       });
 
       // Mutación optimista reactiva de KPIs
+      // Solo se descuenta lo que el total del servidor contaba: activos y, por cobrar, hasta fin de mes.
+      const contaba = cobroSeleccionado.alumnoActivo !== false;
       if (estadoAnterior === "VENCIDO") {
-        setOptimisticVencidoDelta((prev) => prev + montoNum);
+        if (contaba) setOptimisticVencidoDelta((prev) => prev + montoNum);
         setOptimisticAlumnosAlDiaDelta((prev) => prev + 1);
-      } else if (estadoAnterior === "PENDIENTE") {
+      } else if (contaba && cobroSeleccionado.fechaVencimiento.slice(0, 10) <= rangoPeriodo("mes").hasta) {
         setOptimisticPorCobrarDelta((prev) => prev + montoNum);
       }
       setOptimisticCobradoDelta((prev) => prev + montoNum);
@@ -579,7 +581,7 @@ export function CobrosPanel({
           options={[
             { value: "semana", label: "Semana" },
             { value: "mes", label: "Mes" },
-            { value: "trimestre", label: "Trimestre" },
+            { value: "trimestre", label: ETIQUETA_TRIMESTRE },
           ]}
           aria-label="Selector de período"
           size="sm"
