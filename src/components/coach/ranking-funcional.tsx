@@ -284,6 +284,12 @@ export function RankingFuncional({
       ? { invalid: true, "aria-describedby": "ranking-error-fila" }
       : undefined;
 
+  // Lo escrito y el «Guardado» son de una clase y un ejercicio: al cambiar cualquiera, la fila arranca de nuevo.
+  React.useEffect(() => {
+    setPrInputs({});
+    setFilasGuardadasLocal({});
+  }, [activeClaseId, activeEjercicioId]);
+
   // Sincronizar inputs de PR y perfil con valores existentes o prefill
   React.useEffect(() => {
     if (!activeClaseId || !activeEjercicioId) return;
@@ -402,6 +408,8 @@ export function RankingFuncional({
       ejercicioId: activeEjercicioId,
       alumnos: todosAlumnos,
       reservas: modoGeneral ? undefined : participantes,
+      prs,
+      perfiles: perfilesActualizados,
     });
   }, [rankingClaseId, modoGeneral, activeEjercicioId, calcularRanking, todosAlumnos, participantes, prs, perfilesActualizados]);
 

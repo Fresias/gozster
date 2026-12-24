@@ -59,6 +59,37 @@ const hayRed = () => typeof navigator === "undefined" || navigator.onLine !== fa
 export const RANKING_ALUMNO_FRESCURA_MS = 60_000;
 let ultimaCargaRankingAlumno: { ms: number; fecha: string } | null = null;
 
+type MarcaLocal = Pick<RankingPR, "clase_id" | "alumno_id" | "ejercicio_id" | "peso_kg" | "reps" | "fecha">;
+
+/** Suma la marca a las de la pantalla; reemplaza la que ese alumno tenía en esa clase y ejercicio. */
+function conMarca(prs: RankingPR[], m: MarcaLocal): RankingPR[] {
+  const ahora = new Date().toISOString();
+  return [
+    ...prs.filter((p) => !(p.clase_id === m.clase_id && p.alumno_id === m.alumno_id && p.ejercicio_id === m.ejercicio_id)),
+    {
+      id: `pr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      clase_id: m.clase_id,
+      alumno_id: m.alumno_id,
+      ejercicio_id: m.ejercicio_id,
+      peso_kg: m.peso_kg,
+      reps: m.reps,
+      fecha: m.fecha,
+      registrado_por: "coach-actual",
+      created_at: ahora,
+      updated_at: ahora,
+    },
+  ];
+}
+
+/** El ranking general muestra la mejor de cada alumno: una marca más baja no lo cambia. */
+function conMejorMarcaGeneral(prs: RankingPR[], m: Omit<MarcaLocal, "clase_id">): RankingPR[] {
+  const previa = prs.find(
+    (p) => p.clase_id === RANKING_GENERAL_ID && p.alumno_id === m.alumno_id && p.ejercicio_id === m.ejercicio_id,
+  );
+  if (m.peso_kg <= 0 || (previa && previa.peso_kg > m.peso_kg)) return prs;
+  return conMarca(prs, { ...m, clase_id: RANKING_GENERAL_ID });
+}
+
 /** OPT-23 (23.5): grupos (alumno, ejercicio) de la cola que se envían a la vez. */
 const MARCAS_GRUPOS_EN_PARALELO = 4;
 
@@ -232,6 +263,9 @@ export interface RankingState {
     ejercicioId: string;
     alumnos: Perfil[];
     reservas?: Reserva[];
+    /** Marcas y perfiles de la pantalla. Van como dato: React Compiler no ve lo que se lee del store acá adentro. */
+    prs: RankingPR[];
+    perfiles: RankingState["perfilesActualizados"];
   }) => ResultadoRanking;
   limpiarAviso: () => void;
 }
@@ -588,7 +622,7 @@ export const useRankingStore = create<RankingState>()(
             ),
         );
         set({
-          prs: [...prsActuales, nuevoPr],
+          prs: conMejorMarcaGeneral([...prsActuales, nuevoPr], nuevoPr),
           guardandoPrId: null,
           aviso: "PR guardado con éxito.",
         });
@@ -661,7 +695,7 @@ export const useRankingStore = create<RankingState>()(
         };
 
         set({
-          prs: [...prsActuales, nuevoPr],
+          prs: conMejorMarcaGeneral([...prsActuales, nuevoPr], nuevoPr),
           perfilesActualizados,
           guardandoPrId: null,
           aviso: "Registro guardado con éxito.",
@@ -704,29 +738,8 @@ export const useRankingStore = create<RankingState>()(
         // La marca entra al ranking general (la mejor de cada alumno) y, si va en una clase, a esa clase.
         const aplicarLocal = () =>
           set((state) => {
-            const ahora = new Date().toISOString();
-            let prs = state.prs;
-            for (const claseId of [RANKING_GENERAL_ID, ...(datos.clase_id ? [datos.clase_id] : [])]) {
-              const previa = prs.find(
-                (p) => p.clase_id === claseId && p.alumno_id === datos.alumno_id && p.ejercicio_id === datos.ejercicio_id,
-              );
-              if (claseId === RANKING_GENERAL_ID && previa && previa.peso_kg > datos.peso_kg) continue;
-              prs = [
-                ...prs.filter((p) => p !== previa),
-                {
-                  id: `pr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-                  clase_id: claseId,
-                  alumno_id: datos.alumno_id,
-                  ejercicio_id: datos.ejercicio_id,
-                  peso_kg: datos.peso_kg,
-                  reps: datos.reps,
-                  fecha,
-                  registrado_por: "coach-actual",
-                  created_at: ahora,
-                  updated_at: ahora,
-                },
-              ];
-            }
+            let prs = conMejorMarcaGeneral(state.prs, { ...datos, fecha });
+            if (datos.clase_id) prs = conMarca(prs, { ...datos, fecha, clase_id: datos.clase_id });
             const perfil = {
               ...state.perfilesActualizados[datos.alumno_id],
               ...(datos.peso_corporal_kg !== undefined ? { peso_corporal_kg: datos.peso_corporal_kg } : {}),
@@ -777,7 +790,7 @@ export const useRankingStore = create<RankingState>()(
       },
 
       calcularRanking: (params) => {
-        const perfiles = get().perfilesActualizados;
+        const { perfiles, prs } = params;
         const mapaExistentes = new Set(params.alumnos.map((a) => a.id));
         const alumnosCombinados: Perfil[] = params.alumnos.map((a) => {
           const override = perfiles[a.id];
@@ -817,7 +830,7 @@ export const useRankingStore = create<RankingState>()(
         }
 
         // Asegurar que alumnos con PR registrado tengan su perfil cargado desde perfilesActualizados
-        for (const p of get().prs) {
+        for (const p of prs) {
           if (!mapaExistentes.has(p.alumno_id)) {
             const override = perfiles[p.alumno_id];
             alumnosCombinados.push({
@@ -840,7 +853,7 @@ export const useRankingStore = create<RankingState>()(
         }
 
         return calcularRankingRelativo({
-          prs: get().prs,
+          prs,
           claseId: params.claseId,
           ejercicioId: params.ejercicioId,
           alumnos: alumnosCombinados,

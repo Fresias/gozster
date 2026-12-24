@@ -12,6 +12,9 @@
   background: var(--s-velo);
   animation: s-velo-entra var(--s-mo-efecto-lento);
   overscroll-behavior: contain;
+  /* El panel y la hoja entran desde afuera. Al enfocar un campo suyo, el navegador desplazaba el velo para
+     mostrarlo (con `hidden` también puede) y aparecían de golpe en vez de deslizarse. El scroll es del cuerpo. */
+  overflow: clip;
 }
 .theme-studio[data-v3] .s-velo[data-saliendo] {
   pointer-events: none;

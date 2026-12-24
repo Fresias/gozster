@@ -374,7 +374,7 @@ export function CobrosPanel({
     setSheetPagoAbierto(true);
   };
 
-  // La vista Ingresos manda acá con un pedido («Renovar», «Planes y precios», «Registrar pago»).
+  // Inicio («Renovar») y la vista Ingresos («Planes y precios», «Registrar pago») mandan acá con un pedido.
   React.useEffect(() => {
     if (!pedidoCuotas || !estaVisible() || cargando) return;
     useCobrosStore.setState({ pedidoCuotas: null });

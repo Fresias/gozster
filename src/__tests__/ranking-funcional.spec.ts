@@ -17,6 +17,7 @@ import {
   calcularRankingRelativo,
   useRankingStore,
   type ResultadoRanking,
+  RANKING_GENERAL_ID,
 } from "@/store/use-ranking-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { RankingFuncional, CategoryChip } from "@/components/coach/ranking-funcional";
@@ -533,6 +534,8 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
             sexo: null,
           },
         ],
+        prs: useRankingStore.getState().prs,
+        perfiles: useRankingStore.getState().perfilesActualizados,
       });
 
       expect(ranking.hombres.length).toBe(1);
@@ -663,5 +666,18 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       expect(viewHtml).not.toContain("text-purple-300");
       expect(viewHtml).not.toContain("text-sky-400");
     });
+  });
+
+  it("un récord cargado en una clase entra al ranking general, y uno más bajo no lo pisa", async () => {
+    useRankingStore.setState({ prs: [], perfilesActualizados: {} });
+    const { guardarFilaRegistro } = useRankingStore.getState();
+    const fila = { clase_id: "c-lunes", alumno_id: "a-1", ejercicio_id: "e-1", reps: 1 };
+    const general = () => useRankingStore.getState().prs.filter((p) => p.clase_id === RANKING_GENERAL_ID).map((p) => p.peso_kg);
+    await guardarFilaRegistro({ ...fila, peso_kg: 50 });
+    expect(general()).toEqual([50]);
+    await guardarFilaRegistro({ ...fila, clase_id: "c-martes", peso_kg: 40 });
+    expect(general()).toEqual([50]);
+    await guardarFilaRegistro({ ...fila, peso_kg: 60 });
+    expect(general()).toEqual([60]);
   });
 });

@@ -244,6 +244,8 @@ export function RankingMovil({
       ejercicioId,
       alumnos: alumnosDisponibles,
       reservas: modoClase ? (participantes as never) : undefined,
+      prs,
+      perfiles: perfilesActualizados,
     });
     if (modoClase) return r;
     const deLaActividad = (i: RankingCalculadoItem) => tieneActividad(i.alumno_id);
@@ -254,7 +256,6 @@ export function RankingMovil({
       mujeres: posiciones(r.mujeres),
       sinClasificar: r.sinClasificar.filter(deLaActividad),
     };
-    // `prs` y `perfilesActualizados` cambian el resultado de calcularRanking.
   }, [ejercicioId, modoClase, claseVista, alumnosDisponibles, participantes, calcularRanking, tieneActividad, prs, perfilesActualizados]);
   const conRecord = ranking.hombres.length + ranking.mujeres.length + ranking.sinClasificar.length;
 

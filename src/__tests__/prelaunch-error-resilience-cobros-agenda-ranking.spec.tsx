@@ -273,7 +273,8 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
         { id: "pr-1", clase_id: "c-1", alumno_id: "demo-alumno-01-lucas", ejercicio_id: "ej-1", peso_kg: 20, reps: 3, fecha: "2026-11-20" },
       ] as any,
     });
-    const res = useRankingStore.getState().calcularRanking({ claseId: "c-1", ejercicioId: "ej-1", alumnos: [] });
+    const { calcularRanking, prs, perfilesActualizados: perfiles } = useRankingStore.getState();
+    const res = calcularRanking({ claseId: "c-1", ejercicioId: "ej-1", alumnos: [], prs, perfiles });
     const texto = JSON.stringify(res);
     for (const demo of ["Lucas Giménez", "Emilia Castro", "Camila Navarro", "Mateo Rossi", "Renata Quiroga", "Alumno Desconocido"]) {
       expect(texto).not.toContain(demo);
