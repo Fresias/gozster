@@ -197,10 +197,11 @@ describe("GOZS-1590 · Ficha del alumno: el canvas persiste por entrenador en la
   it("GIVEN la caché de otra persona en el mismo navegador WHEN abro la ficha THEN no veo su orden ni se guarda en mi cuenta", async () => {
     const ajeno = JSON.stringify(layout(["metricas_1rm", "routine_workbench"], ["salud_anamnesis", "activity_feed", "administracion"]));
     storage = { [CLAVE_CACHE]: ajeno, [`gozster_canvas_layout_v2_${COACH_A}`]: ajeno };
+    vi.useFakeTimers();
     db.uid = COACH_B;
     const ficha = render(<StudentDetail {...props} currentUserId={COACH_B} currentUserRole="ADMIN" />);
-    await vi.waitFor(() => expect(db.lecturas).toBe(1));
-    await new Promise((listo) => setTimeout(listo, 0));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(db.lecturas).toBe(1);
     expect(ordenColumna(ficha, "left")).toEqual(["isla-routine-workbench", "isla-metricas-1rm"]);
     expect(db.upserts).toBe(0);
   });
