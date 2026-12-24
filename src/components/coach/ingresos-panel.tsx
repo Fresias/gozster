@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -458,7 +457,8 @@ export function IngresosPanel({
                         />
                         <span className="s-t-num text-foreground">{dinero(c.monto)}</span>
                         {onRenovar ? (
-                          <Button
+                          <StudioButton
+                            plano
                             type="button"
                             variant="outline"
                             size="sm"
@@ -466,7 +466,7 @@ export function IngresosPanel({
                             aria-label={`Renovar cuota de ${c.alumnoNombre}`}
                           >
                             Renovar
-                          </Button>
+                          </StudioButton>
                         ) : null}
                       </li>
                     ))}

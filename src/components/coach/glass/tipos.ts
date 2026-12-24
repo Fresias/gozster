@@ -4,21 +4,47 @@ import type { IconButtonProps } from "@/components/ui/icon-button";
 import type { KpiCardProps } from "@/components/ui/kpi-card";
 import type { SegmentedProps } from "@/components/ui/segmented";
 
-/** Mismas propiedades que `Button`: cambiar el import alcanza. */
-export type StudioButtonProps = ButtonProps;
+/**
+ * Control que se repite (una fila, una tarjeta, un ejercicio): va siempre sin vidrio. Cada lente cuesta un
+ * cuadro de GPU y una lista tiene decenas; el vidrio queda para lo que hay una vez por pantalla.
+ */
+interface Repetido {
+  plano?: boolean;
+}
 
-/** Mismas propiedades que `Segmented`. */
-export type StudioTabsProps<T extends string = string> = SegmentedProps<T> & {
-  /** Las pestañas de siempre (`TabsList` con sus `TabsTrigger`): es lo que se dibuja con el vidrio apagado. */
-  children?: React.ReactNode;
-};
+/** Mismas propiedades que `Button`, más `plano`. */
+export type StudioButtonProps = ButtonProps & Repetido;
+
+/** Mismas propiedades que `Segmented`, más `plano`. */
+export type StudioTabsProps<T extends string = string> = SegmentedProps<T> & Repetido;
+
+export interface StudioTabsSeccionOption<T extends string = string> {
+  value: T;
+  label: React.ReactNode;
+  /** Cantidad al lado del rótulo: «Borradores 3». */
+  cuenta?: number;
+  /** Nombre accesible cuando la cantidad no tiene que leerse. */
+  "aria-label"?: string;
+  testId?: string;
+}
+
+export interface StudioTabsSeccionProps<T extends string = string> {
+  value: T;
+  onChange: (value: T) => void;
+  options: readonly StudioTabsSeccionOption<T>[];
+  /** Con el vidrio apagado: subrayado de tinta para secciones, segmentado para vistas de lo mismo. */
+  variante?: "subrayado" | "segmentado";
+  size?: StudioTabsProps["size"];
+  "aria-label": string;
+  "data-testid"?: string;
+}
 
 export interface StudioKpiProps extends KpiCardProps {
   /** El indicador destacado de la fila: fondo de tinta (`--s-primary`). Uno solo por fila. */
   destacado?: boolean;
 }
 
-export interface StudioMenuProps {
+export interface StudioMenuProps extends Repetido {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   children: React.ReactNode;
@@ -50,6 +76,7 @@ export interface StudioMenuItemProps {
   variant?: "default" | "destructive";
   disabled?: boolean;
   className?: string;
+  "aria-label"?: string;
   "data-testid"?: string;
 }
 
@@ -71,22 +98,25 @@ export interface StudioSelectOption {
   value: string;
   label: string;
   disabled?: boolean;
+  /** Solo llega al DOM con el vidrio apagado: la lista de vidrio no lleva ids en sus opciones. */
+  "data-testid"?: string;
 }
 
 export interface StudioSelectProps {
   value: string | null;
   onValueChange: (value: string) => void;
-  options: readonly StudioSelectOption[];
+  options: ReadonlyArray<StudioSelectOption | string>;
   /** Nombre accesible del control (no se dibuja). */
   "aria-label": string;
+  /** Primera opción, con valor vacío: «Todos los niveles». */
   placeholder?: string;
+  /** Alto del control: 32, 36 o 40 px (por defecto). */
+  size?: "sm" | "md" | "lg";
   disabled?: boolean;
   name?: string;
   /** Ancho y posición del control. */
   className?: string;
   "data-testid"?: string;
-  /** La lista de siempre: si está, es lo que se dibuja con el vidrio apagado. */
-  children?: React.ReactNode;
 }
 
 export interface StudioSearchItem {
@@ -137,17 +167,11 @@ export interface StudioInputProps {
   disabled?: boolean;
   name?: string;
   type?: React.HTMLInputTypeAttribute;
-  /** Validación nativa del formulario (fecha, hora y número en los diálogos). */
-  required?: boolean;
-  min?: number | string;
-  max?: number | string;
   /** Ancho y posición del control. */
   className?: string;
   "data-testid"?: string;
-  /** Referencia al `<input>` con el vidrio prendido (con el vidrio apagado la lleva el campo de siempre). */
+  /** Referencia al `<input>`, con y sin vidrio. */
   inputRef?: React.Ref<HTMLInputElement>;
-  /** El campo de siempre: si está, es lo que se dibuja con el vidrio apagado. */
-  children?: React.ReactNode;
 }
 
 export interface StudioRowAction {
@@ -155,8 +179,14 @@ export interface StudioRowAction {
   /** Nombre de la acción: es el `aria-label` y la palabra que aparece al señalarla. */
   etiqueta: string;
   icono: React.ReactNode;
-  onSelect: () => void;
+  /** Recibe el clic: la pantalla puede guardar el botón para devolverle el foco. */
+  onSelect: (e?: React.MouseEvent<HTMLElement>) => void;
   deshabilitada?: boolean;
+  /** La acción que resuelve la fila: con `nombres`, en reposo va de tinta y no de contorno. */
+  principal?: boolean;
+  /** Nombre accesible cuando tiene que decir más que la etiqueta. */
+  "aria-label"?: string;
+  "data-accion"?: string;
   "data-testid"?: string;
 }
 
@@ -165,7 +195,9 @@ export interface StudioRowMenuItem {
   etiqueta: string;
   icono?: React.ReactNode;
   destructiva?: boolean;
-  onSelect: () => void;
+  deshabilitada?: boolean;
+  onSelect: (e?: React.MouseEvent<HTMLElement>) => void;
+  "aria-label"?: string;
   "data-testid"?: string;
 }
 
@@ -176,13 +208,16 @@ export interface StudioRowActionsProps {
   /** Acciones secundarias, detrás de los tres puntos. */
   menu?: readonly StudioRowMenuItem[];
   etiquetaMenu?: string;
+  /** `data-testid` del botón de los tres puntos y menú abierto al montar (las acciones en reposo). */
+  menuTestId?: string;
+  menuAbierto?: boolean;
   /** Monta el grupo de vidrio aunque la fila no esté señalada (la primera fila de una lista). */
   siempre?: boolean;
   /** Las acciones muestran su palabra siempre, no solo al señalarlas. */
   nombres?: boolean;
   /**
-   * Las acciones de siempre de la fila. Si están, son lo que se dibuja con el vidrio apagado y, con
-   * el vidrio prendido, en las filas que no están señaladas.
+   * Las acciones de siempre de la fila, armadas por la pantalla. Solo la usa Alumnos (excepción temporal de
+   * studio-v3-deuda.ts): las demás pantallas describen sus acciones en `acciones` y `menu`.
    */
   children?: React.ReactNode;
   className?: string;
@@ -193,14 +228,6 @@ export interface StudioToasterProps {
   /** Título de la lista de avisos cuando se abre. */
   titulo?: string;
   "data-testid"?: string;
-}
-
-export interface StudioAvisoProps {
-  titulo: string;
-  mensaje?: string;
-  variante?: "neutral" | "success" | "error";
-  /** El aviso de siempre: es lo que se dibuja con el vidrio apagado. */
-  children: React.ReactNode;
 }
 
 /** Mismas propiedades que `IconButton`. */

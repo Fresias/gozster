@@ -340,3 +340,33 @@ export function clasesDeTextoInexistentes(css: string, root = process.cwd()): st
   }
   return out;
 }
+
+/**
+ * Etapa 5b · los controles de Studio salen de `@/components/coach/glass`, que resuelve los dos modos del vidrio:
+ * ninguna pantalla importa directo el botón, las pestañas ni el menú de `ui/`. Lo que se repite por fila o
+ * tarjeta usa el mismo envoltorio con `plano`.
+ */
+export const CONTROL_DIRECTO =
+  /(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\(\s*)["'](?:@\/components|(?:\.\.?\/)+(?:components\/)?)\/?ui\/(button|tabs|dropdown-menu)["']/g;
+
+/** Dónde se permite, con el motivo. La lista solo puede achicarse: un permiso que ya no se usa hace fallar la prueba. */
+export const CONTROL_DIRECTO_PERMITIDO: Readonly<Record<string, readonly string[]>> = {
+  // Fijo: el menú de cuenta de la barra lateral de siempre, que solo existe con el vidrio apagado (el riel trae el suyo).
+  "src/components/coach/studio-shell.tsx": ["dropdown-menu"],
+  // Temporal: rediseño de Inicio, ficha y Alumnos. El menú por fila del directorio se resuelve en la etapa 6.
+  "src/components/coach/directorio/columnas-alumnos.tsx": ["dropdown-menu"],
+  "src/components/coach/student-detail/islas/isla-administrativa.tsx": ["tabs"],
+  "src/components/coach/student-detail/islas/isla-routine-workbench.tsx": ["button"],
+};
+
+/** Controles de `ui/` importados directo por cada archivo de las pantallas, sin la carpeta de los envoltorios. */
+export function medirControlDirecto(root = process.cwd()): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const a of archivosStudio(root)) {
+    if (!a.startsWith("src/components/coach/") || a.startsWith("src/components/coach/glass/")) continue;
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    const usa = [...new Set([...src.matchAll(CONTROL_DIRECTO)].map((m) => m[1]!))].sort();
+    if (usa.length > 0) out[a] = usa;
+  }
+  return out;
+}

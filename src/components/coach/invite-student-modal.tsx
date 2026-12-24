@@ -22,7 +22,6 @@ import { createClient } from "@/lib/supabase/browser";
 import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import { CopyField } from "@/components/ui/copy-field";
 import {

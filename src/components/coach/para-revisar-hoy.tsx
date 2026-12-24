@@ -2,13 +2,12 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FilterBar } from "@/components/ui/toolbar";
-import { AlertTriangle } from "@/components/ui/icons";
+import { AlertTriangle } from "@/components/ui/icons-iniciales";
 import { type DolorActivo } from "@/lib/dolor";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { getDemoCriticalAlerts } from "@/components/coach/critical-alerts-data";
@@ -261,8 +260,9 @@ function FilaPendiente({
       />
       {onAccion && (
         <span className="s-revisar__accion">
-          {/* Uno por fila: `Button` plano, sin una lente de vidrio por fila. */}
-          <Button
+          {/* Uno por fila: `plano`, sin una lente de vidrio por fila. */}
+          <StudioButton
+            plano
             type="button"
             variant="outline"
             size="sm"
@@ -271,7 +271,7 @@ function FilaPendiente({
             data-testid={`revisar-accion-${item.tipo}`}
           >
             {ACCION[item.tipo]}
-          </Button>
+          </StudioButton>
         </span>
       )}
     </li>

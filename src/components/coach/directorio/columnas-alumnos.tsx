@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MessageSquare, MoreHorizontal, Pencil, Plus, User, WhatsApp } from "@/components/ui/icons";
+import { MessageSquare, MoreHorizontal, Pencil, Plus, User, WhatsApp } from "@/components/ui/icons-iniciales";
 import { ListRow } from "@/components/ui/list-row";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ActivityLabels } from "@/components/coach/activity-labels";

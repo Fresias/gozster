@@ -3,7 +3,6 @@
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -897,7 +896,8 @@ export function RankingFuncional({
                       {/* Botón Único de Guardado / Guardado (Página 9) */}
                       <TableCell className="s-tabla__accion text-right">
                         {estaGuardado ? (
-                          <Button
+                          <StudioButton
+                            plano
                             size="sm"
                             variant="outline"
                             done
@@ -908,9 +908,10 @@ export function RankingFuncional({
                           >
                             <Check className="s-ic s-ic-16" aria-hidden="true" />
                             {isSaving ? "Guardando…" : "Guardado"}
-                          </Button>
+                          </StudioButton>
                         ) : (
-                          <Button
+                          <StudioButton
+                            plano
                             size="sm"
                             variant="default"
                             disabled={isSaving || !inputVal.peso_kg}
@@ -919,7 +920,7 @@ export function RankingFuncional({
                             data-state="guardar"
                           >
                             {isSaving ? "Guardando…" : "Guardar"}
-                          </Button>
+                          </StudioButton>
                         )}
                       </TableCell>
                     </TableRow>
@@ -1071,7 +1072,8 @@ export function RankingFuncional({
                               <option value="M">Masculino</option>
                               <option value="F">Femenino</option>
                             </Select>
-                            <Button
+                            <StudioButton
+                              plano
                               size="sm"
                               variant="outline"
                               onClick={async () => {
@@ -1082,7 +1084,7 @@ export function RankingFuncional({
                               }}
                             >
                               Clasificar
-                            </Button>
+                            </StudioButton>
                           </div>
                         </TableCell>
                       </TableRow>

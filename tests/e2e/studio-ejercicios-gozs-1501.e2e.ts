@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { ALUMNA_PERFIL, COACH, COACH_PERFIL, STUB, prepararSesion, session } from "./helpers/qa-constructor";
+import { elegirEnFiltro } from "./helpers/vidrio";
 
 // GOZS-1501: pestaña Ejercicios de Studio. Se entra por la barra lateral, se filtra por patrón (bloque)
 // y enfoque, y la lista llega paginada desde `buscar_ejercicios_biblioteca` (nunca la tabla entera).
@@ -110,7 +111,7 @@ test.describe("GOZS-1501: pestaña Ejercicios", () => {
     });
     await page.getByTestId("biblioteca-bloque-8").click();
     await page.getByTestId("biblioteca-enfoque-potencia").click();
-    await page.getByTestId("biblioteca-filtro-grupo").selectOption("Glúteos");
+    await elegirEnFiltro(page, "biblioteca-filtro-grupo", "Glúteos");
 
     await expect(tarjeta(page, "e2e-1501-swing")).toBeVisible();
     await expect(tarjeta(page, "e2e-1501-cargada")).toBeVisible();

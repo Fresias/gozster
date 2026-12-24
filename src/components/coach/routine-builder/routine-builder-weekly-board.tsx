@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { supabase } from "@/lib/supabase/client";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Chip, ChipButton } from "@/components/ui/chip";
@@ -1015,7 +1014,8 @@ export function RoutineBuilderWeeklyBoard({
                           </IconButton>
                         )}
                         {!soloLectura && (
-                          <Button
+                          <StudioButton
+                            plano
                             variant="ghost"
                             size="sm"
                             onClick={() => setSwapTarget(ex)}
@@ -1023,7 +1023,7 @@ export function RoutineBuilderWeeklyBoard({
                           >
                             <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
                             Sustituir
-                          </Button>
+                          </StudioButton>
                         )}
                       </div>
 
@@ -1039,7 +1039,8 @@ export function RoutineBuilderWeeklyBoard({
 
                     {/* Controles de orden y acciones */}
                     <div className="ml-auto flex items-center gap-1">
-                      <Button
+                      <StudioButton
+                        plano
                         variant={esSuperserie ? "secondary" : "ghost"}
                         size="sm"
                         aria-pressed={Boolean(esSuperserie)}
@@ -1047,7 +1048,7 @@ export function RoutineBuilderWeeklyBoard({
                         data-testid={`board-toggle-superserie-${ex.id}`}
                       >
                         {esSuperserie ? "Desagrupar" : "Superserie"}
-                      </Button>
+                      </StudioButton>
                       <IconButton
                         aria-label="Subir"
                         disabled={exIdx === 0}

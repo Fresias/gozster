@@ -183,6 +183,8 @@ export function clasesDePantallas() {
     const src = fs.readFileSync(archivo, "utf8");
     for (const m of src.matchAll(/<Studio[A-Z]\w*/g)) {
       const etiqueta = src.slice(m.index, finDeEtiqueta(src, m.index + m[0].length));
+      // `plano`: ese control nunca es de vidrio, así que sus clases no van en la hoja del vidrio.
+      if (/\splano(?=[\s/]|$)/.test(etiqueta)) continue;
       for (const c of etiqueta.matchAll(/\bclassName=/g)) {
         const ini = c.index + c[0].length;
         let valor = "";

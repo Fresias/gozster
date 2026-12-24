@@ -142,6 +142,8 @@ export function AccionesFilaVidrio({
           key={a.id}
           reveal={a.etiqueta}
           disabled={a.deshabilitada}
+          {...(a["aria-label"] ? { "aria-label": a["aria-label"] } : undefined)}
+          data-accion={a["data-accion"]}
           data-testid={a["data-testid"]}
           onClick={a.onSelect}
         >
@@ -174,7 +176,7 @@ export function AccionesFilaVidrio({
         {menu
           .filter((m) => !m.destructiva)
           .map((m) => (
-            <GlassDropdownMenuItem key={m.id} data-testid={m["data-testid"]} onSelect={m.onSelect}>
+            <GlassDropdownMenuItem key={m.id} disabled={m.deshabilitada} data-testid={m["data-testid"]} onSelect={() => m.onSelect()}>
               {m.icono}
               {m.etiqueta}
             </GlassDropdownMenuItem>
@@ -183,7 +185,7 @@ export function AccionesFilaVidrio({
         {menu
           .filter((m) => m.destructiva)
           .map((m) => (
-            <GlassDropdownMenuItem key={m.id} destructive data-testid={m["data-testid"]} onSelect={m.onSelect}>
+            <GlassDropdownMenuItem key={m.id} destructive disabled={m.deshabilitada} data-testid={m["data-testid"]} onSelect={() => m.onSelect()}>
               {m.icono}
               {m.etiqueta}
             </GlassDropdownMenuItem>

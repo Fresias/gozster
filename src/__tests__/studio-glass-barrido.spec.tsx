@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   ProveedorVidrio,
-  StudioAviso,
+  StudioButton,
   StudioInput,
   StudioKpi,
   StudioMenu,
@@ -17,6 +17,7 @@ import {
   precargarVidrio,
 } from "@/components/coach/glass";
 import { Check } from "@/components/ui/icons";
+import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { leerCssStudioV3 } from "./helpers/studio-v3-css";
@@ -62,27 +63,23 @@ function tramosRepetidos(src: string): Array<[number, number]> {
   return tramos;
 }
 
+/** La etiqueta que abre en `desde` pide el control de siempre: `plano`, primero entre sus propiedades. */
+const esPlano = (src: string, desde: number) => /^<Studio\w+(?:<[^>]*>)?\s+plano[\s>]/.test(src.slice(desde, desde + 120));
+
 beforeAll(async () => {
   await precargarVidrio();
 });
 
-describe("Fase 3 · envoltorios con la pieza de siempre como hijo", () => {
-  const buscadorClasico = (
-    <SearchInput value="" onChange={nada} placeholder="Buscar alumno" aria-label="Buscar alumno" data-testid="buscar" />
-  );
-  const selectorClasico = (
-    <Select value="Todos" onChange={nada} aria-label="Filtrar por objetivo" data-testid="objetivo">
-      <option value="Todos">Todos los objetivos</option>
-    </Select>
-  );
-
-  it("StudioInput con hijo: apagado es el hijo tal cual; prendido, GlassInput con el mismo data-testid", () => {
+describe("Fase 3 · cada envoltorio resuelve los dos modos", () => {
+  it("StudioInput: apagado es SearchInput; prendido, GlassInput con el mismo data-testid", () => {
     const campo = (
-      <StudioInput busqueda value="" onValueChange={nada} placeholder="Buscar alumno" aria-label="Buscar alumno" data-testid="buscar">
-        {buscadorClasico}
-      </StudioInput>
+      <StudioInput busqueda value="" onValueChange={nada} placeholder="Buscar alumno" aria-label="Buscar alumno" data-testid="buscar" />
     );
-    expect(sinVidrio(campo)).toBe(html(buscadorClasico));
+    expect(sinVidrio(campo)).toBe(
+      html(
+        <SearchInput value="" onChange={nada} onClear={nada} placeholder="Buscar alumno" aria-label="Buscar alumno" data-testid="buscar" />,
+      ),
+    );
     const prendido = conVidrio(campo);
     expect(prendido).toContain("data-glass-host");
     expect(prendido).not.toContain("s-input-grupo");
@@ -90,44 +87,71 @@ describe("Fase 3 · envoltorios con la pieza de siempre como hijo", () => {
     expect(prendido).toMatch(/<input[^>]*aria-label="Buscar alumno"/);
   });
 
-  it("StudioSelect con hijo: apagado es el <select> de siempre; prendido, GlassSelect", () => {
+  it("StudioSelect: apagado es el <select> de siempre, con su alto y los ids de sus opciones; prendido, GlassSelect", () => {
     const selector = (
       <StudioSelect
+        size="md"
         value="Todos"
         onValueChange={nada}
         aria-label="Filtrar por objetivo"
         data-testid="objetivo"
-        options={[{ value: "Todos", label: "Todos los objetivos" }]}
-      >
-        {selectorClasico}
-      </StudioSelect>
+        options={[{ value: "Todos", label: "Todos los objetivos", "data-testid": "tag-filter-todos" }]}
+      />
     );
-    expect(sinVidrio(selector)).toBe(html(selectorClasico));
+    expect(sinVidrio(selector)).toBe(
+      html(
+        <Select value="Todos" onChange={nada} aria-label="Filtrar por objetivo" data-testid="objetivo">
+          <option value="Todos" data-testid="tag-filter-todos">
+            Todos los objetivos
+          </option>
+        </Select>,
+      ),
+    );
     const prendido = conVidrio(selector);
     expect(prendido).toContain("data-glass-host");
     expect(prendido).not.toContain("<select");
     expect(prendido).toContain('data-testid="objetivo"');
+    expect(prendido).toContain('data-alto="md"');
   });
 
-  it("StudioRowActions con hijo: apagado y en reposo dibuja las acciones de siempre", () => {
-    const deSiempre = (
-      <button type="button" data-testid="registrar-pago-btn">
-        Registrar pago
-      </button>
-    );
+  it("StudioRowActions con `nombres`: apagado y en reposo dibuja los botones con su palabra y el menú", () => {
     const fila = (
       <StudioRowActions
         nombres
         aria-label="Acciones para Martina Gómez"
-        acciones={[{ id: "pago", etiqueta: "Registrar pago", icono: <Check />, onSelect: nada, "data-testid": "registrar-pago-btn" }]}
-      >
-        {deSiempre}
-      </StudioRowActions>
+        menuTestId="mas"
+        acciones={[
+          {
+            id: "pago",
+            etiqueta: "Renovar",
+            icono: <Check />,
+            principal: true,
+            onSelect: nada,
+            "aria-label": "Renovar cuota de Martina Gómez",
+            "data-accion": "renovar",
+            "data-testid": "registrar-pago-btn",
+          },
+        ]}
+        menu={[{ id: "historial", etiqueta: "Historial de cobros", onSelect: nada }]}
+      />
     );
-    expect(sinVidrio(fila)).toBe(html(deSiempre));
+    const boton = html(
+      <Button
+        size="sm"
+        variant="default"
+        aria-label="Renovar cuota de Martina Gómez"
+        data-accion="renovar"
+        data-testid="registrar-pago-btn"
+        onClick={nada}
+      >
+        Renovar
+      </Button>,
+    );
+    expect(sinVidrio(fila)).toContain(boton);
+    expect(sinVidrio(fila)).toMatch(/<button[^>]*data-testid="mas"/);
     // Prendido y sin señalar: no hay grupo de vidrio montado (regla de rendimiento), sigue el botón de siempre.
     const reposo = conVidrio(fila);
-    expect(reposo).toContain(html(deSiempre));
+    expect(reposo).toContain(boton);
     expect(reposo).not.toContain("data-glass-host");
     expect(reposo.match(/data-testid="registrar-pago-btn"/g)).toHaveLength(1);
     // La fila que lo pide (`siempre`) monta el grupo, con la palabra a la vista (`nombres`).
@@ -135,7 +159,24 @@ describe("Fase 3 · envoltorios con la pieza de siempre como hijo", () => {
     expect(montada).toContain("data-glass-host");
     expect(montada).toContain("--glass-open:1");
     expect(montada).toMatch(/<button[^>]*data-testid="registrar-pago-btn"/);
-    expect(montada).not.toContain(html(deSiempre));
+    expect(montada).toContain('aria-label="Renovar cuota de Martina Gómez"');
+    expect(montada).not.toContain(boton);
+  });
+
+  it("`plano`: lo que se repite es el control de siempre también con el vidrio prendido", () => {
+    expect(conVidrio(<StudioButton plano size="sm">Quitar</StudioButton>)).toBe(html(<Button size="sm">Quitar</Button>));
+    const menu = (
+      <StudioMenu plano>
+        <StudioMenuTrigger claseClasica="s-icon-btn" aria-label="Acciones">
+          ···
+        </StudioMenuTrigger>
+        <StudioMenuContent>
+          <StudioMenuItem onSelect={nada}>Editar</StudioMenuItem>
+        </StudioMenuContent>
+      </StudioMenu>
+    );
+    expect(conVidrio(menu)).toBe(sinVidrio(menu));
+    expect(conVidrio(menu)).toMatch(/<button[^>]*class="s-icon-btn"/);
   });
 
   it("StudioRowActions: una acción deshabilitada llega deshabilitada al grupo de vidrio", () => {
@@ -200,12 +241,12 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
     expect(cuenta(/["'`\s]s-kpi(?=["'`\s])/g)).toBe(0);
   });
 
-  it("lo que se repite por fila no lleva vidrio: ningún Studio* dentro de un .map ni de una celda de tabla", () => {
+  it("lo que se repite por fila no lleva vidrio: dentro de un .map o de una celda de tabla, todo Studio* es `plano`", () => {
     const enFila: string[] = [];
     for (const { ruta, src } of todo) {
       const tramos = tramosRepetidos(src);
       for (const m of src.matchAll(/<Studio(Button|IconButton|Tabs|Kpi|Select|Input|Menu)\b/g)) {
-        if (tramos.some(([a, b]) => m.index > a && m.index < b)) enFila.push(`${ruta}: ${m[0]}`);
+        if (tramos.some(([a, b]) => m.index > a && m.index < b) && !esPlano(src, m.index)) enFila.push(`${ruta}: ${m[0]}`);
       }
     }
     expect(enFila).toEqual([]);
@@ -220,8 +261,9 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
     // La tarjeta de rutina (una por rutina) y el bloque de clase de la agenda (uno por clase).
     const rutinas = fuente("rutinas-library.tsx");
     const tarjeta = rutinas.slice(rutinas.indexOf("const fila = ("), rutinas.indexOf("const renderEmptyState"));
-    expect(tarjeta).toContain("<Button");
-    expect(tarjeta).not.toContain("<StudioButton");
+    const botones = [...tarjeta.matchAll(/<Studio(?:Button|Menu)\b/g)];
+    expect(botones.length).toBeGreaterThanOrEqual(7);
+    expect(botones.filter((m) => !esPlano(tarjeta, m.index))).toEqual([]);
   });
 
   it("acciones de fila: Alumnos y Cobros montan el grupo de vidrio solo en la fila señalada", () => {
@@ -231,9 +273,11 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
       expect(src.match(/<StudioRowActions\b/g)).toHaveLength(1);
       expect(src).not.toMatch(/<StudioRowActions[^>]*\bsiempre\b/);
     }
-    // Las acciones de siempre quedan adentro: son el HTML con el vidrio apagado y el de las filas en reposo.
+    // Alumnos todavía arma las suyas adentro (excepción temporal); Cobros las describe y las dibuja el envoltorio.
     expect(alumnos).toMatch(/<StudioRowActions[\s\S]*?<DropdownMenu[\s\S]*?<\/DropdownMenu>\s*<\/StudioRowActions>/);
-    expect(cobros).toMatch(/<StudioRowActions[\s\S]*?data-testid="registrar-pago-btn"[\s\S]*?<\/DropdownMenu>\s*<\/StudioRowActions>/);
+    const filaCobros = cobros.slice(cobros.indexOf("<StudioRowActions"));
+    expect(filaCobros.slice(0, filaCobros.search(/\n\s*\/>/))).toContain('"data-testid": "registrar-pago-btn"');
+    expect(cobros).not.toContain("</StudioRowActions>");
     // En Cobros la palabra queda a la vista («Registrar pago» no se esconde detrás de un ícono).
     expect(cobros).toMatch(/<StudioRowActions\s+nombres\b/);
   });
@@ -257,22 +301,16 @@ describe("Fase 3 · las pantallas usan los envoltorios", () => {
       expect(fuente(archivo), archivo).not.toContain("<SearchInput");
     }
     expect(fuente("cobros-panel.tsx")).toContain("inputRef={cobrosSearchRef}");
-    expect(fuente("rutinas-library.tsx")).toMatch(/<StudioSelect[\s\S]*?data-testid="rutinas-objetivo-select"[\s\S]*?<Select[\s\S]*?<\/Select>\s*<\/StudioSelect>/);
+    expect(fuente("rutinas-library.tsx")).toMatch(/<StudioSelect\s[^/]*?data-testid="rutinas-objetivo-select"/);
+    // Los siete filtros de Ejercicios, sea la biblioteca paginada o la local.
+    expect(fuente("ejercicios-library-tab.tsx").match(/<StudioSelect\b/g)).toHaveLength(7);
     const ficha = fuente("student-detail.tsx");
     expect(ficha).toMatch(/<StudioMenuTrigger\s+forma="icono"\s+claseClasica="inline-flex h-9 w-9/);
     expect(ficha).toContain('data-testid="student-header-menu-trigger"');
     expect(ficha).not.toContain("DropdownMenuItem");
   });
 
-  it("avisos flotantes: el de cada pantalla queda con el vidrio apagado; prendido los muestra el armazón", () => {
-    const deSiempre = <div className="s-toasts">Rutina asignada</div>;
-    const aviso = (
-      <StudioAviso titulo="Rutina asignada" mensaje="Martina ya la ve en su app">
-        {deSiempre}
-      </StudioAviso>
-    );
-    expect(sinVidrio(aviso)).toBe(html(deSiempre));
-    expect(conVidrio(aviso)).toBe("");
+  it("avisos flotantes: los muestra el armazón, con y sin vidrio", () => {
     // Etapa 4: ninguna pantalla dibuja su aviso; el armazón monta una sola región, con o sin vidrio.
     for (const archivo of ["coach-studio-view.tsx", "coach-dashboard-view.tsx", "studio-shell.tsx"]) {
       expect(fuente(archivo), archivo).not.toMatch(/<(?:StudioAviso|Toast)\b|className="s-toasts/);

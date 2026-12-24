@@ -12,8 +12,8 @@ const VARIANTE: Record<ToastNotification["type"], ToastVariant> = {
   warning: "error",
 };
 
-/** Título y mensaje en una sola frase. */
-function textoAviso(titulo: string, mensaje?: string): string {
+/** Título y mensaje en una sola frase. «¡Listo!» ya cierra la suya: el punto va solo si el título no trae su signo. */
+export function textoAviso(titulo: string, mensaje?: string): string {
   const t = titulo.trim();
   if (!mensaje) return t;
   return `${t}${/[.!?…]$/.test(t) ? " " : ". "}${mensaje}`;

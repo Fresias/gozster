@@ -25,7 +25,6 @@ import Link from "next/link";
 import { AgendaDia, AgendaHueco, AgendaMesDia } from "@/components/ui/agenda";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupItem } from "@/components/ui/button-group";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,7 +37,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OptionCard } from "@/components/ui/option-card";
 import { Progress } from "@/components/ui/progress";
-import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -62,14 +60,7 @@ import { DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
 import { useEstaVisible } from "@/lib/seccion-visible";
 import { useAvisoPasajero } from "@/components/coach/avisos-studio";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
-import {
-  ProveedorVidrio,
-  StudioButton,
-  StudioInput,
-  StudioSelect,
-  StudioTabs,
-  useVidrio,
-} from "@/components/coach/glass";
+import { StudioButton, StudioTabs, useVidrio, VidrioAlAbrir } from "@/components/coach/glass";
 import {
   ETIQUETA_SENSACION,
   MAX_LARGO_NOTA_CLASE,
@@ -103,25 +94,6 @@ import { mensajeDeError } from "@/lib/mensaje-error";
 const MOTIVO_MINIMO = 5;
 /** Espera de estabilización antes de precargar en segundo plano la semana siguiente en Agenda. */
 export const AGENDA_PREFETCH_STABILIZE_MS = 500;
-
-// Opciones de los selectores de vidrio de los diálogos (las mismas que los <option> de siempre).
-const OPCIONES_ACTIVIDAD = [
-  { value: "FUNCIONAL", label: "Funcional" },
-  { value: "BOXEO", label: "Boxeo" },
-] as const;
-const OPCIONES_RECURRENCIA = [
-  { value: "UNICA", label: "No se repite (única)" },
-  { value: "SEMANAL", label: "Semanalmente" },
-] as const;
-const OPCIONES_FIN = [
-  { value: "semanas", label: "Cantidad de semanas" },
-  { value: "fecha", label: "En fecha" },
-] as const;
-const OPCIONES_DURACION = [
-  { value: "45", label: "45 minutos" },
-  { value: "60", label: "60 minutos (estándar)" },
-  { value: "90", label: "90 minutos" },
-] as const;
 
 /** `data-testid` de las opciones del segmentado de vistas (se conservan literales). */
 const VISTA_TESTID = {
@@ -189,19 +161,6 @@ function diaIsoDeFecha(fechaStr: string): number {
 function parseHoraMinutoLocal(fechaIso: string): { hora: number; minuto: number } {
   const [hStr, mStr] = horaLocal(fechaIso).split(":");
   return { hora: Number(hStr) || 0, minuto: Number(mStr) || 0 };
-}
-
-/**
- * Lo de adentro de un diálogo es de vidrio recién desde la primera vez que el diálogo se abre.
- * Los diálogos de la Agenda están siempre montados: sin esto, cada entrada a la Agenda montaba 17
- * lentes que nadie ve (30 en total; así quedan 13). Cerrado y sin abrir, se dibuja el control de
- * siempre. Con el vidrio apagado no cambia nada.
- */
-export function VidrioAlAbrir({ abierto, children }: { abierto: boolean; children: React.ReactNode }) {
-  const vidrio = useVidrio();
-  const [visto, setVisto] = React.useState(abierto);
-  if (abierto && !visto) setVisto(true);
-  return <ProveedorVidrio activo={vidrio && (visto || abierto)}>{children}</ProveedorVidrio>;
 }
 
 /** Referencia de colores de la Agenda (solo con el vidrio prendido). */
@@ -324,7 +283,8 @@ export function ClaseBlock({
             {sobrecupo && <Chip variant="warning">+{ocupados - capacidad!}</Chip>}
             {!cancelada &&
               (vista === "dia" ? (
-                <Button
+                <StudioButton
+                  plano
                   variant="outline"
                   size="sm"
                   onClick={(e) => {
@@ -334,7 +294,7 @@ export function ClaseBlock({
                   data-testid="edit-class-grid-btn"
                 >
                   Editar clase
-                </Button>
+                </StudioButton>
               ) : vidrio ? null : (
                 <IconButton
                   size="sm"
@@ -1866,13 +1826,6 @@ export function ClassAgenda({
             )}
 
             <Field label="Actividad">
-              <StudioSelect
-                aria-label="Actividad"
-                value={crearActividad}
-                onValueChange={(v) => setCrearActividad(v as ActividadClase)}
-                options={OPCIONES_ACTIVIDAD}
-                data-testid="create-class-activity"
-              >
               <Select
                 id="crear-actividad"
                 value={crearActividad}
@@ -1882,25 +1835,10 @@ export function ClassAgenda({
                 <option value="FUNCIONAL">Funcional</option>
                 <option value="BOXEO">Boxeo</option>
               </Select>
-              </StudioSelect>
             </Field>
 
             <div className="s-form s-form--2">
               <Field label={crearRecurrencia === "SEMANAL" ? "Fecha de inicio" : "Fecha"}>
-                <StudioInput
-                  aria-label={crearRecurrencia === "SEMANAL" ? "Fecha de inicio" : "Fecha"}
-                  type="date"
-                  value={crearFecha}
-                  onValueChange={(val) => {
-                    setCrearFecha(val);
-                    if (crearRecurrencia === "SEMANAL" && crearDiasSemana.length === 0) {
-                      setCrearDiasSemana([diaIsoDeFecha(val)]);
-                    }
-                  }}
-                  className="w-full"
-                  data-testid="create-class-date"
-                  required
-                >
                 <Input
                   id="crear-fecha"
                   type="date"
@@ -1915,18 +1853,8 @@ export function ClassAgenda({
                   data-testid="create-class-date"
                   required
                 />
-                </StudioInput>
               </Field>
               <Field label="Hora de inicio">
-                <StudioInput
-                  aria-label="Hora de inicio"
-                  type="time"
-                  value={crearHora}
-                  onValueChange={setCrearHora}
-                  className="w-full"
-                  data-testid="create-class-time"
-                  required
-                >
                 <Input
                   id="crear-hora"
                   type="time"
@@ -1935,26 +1863,12 @@ export function ClassAgenda({
                   data-testid="create-class-time"
                   required
                 />
-                </StudioInput>
               </Field>
             </div>
 
             {/* Repetición estilo Google Calendar */}
             <div className="s-bloque--borde space-y-3 rounded-lg border border-border p-4">
               <Field label="Repetición">
-                <StudioSelect
-                  aria-label="Repetición"
-                  value={crearRecurrencia}
-                  onValueChange={(v) => {
-                    const next = v as "UNICA" | "SEMANAL";
-                    setCrearRecurrencia(next);
-                    if (next === "SEMANAL" && crearDiasSemana.length === 0) {
-                      setCrearDiasSemana([diaIsoDeFecha(crearFecha)]);
-                    }
-                  }}
-                  options={OPCIONES_RECURRENCIA}
-                  data-testid="create-class-recurrence"
-                >
                 <Select
                   id="crear-recurrencia"
                   value={crearRecurrencia}
@@ -1970,7 +1884,6 @@ export function ClassAgenda({
                   <option value="UNICA">No se repite (única)</option>
                   <option value="SEMANAL">Semanalmente</option>
                 </Select>
-                </StudioSelect>
               </Field>
 
               {crearRecurrencia === "SEMANAL" && (
@@ -2005,13 +1918,6 @@ export function ClassAgenda({
 
                   <div className="s-form s-form--2 items-end">
                     <Field label="Finaliza">
-                      <StudioSelect
-                        aria-label="Finaliza"
-                        value={crearFinModo}
-                        onValueChange={(v) => setCrearFinModo(v as "semanas" | "fecha")}
-                        options={OPCIONES_FIN}
-                        data-testid="create-recurrence-end-mode"
-                      >
                       <Select
                         id="crear-fin-modo"
                         value={crearFinModo}
@@ -2021,22 +1927,10 @@ export function ClassAgenda({
                         <option value="semanas">Cantidad de semanas</option>
                         <option value="fecha">En fecha</option>
                       </Select>
-                      </StudioSelect>
                     </Field>
 
                     {crearFinModo === "semanas" ? (
                       <Field label="Semanas (máx. 12)">
-                        <StudioInput
-                          aria-label="Semanas (máx. 12)"
-                          type="number"
-                          min={1}
-                          max={12}
-                          value={String(crearSemanas)}
-                          onValueChange={(v) => setCrearSemanas(Math.max(1, Math.min(12, Number(v) || 1)))}
-                          className="w-full"
-                          data-testid="create-recurrence-weeks"
-                          required
-                        >
                         <Input
                           id="crear-semanas"
                           type="number"
@@ -2050,20 +1944,9 @@ export function ClassAgenda({
                           data-testid="create-recurrence-weeks"
                           required
                         />
-                        </StudioInput>
                       </Field>
                     ) : (
                       <Field label="Fecha de fin">
-                        <StudioInput
-                          aria-label="Fecha de fin"
-                          type="date"
-                          min={crearFecha}
-                          value={crearFechaFin}
-                          onValueChange={setCrearFechaFin}
-                          className="w-full"
-                          data-testid="create-recurrence-end-date"
-                          required
-                        >
                         <Input
                           id="crear-fecha-fin"
                           type="date"
@@ -2073,7 +1956,6 @@ export function ClassAgenda({
                           data-testid="create-recurrence-end-date"
                           required
                         />
-                        </StudioInput>
                       </Field>
                     )}
                   </div>
@@ -2082,13 +1964,6 @@ export function ClassAgenda({
             </div>
 
             <Field label="Duración">
-              <StudioSelect
-                aria-label="Duración"
-                value={String(crearDuracion)}
-                onValueChange={(v) => setCrearDuracion(Number(v))}
-                options={OPCIONES_DURACION}
-                data-testid="create-class-duration"
-              >
               <Select
                 id="crear-duracion"
                 value={crearDuracion}
@@ -2099,7 +1974,6 @@ export function ClassAgenda({
                 <option value={60}>60 minutos (estándar)</option>
                 <option value={90}>90 minutos</option>
               </Select>
-              </StudioSelect>
             </Field>
 
             <Field
@@ -2122,17 +1996,6 @@ export function ClassAgenda({
             >
               {(control) =>
                 !crearSinLimite ? (
-                  <StudioInput
-                    aria-label="Cupo máximo"
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={String(crearCapacidad ?? 6)}
-                    onValueChange={(v) => setCrearCapacidad(Number(v))}
-                    className="w-full"
-                    data-testid="create-class-capacity"
-                    required
-                  >
                   <Input
                     {...control}
                     type="number"
@@ -2144,7 +2007,6 @@ export function ClassAgenda({
                     data-testid="create-class-capacity"
                     required
                   />
-                  </StudioInput>
                 ) : null
               }
             </Field>
@@ -2188,13 +2050,6 @@ export function ClassAgenda({
 
         <DialogBody>
           <Field label="Alumno">
-            <StudioSelect
-              aria-label="Alumno"
-              value={alumnoSeleccionado}
-              onValueChange={elegirAlumnoParaAnotar}
-              options={listaAlumnos.map((a) => ({ value: a.id, label: a.nombre_completo }))}
-              data-testid="enroll-student-select"
-            >
             <Select
               id="seleccionar-alumno"
               value={alumnoSeleccionado}
@@ -2207,7 +2062,6 @@ export function ClassAgenda({
                 </option>
               ))}
             </Select>
-            </StudioSelect>
           </Field>
 
           {advertenciaAnotacion && (
@@ -2535,13 +2389,6 @@ export function ClassAgenda({
               )}
 
               <Field label="Actividad">
-                <StudioSelect
-                  aria-label="Actividad"
-                  value={editActividad}
-                  onValueChange={(v) => setEditActividad(v as ActividadClase)}
-                  options={OPCIONES_ACTIVIDAD}
-                  data-testid="edit-class-activity"
-                >
                 <Select
                   id="edit-actividad"
                   value={editActividad}
@@ -2551,20 +2398,10 @@ export function ClassAgenda({
                   <option value="FUNCIONAL">Funcional</option>
                   <option value="BOXEO">Boxeo</option>
                 </Select>
-                </StudioSelect>
               </Field>
 
               <div className="s-form s-form--2">
                 <Field label="Fecha">
-                  <StudioInput
-                    aria-label="Fecha"
-                    type="date"
-                    value={editFecha}
-                    onValueChange={setEditFecha}
-                    className="w-full"
-                    data-testid="edit-class-date"
-                    required
-                  >
                   <Input
                     id="edit-fecha"
                     type="date"
@@ -2573,18 +2410,8 @@ export function ClassAgenda({
                     data-testid="edit-class-date"
                     required
                   />
-                  </StudioInput>
                 </Field>
                 <Field label="Hora de inicio">
-                  <StudioInput
-                    aria-label="Hora de inicio"
-                    type="time"
-                    value={editHora}
-                    onValueChange={setEditHora}
-                    className="w-full"
-                    data-testid="edit-class-time"
-                    required
-                  >
                   <Input
                     id="edit-hora"
                     type="time"
@@ -2593,18 +2420,10 @@ export function ClassAgenda({
                     data-testid="edit-class-time"
                     required
                   />
-                  </StudioInput>
                 </Field>
               </div>
 
               <Field label="Duración">
-                <StudioSelect
-                  aria-label="Duración"
-                  value={String(editDuracion)}
-                  onValueChange={(v) => setEditDuracion(Number(v))}
-                  options={OPCIONES_DURACION}
-                  data-testid="edit-class-duration"
-                >
                 <Select
                   id="edit-duracion"
                   value={editDuracion}
@@ -2615,7 +2434,6 @@ export function ClassAgenda({
                   <option value={60}>60 minutos (estándar)</option>
                   <option value={90}>90 minutos</option>
                 </Select>
-                </StudioSelect>
               </Field>
 
               <Field
@@ -2638,17 +2456,6 @@ export function ClassAgenda({
               >
                 {(control) =>
                   !editSinLimite ? (
-                    <StudioInput
-                      aria-label="Cupo máximo"
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={String(editCapacidad ?? 6)}
-                      onValueChange={(v) => setEditCapacidad(Number(v))}
-                      className="w-full"
-                      data-testid="edit-class-capacity"
-                      required
-                    >
                     <Input
                       {...control}
                       type="number"
@@ -2660,7 +2467,6 @@ export function ClassAgenda({
                       data-testid="edit-class-capacity"
                       required
                     />
-                    </StudioInput>
                   ) : null
                 }
               </Field>
@@ -2992,7 +2798,8 @@ function renderDetalleClase(
                       <Chip variant="success" icon={<Check className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}>
                         Presente
                       </Chip>
-                      <Button
+                      <StudioButton
+                        plano
                         variant="destructive-soft"
                         size="sm"
                         disabled={
@@ -3005,7 +2812,7 @@ function renderDetalleClase(
                         data-testid="mark-absent-btn"
                       >
                         Ausente
-                      </Button>
+                      </StudioButton>
                       {!claseIniciada && (
                         <span id={ayudaAusenteId} className="sr-only">
                           Disponible solo después del inicio de la clase

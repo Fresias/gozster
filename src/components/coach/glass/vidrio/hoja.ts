@@ -341,6 +341,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.w-16):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 16);
 }
+:is(.w-44):where(.s-vidrio, .s-vidrio *) {
+  width: calc(var(--spacing) * 44);
+}
 :is(.w-56):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 56);
 }
@@ -531,6 +534,11 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.gap-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   gap: inherit;
+}
+:is(:where(.space-y-4 > :not(:last-child))):where(.s-vidrio, .s-vidrio *) {
+  --tw-space-y-reverse: 0;
+  margin-block-start: calc(calc(var(--spacing) * 4) * var(--tw-space-y-reverse));
+  margin-block-end: calc(calc(var(--spacing) * 4) * calc(1 - var(--tw-space-y-reverse)));
 }
 :is(.gap-x-2):where(.s-vidrio, .s-vidrio *) {
   column-gap: calc(var(--spacing) * 2);
@@ -834,6 +842,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.pt-2\.5):where(.s-vidrio, .s-vidrio *) {
   padding-top: calc(var(--spacing) * 2.5);
+}
+:is(.pt-3):where(.s-vidrio, .s-vidrio *) {
+  padding-top: calc(var(--spacing) * 3);
 }
 :is(.pr-1):where(.s-vidrio, .s-vidrio *) {
   padding-right: var(--spacing);
@@ -1851,6 +1862,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.data-\[glass-tone\=dark\]\:\[\&_\[data-destructive\]\]\:text-red-400[data-glass-tone="dark"] [data-destructive]):where(.s-vidrio, .s-vidrio *) {
   color: var(--color-red-400);
 }
+:is(.\[\&_\[data-glass-host\]\]\:gap-2\! [data-glass-host]):where(.s-vidrio, .s-vidrio *) {
+  gap: calc(var(--spacing) * 2) !important;
+}
 :is(.\[\&_\[data-glass-host\]\]\:text-sm\! [data-glass-host]):where(.s-vidrio, .s-vidrio *) {
   font-size: var(--text-sm) !important;
   line-height: var(--tw-leading, var(--text-sm--line-height)) !important;
@@ -1966,6 +1980,11 @@ export const HOJA_VIDRIO = String.raw`
 @property --tw-skew-y {
   syntax: "*";
   inherits: false;
+}
+@property --tw-space-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
 }
 @property --tw-border-style {
   syntax: "*";
@@ -2170,6 +2189,7 @@ export const HOJA_VIDRIO = String.raw`
       --tw-rotate-z: initial;
       --tw-skew-x: initial;
       --tw-skew-y: initial;
+      --tw-space-y-reverse: 0;
       --tw-border-style: solid;
       --tw-leading: initial;
       --tw-font-weight: initial;

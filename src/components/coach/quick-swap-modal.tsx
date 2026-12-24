@@ -3,7 +3,6 @@
 import * as React from "react";
 import type { Ejercicio } from "@/types/database.types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import {
   Dialog,
@@ -601,7 +600,8 @@ export function QuickSwapModal({
                 </div>
 
                 {/* Botón de Sustitución en 1-Toque (K1 lg: 40 px con mouse, 48 con dedo) */}
-                <Button
+                <StudioButton
+                  plano
                   size="lg"
                   loading={isSubmitting}
                   onClick={() => handleConfirmSwap(alt)}
@@ -616,7 +616,7 @@ export function QuickSwapModal({
                       Sustituir en 1-Toque
                     </>
                   )}
-                </Button>
+                </StudioButton>
               </div>
             ))}
 
@@ -634,7 +634,8 @@ export function QuickSwapModal({
                     title={cat.codigo ? `${cat.codigo} · ${cat.nombre}` : cat.nombre}
                     detail={cat.bloque || cat.musculos_principales.join(", ")}
                     trailing={
-                      <Button
+                      <StudioButton
+                        plano
                         variant="secondary"
                         size="sm"
                         disabled={isSubmitting}
@@ -656,7 +657,7 @@ export function QuickSwapModal({
                         }
                       >
                         Elegir
-                      </Button>
+                      </StudioButton>
                     }
                   />
                 ))}

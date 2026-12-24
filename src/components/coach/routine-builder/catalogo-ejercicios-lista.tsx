@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Button } from "@/components/ui/button";
+import { StudioButton } from "@/components/coach/glass";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertCircle, Clapperboard, Plus } from "@/components/ui/icons";
@@ -50,7 +50,8 @@ export function CatalogoEjerciciosLista({
                 as="div"
                 title={
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
+                    <StudioButton
+                      plano
                       variant="link"
                       size="sm"
                       onClick={() => onPreview(ej)}
@@ -59,7 +60,7 @@ export function CatalogoEjerciciosLista({
                     >
                       <Clapperboard className="s-ic s-ic-16" aria-hidden="true" />{" "}
                       <span>{ej.nombre}</span>
-                    </Button>
+                    </StudioButton>
                     {esPropio && (
                       <Chip
                         variant="warning"
@@ -74,10 +75,10 @@ export function CatalogoEjerciciosLista({
                 }
                 detail={detallePartes.join(" · ")}
                 trailing={
-                  <Button size="sm" onClick={() => onAgregar(ej)} data-testid={`catalog-add-${ej.id}`}>
+                  <StudioButton plano size="sm" onClick={() => onAgregar(ej)} data-testid={`catalog-add-${ej.id}`}>
                     <Plus className="s-ic s-ic-16" aria-hidden="true" />
                     Agregar
-                  </Button>
+                  </StudioButton>
                 }
               />
             </div>

@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { StudioButton } from "@/components/coach/glass";
 import { Card, CardContent } from "@/components/ui/card";
 import { ArrowRight, MessageSquare, WhatsApp } from "@/components/ui/icons";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -73,7 +73,8 @@ export function StudentCard({
 
         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {/* Botón Chat por la App (Enviar mensaje) */}
-          <Button
+          <StudioButton
+            plano
             type="button"
             variant="outline"
             className="w-full gap-1.5"
@@ -83,7 +84,7 @@ export function StudentCard({
           >
             <MessageSquare className="s-ic s-ic-16" aria-hidden="true" />
             <span>Enviar mensaje</span>
-          </Button>
+          </StudioButton>
 
           {/* Botón WhatsApp 1-Clic (solo si está habilitado en config) */}
           {isWhatsAppEnabled && (
@@ -100,7 +101,8 @@ export function StudentCard({
             </a>
           )}
 
-          <Button
+          <StudioButton
+            plano
             variant="default"
             size="default"
             className="w-full gap-1.5"
@@ -108,7 +110,7 @@ export function StudentCard({
           >
             <span>Ver alumno</span>
             <ArrowRight className="s-ic s-ic-16" aria-hidden="true" />
-          </Button>
+          </StudioButton>
         </div>
       </CardContent>
     </Card>

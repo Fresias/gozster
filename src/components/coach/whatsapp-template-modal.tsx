@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
@@ -158,7 +157,8 @@ export function WhatsAppTemplateModal({
                   {/* Acciones: enviar por wa.me + copiar */}
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
-                      <Button
+                      <StudioButton
+                        plano
                         type="button"
                         variant="outline"
                         block
@@ -167,7 +167,7 @@ export function WhatsAppTemplateModal({
                       >
                         <WhatsApp className="s-ic s-ic-16" aria-hidden="true" />
                         <span>Enviar por WhatsApp</span>
-                      </Button>
+                      </StudioButton>
                     </div>
 
                     <IconButton

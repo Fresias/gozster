@@ -170,7 +170,11 @@ describe("Vidrio de Studio · Fase 1 · con el vidrio prendido", () => {
     expect(alto(<StudioButton size="icon" aria-label="A" />)).toBe("md");
     expect(alto(<StudioButton size="lg">A</StudioButton>)).toBe("lg");
     expect(alto(<StudioTabs value="mes" onChange={nada} options={[...OPCIONES]} aria-label="Período" />)).toBe("md");
-    expect(alto(<StudioSelect aria-label="Lista" value={null} onValueChange={nada} options={LISTAS} />)).toBe("md");
+    // El selector mide lo mismo en los dos modos: 40 px, o el alto que pida la barra.
+    expect(alto(<StudioSelect aria-label="Lista" value={null} onValueChange={nada} options={LISTAS} />)).toBe("lg");
+    for (const talla of ["sm", "md"] as const) {
+      expect(alto(<StudioSelect size={talla} aria-label="Lista" value={null} onValueChange={nada} options={LISTAS} />)).toBe(talla);
+    }
     expect(conVidrio(<StudioInput aria-label="Nombre" value="" onValueChange={nada} />)).toContain("s-vidrio-campo--md");
     const css = leerCssStudioV3().replace(/\s+/g, " ");
     for (const [talla, token] of [["sm", "--s-h-sm"], ["md", "--s-h-md"], ["lg", "--s-h-lg"]]) {

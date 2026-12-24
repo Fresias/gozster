@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import type { Ejercicio } from "@/types/database.types";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -109,7 +108,8 @@ export function SustituirEjercicioModal({
                         title={ej.codigo ? `${ej.codigo} · ${ej.nombre}` : ej.nombre}
                         detail={[afinidad, ej.patron_movimiento, ej.enfoque].filter(Boolean).join(" · ")}
                         trailing={
-                          <Button
+                          <StudioButton
+                            plano
                             variant="secondary"
                             size="sm"
                             onClick={() => onSustituir(ej)}
@@ -117,7 +117,7 @@ export function SustituirEjercicioModal({
                             data-testid={`sustituir-ejercicio-opcion-${ej.id}`}
                           >
                             Elegir
-                          </Button>
+                          </StudioButton>
                         }
                       />
                     </li>
