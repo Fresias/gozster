@@ -1168,6 +1168,9 @@ isOneToOne: false
               "aviso": string,"requiere_confirmacion": boolean,"reserva_id": string,"sobrecupo": boolean,"tipo_aviso": string
             }[]
                            },
+"aplicar_precios_vigentes":
+{ Args: { "p_fecha"?: string }; Returns: number
+                           },
 "asignar_clase_fija":
 { Args: { "p_alumno_id"?: string,"p_horario_id": string }; Returns: string
                            },
