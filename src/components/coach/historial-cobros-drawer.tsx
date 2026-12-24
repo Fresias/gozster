@@ -19,7 +19,7 @@ export interface HistorialCobrosDrawerProps {
   onClose: () => void;
   alumnoId: string | null;
   cobros: CobroItem[];
-  onAbrirComprobante: (contratacionId: string) => void;
+  onAbrirComprobante: (cobroId: string) => void;
   onRegistrarPago?: (cobro: CobroItem) => void;
 }
 
@@ -244,7 +244,7 @@ export function HistorialCobrosDrawer({
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => onAbrirComprobante(item.contratacionId)}
+                          onClick={() => onAbrirComprobante(item.id)}
                           data-testid="ver-recibo-historial-btn"
                         >
                           <Receipt className="s-ic s-ic-16" />

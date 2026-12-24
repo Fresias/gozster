@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Card } from "@/components/ui/card";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
 import { CargarMas } from "@/components/coach/cargar-mas";
@@ -16,6 +17,8 @@ import {
 } from "@/store/use-cobros-store";
 
 export interface TablaCobrosProps {
+  /** GOZS-1412: sin permiso financiero la base no devuelve cuotas; se dice eso en vez de «Todos 0». */
+  sinPermiso?: boolean;
   cobros: CobroItem[];
   columns: ColumnDef<CobroItem>[];
   hoyIso: string;
@@ -31,6 +34,7 @@ export interface TablaCobrosProps {
  * lleguen los datos para que la tabla entre en un render aparte.
  */
 export function TablaCobros({
+  sinPermiso = false,
   cobros,
   columns,
   hoyIso,
@@ -102,6 +106,18 @@ export function TablaCobros({
   // (Zustand) obliga a un render síncrono de Cobros; así la tabla entra en un render aparte que React parte en
   // tramos, en vez de sumarse a esa tarea.
   const cobrosTabla = React.useDeferredValue(cobrosOrdenados);
+
+  if (sinPermiso) {
+    return (
+      <Card data-testid="cobros-sin-permiso">
+        <EmptyState
+          bordered={false}
+          title="Sin permiso para ver las cuotas"
+          description="Lo habilita el administrador."
+        />
+      </Card>
+    );
+  }
 
   if (cargando && cobros.length === 0) {
     return (

@@ -20,6 +20,7 @@ import type { DuracionPlan, FormularioPlan } from "@/components/coach/cobros/use
 import { StudioButton } from "@/components/coach/glass";
 import { fechaCorta } from "@/lib/fechas-ar";
 import type { ActividadPlanOpcion } from "@/lib/planes";
+import { AVISO_VIGENCIA_FUTURA } from "@/lib/planes-formato";
 
 export interface PlanFormDialogProps {
   formulario: FormularioPlan;
@@ -69,7 +70,7 @@ export function PlanFormDialog({ formulario, hoyIso }: PlanFormDialogProps): Rea
             >
               <p className="s-aviso__titulo">Regla de vigencia futura</p>
               <p className="s-aviso__desc">
-                El nuevo precio solo se aplicará a cuotas generadas a partir de la fecha de vigencia. <strong>No altera pagos ya cobrados ni cuotas vencidas.</strong>
+                {AVISO_VIGENCIA_FUTURA}
               </p>
             </Alert>
 
