@@ -17,7 +17,9 @@ import {
   detectWake,
   loadTelemetryExtensions,
   recordEvent,
+  envKeyNames,
   recordSessionHook,
+  recordSessionStart,
   resolveAttribution,
   shouldRecordOutsideRepo,
   SIGNALS,
@@ -126,9 +128,9 @@ describe("v5: agent (pegajoso por sesión) y run (por evento)", () => {
     vi.stubEnv("HARNESS_RUN_ID", "run-77");
     expect(buildEvent(shellCall("ls", { cwd: repo }), { allowed: true }, { repoRoot: repo, dir: temp() })).toMatchObject({ agent: "pm", run: "run-77" });
     vi.unstubAllEnvs();
-    expect(resolveAttribution({ branch: "main", cwds: ["/srv/app"], dir: temp(), session: "s" })).toEqual({ agent: "", run: "" });
+    expect(resolveAttribution({ branch: "main", cwds: ["/srv/app"], dir: temp(), session: "s" })).toEqual({ agent: "", run: "", runDir: "" });
     // Valores con caracteres raros no entran al evento.
-    expect(resolveAttribution({ env: { HARNESS_AGENT: "a b; rm", HARNESS_RUN_ID: "x\ny" }, branch: "" })).toEqual({ agent: "", run: "" });
+    expect(resolveAttribution({ env: { HARNESS_AGENT: "a b; rm", HARNESS_RUN_ID: "x\ny" }, branch: "" })).toEqual({ agent: "", run: "", runDir: "" });
   });
 
   it("run sale del cwd con el patrón del adaptador y se evalúa en cada evento de la misma sesión", () => {
@@ -138,8 +140,10 @@ describe("v5: agent (pegajoso por sesión) y run (por evento)", () => {
     const repoB = fakeRepo("fix/1640-b", path.join(base, "gozs-1640-1f2e3d4c5b6a", "workdir", "repo"));
     const a = buildEvent(shellCall("ls", { cwd: repoA }), { allowed: true }, { repoRoot: repoA, dir });
     const b = buildEvent(shellCall("ls", { cwd: path.join(repoB, "src") }), { allowed: true }, { repoRoot: repoB, dir });
-    expect(a.run).toBe("08e44a90c551");
-    expect(b.run).toBe("1f2e3d4c5b6a");
+    expect(a.runDir).toBe("08e44a90c551");
+    expect(b.runDir).toBe("1f2e3d4c5b6a");
+    // La carpeta se reutiliza entre corridas: su id es runDir, nunca run.
+    expect(a.run).toBeUndefined();
     // El patrón vive en el adaptador (o en harness/project.json), no en core.
     expect(loadTelemetryExtensions("").runCwd.length).toBeGreaterThan(0);
     expect(readFileSync(path.join(kitDir, "core", "guard", "telemetry.mjs"), "utf8")).not.toMatch(/workdir\(\?:/);
@@ -148,7 +152,7 @@ describe("v5: agent (pegajoso por sesión) y run (por evento)", () => {
   it("harness/project.json puede declarar su propio patrón de run (telemetry.run.cwd)", () => {
     const base = temp("tel-v5-own-");
     const repo = fakeRepo("main", path.join(base, "runs", "r-9f8e7d", "checkout"), { telemetry: { run: { cwd: "[\\\\/]runs[\\\\/](r-[0-9a-f]+)[\\\\/]" } } });
-    expect(buildEvent(shellCall("ls", { cwd: repo }), { allowed: true }, { repoRoot: repo }).run).toBe("r-9f8e7d");
+    expect(buildEvent(shellCall("ls", { cwd: repo }), { allowed: true }, { repoRoot: repo }).runDir).toBe("r-9f8e7d");
   });
 
   it("recordEvent escribe agent y run en events.jsonl (pre y post)", () => {
@@ -595,7 +599,7 @@ describe("v5: sesiones fuera de un repo con arnés (solo registro, nunca bloqueo
       ["turn", "session", "Stop"],
       ["compact", "session", "PreCompact"],
     ]);
-    for (const e of events) expect(e).toMatchObject({ v: 5, norepo: true, agent: "dogfood-user", run: "0123456789ab", decision: "allow", cmd: "", session: "s-dog" });
+    for (const e of events) expect(e).toMatchObject({ v: 5, norepo: true, agent: "dogfood-user", runDir: "0123456789ab", decision: "allow", cmd: "", session: "s-dog" });
     expect(events[0]).toMatchObject({ orch: ["issue comment add"], rule: null });
     expect(events[0]!.inBytes).toBeGreaterThan(0);
     expect(events[1]).toMatchObject({ outBytes: 4 });
@@ -622,5 +626,43 @@ describe("v5: sesiones fuera de un repo con arnés (solo registro, nunca bloqueo
     const res = run(dispatcher, { ...hooks.prompt, cwd: path.resolve(kitDir, "..") }, { cwd: path.resolve(kitDir, ".."), env: { HARNESS_TELEMETRY_DIR: dir, HARNESS_SESSION_DIR: temp("tel-v5-sess-") } });
     expect([res.status, res.stdout]).toEqual([0, ""]);
     expect(readEvents(dir).map((e) => [e.phase, e.chars])).toEqual([["prompt", hooks.prompt.prompt.length]]);
+  });
+});
+
+describe("v5: datos del orquestador declarados por el adaptador (archivo de contexto y envKeys)", () => {
+  function taskFolder() {
+    const workdir = path.join(temp("tel-v5-task-"), "gozs-1700-0123456789ab", "workdir");
+    mkdirSync(path.join(workdir, ".multica"), { recursive: true });
+    writeFileSync(path.join(workdir, ".multica", "daemon_task_context.json"), JSON.stringify({ managed_by: "x", agent_id: "3f2a9c1e-0000-4000-8000-00000000abcd", issue_id: "i-1" }));
+    return workdir;
+  }
+
+  it("sin env ni rama, agent sale del archivo de contexto subiendo desde el cwd y queda pegajoso", () => {
+    const dir = temp();
+    const workdir = taskFolder();
+    const repo = fakeRepo("fix/1700-x", path.join(workdir, "repo"));
+    const ev = buildEvent(shellCall("ls", { cwd: path.join(repo, "harness") }), { allowed: true }, { repoRoot: repo, dir });
+    expect(ev).toMatchObject({ agent: "3f2a9c1e-0000-4000-8000-00000000abcd", runDir: "0123456789ab" });
+    expect(ev.run).toBeUndefined();
+    rmSync(path.join(workdir, ".multica"), { recursive: true });
+    expect(buildEvent(shellCall("ls", { cwd: repo }), { allowed: true }, { repoRoot: repo, dir }).agent).toBe("3f2a9c1e-0000-4000-8000-00000000abcd");
+    // La rama y el entorno siguen mandando sobre el archivo.
+    expect(resolveAttribution({ env: { HARNESS_AGENT: "qa-eng" }, cwds: [taskFolder()] }).agent).toBe("qa-eng");
+    expect(shouldRecordOutsideRepo(taskFolder(), {})).toBe(true);
+  });
+
+  it("session-start lleva los NOMBRES de las variables del orquestador, nunca sus valores", () => {
+    vi.stubEnv("HARNESS_TELEMETRY", "1");
+    vi.stubEnv("MULTICA_TASK_ID", "valor-secreto-1");
+    vi.stubEnv("MULTICA_CLI_PATH", "C:/valor-secreto-2/multica.exe");
+    vi.stubEnv("OTRA_VARIABLE", "x");
+    const dir = temp();
+    recordSessionStart("", { runtime: "claude-code", session: "s-env", repoResolved: true, deferred: false, chars: 10, dir });
+    const [ev] = readEvents(dir);
+    expect(ev).toMatchObject({ phase: "session-start", kind: "session" });
+    expect(ev!.envKeys).toEqual(expect.arrayContaining(["MULTICA_CLI_PATH", "MULTICA_TASK_ID"]));
+    expect(ev!.envKeys.every((k: string) => k.startsWith("MULTICA_"))).toBe(true);
+    expect(JSON.stringify(ev)).not.toContain("valor-secreto");
+    expect(envKeyNames({ PATH: "x", HOME: "y" })).toEqual([]);
   });
 });

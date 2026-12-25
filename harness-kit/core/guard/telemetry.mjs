@@ -18,11 +18,17 @@
  *
  * Schema 5 (additive over 4; every field is optional, v3/v4 events stay valid and readers that accept v >= 3 need
  * no change). Nothing here stores prompt text, file content or tool output: only sizes, ids and labels.
- *   agent          role of the orchestrated agent: HARNESS_AGENT, else the branch convention `agent/<agent>/<run>`.
- *                  Sticky per session (`agent-<session>.txt` in the telemetry dir), so it survives a branch switch
+ *   agent          role of the orchestrated agent: HARNESS_AGENT, else the branch convention `agent/<agent>/<run>`,
+ *                  else what the session already had (sticky: `agent-<session>.txt` in the telemetry dir, so it
+ *                  survives a branch switch), else the `context` file an adapter declares (found walking up from
+ *                  the cwd; there it is the orchestrator's agent id, not a role name)
  *   run            orchestrator run id, resolved on every event (a session crosses several runs): HARNESS_RUN_ID,
- *                  else the branch `agent/<agent>/<run>`, else capture 1 of the `run.cwd` pattern an adapter
- *                  (`adapters/<name>/telemetry.json`) or `harness/project.json` (`telemetry.run.cwd`) declares
+ *                  else the branch `agent/<agent>/<run>`. Never guessed: absent when neither says it
+ *   runDir         capture 1 of the `run.cwd` pattern an adapter (`adapters/<name>/telemetry.json`) or
+ *                  `harness/project.json` (`telemetry.run.cwd`) declares, on every event. It names the task FOLDER
+ *                  the session works in; an orchestrator may reuse that folder across runs, so it is not `run`
+ *   envKeys        (session-start only) NAMES, never values, of the environment variables with a prefix an adapter
+ *                  declares (`envKeys`), to learn which ones the orchestrator sets
  *   tok            adds `ctx` (context tokens of the latest API call: input + cache_read + cache_creation of that
  *                  message) and `ctx0` (same for the first API call of the session) to {in,out,cr,cw,api,tools}
  *   inBytes        (pre and post) UTF-8 bytes of the tool input that enters the context: the command; the content
@@ -448,7 +454,8 @@ function compileRegex(source, flags = "") {
 /**
  * Telemetry extensions: every `adapters/<name>/telemetry.json` of the kit, then `telemetry` of the repo's
  * `harness/project.json` (later layers add signals and run patterns; the last `wake` spec wins). Declarative
- * JSON only, read once per process and repo. Shape: `{ run: { cwd: "<regex, capture 1 = run id>" },
+ * JSON only, read once per process and repo. Shape: `{ run: { cwd: "<regex, capture 1 = task folder id>" },
+ * context: { file: "<path relative to an ancestor of the cwd>", agent: "<key of that JSON>" }, envKeys: ["PREFIX_"],
  * signals: [{ id, pattern, flags? }], wake: { programs?, programEnv?, scopes, verb, untilPrefix, kindFlag,
  * modeFlags, condFlags } }`.
  * @param {string} [repoRoot]
@@ -458,9 +465,15 @@ export function loadTelemetryExtensions(repoRoot = "", options = {}) {
   const adaptersDir = options.adaptersDir || path.resolve(moduleDir, "..", "..", "adapters");
   const key = `${adaptersDir}\0${repoRoot}`;
   if (extensionsCache.has(key)) return extensionsCache.get(key);
-  const ext = { runCwd: [], signals: [], wake: null };
+  const ext = { runCwd: [], signals: [], wake: null, context: [], envKeys: [] };
   const fold = (layer) => {
     if (!layer || typeof layer !== "object") return;
+    if (typeof layer.context?.file === "string" && typeof layer.context?.agent === "string") {
+      ext.context.push({ file: layer.context.file, agent: layer.context.agent });
+    }
+    for (const prefix of Array.isArray(layer.envKeys) ? layer.envKeys : []) {
+      if (typeof prefix === "string" && /^[A-Z][A-Z0-9_]{2,30}$/.test(prefix)) ext.envKeys.push(prefix);
+    }
     const run = compileRegex(layer.run?.cwd, "i");
     if (run) ext.runCwd.push(run);
     for (const sig of Array.isArray(layer.signals) ? layer.signals : []) {
@@ -503,53 +516,93 @@ function agentFile(dir, session) {
   return path.join(dir, `agent-${String(session).replace(/[^\w.-]/g, "_").slice(0, 120)}.txt`);
 }
 
+/** Levels walked up from a cwd looking for an adapter's context file. */
+const CONTEXT_MAX_UP = 6;
+
+/** Agent id from the first adapter context file found walking up from one of the cwds ("" when none). */
+function agentFromContext(cwds, specs) {
+  for (const cwd of cwds || []) {
+    if (!cwd || !path.isAbsolute(String(cwd))) continue;
+    let dir = path.resolve(String(cwd));
+    for (let i = 0; i <= CONTEXT_MAX_UP; i++) {
+      for (const spec of specs) {
+        try {
+          const label = cleanLabel(JSON.parse(readFileSync(path.join(dir, spec.file), "utf8"))?.[spec.agent]);
+          if (label) return label;
+        } catch {
+          // not here: keep walking up
+        }
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return "";
+}
+
 /**
- * v5 `agent` (sticky per session) and `run` (per event). Never throws.
+ * v5 `agent` (sticky per session), `run` (per event, only from the env or the branch) and `runDir` (the task
+ * folder id an adapter pattern reads off the cwd). Never throws.
  * @param {{ env?: object, branch?: string, cwds?: string[], dir?: string, session?: string, repoRoot?: string, extensions?: object }} input
- * @returns {{ agent: string, run: string }}
+ * @returns {{ agent: string, run: string, runDir: string }}
  */
 export function resolveAttribution(input = {}) {
   const env = input.env || process.env;
   let agent = "";
   let run = "";
+  let runDir = "";
   try {
     const fromBranch = AGENT_BRANCH_RE.exec(String(input.branch || ""));
     agent = cleanLabel(env.HARNESS_AGENT) || cleanLabel(fromBranch?.[1]);
     run = cleanLabel(env.HARNESS_RUN_ID) || cleanLabel(fromBranch?.[2]);
-    if (!run) {
-      const ext = input.extensions || loadTelemetryExtensions(input.repoRoot || "");
-      outer: for (const cwd of input.cwds || []) {
-        if (!cwd) continue;
-        for (const re of ext.runCwd) {
-          const m = re.exec(String(cwd));
-          if (m?.[1] && cleanLabel(m[1])) {
-            run = cleanLabel(m[1]);
-            break outer;
-          }
+    const ext = input.extensions || loadTelemetryExtensions(input.repoRoot || "");
+    outer: for (const cwd of input.cwds || []) {
+      if (!cwd) continue;
+      for (const re of ext.runCwd || []) {
+        const m = re.exec(String(cwd));
+        if (m?.[1] && cleanLabel(m[1])) {
+          runDir = cleanLabel(m[1]);
+          break outer;
         }
       }
     }
     const file = agentFile(input.dir, input.session);
+    let saved = "";
     if (file) {
-      let saved = "";
       try {
         saved = cleanLabel(readFileSync(file, "utf8"));
       } catch {
         // not seen yet
       }
-      if (!agent) agent = saved;
-      else if (agent !== saved) {
-        try {
-          writeFileSync(file, agent);
-        } catch {
-          // read-only or missing dir: the agent is still reported while the branch / env says so
-        }
+    }
+    // The context file is read only until the session has an agent: after that the sticky value answers.
+    if (!agent) agent = saved || (ext.context?.length ? agentFromContext(input.cwds, ext.context) : "");
+    if (file && agent && agent !== saved) {
+      try {
+        writeFileSync(file, agent);
+      } catch {
+        // read-only or missing dir: the agent is still reported while the branch / env / context says so
       }
     }
   } catch {
     // attribution is best-effort
   }
-  return { agent, run };
+  return { agent, run, runDir };
+}
+
+/** NAMES (never values) of the environment variables with an adapter-declared prefix, for `session-start`. */
+export function envKeyNames(env = process.env, extensions = loadTelemetryExtensions("")) {
+  try {
+    const prefixes = extensions?.envKeys || [];
+    if (!prefixes.length) return [];
+    return Object.keys(env)
+      .filter((k) => /^[A-Z0-9_]{1,80}$/.test(k) && prefixes.some((p) => k.startsWith(p)))
+      .sort()
+      .slice(0, 40);
+  } catch {
+    return [];
+  }
 }
 
 const KIT_SCRIPT_RE = /(?:^|[\\/])harness-kit[\\/](?:core|adapters[\\/][\w.-]+)[\\/]scripts[\\/]([\w.-]+?)\.(?:mjs|cjs|js|sh|ps1)$/i;
@@ -694,14 +747,16 @@ export function resolveUserTelemetryDir() {
 /**
  * True when a session outside any harness repo is an orchestrated one (HARNESS_AGENT / HARNESS_RUN_ID, or its cwd
  * matches a `run.cwd` pattern) or the user opted in (HARNESS_TELEMETRY_NOREPO=1): only those are recorded, so
- * unrelated personal sessions on the same machine leave nothing.
+ * unrelated personal sessions on the same machine leave nothing. An adapter context file above the cwd counts too.
  * @param {string} cwd
  */
 export function shouldRecordOutsideRepo(cwd, env = process.env) {
   try {
     if (env.HARNESS_TELEMETRY === "0" || env.HARNESS_TELEMETRY_NOREPO === "0") return false;
     if (env.HARNESS_TELEMETRY_NOREPO === "1" || env.HARNESS_AGENT || env.HARNESS_RUN_ID) return true;
-    return loadTelemetryExtensions("").runCwd.some((re) => re.test(String(cwd || "")));
+    const ext = loadTelemetryExtensions("");
+    if (ext.context.length && agentFromContext([cwd], ext.context)) return true;
+    return ext.runCwd.some((re) => re.test(String(cwd || "")));
   } catch {
     return false;
   }
@@ -823,7 +878,7 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
   // v5: who is working and in which orchestrator run; what the call weighs; which kit scripts and orchestrator
   // subcommands it runs (read off the full command: `cmd` above is already cut to CMD_MAX).
   const extensions = loadTelemetryExtensions(repoRoot);
-  const { agent, run } = resolveAttribution({
+  const { agent, run, runDir } = resolveAttribution({
     branch: branchName,
     cwds: [normalized?.raw?.cwd, normalized?.cwd, repoRoot],
     dir: stateDir,
@@ -833,6 +888,7 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
   });
   if (agent) event.agent = agent;
   if (run) event.run = run;
+  if (runDir) event.runDir = runDir;
   if (typeof normalized?.inBytes === "number") event.inBytes = normalized.inBytes;
   if (kind === "shell" && normalized?.command) {
     const { scripts, help } = detectScripts(normalized.command);
@@ -933,6 +989,13 @@ export function recordSessionStart(repoRoot, info) {
       chars: Number(info.chars) || 0,
     };
     if (info.model) event.model = String(info.model).slice(0, 100);
+    // v5: who the session belongs to, and which orchestrator variables exist (names only, once per session).
+    const { agent, run, runDir } = resolveAttribution({ cwds: [repoRoot], dir, session: event.session, repoRoot: repoRoot || "" });
+    if (agent) event.agent = agent;
+    if (run) event.run = run;
+    if (runDir) event.runDir = runDir;
+    const envKeys = envKeyNames(process.env, loadTelemetryExtensions(repoRoot || ""));
+    if (envKeys.length) event.envKeys = envKeys;
     if (process.env.HARNESS_CALIB === "1") event.calib = true;
     appendFileSync(path.join(dir, "events.jsonl"), JSON.stringify(event) + "\n");
   } catch {
@@ -969,9 +1032,10 @@ function recordSessionPhase(repoRoot, phase, tool, info, extra) {
       if (branch) event.branch = branch.slice(0, 120);
       if (issue) event.issue = issue;
     }
-    const { agent, run } = resolveAttribution({ branch: branchName, cwds: [info.cwd, repoRoot], dir, session: event.session, repoRoot });
+    const { agent, run, runDir } = resolveAttribution({ branch: branchName, cwds: [info.cwd, repoRoot], dir, session: event.session, repoRoot });
     if (agent) event.agent = agent;
     if (run) event.run = run;
+    if (runDir) event.runDir = runDir;
     if (info.model) event.model = String(info.model).slice(0, 100);
     if (info.norepo === true) event.norepo = true;
     if (process.env.HARNESS_CALIB === "1") event.calib = true;
