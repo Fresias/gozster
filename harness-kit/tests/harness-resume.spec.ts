@@ -181,6 +181,31 @@ describe("L-004 PR 3: harness-resume.mjs — armado del relevo", () => {
     expect(text).toContain("(limpio)");
   });
 
+  it("L-005: GIVEN un proyecto con default_base_branch WHEN main y develop empatan en commits propios THEN gana la base declarada, no la de menos atraso", () => {
+    // Después de una promoción develop -> main las dos tienen los mismos commits; develop sigue avanzando (40 atrás).
+    const tie = () => fakeGit({ bases: ["origin/main", "origin/develop"], ahead: 2, developAhead: 2, developBehind: 40 });
+    const declared = buildResume(opts(), { repoRoot: checkout(), git: tie().git, project: { default_base_branch: "develop" }, now: NOW });
+    expect(declared.state.base).toBe("origin/develop");
+    expect(declared.text).toContain("| base `origin/develop` | 2 commit(s) propios, 40 atrás |");
+    expect(buildResume(opts(), { repoRoot: checkout(), git: tie().git, project: { default_base_branch: "origin/develop" }, now: NOW }).state.base).toBe("origin/develop");
+    // Sin base declarada sigue desempatando el atraso, como antes.
+    expect(buildResume(opts(), { repoRoot: checkout(), git: tie().git, project: {}, now: NOW }).state.base).toBe("origin/main");
+    // Una rama del arnés cortada de main (menos commits propios contra main) sigue midiéndose contra main.
+    const fromMain = fakeGit({ bases: ["origin/main", "origin/develop"], ahead: 2, developAhead: 30 });
+    expect(buildResume(opts(), { repoRoot: checkout(), git: fromMain.git, project: { default_base_branch: "develop" }, now: NOW }).state.base).toBe("origin/main");
+    // --base manda sobre todo.
+    expect(buildResume(opts({ base: "main" }), { repoRoot: checkout(), git: tie().git, project: { default_base_branch: "develop" }, now: NOW }).state.base).toBe("origin/main");
+  });
+
+  it("L-005: GIVEN la base declarada ausente en el checkout THEN lo dice con el comando para traerla, en vez de medir en silencio contra otra", () => {
+    const { text, state } = buildResume(opts(), { repoRoot: checkout(), git: fakeGit({ bases: ["origin/main"] }).git, project: { default_base_branch: "develop" }, now: NOW });
+    expect(state.base).toBe("origin/main");
+    expect(text).toContain("base `origin/main` (la base del proyecto, `origin/develop`, no está en este checkout: `git fetch origin develop`) |");
+    const present = buildResume(opts(), { repoRoot: checkout(), git: fakeGit({ bases: ["origin/main"] }).git, project: { default_base_branch: "main" }, now: NOW });
+    expect(present.text).not.toContain("no está en este checkout");
+    expect((present.text.match(/Primero:/g) || []).length).toBe(1);
+  });
+
   it("GIVEN main y develop como bases posibles WHEN no se pide base THEN elige la más cercana a la rama", () => {
     const near = fakeGit({ bases: ["origin/main", "origin/develop"], ahead: 2, developAhead: 2, developBehind: 40 });
     expect(buildResume(opts(), { repoRoot: checkout(), git: near.git, project: {}, now: NOW }).state.base).toBe("origin/main");
