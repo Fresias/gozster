@@ -269,17 +269,26 @@ describe("db.append-only (L-004): mismo criterio que el gate, contra origin/main
   });
 });
 
-describe("multica.prefer-ctx (L-004): en observe, deja de bloquear y sigue contando", () => {
-  it("Antigravity con `multica issue get` crudo: pasa y queda registrado", () => {
-    const res = agy("multica issue get PROJ-1 --output json");
+describe("multica.prefer-ctx (L-004): en observe, deja de bloquear y sigue contando; L-005: apagada en el proyecto", () => {
+  it("Antigravity con `multica issue get` crudo: pasa; en observe queda registrado y apagada no deja rastro", () => {
+    const off = agy("multica issue get PROJ-1 --output json");
+    expect(off.allowed).toBe(true);
+    expect(off.ruleId).toBeUndefined();
+    const res = evaluateRules(
+      { kind: "shell", runtime: "antigravity", command: "multica issue get PROJ-1 --output json" },
+      { repoRoot, rules: mergeRulesById(loadRules({ repoRoot }), [{ id: "multica.prefer-ctx", mode: "observe" }]) },
+    );
     expect(res).toMatchObject({ allowed: true, observe: true, ruleId: "multica.prefer-ctx" });
   });
 });
 
-describe("remediate.session-bloat (L-004): aviso a 10 M de cache_read o 90 llamadas, aviso fuerte a 20 M", () => {
+// L-005: con `ctx` disponible la regla dispara por contexto (guard-l005.spec.ts). Estas líneas son de subagente
+// (`isSidechain`), que no mueven `ctx`: ejercitan la caída a los umbrales acumulados de L-004.
+describe("remediate.session-bloat (L-004, sin ctx): aviso a 10 M de cache_read o 90 llamadas, aviso fuerte a 20 M", () => {
   const line = (id: string, cacheRead: number, tools = 0) =>
     JSON.stringify({
       type: "assistant",
+      isSidechain: true,
       message: {
         id,
         content: Array.from({ length: tools }, (_, i) => ({ type: "tool_use", id: `${id}-t${i}`, name: "Bash", input: {} })),
@@ -315,16 +324,16 @@ describe("remediate.session-bloat (L-004): aviso a 10 M de cache_read o 90 llama
     expect(first).toMatchObject({ allowed: true, inject: true, ruleId: "remediate.session-bloat" });
     expect(first.context).toContain("10.5 M de cache_read");
     expect(first.context).toContain(".harness/progress.md");
-    expect(first.context).not.toContain("Pará acá");
+    expect(first.context).not.toContain("No relances suites");
     expect(first.matchDetail).toBe("nivel 1: cache_read 10500000, llamadas 0");
     s.add(line("m3", 1_000_000));
     expect(s.post().ruleId).toBeUndefined();
     s.add(line("m4", 9_000_000));
     const second = s.post();
     expect(second).toMatchObject({ inject: true, ruleId: "remediate.session-bloat" });
-    expect(second.context).toContain("Sesión muy grande: 20.5 M de cache_read");
-    expect(second.context).toContain("Pará acá");
-    expect(second.context).toContain("cerrá la sesión");
+    expect(second.context).toContain("Contexto muy grande: 20.5 M de cache_read");
+    expect(second.context).toContain("No relances suites");
+    expect(second.context).not.toContain("cerrá la sesión");
     s.add(line("m5", 30_000_000));
     expect(s.post().ruleId).toBeUndefined();
   });
@@ -342,7 +351,7 @@ describe("remediate.session-bloat (L-004): aviso a 10 M de cache_read o 90 llama
   it("una sesión que salta directo a 20 M recibe solo el aviso fuerte", () => {
     const s = session("s-salto");
     s.add(line("m1", 25_000_000));
-    expect(s.post().context).toContain("Pará acá");
+    expect(s.post().context).toContain("Contexto muy grande");
     expect(s.post().ruleId).toBeUndefined();
   });
 

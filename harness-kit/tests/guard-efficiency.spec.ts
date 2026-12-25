@@ -29,7 +29,7 @@ afterAll(() => {
 const RUN = `${process.pid}-${Date.now()}`;
 const sid = (name: string) => `${name}-${RUN}`;
 
-function withModes(modes: Record<string, "observe" | "enforce">) {
+function withModes(modes: Record<string, "observe" | "enforce" | "off">) {
   return mergeRulesById(
     loadRules({ repoRoot }),
     Object.entries(modes).map(([id, mode]) => ({ id, mode })),
@@ -83,10 +83,13 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
     expect(write.ruleId).not.toBe("multica.prefer-ctx");
   });
 
-  it("GIVEN rules.json del repo (L-004: prefer-ctx vuelve a observe, como agent-list desde GOZS-1302) THEN ninguna bloquea y ambas quedan registradas", () => {
+  it("GIVEN las reglas del repo (agent-list en observe desde GOZS-1302; L-005: prefer-ctx apagada en rules.local.json) THEN ninguna bloquea; en observe prefer-ctx queda registrada", () => {
     const a = evaluateRules(shell("multica agent list"), { repoRoot });
     expect(a).toMatchObject({ allowed: true, observe: true, ruleId: "multica.agent-list" });
-    const b = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot });
+    const off = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot });
+    expect(off.allowed).toBe(true);
+    expect(off.ruleId).toBeUndefined();
+    const b = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot, rules: withModes({ "multica.prefer-ctx": "observe" }) });
     expect(b).toMatchObject({ allowed: true, observe: true, ruleId: "multica.prefer-ctx" });
     // En enforce (override local) el mensaje sigue apuntando a los helpers.
     const c = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot, rules: enforce("multica.prefer-ctx") });
@@ -163,10 +166,13 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
     expect(pre("cat src/a.ts", { session: sid("nr-observe") }).allowed).toBe(false);
   });
 
-  it("GIVEN rules.json del repo (GOZS-1302: vuelve a observe) THEN ninguna lectura pura de la sesión se bloquea", () => {
+  it("GIVEN las reglas del repo (L-005: apagada en rules.local.json) THEN ninguna lectura pura se bloquea ni se registra; en observe se registra", () => {
     const session = sid("nr-default");
     for (let i = 0; i < 2; i++) {
-      expect(pre("cat src/a.ts", { session, rules: withModes({}) })).toMatchObject({ allowed: true, observe: true, ruleId: "shell.native-read" });
+      const res = pre("cat src/a.ts", { session, rules: withModes({}) });
+      expect(res.allowed).toBe(true);
+      expect(res.ruleId).toBeUndefined();
+      expect(pre("cat src/a.ts", { session, rules: withModes({ "shell.native-read": "observe" }) })).toMatchObject({ allowed: true, observe: true, ruleId: "shell.native-read" });
     }
   });
 });
@@ -174,14 +180,14 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
 describe("GOZS-993 commit 4: gh.prefer-pr-status (posición de comando)", () => {
   const rules = enforce("gh.prefer-pr-status");
 
-  it("GIVEN gh pr view / gh pr checks THEN apunta a harness-pr-status.mjs <n>", () => {
-    for (const [command, n] of [
-      ["gh pr view 762 --json state,mergeable", "762"],
-      ["gh -R Fresias/gozster pr checks 762", "762"],
-      ["git fetch -q; gh pr view", "<n>"],
+  it("GIVEN gh pr view / gh pr checks THEN apunta a harness-pr-status.mjs <n> (L-005: checks con su propia regla gh.prefer-pr-checks)", () => {
+    for (const [command, n, ruleId] of [
+      ["gh pr view 762 --json state,mergeable", "762", "gh.prefer-pr-status"],
+      ["gh -R Fresias/gozster pr checks 762", "762", "gh.prefer-pr-checks"],
+      ["git fetch -q; gh pr view", "<n>", "gh.prefer-pr-status"],
     ] as const) {
       const res = evaluateRules(shell(command), { repoRoot, rules });
-      expect(res, command).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-status" });
+      expect(res, command).toMatchObject({ allowed: false, ruleId });
       expect(res.reason).toContain(`harness-pr-status.mjs ${n}`);
     }
   });
@@ -235,11 +241,12 @@ describe("GOZS-1129 (8): remediate.workdir-abs retirada (Claude Code pide rutas 
 describe("GOZS-993: cada intervención se activa/desactiva de forma independiente (AC)", () => {
   const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status"];
 
-  it("GIVEN rules.json (GOZS-1302 + L-004) THEN las 5 están en observe", () => {
+  it("GIVEN las reglas del repo (GOZS-1302 + L-004 + L-005) THEN ninguna de las 5 actúa: 3 en observe y 2 apagadas en rules.local.json", () => {
     const loaded = loadRules({ repoRoot }) as Array<{ id: string; mode?: string }>;
+    const off = ["multica.prefer-ctx", "shell.native-read"];
     for (const id of ids) {
       expect(loaded.some((r) => r.id === id), id).toBe(true);
-      expect(loaded.find((r) => r.id === id)?.mode, id).toBe("observe");
+      expect(loaded.find((r) => r.id === id)?.mode, id).toBe(off.includes(id) ? "off" : "observe");
     }
   });
 
