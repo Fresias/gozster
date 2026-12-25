@@ -113,6 +113,8 @@ function shipEnv(over: Partial<{ openPrs: Pr[]; ghListFails: boolean; gateStatus
       if (args.includes("--pr-block")) {
         return ok(`<!-- harness-seal: {"head":"${st.sealHead}","fingerprint":"${fp()}"} -->\nHarness seal: \`${fp()}\` on \`${st.sealHead.slice(0, 7)}\` (gate)\n`);
       }
+      // L-005 (parte «gate»): harness-ship consulta el pre-flight antes de la lección; no es una corrida del gate.
+      if (args.includes("--preflight")) return ok("[harness-gate] Pre-flight OK");
       st.gateEnv.push(opts.env?.HARNESS_GATE_TRIGGER);
       st.gateIssue.push(opts.env?.HARNESS_ISSUE);
       if (over.gateStatus) {
