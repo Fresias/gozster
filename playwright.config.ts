@@ -1,4 +1,5 @@
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
+import { recordAgentsMdState } from "./tests/e2e/agents-md-guard";
 import {
   applyPlaywrightWorkerEnvDefaults,
   ensureStubBuildForStartServer,
@@ -68,6 +69,8 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
     retries: 0,
     timeout: 90_000,
     reporter: [["list"]],
+    // L-005: si `next dev` le agrega su bloque a AGENTS.md, el teardown lo deja como estaba (tests/e2e/agents-md-guard.ts).
+    globalTeardown: "./tests/e2e/agents-md-teardown.ts",
     use: {
       baseURL: app.origin,
       trace: "retain-on-failure",
@@ -123,5 +126,8 @@ ensureStubBuildForStartServer({
   stubOrigin: defaultStub.origin,
   repoRoot: process.env.E2E_NEXT_DIR?.trim() || (typeof __dirname !== "undefined" ? __dirname : process.cwd()),
 });
+
+// Antes de que arranque ningún servidor: anotar si AGENTS.md estaba limpio (lo usa el teardown global).
+recordAgentsMdState(typeof __dirname !== "undefined" ? __dirname : process.cwd());
 
 export default createPlaywrightConfig(process.env);
