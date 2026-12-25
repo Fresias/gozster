@@ -413,7 +413,23 @@ export function suiteReportFields(suite, json) {
     if (json.isolation) bench.github_network = json.isolation.github_network;
   }
   if (json.out_dir) bench.out_dir = json.out_dir;
-  const t = json.telemetry && typeof json.telemetry === "object" ? json.telemetry : null;
+  // replay: { bench: "replay", passed, duration_ms, summary: { calls, blocks, errors, agreement, changes } }.
+  const sum = suite === "replay" && json.summary && typeof json.summary === "object" ? json.summary : null;
+  if (sum) {
+    bench.replay = {
+      calls: Number(sum.calls) || 0,
+      blocks: Number(sum.blocks) || 0,
+      errors: Number(sum.errors) || 0,
+      agreement: Number.isFinite(sum.agreement) ? sum.agreement : null,
+      new_blocks: sum.changes?.new_blocks?.count ?? null,
+      lost_blocks: sum.changes?.lost_blocks?.count ?? null,
+      expect_passed: sum.expect ? sum.expect.passed === true : null,
+    };
+  }
+  if (json.error) bench.error = String(json.error).slice(0, 300);
+  const t = json.telemetry && typeof json.telemetry === "object"
+    ? json.telemetry
+    : sum ? { tool_calls: sum.calls, blocks: sum.blocks, total_events: sum.calls } : null;
   const telemetry = t
     ? { tool_calls: Number(t.tool_calls) || 0, blocks: Number(t.blocks) || 0, total_events: Number(t.total_events) || 0 }
     : null;

@@ -70,6 +70,9 @@ describe("harness-probe --probe-suite", () => {
     expect(fields.telemetry).toEqual({ tool_calls: 7, blocks: 2, total_events: 14 });
     expect(fields.tests).toEqual({ "bench/scenarios::a": "passed", "bench/scenarios::b": "failed" });
     expect(suiteReportFields("replay", { passed: false, duration_ms: 3 }).bench).toMatchObject({ suite: "replay", success_rate: 0 });
+    const replay = suiteReportFields("replay", { bench: "replay", passed: true, duration_ms: 5, summary: { calls: 40, blocks: 3, errors: 0, agreement: 0.98, changes: { new_blocks: { count: 1 }, lost_blocks: { count: 0 } } } });
+    expect(replay.telemetry).toEqual({ tool_calls: 40, blocks: 3, total_events: 40 });
+    expect(replay.bench).toMatchObject({ suite: "replay", success_rate: 1, replay: { calls: 40, blocks: 3, agreement: 0.98, new_blocks: 1, lost_blocks: 0, expect_passed: null } });
     const tasks = suiteReportFields("tasks", { passed: true, success_rate: 1, arms: [{ arm: "A", tasks: [{ id: "t1", success_rate: 0 }] }, { arm: "B", tasks: [{ id: "t1", success_rate: 1 }] }] });
     expect(tasks.bench.arm).toBe("B");
     expect(tasks.tests).toEqual({ "bench/tasks::t1": "passed" });
