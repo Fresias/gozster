@@ -1,0 +1,21 @@
+{
+  "_doc": "Extensiones de telemetría v5 del adaptador de Multica (las lee core/guard/telemetry.mjs: solo registro, nunca decide).",
+  "run": {
+    "cwd": "(?:^|[\\\\/])[A-Za-z][A-Za-z0-9]*-\\d+-([0-9a-f]{8,32})[\\\\/]workdir(?:[\\\\/]|$)"
+  },
+  "signals": [
+    { "id": "orch.plain-mention", "pattern": "is plain text and did not mention anyone" },
+    { "id": "orch.no-agent-triggered", "pattern": "triggered no agent through mentions or squad routing" },
+    { "id": "orch.content-file-outside", "pattern": "resolves outside the current working directory" }
+  ],
+  "wake": {
+    "programs": ["multica"],
+    "programEnv": "MULTICA_CLI_PATH",
+    "scopes": ["issue", "chat"],
+    "verb": ["wakeup", "create"],
+    "untilPrefix": "--until-",
+    "kindFlag": "--kind",
+    "modeFlags": { "--every": "every", "--cron": "cron", "--at": "at", "--after": "at", "--event": "event", "--on": "event" },
+    "condFlags": ["--event", "--on"]
+  }
+}

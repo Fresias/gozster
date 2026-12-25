@@ -10,6 +10,56 @@ function parseOptionalInt(val) {
   return Number.isInteger(n) ? n : undefined;
 }
 
+/** v5: head and tail kept of a tool result for the telemetry `signals` scan (never stored). */
+export const SIGNAL_SCAN_BYTES = 64 * 1024;
+
+const utf8Bytes = (v) => (typeof v === "string" && v ? Buffer.byteLength(v, "utf8") : 0);
+
+function jsonText(v) {
+  try {
+    return JSON.stringify(v) || "";
+  } catch {
+    return "";
+  }
+}
+
+const PATH_ARG = /^(?:file_?path|notebook_path|absolute_?path|path|targetfile|cwd)$/i;
+
+/**
+ * v5 `inBytes`: UTF-8 bytes of the tool input that enters the context. Shell: the command; search: the pattern;
+ * write: every text argument but the path (content, or old + new); anything else: the arguments as JSON.
+ */
+function inputBytes(kind, command, pattern, args) {
+  if (kind === "shell") return utf8Bytes(command);
+  if (kind === "search") return utf8Bytes(pattern);
+  if (!args || typeof args !== "object") return undefined;
+  if (kind === "write") {
+    let n = 0;
+    for (const [k, v] of Object.entries(args)) if (typeof v === "string" && !PATH_ARG.test(k)) n += utf8Bytes(v);
+    return n;
+  }
+  return utf8Bytes(jsonText(args));
+}
+
+/** Text of a tool result of any shape (string, content blocks, `{ content }`, `{ file: { content } }`, else JSON). */
+function responseText(resp) {
+  if (typeof resp === "string") return resp;
+  if (!resp || typeof resp !== "object") return "";
+  const blocks = Array.isArray(resp) ? resp : Array.isArray(resp.content) ? resp.content : null;
+  if (blocks) {
+    const texts = blocks.map((b) => (typeof b === "string" ? b : typeof b?.text === "string" ? b.text : "")).filter(Boolean);
+    if (texts.length) return texts.join("\n");
+  }
+  if (typeof resp.content === "string") return resp.content;
+  if (typeof resp.file?.content === "string") return resp.file.content;
+  return jsonText(resp);
+}
+
+function boundedForScan(text) {
+  if (!text) return "";
+  return text.length > 2 * SIGNAL_SCAN_BYTES ? `${text.slice(0, SIGNAL_SCAN_BYTES)}\n${text.slice(-SIGNAL_SCAN_BYTES)}` : text;
+}
+
 export function detectRuntime(payload, hint) {
   if (hint) return hint;
   if (!payload || typeof payload !== "object") return "claude-code";
@@ -165,6 +215,14 @@ export function normalize(payload, options = {}) {
 
   const isBounded = typeof limit === "number" && limit > 0 && limit <= 300;
 
+  const toolArgs =
+    runtime === "antigravity"
+      ? payload?.toolCall?.args
+      : runtime === "opencode"
+        ? payload?.output?.args || payload?.input?.args
+        : payload?.tool_input;
+  const inBytes = inputBytes(kind, command, pattern, toolArgs);
+
   let phase = options.phase || "pre";
   if (!options.phase) {
     const event = payload?.hook_event_name || payload?.hookEventName;
@@ -249,6 +307,18 @@ export function normalize(payload, options = {}) {
     ok = !failed;
   }
 
+  // v5: size of the result for every tool, and a bounded head + tail of its text for the `signals` scan.
+  let outBytes;
+  let signalText = "";
+  if (phase === "post" || phase === "result") {
+    const resp = payload?.tool_response ?? payload?.toolResponse;
+    let text = output;
+    if (!text && kind !== "shell" && resp !== undefined && resp !== null) text = responseText(resp);
+    if (!text && error) text = error;
+    if (text || (resp !== undefined && resp !== null) || payload?.output !== undefined) outBytes = utf8Bytes(text);
+    signalText = boundedForScan(text);
+  }
+
   return {
     runtime,
     kind,
@@ -270,6 +340,9 @@ export function normalize(payload, options = {}) {
     output,
     error,
     ok,
+    inBytes,
+    outBytes,
+    signalText,
     model: resolveModel(payload, runtime, options.env),
     raw: payload,
   };
