@@ -57,12 +57,19 @@ jobs:
           node-version: 22
 
       - name: Harness² merge check (seal == PR head, lesson, PPC, authz)
+        if: github.event_name == 'pull_request_target'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
-          EVENT_ACTION: ${{ github.event_name == 'workflow_run' && 'review' || github.event.action }}
+        run: node harness-kit/core/scripts/harness-merge-check.mjs ${{ github.event.pull_request.number }} --post-status --event-action ${{ github.event.action }}
+
+      # Mismo script y mismos permisos; el número de PR llega por el entorno y se valida como entero.
+      - name: Harness² merge check tras una review (workflow_run)
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
           case "$PR_NUMBER" in
             ''|*[!0-9]*) echo "::error::número de PR inválido: no evalúo nada"; exit 1 ;;
           esac
-          node harness-kit/core/scripts/harness-merge-check.mjs "$PR_NUMBER" --post-status --event-action "$EVENT_ACTION"
+          node harness-kit/core/scripts/harness-merge-check.mjs "$PR_NUMBER" --post-status --event-action review

@@ -314,7 +314,13 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       const runBlock = yaml.slice(yaml.lastIndexOf("run: |"));
       expect(runBlock).not.toContain("${{");
       expect(runBlock).toContain("''|*[!0-9]*)");
-      expect(runBlock).toContain('harness-merge-check.mjs "$PR_NUMBER" --post-status --event-action "$EVENT_ACTION"');
+      expect(runBlock).toContain('harness-merge-check.mjs "$PR_NUMBER" --post-status --event-action review');
+      // Each event has its own step: the pull_request_target one is the line it always was.
+      expect(yaml).toContain("if: github.event_name == 'workflow_run'\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}");
+      expect(yaml).toContain(
+        "if: github.event_name == 'pull_request_target'\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n" +
+          "        run: node harness-kit/core/scripts/harness-merge-check.mjs ${{ github.event.pull_request.number }} --post-status --event-action ${{ github.event.action }}",
+      );
       expect(yaml).toContain("github.event.workflow_run.pull_requests[0].number");
 
       // The review path only runs for the review signal, for a PR of this repo, and can be switched off.

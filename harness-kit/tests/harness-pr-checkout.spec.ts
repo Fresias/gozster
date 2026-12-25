@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+// @ts-expect-error - mjs module
 import { main, parseArgs } from "../core/scripts/harness-pr-checkout.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
