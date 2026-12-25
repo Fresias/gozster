@@ -1,7 +1,7 @@
 # L-004 — Menos tokens desperdiciados (GOZS-1600)
 
-- **Estado:** `blocked` (apertura en `GOZS-1605`), con la ventana abierta; pasa a `completed` al cierre, como L-003B. Cambios del arnés en `GOZS-1601`, `GOZS-1602` y `GOZS-1603`.
-- **Ventana:** abierta el 2026-12-18T15:56:54Z (OK de Gabriel, `GOZS-1635`); cierre previsto el 2026-12-25T15:56:54Z, 7 días corridos (168 h). `after.start` registrado en `LEDGER.json` en `GOZS-1635`.
+- **Estado:** `completed` (cierre anticipado en `GOZS-1728`; apertura en `GOZS-1605`). Cambios del arnés en `GOZS-1601`, `GOZS-1602` y `GOZS-1603`.
+- **Ventana:** abierta el 2026-12-18T15:56:54Z (OK de Gabriel, `GOZS-1635`); cierre previsto el 2026-12-25T15:56:54Z (7 días, 168 h); **cerrada antes, el 2026-12-25T14:42:01Z**, a pedido de Gabriel para empezar el análisis post mortem (1 h 14 min antes; 166,75 h medidas, 99,3 %). `after.start` registrado en `LEDGER.json` en `GOZS-1635`.
 - **Hipótesis:** con el gate por etapas detrás de una cola de 2 corridas, el guard calibrado, el aviso de sesión inflada y el relevo con `harness-resume`, claude-code baja las sesiones con 3 o más verificaciones completas a ≤ 15 % y C4 a ≤ 0,9, sin aflojar los límites de seguridad. Queda observado ship p90. La parte del gasto de `fullstack-eng` que cae en corridas de 10 M o más de cache read tiene meta ≤ 50 %, y la de 20 M o más, ≤ 25 % (decisión de Gabriel, 18 dic).
 - **Línea base (L-003B, 7 días, corte completo):** ship p90 351 s · C4 claude-code 1,09 · sesiones con 3 o más verificaciones completas 19,8 % (claude-code 21,3 %) · llamadas p50 claude-code 44 · llamadas por PR 189,2 (163,3 después del plegado F7) · `shell.rm-rf` 139 bloqueos · `git.repo-rewire` 27 bloqueos.
 - **Línea base de consumo (datos de Gabriel, L-003B post-F7):** gasto ponderado en Opus 5.5: `fullstack-eng` 60,3 % (145 corridas), `qa-eng` 19,8 %, `PM-GOZster` 19,1 %, `dogfood-user` 0,8 %. En `fullstack-eng`, 44 corridas de 10 M o más de cache read concentran el 65,7 % de su gasto y 16 corridas de 20 M o más, el 36,7 %. El 57,7 % de las corridas de QA son re-revisiones.
@@ -80,4 +80,62 @@ El deep-dive de L-003B se regenera con `--since 2026-12-09T03:55:47Z --until 202
 
 ## Resultados
 
-Pendiente: se completa al cierre de la ventana.
+Cierre anticipado en `GOZS-1728` (25 dic 2026). Ventana medida: `2026-12-18T15:56:54Z` → `2026-12-25T14:42:01Z`, contra L-003B regenerada con los mismos parámetros (`--idle-min 15 --min-schema 3`). Los números salen de la Parte 1 del informe final adjunto a `GOZS-1728` y están en `metrics.after` del LEDGER. Las metas se registran tal cual, sin recalibrar. Solo hay sesiones de claude-code (0 de Antigravity); el corte `--min-schema 4` es idéntico al principal.
+
+### Metas
+
+| Meta | L-003B | L-004 | Delta | Meta | Estado |
+|---|---|---|---|---|---|
+| C4 claude-code, bloqueos comparables por sesión | 1,09 | 0,41 | −62,4 % | ≤ 0,9 | **cumplida** |
+| Sesiones con 3 o más verificaciones completas | 19,8 % | 43,3 % | +118,7 % | ≤ 15 % | **no cumplida** |
+
+### Observadas
+
+| Métrica | L-003B | L-004 |
+|---|---|---|
+| harness-ship p90 | 350.703 ms | 520.770 ms (+48,5 %) |
+| Verificaciones completas ≥ 3, claude-code | 21,3 % | 43,3 % |
+| Llamadas por sesión p50, claude-code | 44 | 28 |
+| C4, todas | 1,67 | 0,41 |
+| `shell.rm-rf` (bloqueos) | 139 | 8 |
+| `git.repo-rewire` (bloqueos) | 27 | 0 |
+| Avisos `remediate.session-bloat` | 0 | 49 eventos en 38 de 170 sesiones |
+| `multica.prefer-ctx` en observe | 0 | 0 |
+| Tokens de output por sesión, Claude Max | sin dato | 31.514 (100 % de participación) |
+
+### Datos de la ventana
+
+- **Telemetría:** 170 sesiones, 7.927 acciones, 15.929 eventos; bloqueos por sesión 0,5. Opus 5.5: 110 sesiones, 60,3 acciones por sesión, 60 bloqueos; Sonnet 5.5: 60 sesiones, 21,6 acciones por sesión, 25 bloqueos. Bloqueos totales 85 (69 comparables), todos recuperados; tiempo perdido estimado 0,7 h.
+- **Gate (`gate-runs.jsonl`):** 196 corridas: 116 verdes, 60 rojas, 20 sin turno (código 75). Total verde p50 383,2 s, p90 479,4 s, máx 541,7 s. Espera de turno p50 3 ms, p90 90,0 s. Etapas p90: typecheck 30,8 s, build 45,3 s, test 435,2 s. `harness-ship`: 239 llamadas en 65 sesiones, p50 346 s, p90 525 s. 66 sesiones crean PR, con 159 corridas del gate (p50 2, p90 5, máx 10). La línea base L-003B no tiene `gate-runs.jsonl`.
+- **Corridas de agentes en Multica (497 corridas, 92 issues):** PM-GOZster 199 (3,7 h, 273.615 de output), qa-eng 44 (2,2 h, 144.827), qa-eng-high 66 (6,4 h, 677.317), fullstack-eng 173 (39,6 h, 3.488.430; 4 canceladas), UI/UX 7 (0,2 h, 61.114), dogfood-user 8 (1,0 h, 170.323). Cache read por agente: 114,7 M, 23,6 M, 132,9 M, 796,2 M, 4,7 M y 39,1 M. Por modelo: Opus 5.5 968,3 M de cache read y 4,34 M de output; Sonnet 5.5 143,0 M y 0,47 M. `cost_usd_ticks` viene en cero.
+- **GitHub:** 78 PR mergeados (75 a `develop`, 3 a `main`); apertura a merge p50 1,5 h, p90 8,0 h; 177.368 líneas agregadas y 86.951 borradas; 8 archivos por PR (p50).
+- **Multica:** 122 issues con actividad (87 done, 14 in_review, 8 backlog, 6 blocked, 4 todo, 3 cancelled).
+
+### Inferencias (no son datos)
+
+Cada una dice en qué dato se apoya y qué no se comprobó. Son de PM-GOZster en el informe final de `GOZS-1728`, no conclusiones del experimento.
+
+- **I1:** el guard calibrado redujo los bloqueos evitables (C4 −62 %, `rm-rf` 139 → 8, `repo-rewire` 27 → 0). No se aisló el efecto de L-004 del cambio de modelos ni del plegado F7.
+- **I2:** la baja de llamadas por sesión (44 → 28) viene en parte de que cada sesión toma menos trabajo. La mezcla de modelos cambió (Sonnet pesa más) y el p50 no se separó por tipo de tarea.
+- **I3:** la meta de verificaciones completas falló porque el gate se repite (60 rojas contra 116 verdes), no porque el arnés lo empeore. No se clasificó por qué falló cada corrida roja.
+- **I4:** el ship más lento (+48 %) se explica en parte por el build que repite el typecheck y por la cola de 2. No se midió build sin typecheck ni el efecto de la cola por separado; con espera de turno p50 de 3 ms, la cola afecta a pocas corridas (las 20 sin turno).
+- **I5:** el aviso de sesión inflada no es ruidoso (38 de 170 sesiones, 22 %). Sin línea base ni dato de si cambió la conducta de la sesión.
+- **I6:** el consumo de tokens está dominado por cache read y por Opus. No hay línea base de tokens en L-003B.
+- **I7 e I8:** `fullstack-eng` concentra el trabajo (173 corridas, 39,6 h); las corridas de PM-GOZster son sobre todo chat (177 de 199) y cortas. No se separó trabajo útil de reintentos y relevos.
+- **I9:** muestra suficiente para las metas principales y débil para el gate.
+- **I10:** la hipótesis queda **parcialmente apoyada**: mejora el comportamiento del guard y de las sesiones, no el costo del gate. No hay medida directa de tokens desperdiciados, solo proxies.
+
+### Caveats del cierre
+
+- Ventana cortada 1 h 14 min antes de lo planificado.
+- Solo Claude Code; Opus y Sonnet mezclados. Subagentes y MCP no se registran en la telemetría del arnés.
+- Los tokens por día de Multica no coinciden con las sesiones del arnés (fuentes y cortes distintos).
+- Las metas de cache read de `fullstack-eng` (≤ 50 % en corridas de 10 M o más, ≤ 25 % en 20 M o más) no se calcularon en este cierre; quedan para el post mortem.
+
+### Preguntas abiertas para el post mortem
+
+1. ¿Por qué fallaron las 60 corridas rojas del gate? (`harness/telemetry/gate-logs/`)
+2. ¿Qué parte del +48 % de ship viene de la cola y cuál del build duplicado?
+3. ¿Cuántos tokens de cada sesión fueron cache read evitable?
+4. ¿Los avisos de `session-bloat` cambiaron lo que hizo la sesión después?
+5. ¿Qué metas conservar, recalibrar o descartar para L-005?
