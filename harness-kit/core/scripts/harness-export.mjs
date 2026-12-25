@@ -243,7 +243,9 @@ function displayArgs(args, ctx, tmp) {
 export function ghApi(args, ctx, pkg) {
   if (args[0] !== "api" || args.some((a) => GH_WRITE_FLAGS.has(a))) throw new Error(`llamada a gh no permitida (solo lectura): gh ${args.join(" ")}`);
   pkg?.command(`gh ${args.join(" ")}`);
-  const inv = resolveGhInvocation(args);
+  // The resolver is injectable like `exec`: on Windows the default one turns `gh` into the path of gh.exe (or a
+  // cmd.exe line for a shim), so a test that fakes `gh` must not depend on what the host has installed.
+  const inv = (ctx.resolveGh ?? resolveGhInvocation)(args);
   const res = ctx.exec(inv.command, inv.args, ghSpawnOptions(inv, { cwd: ctx.repoRoot, env: ctx.env }));
   if (res.error) throw new Error(`gh no se pudo ejecutar: ${res.error.code || res.error.message}`);
   if (res.status !== 0) throw new Error(`gh ${args.join(" ")} terminó con código ${res.status}: ${res.stderr || res.stdout}`);
@@ -496,7 +498,8 @@ function buildPlan(ctx, opts, collectors) {
 }
 
 /**
- * Builds the package. `deps`: `{ cwd, env, exec(command, args, options) -> { status, stdout, stderr, error }, collectors }`.
+ * Builds the package. `deps`: `{ cwd, env, exec(command, args, options) -> { status, stdout, stderr, error }, collectors,
+ * resolveGh(args) -> { command, args, shell } }` (defaults: real spawn and `resolveGhInvocation`).
  * @returns {Promise<object>} the manifest (or the plan with `--dry-run`)
  */
 export async function runExport(opts, deps = {}) {
@@ -513,6 +516,7 @@ export async function runExport(opts, deps = {}) {
     outDir: path.resolve(deps.cwd || process.cwd(), opts.out),
     env,
     exec: deps.exec ?? defaultExec,
+    resolveGh: deps.resolveGh ?? resolveGhInvocation,
     eventos: [],
     gateRuns: [],
   };

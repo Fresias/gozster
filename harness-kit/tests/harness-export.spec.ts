@@ -51,6 +51,13 @@ function exec(command: string, args: string[], options: Record<string, unknown> 
   return { status: res.status, stdout: res.stdout || "", stderr: res.stderr || "", error: res.error || null };
 }
 
+/**
+ * Resolvedor de `gh` para los tests: deja el comando como `gh`, sin mirar qué hay instalado. El de producción,
+ * en Windows, lo cambia por la ruta de gh.exe (o por cmd.exe + shim) y `exec` de arriba ya no lo reconocería:
+ * la CLI real corría en lugar de la falsa.
+ */
+const resolveGh = (args: string[]) => ({ command: "gh", args, shell: false });
+
 function event(ts: string, extra: Record<string, unknown> = {}) {
   return JSON.stringify({ v: 4, ts, session: "s-1", runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "allow", rule: null, cmd: "git status -s", model: "m-1", ...extra });
 }
@@ -179,7 +186,7 @@ describe("harness-export: paquete local desde fixtures", () => {
   it("GIVEN eventos, gate-runs y logs WHEN exporta la ventana THEN arma el paquete completo con conteos y sha256", async () => {
     const sb = sandbox();
     seedLocal(sb);
-    const manifest = await runExport(baseOpts(sb), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb), { env: sb.env, exec, resolveGh });
 
     expect(readdirSync(sb.out).sort()).toEqual([
       "LEEME.md", "deep-dive.json", "gate-corridas.csv", "gate-rojas-logs.md", "guard-eventos-parte01.jsonl", "informe-telemetria.md", "manifest.json", "ship-corridas.csv",
@@ -238,7 +245,7 @@ describe("harness-export: paquete local desde fixtures", () => {
   it("GIVEN un secreto y una contraseña en el log de una corrida roja WHEN exporta THEN salen redactados", async () => {
     const sb = sandbox();
     seedLocal(sb);
-    await runExport(baseOpts(sb, { fullLogs: true }), { env: sb.env, exec });
+    await runExport(baseOpts(sb, { fullLogs: true }), { env: sb.env, exec, resolveGh });
     const red = read(sb, "gate-rojas-logs.md");
     expect(red).toContain("200 de 200 línea(s)");
     expect(red).toContain("linea 1\n");
@@ -256,7 +263,7 @@ describe("harness-export: paquete local desde fixtures", () => {
     const start = Date.parse("2026-12-19T00:00:00.000Z");
     for (let i = 0; i < 3600; i++) lines.push(event(new Date(start + i * 1000).toISOString(), { cmd: `echo ${i} ${"x".repeat(900)}`, id: `t-${i}` }));
     writeFileSync(path.join(sb.telemetry, "events.jsonl"), `${lines.join("\n")}\n`);
-    const manifest = await runExport(baseOpts(sb), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb), { env: sb.env, exec, resolveGh });
 
     const parts = readdirSync(sb.out).filter((f) => f.startsWith("guard-eventos-parte")).sort();
     expect(parts).toEqual(["guard-eventos-parte01.jsonl", "guard-eventos-parte02.jsonl", "guard-eventos-parte03.jsonl"]);
@@ -270,7 +277,7 @@ describe("harness-export: paquete local desde fixtures", () => {
 
     // Un paquete posterior más chico en el mismo directorio no deja partes viejas.
     writeFileSync(path.join(sb.telemetry, "events.jsonl"), `${lines.slice(0, 10).join("\n")}\n`);
-    await runExport(baseOpts(sb), { env: sb.env, exec });
+    await runExport(baseOpts(sb), { env: sb.env, exec, resolveGh });
     expect(readdirSync(sb.out).filter((f) => f.startsWith("guard-eventos-parte"))).toEqual(["guard-eventos-parte01.jsonl"]);
   });
 
@@ -278,9 +285,9 @@ describe("harness-export: paquete local desde fixtures", () => {
     const sb = sandbox({ ...ghData(), ...multicaData() });
     seedLocal(sb);
     const opts = { orchestrator: true, github: true };
-    await runExport(baseOpts(sb, opts), { env: sb.env, exec });
+    await runExport(baseOpts(sb, opts), { env: sb.env, exec, resolveGh });
     const out2 = path.join(sb.root, "out-2");
-    await runExport(baseOpts(sb, { ...opts, out: out2 }), { env: sb.env, exec });
+    await runExport(baseOpts(sb, { ...opts, out: out2 }), { env: sb.env, exec, resolveGh });
     const names = readdirSync(sb.out).sort();
     expect(readdirSync(out2).sort()).toEqual(names);
     expect(names).toContain("LEEME.md");
@@ -289,7 +296,7 @@ describe("harness-export: paquete local desde fixtures", () => {
 
   it("GIVEN un directorio de telemetría vacío WHEN exporta THEN el paquete sale igual y declara cada sección faltante", async () => {
     const sb = sandbox();
-    const manifest = await runExport(baseOpts(sb), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb), { env: sb.env, exec, resolveGh });
     expect(readdirSync(sb.out).sort()).toEqual(["LEEME.md", "manifest.json"]);
     expect(manifest.no_generadas.map((s: { id: string }) => s.id)).toEqual(["deep-dive", "guard-eventos", "gate-corridas", "ship-corridas", "gate-rojas-logs", "github-prs", "orquestador"]);
     expect(read(sb, "LEEME.md")).toContain("**gate-corridas** (omitida): no existe gate-runs.jsonl");
@@ -301,7 +308,7 @@ describe("harness-export: --dry-run y CLI", () => {
     const sb = sandbox({ ...ghData(), ...multicaData() });
     seedLocal(sb);
     let printed = "";
-    const code = await main(["--since", SINCE, "--until", UNTIL, "--out", sb.out, "--repo", sb.repo, "--dry-run"], { env: sb.env, exec, stdout: (s: string) => (printed += s) });
+    const code = await main(["--since", SINCE, "--until", UNTIL, "--out", sb.out, "--repo", sb.repo, "--dry-run"], { env: sb.env, exec, resolveGh, stdout: (s: string) => (printed += s) });
     expect(code).toBe(0);
     expect(existsSync(sb.out)).toBe(false);
     expect(calls(sb)).toEqual([]);
@@ -318,7 +325,7 @@ describe("harness-export: --dry-run y CLI", () => {
   it("GIVEN --dry-run --json con --no-github y --no-orchestrator WHEN corre THEN el plan solo trae el deep-dive", async () => {
     const sb = sandbox();
     let printed = "";
-    await main(["--since=2026-12-18", "--until=2026-12-25", "--out", sb.out, "--repo", sb.repo, "--dry-run", "--json", "--no-github", "--no-orchestrator"], { env: sb.env, exec, stdout: (s: string) => (printed += s) });
+    await main(["--since=2026-12-18", "--until=2026-12-25", "--out", sb.out, "--repo", sb.repo, "--dry-run", "--json", "--no-github", "--no-orchestrator"], { env: sb.env, exec, resolveGh, stdout: (s: string) => (printed += s) });
     const plan = JSON.parse(printed);
     expect(plan.dry_run).toBe(true);
     expect(plan.ventana).toEqual({ since: SINCE, until: UNTIL });
@@ -347,7 +354,7 @@ describe("harness-export: GitHub por REST con CLI falsa", () => {
   it("GIVEN PRs dentro y fuera de la ventana WHEN exporta THEN arma la línea de tiempo con reviews, checks y merge, solo con GET", async () => {
     const sb = sandbox(ghData());
     seedLocal(sb);
-    const manifest = await runExport(baseOpts(sb, { github: true }), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb, { github: true }), { env: sb.env, exec, resolveGh });
     const body = JSON.parse(read(sb, "github-prs.json"));
     expect(body.prs.map((p: { numero: number }) => p.numero)).toEqual([10, 11]);
 
@@ -382,10 +389,23 @@ describe("harness-export: GitHub por REST con CLI falsa", () => {
     expect(() => ghApi(["pr", "merge", "1"], ctx)).toThrow(/solo lectura/);
   });
 
+  it("GIVEN un resolvedor de gh inyectado WHEN se llama a gh THEN se ejecuta lo que resolvió (en Windows el real da la ruta de gh.exe)", () => {
+    const seen: string[] = [];
+    const ok = (command: string) => {
+      seen.push(command);
+      return { status: 0, stdout: "[]", stderr: "", error: null };
+    };
+    // Como lo resuelve un host Windows: ruta absoluta de gh.exe. Un ejecutor falso que solo mira `gh` no lo desviaría.
+    const comoWindows = (args: string[]) => ({ command: "C:\\Program Files\\GitHub CLI\\gh.exe", args, shell: false });
+    expect(ghApi(["api", "repos/{owner}/{repo}/pulls"], { repoRoot: ".", env: {}, exec: ok, resolveGh: comoWindows })).toEqual([]);
+    expect(ghApi(["api", "repos/{owner}/{repo}/pulls"], { repoRoot: ".", env: {}, exec: ok, resolveGh })).toEqual([]);
+    expect(seen).toEqual(["C:\\Program Files\\GitHub CLI\\gh.exe", "gh"]);
+  });
+
   it("GIVEN gh ausente o que falla WHEN exporta THEN omite la sección, lo declara en el LEEME y el resto sale igual", async () => {
     const sb = sandbox({ [PR_LIST]: { __fail: `HTTP 401: Bad credentials (token ${TOKEN})`, __code: 1 } });
     seedLocal(sb);
-    await runExport(baseOpts(sb, { github: true }), { env: sb.env, exec });
+    await runExport(baseOpts(sb, { github: true }), { env: sb.env, exec, resolveGh });
     expect(existsSync(path.join(sb.out, "github-prs.json"))).toBe(false);
     expect(read(sb, "LEEME.md")).toMatch(/\*\*github-prs\*\* \(omitida\): gh api .* terminó con código 1: HTTP 401: Bad credentials \(token gh\*_\[REDACTED\]\)/);
     expect(existsSync(path.join(sb.out, "gate-corridas.csv"))).toBe(true);
@@ -394,7 +414,7 @@ describe("harness-export: GitHub por REST con CLI falsa", () => {
       command === "gh" ? { status: null, stdout: "", stderr: "", error: Object.assign(new Error("spawn gh ENOENT"), { code: "ENOENT" }) } : exec(command, args, options);
     const sb2 = sandbox();
     seedLocal(sb2);
-    await runExport(baseOpts(sb2, { github: true }), { env: sb2.env, exec: missing });
+    await runExport(baseOpts(sb2, { github: true }), { env: sb2.env, exec: missing, resolveGh });
     expect(read(sb2, "LEEME.md")).toContain("**github-prs** (omitida): gh no se pudo ejecutar: ENOENT");
   });
 
@@ -403,7 +423,7 @@ describe("harness-export: GitHub por REST con CLI falsa", () => {
     data["gh api repos/{owner}/{repo}/pulls/11/reviews?per_page=100&page=1"] = { __fail: "HTTP 502" };
     const sb = sandbox(data);
     seedLocal(sb);
-    const manifest = await runExport(baseOpts(sb, { github: true }), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb, { github: true }), { env: sb.env, exec, resolveGh });
     const section = manifest.secciones.find((s: { id: string }) => s.id === "github-prs");
     expect(section.estado).toBe("parcial");
     expect(section.motivo).toContain("PR #11 (reviews)");
@@ -415,7 +435,7 @@ describe("harness-export: orquestador con CLI falsa", () => {
   it("GIVEN corridas, mensajes, wakeups e issues WHEN exporta THEN genera las cinco secciones del adaptador", async () => {
     const sb = sandbox(multicaData());
     seedLocal(sb);
-    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec, resolveGh });
 
     // Corridas: una fila por corrida de la ventana, con tokens y disparador.
     const csv = read(sb, "multica-corridas.csv").trim().split("\n");
@@ -487,7 +507,7 @@ describe("harness-export: orquestador con CLI falsa", () => {
   it("GIVEN la CLI del orquestador ausente WHEN exporta THEN omite sus secciones, lo declara y el paquete local sale igual", async () => {
     const sb = sandbox({}, { MULTICA_CLI_PATH: path.join(os.tmpdir(), "no-existe", "multica-inexistente") });
     seedLocal(sb);
-    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec, resolveGh });
     expect(readdirSync(sb.out).filter((f) => /multica|transcripciones/.test(f))).toEqual([]);
     const ids = manifest.no_generadas.map((s: { id: string }) => s.id);
     for (const id of ["multica-corridas", "agentes-transcripciones", "multica-wakeups", "multica-issues", "multica-mensajes-humanos"]) expect(ids).toContain(id);
@@ -502,7 +522,7 @@ describe("harness-export: orquestador con CLI falsa", () => {
     data["agent tasks ag-1 --output json"] = { __fail: "boom" };
     const sb = sandbox(data);
     seedLocal(sb);
-    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec });
+    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec, resolveGh });
     const state = Object.fromEntries(manifest.secciones.map((s: { id: string; estado: string }) => [s.id, s.estado]));
     expect(state["multica-wakeups"]).toBe("omitida");
     expect(state["multica-corridas"]).toBe("omitida");
@@ -515,7 +535,7 @@ describe("harness-export: orquestador con CLI falsa", () => {
   it("GIVEN --no-orchestrator WHEN exporta THEN no llama a la CLI del orquestador", async () => {
     const sb = sandbox(multicaData());
     seedLocal(sb);
-    await runExport(baseOpts(sb), { env: sb.env, exec });
+    await runExport(baseOpts(sb), { env: sb.env, exec, resolveGh });
     expect(calls(sb)).toEqual([]);
   });
 });
