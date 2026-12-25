@@ -71,8 +71,8 @@ describe("telemetría v4: rama e issue en cada evento, sin lanzar git", () => {
     expect(branchInfo(repo)).toEqual({ branch: "fix/1581-gate-lento", issue: "PROJ-1581" });
     const call = normalize({ tool_name: "Bash", cwd: repo, tool_input: { command: "ls" }, session_id: "s-v4" });
     const ev = buildEvent(call, { allowed: true }, { repoRoot: repo });
-    expect(TELEMETRY_SCHEMA).toBe(4);
-    expect(ev).toMatchObject({ v: 4, branch: "fix/1581-gate-lento", issue: "PROJ-1581" });
+    expect(TELEMETRY_SCHEMA).toBe(5);
+    expect(ev).toMatchObject({ v: 5, branch: "fix/1581-gate-lento", issue: "PROJ-1581" });
     const bare = buildEvent(call, { allowed: true });
     expect(bare.branch).toBeUndefined();
     expect(bare.issue).toBeUndefined();
@@ -126,7 +126,7 @@ describe("telemetría v4: tokens acumulados de la sesión leídos del transcript
         assistant("msg_2", usage(2500, 7, 3, 100), [{ type: "tool_use", id: "toolu_c", name: "Bash", input: {} }]),
     );
     expect(readSessionUsage({ transcriptPath: transcript, stateDir: dir, session: "s1" })).toEqual({
-      in: 8, out: 47, cr: 3500, cw: 100, api: 2, tools: 3,
+      in: 8, out: 47, cr: 3500, cw: 100, api: 2, tools: 3, ctx: 2603, ctx0: 1005,
     });
   });
 
@@ -185,8 +185,8 @@ describe("telemetría v4: tokens acumulados de la sesión leídos del transcript
     const events = parseJsonl(readFileSync(path.join(dir, "events.jsonl"), "utf8")) as Record<string, unknown>[];
     expect(events).toHaveLength(2);
     expect(events[0]!.tok).toBeUndefined();
-    expect(events[1]).toMatchObject({ v: 4, phase: "post", branch: "fix/77-tokens", issue: "PROJ-77" });
-    expect(events[1]!.tok).toEqual({ in: 5, out: 500, cr: 12_000_000, cw: 0, api: 1, tools: 1 });
+    expect(events[1]).toMatchObject({ v: 5, phase: "post", branch: "fix/77-tokens", issue: "PROJ-77" });
+    expect(events[1]!.tok).toEqual({ in: 5, out: 500, cr: 12_000_000, cw: 0, api: 1, tools: 1, ctx: 12_000_005, ctx0: 12_000_005 });
     expect(existsSync(path.join(dir, "usage-s-tok.json"))).toBe(true);
     vi.unstubAllEnvs();
   });

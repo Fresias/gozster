@@ -1,9 +1,10 @@
 {
   "runtime": "claude-code",
   "verified": { "version": "2.1.286", "date": "2026-10-19", "method": "live" },
+  "verified_docs": { "date": "2026-12-25", "method": "docs", "scope": "matcher \".*\", Stop, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure (sin corrida en vivo)" },
   "hooks": {
     "config": ".claude/settings.json",
-    "matcher": "regex sobre tool_name (\"*\" = todas)",
+    "matcher": "\"*\", \"\" u omitido = todas; solo letras, dígitos, _ - | , y espacio = nombre exacto o lista; cualquier otro carácter = regex JS sin anclar (\".*\" = todas; mcp__<server>__<tool>)",
     "cwd": "raíz del proyecto",
     "input": { "tool": "tool_name", "args": "tool_input", "result": "tool_response" },
     "pre": {
@@ -15,6 +16,20 @@
       "event": "PostToolUse",
       "inject": { "stdout": { "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": "<texto>" } }, "exit": 0 },
       "inject_verified": true
+    },
+    "post_failure": { "event": "PostToolUseFailure", "input": { "error": "error", "interrupt": "is_interrupt" }, "note": "sin tool_response" },
+    "log_only": {
+      "matcher": ".*",
+      "note": "telemetría v5: PreToolUse/PostToolUse/PostToolUseFailure cubren todas las tools; las que no están en `tools` (mcp__*, Agent, ToolSearch, WebFetch, WebSearch, TaskStop…) solo se registran (kind other, siempre allow, sin reglas)"
+    },
+    "session": {
+      "note": "telemetría v5, solo registro: el hook no escribe stdout (en UserPromptSubmit el stdout entra al contexto y en PreCompact se vuelve instrucciones del resumen) y sale con 0. Stop y UserPromptSubmit no usan matcher; PreCompact/PostCompact aceptan manual|auto y se omite para cubrir ambos",
+      "turn": { "event": "Stop", "input": ["stop_hook_active", "last_assistant_message"], "handler": "harness-stop-tests.mjs" },
+      "prompt": { "event": "UserPromptSubmit", "input": ["prompt"], "timeout": 10 },
+      "compact": [
+        { "event": "PreCompact", "when": "pre", "input": ["trigger", "custom_instructions"], "timeout": 10 },
+        { "event": "PostCompact", "when": "post", "input": ["trigger", "compact_summary"], "timeout": 10 }
+      ]
     }
   },
   "tools": {

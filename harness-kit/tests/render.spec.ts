@@ -199,6 +199,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
       "harness-kit/core/scripts/harness-context.mjs",
       "harness-kit/core/scripts/harness-contrast.mjs",
       "harness-kit/core/scripts/harness-debt-notify.mjs",
+      "harness-kit/core/scripts/harness-export.mjs",
       "harness-kit/core/scripts/harness-gate-runner.mjs",
       "harness-kit/core/scripts/harness-gate.sh",
       "harness-kit/core/scripts/harness-init.sh",
