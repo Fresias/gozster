@@ -44,9 +44,10 @@ describe("GOZS-1302 F10: reglas de direccionamiento en observe", () => {
 describe("GOZS-1302: AGENTS.md renderizado", () => {
   const agents = read("AGENTS.md");
 
-  it("GIVEN AGENTS.md WHEN se lee THEN no exige multica-ctx/multica-post y deja el CLI directo como camino normal", () => {
+  it("GIVEN AGENTS.md WHEN se lee THEN no exige multica-ctx ni la ruta de multica-post y deja el CLI directo como camino normal", () => {
     expect(agents).not.toMatch(/Use `multica-ctx\.mjs`/);
-    // GOZS-1366: CLI directo con cotas; los wrappers ya no se nombran en AGENTS.md.
+    // GOZS-1366: CLI directo con cotas. L-005: comentar va por `multica-post`, nombrado sin la ruta del script
+    // (el detalle vive en la skill harness-tools).
     expect(agents).toMatch(/## CLI de Multica[\s\S]*--limit` ≤ 15/);
     expect(agents).not.toContain("multica-post.mjs");
   });
