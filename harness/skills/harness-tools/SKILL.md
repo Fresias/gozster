@@ -91,6 +91,13 @@ Antes de desplegar un cambio del guard o del gate, medilo contra datos grabados 
 - **Replay del guard:** `replay [corpus] --out base.json` en el árbol de referencia y `replay [corpus] --baseline base.json` en el árbol con el cambio: lista bloqueos nuevos o perdidos, cambios de regla y reescrituras. `--rules-overlay reglas.json` prueba un cambio de modo sin editar; `--expect archivo.json` sale con 1 si no se cumple. Las diferencias en reglas con estado (`pr.requires-seal`, `read.oversize`…) van a `excluded`: no son regresión.
 - **Simuladores:** `sim-context [events.jsonl] --cap 150000 [--floor 60000]` (ahorro estimado de cache read con ese tope de compactación) y `sim-gate [gate-runs.jsonl] --slots 3 --wait 90 --deadline 560 --scale 0,5` (corridas sin turno, cortadas por plazo, espera p50/p90).
 
+### Benchmark de agente (`harness-bench-agent.mjs`, gasta tokens)
+Antes de desplegar un arnés: `node harness-kit/core/scripts/harness-bench-agent.mjs <subcomando>`. Nada corre solo; resultados y tareas quedan en `.harness/bench/` (fuera de git). Guía: `harness-kit/core/bench/README.md`.
+- **Escenarios:** `scenario-list` y `scenario-run [--scenario <nombre>] [--reps 3] [--json]` corren conductas en un sandbox sin historial, con `multica` y `gh` falsos. Reporta tasa de aprobación, llamadas, tokens y `ctx0`. Empezá con `--reps 1` y un escenario.
+- **Tareas:** `task-make --commit <sha> --prompt-file <md>` → `task-verify --task <json>` (los specs ocultos fallan en el padre y pasan en el commit) → `task-run --task <json> --arm <ref> [--arm <ref>]` (con dos brazos compara por pares; el segundo es el candidato). `task-run` avisa si hay red hacia GitHub pero no la corta.
+- **Ejecutor:** Claude Code sin interfaz; `--agent-cmd "<cmd>"` lo reemplaza.
+- **En PPC:** `harness-probe.mjs --candidate <c.json> --probe-suite replay|scenarios|tasks [--suite-args "--reps 3"]` deja el bloque `bench` que `harness-contrast` compara contra la base.
+
 ## Carpeta de trabajo
 
 El agente arranca en `<workdir>` y el repo vive en `<workdir>/gozster`. Nunca escribas la ruta absoluta del workdir.
