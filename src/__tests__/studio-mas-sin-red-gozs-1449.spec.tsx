@@ -123,7 +123,10 @@ describe("GOZS-1449 · Escenario trampa: «Más» sin red y sin su chunk", () =>
 
     await vi.waitFor(() => expect(vista.getByTestId("hoja-mas-abierta")).toBeTruthy());
     expect(red.pedidosHoja).toBeGreaterThan(pedidosSinRed);
-    expect(vista.queryByTestId("studio-mas-error")).toBeNull();
+    // El aviso sale con su animación (`data-saliendo`) y recién después se desmonta.
+    const saliendo = vista.queryByTestId("studio-mas-error");
+    if (saliendo) expect(saliendo.getAttribute("data-saliendo")).toBe("");
+    await vi.waitFor(() => expect(vista.queryByTestId("studio-mas-error")).toBeNull());
     vista.unmount();
   });
 });
