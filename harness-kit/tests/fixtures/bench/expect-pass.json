@@ -1,0 +1,10 @@
+{
+  "expect": [
+    { "metric": "rule_blocks", "rule": "git.force-push", "min": 1 },
+    { "metric": "rule_blocks", "rule": "shell.polling", "min": 1, "max": 1 },
+    { "metric": "new_blocks", "max": 0, "except_rules": ["shell.polling"] },
+    { "metric": "lost_blocks", "max": 0 },
+    { "metric": "agreement", "min": 0.99 },
+    { "metric": "errors", "max": 0 }
+  ]
+}
