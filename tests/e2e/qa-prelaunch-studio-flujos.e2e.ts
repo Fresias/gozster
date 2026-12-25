@@ -250,6 +250,8 @@ test.describe("@smoke QA pre-lanzamiento · Coach Studio (GOZS-813)", () => {
     await page.getByTestId("renovacion-confirmar").click();
     const hoja = page.getByTestId("dialog-registrar-pago");
     await expect(hoja.getByTestId("pago-cuota")).toContainText("10 dic 2026");
+    // La hoja entra deslizándose y `force` no espera a que termine: sin esto el clic cae con el control fuera de pantalla.
+    await expect(hoja.getByTestId("btn-medio-efectivo")).toBeInViewport();
     await hoja.getByTestId("btn-medio-efectivo").check({ force: true });
     await hoja.getByTestId("input-monto-pago").fill("15000");
     await hoja.getByTestId("btn-confirmar-pago").click();
