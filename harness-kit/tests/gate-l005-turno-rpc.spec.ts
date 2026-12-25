@@ -61,7 +61,7 @@ describe("L-005: un gate a la vez", () => {
       },
     });
     expect(waits).toHaveLength(1);
-    expect(waits[0].holders).toMatchObject([{ slot: 0, branch: "feat/1-primero", pid: process.pid }]);
+    expect(waits[0]?.holders).toMatchObject([{ slot: 0, branch: "feat/1-primero", pid: process.pid }]);
     expect(second).toMatchObject({ acquired: true, slot: 0, holdersAtStart: 0 });
     // Nunca corrieron los dos a la vez: el segundo entró después de la liberación y dentro de los 240 s.
     expect(second.waitedMs).toBeGreaterThanOrEqual(100_000);
@@ -191,12 +191,11 @@ function stage(dir: string, name: string, spec: { log?: string[]; report?: objec
 }
 
 function runGate(r: ReturnType<typeof repo>, gate: string, env: Record<string, string> = {}) {
-  const clean = { ...process.env };
-  delete clean.HARNESS_GATE_RPC_TIMEOUT_RED;
   const res = spawnSync(process.execPath, [runner, "--repo", r.dir, "--gate", gate], {
     cwd: r.dir,
     encoding: "utf8",
-    env: { ...clean, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: r.telemetryDir, HARNESS_GATE_SLOTS: "0", ...env },
+    // `undefined` quita la variable del proceso hijo: el interruptor no se hereda del entorno de quien corre los tests.
+    env: { ...process.env, HARNESS_GATE_RPC_TIMEOUT_RED: undefined, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: r.telemetryDir, HARNESS_GATE_SLOTS: "0", ...env },
   });
   const rows = readFileSync(path.join(r.telemetryDir, "gate-runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   return { code: res.status ?? -1, out: (res.stdout || "") + (res.stderr || ""), row: rows.at(-1) };

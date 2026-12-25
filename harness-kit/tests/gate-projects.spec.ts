@@ -142,14 +142,12 @@ function repo(options: { branch?: string; originMain?: boolean } = {}) {
     git(["commit", "-m", `toca ${file}`]);
   };
   const run = (args: string[] = [], env: Record<string, string> = {}) => {
-    const clean = { ...process.env };
-    delete clean.HARNESS_GATE_ALL;
-    delete clean.HARNESS_BASE_REF;
-    delete clean[PROJECTS_ENV];
+    // `undefined` quita la variable del proceso hijo: nada de esto se hereda del entorno de quien corre los tests.
+    const inherited = { ...process.env, HARNESS_GATE_ALL: undefined, HARNESS_BASE_REF: undefined, [PROJECTS_ENV]: undefined };
     const res = spawnSync(process.execPath, [runner, "--repo", dir, ...args], {
       cwd: dir,
       encoding: "utf8",
-      env: { ...clean, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "0", ...env },
+      env: { ...process.env, ...inherited, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "0", ...env },
     });
     const rows = readFileSync(path.join(telemetryDir, "gate-runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     return { code: res.status ?? -1, out: (res.stdout || "") + (res.stderr || ""), row: rows.at(-1), ran: readFileSync(path.join(dir, ".ran"), "utf8") };

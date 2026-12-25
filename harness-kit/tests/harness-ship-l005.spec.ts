@@ -45,7 +45,7 @@ function fake(
     dirty: string[];
     retry: object | null;
     project: object;
-    env: Record<string, string>;
+    shipEnv: Record<string, string>;
     telemetryDir: string;
   }> = {},
 ) {
@@ -99,7 +99,7 @@ function fake(
       }
       st.gateRuns += 1;
       st.gateEnvs.push({ ...(opts.env || {}) });
-      const code = st.gateCodes.length > 1 ? (st.gateCodes.shift() as number) : st.gateCodes[0];
+      const code = (st.gateCodes.length > 1 ? st.gateCodes.shift() : st.gateCodes[0]) ?? 0;
       if (code !== 0) return { status: code, stdout: "[harness-gate] sin veredicto", stderr: "" };
       st.sealHead = st.head;
       return ok("[harness-gate] Sello generado");
@@ -121,6 +121,8 @@ function fake(
   };
   const out: string[] = [];
   const key = (f: string) => f.replace(/\\/g, "/").replace(/^[A-Za-z]:/, "");
+  // Switches of the ship under test (deps.env); nothing is spawned by this simulated repo.
+  const env = over.shipEnv || {};
   const deps = {
     run,
     repoRoot: "/repo",
@@ -137,7 +139,7 @@ function fake(
     exists: (f: string) => st.files.has(key(f)) || (over.retry !== undefined && key(f) === "/kit/adapters/orq/scripts/orq-retry.mjs"),
     log: (s: string) => out.push(s),
     err: (s: string) => out.push(s),
-    env: over.env || {},
+    env,
     ...(over.telemetryDir ? { telemetryDir: over.telemetryDir } : {}),
   };
   const state = () => JSON.parse(st.files.get(STATE) as string);
@@ -226,7 +228,7 @@ describe("L-005: .harness/ship.json y el reintento sin argumentos", () => {
   });
 
   it("GIVEN HARNESS_SHIP_STATE=0 THEN no guarda ni reutiliza (conducta anterior)", async () => {
-    const env = fake({ env: { HARNESS_SHIP_STATE: "0" } });
+    const env = fake({ shipEnv: { HARNESS_SHIP_STATE: "0" } });
     env.st.files.set(STATE, JSON.stringify({ v: 1, branch: BRANCH, title: "feat: guardado", body_file: BODY }));
     expect((await main([], env.deps)).exitCode).toBe(2);
     expect((await main(ARGS, env.deps)).exitCode).toBe(0);
@@ -277,10 +279,11 @@ describe("L-005: pre-flight de harness-ship antes de la lección y del turno", (
   });
 
   it("GIVEN HARNESS_SHIP_PREFLIGHT=0 o un sello ya vigente THEN no corre el pre-flight", async () => {
-    const off = fake({ env: { HARNESS_SHIP_PREFLIGHT: "0" }, preflightFails: "drift" });
+    const off = fake({ shipEnv: { HARNESS_SHIP_PREFLIGHT: "0" }, preflightFails: "drift" });
     expect((await main(ARGS, off.deps)).exitCode).toBe(0);
     expect(off.st.calls.some((c) => c.includes("--preflight"))).toBe(false);
-    expect(off.st.gateEnvs[0].HARNESS_GATE_PREFLIGHT_DONE).toBeUndefined();
+    expect(off.st.gateEnvs).toHaveLength(1);
+    expect(off.st.gateEnvs[0]?.HARNESS_GATE_PREFLIGHT_DONE).toBeUndefined();
 
     const sealed = fake({ preflightFails: "drift" });
     sealed.st.sealHead = sealed.st.head;
@@ -370,13 +373,13 @@ describe("L-005: reintento programado ante 75 o 124 (punto de extensión del ada
   });
 
   it.each([
-    ["HARNESS_SHIP_RETRY=0", { env: { HARNESS_SHIP_RETRY: "0" } }],
+    ["HARNESS_SHIP_RETRY=0", { shipEnv: { HARNESS_SHIP_RETRY: "0" } }],
     ["gate_retry: false en project.json", { project: { gate_retry: false } }],
   ])("GIVEN el interruptor %s THEN no programa nada", async (_name, over) => {
     const env = fake({ gate: [75], retry: { scheduled: true, id: "wk-1" }, ...over });
     // El interruptor de entorno llega por el proceso (como en una sesión real) o por deps.env.
     const saved = process.env.HARNESS_SHIP_RETRY;
-    if ("env" in over) process.env.HARNESS_SHIP_RETRY = "0";
+    if ("shipEnv" in over) process.env.HARNESS_SHIP_RETRY = "0";
     try {
       expect((await main(ARGS, env.deps)).exitCode).toBe(75);
     } finally {
@@ -448,7 +451,7 @@ describe("L-005: adaptador de Multica (multica-retry.mjs) con una CLI falsa", ()
     expect(res).toMatchObject({ scheduled: true, id: "3f2b8c1e-5a7d-4e9f-8b1c-2d3e4f5a6b7c", adapter: "multica", after: "10m" });
     const calls = stub.calls();
     expect(calls).toHaveLength(1);
-    const [args] = calls;
+    const args = calls[0] ?? [];
     expect(args.slice(0, 9)).toEqual(["issue", "wakeup", "create", "GOZS-781", "--kind", "at", "--after", "10m", "--instruction"]);
     expect(args.slice(10)).toEqual(["--output", "table"]);
     expect(args[9]).toContain(`En la rama ${BRANCH} corré: ${SHIP} (SIN argumentos`);

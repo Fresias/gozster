@@ -452,10 +452,6 @@ async function shipFlow(argv, deps, tele) {
   tele.step = "branch";
   const git = (...args) => run("git", args, { cwd: repoRoot });
   const project = deps.project || loadProject(repoRoot);
-  const baseBranch =
-    opts.base ||
-    (typeof project.default_base_branch === "string" ? project.default_base_branch.trim() : "") ||
-    "main";
   const bash = deps.bash || resolveBash();
   const scripts = (deps.scriptsDir || here).replace(/\\/g, "/");
   // The gate records who asked for it (gate-runs.jsonl `trigger`): this is the ship flow.
@@ -514,6 +510,11 @@ async function shipFlow(argv, deps, tele) {
     }
     if (!open) return usage(`falta --title: ${why} y no hay un título guardado en .harness/ship.json.`);
   }
+  // After the merge with ship.json: a saved --base counts like one passed now.
+  const baseBranch =
+    opts.base ||
+    (typeof project.default_base_branch === "string" ? project.default_base_branch.trim() : "") ||
+    "main";
   if (reused.length) {
     tele.reused = true;
     log(`[harness-ship] Reutilizo de .harness/ship.json: ${reused.join(", ")}.`);
@@ -705,7 +706,7 @@ async function shipFlow(argv, deps, tele) {
           adaptersDir: deps.adaptersDir || path.resolve(here, "..", "..", "adapters"),
           run,
           exists,
-          env: shEnv,
+          env: deps.env ? { ...shEnv, ...deps.env } : shEnv,
           issue,
           branch,
           reason,

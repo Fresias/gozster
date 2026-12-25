@@ -81,13 +81,13 @@ function repo(branch: string, checkCmd: string) {
   const telemetryDir = path.join(dir, ".git", "harness", "telemetry");
   const lockDir = path.join(dir, ".git", "harness", "locks");
   const gate = (args: string[] = [], env: Record<string, string> = {}) => {
-    const clean = { ...process.env };
-    for (const key of ["HARNESS_GATE_PREFLIGHT", "HARNESS_GATE_PREFLIGHT_DONE", "HARNESS_GATE_LOCK_DIR", "HARNESS_GATE_SLOTS", "HARNESS_BASE_REF"]) delete clean[key];
+    // `undefined` quita la variable del proceso hijo: nada de esto se hereda del entorno de quien corre los tests.
+    const unset = Object.fromEntries(["HARNESS_GATE_PREFLIGHT", "HARNESS_GATE_PREFLIGHT_DONE", "HARNESS_GATE_LOCK_DIR", "HARNESS_GATE_SLOTS", "HARNESS_BASE_REF"].map((key) => [key, undefined]));
     const started = Date.now();
     const res = spawnSync(resolveBash(), [gateScript, ...args], {
       cwd: dir,
       encoding: "utf8",
-      env: { ...clean, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, ...env },
+      env: { ...process.env, ...unset, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, ...env },
     });
     const file = path.join(telemetryDir, "gate-runs.jsonl");
     const rows = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
@@ -175,7 +175,8 @@ describe("L-005: el gate completo también corre los chequeos declarados antes d
   });
 
   it("GIVEN HARNESS_GATE_PREFLIGHT_DONE=1 (harness-ship ya los corrió) o HARNESS_GATE_PREFLIGHT=0 (apagado) THEN no se repiten y el gate sella", () => {
-    for (const env of [{ HARNESS_GATE_PREFLIGHT_DONE: "1" }, { HARNESS_GATE_PREFLIGHT: "0" }]) {
+    const switches: Record<string, string>[] = [{ HARNESS_GATE_PREFLIGHT_DONE: "1" }, { HARNESS_GATE_PREFLIGHT: "0" }];
+    for (const env of switches) {
       const r = repo("feature/sin-issue", FAILS);
       r.commit("src/nuevo/Panel.tsx");
       const res = r.gate([], { ...env, HARNESS_GATE_SLOTS: "0" });
