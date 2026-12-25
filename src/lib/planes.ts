@@ -79,7 +79,7 @@ export function derivarBadgePlan(params: {
   if (precio === 0) {
     return {
       label: `${nombreCorto}: $0`,
-      tooltip: `${nombrePlan} (Convenio $0)`,
+      tooltip: `${nombrePlan} (convenio $0)`,
       className: "border-neutral-soft-border bg-neutral-soft text-neutral-soft-foreground",
       esGratis: true,
     };
@@ -88,7 +88,7 @@ export function derivarBadgePlan(params: {
   if (esVigente && esAlDia) {
     return {
       label: `${nombreCorto}: Al día`,
-      tooltip: `${nombrePlan} (Cuota al día)`,
+      tooltip: `${nombrePlan} (cuota al día)`,
       className: "border-success-soft-border bg-success-soft text-success-soft-foreground",
       esGratis: false,
     };
@@ -96,7 +96,7 @@ export function derivarBadgePlan(params: {
 
   return {
     label: `${nombreCorto}: Vencida`,
-    tooltip: `${nombrePlan} (Cuota vencida / pendiente)`,
+    tooltip: `${nombrePlan} (cuota sin pagar)`,
     className: "border-danger-soft-border bg-danger-soft text-danger-soft-foreground",
     esGratis: false,
   };

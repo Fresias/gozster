@@ -90,32 +90,42 @@ async function irA(page: Page, enlace: string, contenido: Locator): Promise<Medi
 }
 
 test.describe("GOZS-1299 · Studio: datos una sola vez, una transición por cambio de sección", () => {
-  test("Inicio → Rutinas → Métricas → Agenda → Inicio: 1 ViewTransition y 0 pedidos del dataset por cambio", async ({ page }) => {
+  test("Inicio → Rutinas → Métricas → Agenda → Inicio, dos vueltas: a lo sumo 1 ViewTransition por cambio y el dataset se lee una vez", async ({ page }) => {
     await registrarTransiciones(page);
     await prepararStudio(page, "light");
     await page.request.delete(`${STUB_URL}/__peticiones`);
     await abrirStudio(page, "/studio");
     const directorio = page.getByTestId("alumnos-directory");
     await expect(directorio).toBeVisible({ timeout: 45_000 });
-    // El árbol de rutinas se pide una vez después del primer render: se espera a que llegue.
-    await expect.poll(async () => (await peticiones(page)).some((p) => p.path === "/rest/v1/dias_rutina")).toBe(true);
-    const cargaInicial = (await peticiones(page)).filter(esDelDataset).length;
+    await page.waitForLoadState("networkidle");
+    const cargaInicial = (await peticiones(page)).filter(esDelDataset).map((p) => p.path);
 
     const main = page.locator("main");
-    const medidas: Medida[] = [];
-    medidas.push(await irA(page, "Rutinas", main.getByRole("heading", { level: 1, name: "Rutinas" })));
-    medidas.push(await irA(page, "Métricas", main.getByRole("heading", { level: 1, name: /Métricas/ })));
-    medidas.push(await irA(page, "Agenda", main.getByTestId("class-agenda")));
-    medidas.push(await irA(page, "Inicio", directorio));
+    const vuelta = async (): Promise<Medida[]> => [
+      await irA(page, "Rutinas", main.getByRole("heading", { level: 1, name: "Rutinas" })),
+      await irA(page, "Métricas", main.getByRole("heading", { level: 1, name: /Métricas/ })),
+      await irA(page, "Agenda", main.getByTestId("class-agenda")),
+      await irA(page, "Inicio", directorio),
+    ];
+    const primera = await vuelta();
+    const segunda = await vuelta();
+    const medidas = [...primera, ...segunda];
 
     // Evidencia para el PR (antes/después en las mismas condiciones).
-    console.log(`GOZS-1299 medicion ${JSON.stringify({ cargaInicialPedidosDataset: cargaInicial, medidas })}`);
+    console.log(`GOZS-1299 medicion ${JSON.stringify({ cargaInicial, medidas })}`);
     test.info().annotations.push({ type: "medicion", description: JSON.stringify({ cargaInicial, medidas }) });
 
-    for (const m of medidas) {
-      expect(m.transiciones, `${m.seccion}: transiciones`).toBe(1);
-      expect(m.pedidosDataset, `${m.seccion}: pedidos del dataset`).toEqual([]);
-    }
+    // GOZS-1567: entre secciones cliente (Inicio → Rutinas, Agenda → Inicio) el cambio se pinta en el cuadro del
+    // clic, sin transición de vista; entrar o salir de Métricas pasa por el router de Next y anima una vez.
+    const TRANSICIONES: Record<string, number> = { Rutinas: 0, Métricas: 1, Agenda: 1, Inicio: 0 };
+    for (const m of medidas) expect(m.transiciones, `${m.seccion}: transiciones`).toBe(TRANSICIONES[m.seccion]);
+
+    // ADR-007: el arranque trae todo en `sync_studio`; aparte van el catálogo (precargado en ocio o al entrar a
+    // Rutinas) y las compartidas, una vez cada uno. Ningún otro cambio, ni volver a Rutinas, repite una lectura.
+    const [rutinas, ...resto] = medidas;
+    const lecturas = [...cargaInicial, ...rutinas!.pedidosDataset.map((p) => p.split("?")[0]!)];
+    expect(lecturas.sort()).toEqual(["/rest/v1/ejercicios", "/rest/v1/planes_compartidos"]);
+    for (const m of resto) expect(m.pedidosDataset, `${m.seccion}: pedidos del dataset`).toEqual([]);
   });
 
   test("las secciones con datos propios (Ranking, Cobros, Documentación, Historial) también cambian con 1 ViewTransition", async ({ page }) => {
@@ -127,9 +137,9 @@ test.describe("GOZS-1299 · Studio: datos una sola vez, una transición por camb
 
     // Estas secciones siguen leyendo lo suyo al entrar (cobros, clases, PRs, auditoría): no es el dataset.
     const medidas: Medida[] = [];
-    medidas.push(await irA(page, "Ranking", main.getByRole("heading", { level: 1, name: "Ranking funcional" })));
+    medidas.push(await irA(page, "Ranking", main.getByRole("heading", { level: 1, name: "Ranking", exact: true })));
     medidas.push(await irA(page, "Cobros", main.getByTestId("cobros-panel")));
-    medidas.push(await irA(page, "Documentación", main.getByRole("heading", { level: 1, name: "Documentación de GOZSter" })));
+    medidas.push(await irA(page, "Documentación", main.getByRole("heading", { level: 1, name: "Documentación", exact: true })));
     medidas.push(await irA(page, "Historial de cambios", main.getByRole("heading", { level: 1, name: "Historial de cambios" })));
     medidas.push(await irA(page, "Inicio", page.getByTestId("alumnos-directory")));
     console.log(`GOZS-1299 medicion-otras ${JSON.stringify(medidas)}`);

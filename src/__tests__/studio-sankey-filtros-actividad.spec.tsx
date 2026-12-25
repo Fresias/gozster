@@ -1,14 +1,11 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, beforeEach } from "vitest";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
-import {
-  StudioSankeyModal,
-  CANONICAL_SANKEY_DATA,
-} from "@/components/coach/studio-sankey-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import {
@@ -19,18 +16,16 @@ import {
 } from "@/__tests__/fixtures/coach-demo-dataset";
 import { alumnoTieneActividad, obtenerActividadesAlumno } from "@/lib/alumno-actividades";
 
-const viewSource = fs.readFileSync(
-  path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-  "utf-8",
-);
+const viewSource = fuenteInicio();
+const gestionSource = fs.readFileSync(path.resolve(__dirname, "../components/coach/gestion-alumnos.tsx"), "utf-8");
 
-describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros de Actividad en Lista de Alumnos", () => {
+describe("GOZS-349: KPI de Ingresos y filtros de actividad en la lista de alumnos", () => {
   beforeEach(() => {
     useCoachStudioStore.setState({ filtroActividad: "TODAS", currentPage: 1 });
     seedCobrosStore();
   });
 
-  describe("Criterio 1: Tarjeta de Ingresos limpia y clara con llamada al flujo Sankey", () => {
+  describe("Criterio 1: Tarjeta de Ingresos limpia y clara con llamada a la vista de ingresos", () => {
     it("GIVEN el dashboard de /studio WHEN el coach visualiza la franja de KPIs THEN la tarjeta de Ingresos se muestra limpia, con monto principal, píldora de a cobrar y llamada a ver el flujo Sankey", () => {
       let clicked = false;
       const html = renderToString(
@@ -65,118 +60,19 @@ describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros 
     it("CoachStudioView cablea onIngresosClick hacia la vista de ingresos /studio/ingresos", () => {
       // GOZS-1572: el Inicio navega con `push` del router recibido como `navegar` (sin `useRouter()` en el árbol pesado).
       expect(viewSource).toContain('navegar("/studio/ingresos")');
-      expect(viewSource).toContain("<StudioSankeyModal");
-      expect(viewSource).toContain("isOpen={isSankeyModalOpen}");
-      expect(viewSource).toContain("onClose={() => setIsSankeyModalOpen(false)}");
     });
   });
 
-  describe("Criterio 2: Modal de Diagrama de Sankey interactivo con flujo de fondos", () => {
-    it("GIVEN un clic en la tarjeta de Ingresos WHEN se abre el modal THEN se visualiza Potencial Total ($100.000) bifurcándose en Cobrado ($80.000) y Pendiente ($20.000)", () => {
-      const html = renderToString(
-        React.createElement(StudioSankeyModal, {
-          isOpen: true,
-          onClose: () => {},
-          data: CANONICAL_SANKEY_DATA,
-        }),
-      );
+  describe("Criterio 2: Filtros rápidos por actividad en la tabla inferior de alumnos", () => {
+    it("GIVEN el directorio WHEN el entrenador quiere filtrar por modalidad THEN las fichas Funcional, Boxeo y Rutina online están en Alumnos, a un toque de Inicio", () => {
+      expect(viewSource).not.toContain("filtro-actividad");
+      expect(viewSource).toContain('data-testid="directorio-ver-todos"');
 
-      // Modal accesible
-      expect(html).toContain('data-testid="sankey-modal"');
-      expect(html).toContain('role="dialog"');
-      expect(html).toContain('aria-labelledby="sankey-modal-title"');
-
-      // Diagrama SVG presente
-      expect(html).toContain('data-testid="sankey-diagram"');
-
-      // Potencial Total ($100.000)
-      expect(html).toContain("Potencial Total");
-      expect(html).toContain("$100.000");
-      expect(html).toContain('data-testid="sankey-node-potencial"');
-
-      // Bifurcación: Efectivo Cobrado ($80.000)
-      expect(html).toContain("Efectivo Cobrado");
-      expect(html).toContain("$80.000");
-      expect(html).toContain('data-testid="sankey-node-cobrado"');
-
-      // Bifurcación: Potencial Pendiente ($20.000)
-      expect(html).toContain("Potencial Pendiente");
-      expect(html).toContain("$20.000");
-      expect(html).toContain('data-testid="sankey-node-pendiente"');
-    });
-
-    it("AND el bloque Cobrado se desagrega en Presencial (Funcional, Boxeo) y Online (Rutinas)", () => {
-      const html = renderToString(
-        React.createElement(StudioSankeyModal, {
-          isOpen: true,
-          onClose: () => {},
-          data: CANONICAL_SANKEY_DATA,
-        }),
-      );
-
-      // Desglose en Nodos y Resumen
-      expect(html).toContain('data-testid="sankey-node-presencial-funcional"');
-      expect(html).toContain('data-testid="sankey-node-presencial-boxeo"');
-      expect(html).toContain('data-testid="sankey-node-online-rutinas"');
-
-      // Presencial Funcional ($50.000) y Boxeo ($15.000)
-      expect(html).toContain("Presencial");
-      expect(html).toContain("Funcional");
-      expect(html).toContain("$50.000");
-      expect(html).toContain("Boxeo");
-      expect(html).toContain("$15.000");
-
-      // Online Rutinas ($15.000)
-      expect(html).toContain("Online");
-      expect(html).toContain("Rutinas");
-    });
-
-    it("AND el bloque Pendiente muestra el desglose de deudores por actividad", () => {
-      const html = renderToString(
-        React.createElement(StudioSankeyModal, {
-          isOpen: true,
-          onClose: () => {},
-          data: CANONICAL_SANKEY_DATA,
-        }),
-      );
-      const clean = html.replace(/<!--.*?-->/g, "");
-
-      // Desglose de deudores en el diagrama y tabla
-      expect(clean).toContain('data-testid="sankey-node-pendiente-funcional"');
-      expect(clean).toContain('data-testid="sankey-node-pendiente-boxeo"');
-      expect(clean).toContain('data-testid="sankey-node-pendiente-rutinas"');
-
-      // Deudores por actividad
-      expect(clean).toContain("Deudores Funcional: $10.000");
-      expect(clean).toContain("Deudores Boxeo: $5.000");
-      expect(clean).toContain("Deudores Rutinas: $5.000");
-
-      // Nombres de atletas deudores
-      expect(clean).toContain("Joaquín Paz");
-      expect(clean).toContain("Gonzalo Peralta");
-      expect(clean).toContain("Facundo Medina");
-    });
-
-    it("no renderiza el modal cuando isOpen es false", () => {
-      const html = renderToString(
-        React.createElement(StudioSankeyModal, {
-          isOpen: false,
-          onClose: () => {},
-        }),
-      );
-      expect(html).toBe("");
-    });
-  });
-
-  describe("Criterio 3: Filtros rápidos por actividad en la tabla inferior de alumnos", () => {
-    it("GIVEN la tabla inferior de atletas en /studio WHEN el entrenador visualiza los controles THEN existen los chips para Funcional, Boxeo y Rutina online", () => {
-      expect(viewSource).toContain('data-testid="filtro-actividad-chips"');
-      // Opciones del chip "+ Actividad" (objetivo Inicio.html): id, testid y etiqueta
-      expect(viewSource).toContain('{ id: "TODAS", testId: "filtro-actividad-todas", label: "Todas" }');
-      expect(viewSource).toContain('{ id: "FUNCIONAL", testId: "filtro-actividad-funcional", label: "Funcional" }');
-      expect(viewSource).toContain('{ id: "BOXEO", testId: "filtro-actividad-boxeo", label: "Boxeo" }');
-      expect(viewSource).toContain('{ id: "RUTINAS", testId: "filtro-actividad-rutinas", label: "Rutina online" }');
-      expect(viewSource).toContain("data-testid={op.testId}");
+      expect(gestionSource).toContain('testId="gestion-modalidad"');
+      expect(gestionSource).toContain('{ id: "FUNCIONAL", label: "Funcional" }');
+      expect(gestionSource).toContain('{ id: "BOXEO", label: "Boxeo" }');
+      expect(gestionSource).toContain('{ id: "RUTINAS", label: "Rutina online" }');
+      expect(gestionSource).toContain('"data-testid": `${testId}-${o.id}`');
     });
 
     it("WHEN el entrenador pulsa el chip Funcional THEN se filtran los alumnos mostrando aquellos con Funcional (incluyendo Sofía Benítez)", () => {

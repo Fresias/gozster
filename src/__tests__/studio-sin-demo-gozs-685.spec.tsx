@@ -22,7 +22,7 @@ vi.mock("@/lib/supabase/browser", () => ({
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
-import { StudioSankeyView } from "@/components/coach/studio-sankey-view";
+import { IngresosPanel } from "@/components/coach/ingresos-panel";
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { RankingFuncional } from "@/components/coach/ranking-funcional";
 import { ChatFab } from "@/components/coach/chat-fab";
@@ -120,7 +120,6 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
           planesMembresia: [],
           cobros: [],
         }}
-        initialAlumnosExpanded={true}
         userRole="ADMIN"
       />,
     );
@@ -128,7 +127,9 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
     // GOZS-1389: antes de que responda el RPC de KPIs, la cifra es un hueco (no un «$0» que no es dato);
     // el «$0» real tras la carga se cubre en studio-kpis-sin-cero-falso-gozs-1389.spec.tsx.
     expect(html).toContain('data-testid="kpi-cargando"');
-    expect(html).toContain("Mostrando 0 de 0");
+    expect(html).toMatch(/data-testid="chip-filtro-todos"[^>]*>Todos\s*<span[^>]*>0<\/span>/);
+    expect(html).toContain("No tenés alumnos activos");
+    expect(html).not.toContain('data-testid="directorio-mostrando"');
     expect(html).not.toContain("Celeste");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });
@@ -151,7 +152,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       />,
     );
 
-    expect(html).toContain("Todas (0)");
+    expect(html).toMatch(/data-testid="filtro-actividad-todas"[^>]*>Todas\s*<span[^>]*>0<\/span>/);
     expect(html).toContain(">0<");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });
@@ -173,21 +174,21 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
     );
 
     expect(html).toContain("$0");
-    expect(html).toContain("0%");
+    expect(html).toContain("0 %");
     expect(html).toContain("Mostrando 0 de 0");
     expect(html).not.toContain("71%");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });
 
-  it("StudioSankeyView en modo live con KPIs vacíos muestra $0, 0 morosos (no 6) y 0% online (no $995.000)", () => {
+  it("IngresosPanel con KPIs vacíos muestra $0 y 0 % (no $995.000)", () => {
     const kpisVacios = crearKpisNegocioVacios("ADMIN", "oct");
     const html = renderToStaticMarkup(
-      <StudioSankeyView kpis={kpisVacios} isLiveMode={true} />,
+      <IngresosPanel kpis={kpisVacios} detalle={{ ingresos: null, cuotas: [] }} />,
     );
 
     expect(html).toContain("$0");
     expect(html).not.toContain("995.000");
-    expect(html).toContain("0 alumnos morosos");
+    expect(html).toContain("0 %");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);
   });
 
@@ -371,7 +372,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
                   {
                     clase_id: claseId,
                     profesor_id: profId,
-                    perfiles: { nombre_completo: "Coach Asignado Dev" },
+                    perfiles: { nombre_completo: "Profesor asignado Dev" },
                   },
                 ],
                 error: null,
@@ -384,7 +385,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       await useClasesStore.getState().cargarAgenda();
       const profes = useClasesStore.getState().profesoresPorClase[claseId] ?? [];
       expect(profes).toHaveLength(1);
-      expect(profes[0]?.nombre_completo).toBe("Coach Asignado Dev");
+      expect(profes[0]?.nombre_completo).toBe("Profesor asignado Dev");
     } finally {
       (supabase.auth as any).getUser = origGetUser;
       (supabase as any).from = origFrom;

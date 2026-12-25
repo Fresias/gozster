@@ -259,7 +259,7 @@ describe("GOZS-1577 · C4: Atrás con «Alta de alumno» abierto cierra solo el 
     vi.unstubAllGlobals();
   });
 
-  it("GIVEN el modal de alta abierto con datos cargados WHEN el usuario toca Atrás THEN se cierra el modal y la pestaña no cambia", () => {
+  it("GIVEN el modal de alta abierto con datos cargados WHEN el usuario toca Atrás THEN pregunta antes de perderlos; al descartar se cierra el modal y la pestaña no cambia", () => {
     const onClose = vi.fn();
     const ui = render(<InviteStudentModal isOpen onClose={onClose} onInvited={vi.fn(async () => {})} />);
     fireEvent.change(ui.getByTestId("alta-nombre"), { target: { value: "Juana Pérez" } });
@@ -267,13 +267,22 @@ describe("GOZS-1577 · C4: Atrás con «Alta de alumno» abierto cierra solo el 
     expect(ventana.history.length).toBe(2);
 
     ventana.history.back(); // Atrás del navegador
+    // El renderizador de pruebas no redibuja solo cuando el estado cambia fuera de `fireEvent`.
+    ui.rerender(<InviteStudentModal isOpen onClose={onClose} onInvited={vi.fn(async () => {})} />);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(ui.getByTestId("alta-descartar")).toBeTruthy();
+    // La pregunta reserva su propia entrada: otro Atrás la cierra a ella, no a la página.
+    expect(ventana.history.length).toBe(2);
+
+    fireEvent.click(ui.getByTestId("alta-descartar-confirmar"));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     ui.rerender(<InviteStudentModal isOpen={false} onClose={onClose} onInvited={vi.fn(async () => {})} />);
     vi.runAllTimers();
-    // Solo se consumió la entrada del modal: seguimos en la pestaña donde se abrió, sin otro retroceso.
-    expect(ventana.history.back).toHaveBeenCalledTimes(1);
-    expect(ventana.history.go).not.toHaveBeenCalled();
+    // Cada entrada reservada (modal y pregunta) se consumió una sola vez: ni una de más, ni un Atrás «muerto».
+    const consumidas =
+      ventana.history.back.mock.calls.length - ventana.history.go.mock.calls.reduce((suma, [delta]) => suma + delta, 0);
+    expect(consumidas).toBe(ventana.history.pushState.mock.calls.length);
     expect(ventana.history.state).toEqual({ __NA: true, ruta: "/studio/alumnos" });
   });
 

@@ -112,6 +112,12 @@ describe("GOZS-1588 · Ranking móvil por actividad", () => {
     });
   });
 
+  it("GIVEN el ranking en el celular WHEN se abre THEN tiene un solo h1, como el resto de las pantallas de Studio (GOZS-1598)", async () => {
+    const { getByTestId } = await abrir();
+    const h1 = [...getByTestId("ranking-funcional-view").querySelectorAll("h1")];
+    expect(h1.map((h) => h.textContent)).toEqual(["Ranking"]);
+  });
+
   it("GIVEN marcas de alumnos de varias actividades WHEN cambio de pestaña THEN cada ranking muestra solo a los alumnos de esa actividad", async () => {
     const { queryByTestId, getByTestId } = await abrir();
     expect(queryByTestId(`ranking-movil-fila-${MARTIN}`)).not.toBeNull();
@@ -232,7 +238,7 @@ describe("GOZS-1588 · Ranking móvil por actividad", () => {
   });
 
   it("GIVEN el servidor rechaza el récord WHEN guardo THEN la hoja muestra el error y no se encola", async () => {
-    m.respuestaMarca = { data: null, error: { message: "No autorizado para asignar suscripciones o cobros a este alumno" } };
+    m.respuestaMarca = { data: null, error: { code: "42501", message: "No autorizado para asignar suscripciones o cobros a este alumno" } };
     const { getByTestId } = await abrir();
     fireEvent.click(getByTestId("ranking-actividad-boxeo"));
     await esperar();

@@ -55,9 +55,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import { renderToString } from "react-dom/server";
+import { ConDatosServidor } from "@/components/coach/secciones/base";
 import { render } from "@/test-utils/no-demo-literals";
-import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
-import { AgendaStudio } from "@/components/coach/studio-secciones";
+import { DatosStudioContext, StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
+import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { limpiarCacheFeriados } from "@/lib/feriados";
 import { useClasesStore } from "@/store/use-clases-store";
@@ -157,5 +159,21 @@ describe("Carga de Studio · Agenda como sección", () => {
 
     expect(red.estado.getUser).toBe(1);
     vista.unmount();
+  });
+
+  it("GIVEN el prerender WHEN se arma el HTML de Agenda THEN sale el esqueleto por «solo navegador», sin la grilla ni tramos ocultos (GOZS-1598)", () => {
+    const html = renderToString(
+      <DatosStudioContext.Provider value={{ __localFirst: true, datos: null, promesa: null }}>
+        <ConDatosServidor>
+          <AgendaStudio />
+        </ConDatosServidor>
+      </DatosStudioContext.Provider>,
+    );
+
+    // El digest lo escribe Next; acá React deja el mensaje de `BailoutToCSRError`.
+    expect(html.includes("Bail out to client-side rendering: Agenda")).toBe(true);
+    expect(html.includes('data-testid="studio-loading-skeleton"')).toBe(true);
+    expect(/id="S:/.test(html)).toBe(false);
+    expect(html.includes("<h1")).toBe(false);
   });
 });

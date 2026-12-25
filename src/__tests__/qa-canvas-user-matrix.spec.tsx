@@ -94,7 +94,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
   // =========================================================================
   describe("1. Mover Elementos (Reordenamiento por Asa y Matriz de Filas)", () => {
     it("1.1 Fuera de Personalizar no se renderizan asas ni flechas visibles en las 6 islas", () => {
-      const html = renderDefaultStudentDetail();
+      const html = renderDefaultStudentDetail({ activeTab: "registros_sesiones" });
 
       expect(html).toContain('data-testid="isla-timeline-ribbon"');
       expect(html).toContain('data-testid="isla-activity-feed"');
@@ -189,7 +189,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       );
 
       expect(html).toContain('data-testid="separate-row-shared-elem"');
-      expect(html).toContain('aria-label="Expandir a fila propia completa (100%)"');
+      expect(html).toContain('aria-label="Expandir a todo el ancho"');
     });
   });
 
@@ -282,7 +282,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
 
       expect(html).toContain('data-testid="resize-dec-resize-sample"');
       expect(html).toContain('data-testid="resize-inc-resize-sample"');
-      expect(html).toContain("50%");
+      expect(html).toContain("50 %");
     });
 
     it("3.2 Límite inferior: desactiva el botón de reducción (-) cuando el ancho es <= 25%", () => {
@@ -309,7 +309,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       const incMatch = html.match(/<button[^>]*data-testid="resize-inc-resize-min"[^>]*>/);
       expect(incMatch).not.toBeNull();
       expect(incMatch![0]).not.toContain('disabled=""');
-      expect(html).toContain("25%");
+      expect(html).toContain("25 %");
     });
 
     it("3.3 Límite superior: desactiva el botón de incremento (+) cuando el ancho es >= 75%", () => {
@@ -336,7 +336,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       const decMatch = html.match(/<button[^>]*data-testid="resize-dec-resize-max"[^>]*>/);
       expect(decMatch).not.toBeNull();
       expect(decMatch![0]).not.toContain('disabled=""');
-      expect(html).toContain("75%");
+      expect(html).toContain("75 %");
     });
   });
 
@@ -351,7 +351,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       expect(html).toContain("Personalizar");
     });
 
-    it("4.2 La opción 'Configurar islas' del menú ⋯ exhibe el contador de visibilidad 6/6 por defecto", () => {
+    it("4.2 La opción 'Personalizar paneles' del menú ⋯ exhibe el contador de visibilidad 6/6 por defecto", () => {
       const html = renderDefaultStudentDetail({ headerMenuOpen: true });
 
       expect(html).toContain('data-testid="btn-configurar-islas"');
@@ -401,7 +401,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
   // =========================================================================
   describe("5. Tocar Elementos (Colapso y Preservación de Estado)", () => {
     it("5.1 Cada isla cuenta con su botón de colapso explícito [-] / [+]", () => {
-      const html = renderDefaultStudentDetail();
+      const html = renderDefaultStudentDetail({ activeTab: "registros_sesiones" });
 
       expect(html).toContain('data-testid="collapse-btn-timeline"');
       expect(html).toContain('data-testid="collapse-btn-activity_feed"');
@@ -425,7 +425,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       );
 
       // Botón muestra estado expandir
-      expect(html).toContain('aria-label="Expandir isla Métricas de Carga"');
+      expect(html).toContain('aria-label="Expandir panel Métricas de Carga"');
       // Resumen compacto visible
       expect(html).toContain('data-testid="isla-collapsed-summary-sample-collapse"');
       expect(html).toContain("Resumen: 1RM Sentadilla 140kg");
@@ -475,15 +475,30 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
         <IslaSaludAnamnesis
           isCollapsed={false}
           onToggleCollapse={vi.fn()}
+          anamnesisData={{ objetivo: "Volver a correr" }}
         />
       );
 
+      expect(html).toContain("Volver a correr");
+      // Los tres que faltan se muestran como «—».
+      expect(html.match(/<dd[^>]*>—<\/dd>/g)).toHaveLength(3);
       expect(html).toContain("Objetivo");
       expect(html).toContain("Frecuencia");
       expect(html).toContain("Molestia previa");
       expect(html).toContain("Cirugías");
       expect(html).not.toContain("Hipertrofia &amp; Fuerza");
       expect(html).not.toContain("4 días / semana");
+
+      // Sin ningún dato no hay cuadro de rayas: una línea dice el estado del cuestionario.
+      const vacio = renderToStaticMarkup(
+        <IslaSaludAnamnesis
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          estadoCuestionario="Cuestionario inicial sin respuestas"
+        />
+      );
+      expect(vacio).toContain("Cuestionario inicial sin respuestas");
+      expect(vacio).not.toContain("<dd");
     });
   });
 
@@ -507,8 +522,8 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
 
       expect(html).toContain("Cuota &amp; Historial");
       expect(html).toContain("Contratación &amp; Renovación");
-      expect(html).toContain("Staff &amp; Chat");
-      expect(html).toContain("Nivel de Vista &amp; Anamnesis");
+      expect(html).toContain("Equipo y chat");
+      expect(html).toContain("Nivel de vista y anamnesis");
     });
   });
 
@@ -527,7 +542,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       expect(html).not.toContain("📱");
     });
 
-    it("8.2 Expone Personalizar como botón de ícono y Configurar islas en el menú ⋯", () => {
+    it("8.2 Expone Personalizar como botón de ícono y Personalizar paneles en el menú ⋯", () => {
       const html = renderDefaultStudentDetail({ headerMenuOpen: true });
 
       expect(html).toContain('data-testid="btn-modo-canvas"');

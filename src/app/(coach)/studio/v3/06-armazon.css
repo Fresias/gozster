@@ -15,7 +15,7 @@
 
 /* ───────── Barra lateral y riel ───────── */
 .theme-studio[data-v3] .s-lado {
-  position: sticky; top: 0; z-index: 30;
+  position: sticky; top: 0; z-index: var(--s-z-lado);
   display: flex; flex-direction: column;
   height: 100dvh; min-width: 0;
   padding: 12px;
@@ -53,13 +53,13 @@
   transition: color var(--s-mo-efecto);
 }
 .theme-studio[data-v3] .s-nav::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  content: ""; position: absolute; inset: 0; z-index: var(--s-z-fondo); border-radius: inherit;
   background: var(--s-primary);
   opacity: 0; transform: scaleX(0.4);
   transition: transform var(--s-mo-espacial-rapido), opacity var(--s-mo-efecto-rapido);
 }
 .theme-studio[data-v3] .s-nav::after {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  content: ""; position: absolute; inset: 0; z-index: var(--s-z-fondo); border-radius: inherit;
   background: currentColor; opacity: 0; transition: opacity var(--s-d-capa) linear;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -69,7 +69,6 @@
 .theme-studio[data-v3] .s-nav:active::after { opacity: var(--s-capa-press); }
 .theme-studio[data-v3] .s-nav[aria-current="page"] { color: var(--s-on-primary); font-weight: 600; }
 .theme-studio[data-v3] .s-nav[aria-current="page"]::before { opacity: 1; transform: scaleX(1); }
-.theme-studio[data-v3] .s-nav__txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--s-mo-efecto); }
 .theme-studio[data-v3] .s-nav__n { font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; opacity: 0.72; transition: opacity var(--s-mo-efecto); }
 .theme-studio[data-v3] .s-nav > .s-ic { transition: transform var(--s-mo-espacial-rapido); }
 .theme-studio[data-v3] .s-nav[aria-current="page"] > .s-ic { animation: s-pop var(--s-mo-espacial-rapido); }
@@ -93,18 +92,17 @@
   .theme-studio[data-v3] .s-nav { padding: 0 13px; }
 }
 /* Solo íconos; los textos se funden, no saltan */
-.theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav__txt,
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav__n,
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__rotulo,
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__nombre { opacity: 0; pointer-events: none; }
 @media (max-width: 1023px) {
-  .theme-studio[data-v3] .s-nav__txt, .theme-studio[data-v3] .s-nav__n,
+  .theme-studio[data-v3] .s-nav__n,
   .theme-studio[data-v3] .s-lado__rotulo, .theme-studio[data-v3] .s-lado__nombre { opacity: 0; pointer-events: none; }
 }
 
 /* ───────── Encabezado (M16) ───────── */
 .theme-studio[data-v3] .s-cab {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: 0; z-index: var(--s-z-cab);
   display: flex; align-items: center; gap: 12px;
   height: 56px; padding: 0 24px;
   background: color-mix(in srgb, var(--s-bg) 92%, transparent);
@@ -114,9 +112,13 @@
 .theme-studio[data-v3] .s-cab[data-scroll="true"] { background: var(--s-surface); border-bottom-color: var(--s-line-soft); box-shadow: var(--s-elev-2); }
 .theme-studio[data-v3] .s-cab__fin { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .theme-studio[data-v3] .s-cab__busca { width: 280px; }
+/* GOZS-1699: lugar del ícono de novedades mientras su módulo baja (diferido): el encabezado no salta */
+.theme-studio[data-v3] .s-cab__hueco { width: var(--s-h-md); height: var(--s-h-md); flex: none; }
 @media (max-width: 767px) {
   .theme-studio[data-v3] .s-cab { padding: 0 16px; }
   .theme-studio[data-v3] .s-cab__busca { display: none; }
+  /* GOZS-1689: el encabezado móvil crece con la zona segura; su fondo cubre la barra de estado */
+  .theme-studio[data-v3] .s-cab--movil { height: calc(56px + var(--s-safe-top)); padding-top: var(--s-safe-top); }
 }
 
 /* ───────── Contenido ───────── */
@@ -125,7 +127,7 @@
 
 /* ───────── Barra inferior (< 768) ───────── */
 .theme-studio[data-v3] .s-abajo {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--s-z-nav);
   display: none; grid-auto-flow: column; grid-auto-columns: 1fr;
   height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--s-line-soft);
@@ -144,7 +146,7 @@
   display: grid; place-items: center; width: 56px; height: 32px; border-radius: var(--s-r-full);
 }
 .theme-studio[data-v3] .s-abajo__pastilla::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--s-primary);
+  content: ""; position: absolute; inset: 0; z-index: var(--s-z-fondo); border-radius: inherit; background: var(--s-primary);
   opacity: 0; transform: scaleX(0.4);
   transition: transform var(--s-mo-espacial-rapido), opacity var(--s-mo-efecto-rapido);
 }
@@ -152,30 +154,6 @@
 .theme-studio[data-v3] .s-abajo__item[aria-current="page"] .s-abajo__pastilla { color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-abajo__item[aria-current="page"] .s-abajo__pastilla::before { opacity: 1; transform: scaleX(1); }
 .theme-studio[data-v3] .s-abajo__item:active .s-abajo__pastilla { transform: scale(0.94); }
-
-/* Punto de novedad sobre un ícono */
-.theme-studio[data-v3] .s-punto {
-  position: absolute; top: -2px; right: -2px;
-  min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
-  display: grid; place-items: center;
-  background: var(--s-error); color: var(--s-error-on);
-  font-size: 0.75rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 2px var(--s-bg);
-  animation: s-pop var(--s-mo-espacial-rapido);
-}
-
-/* Botón flotante (chat) */
-.theme-studio[data-v3] .s-fab {
-  position: fixed; right: 24px; bottom: 24px; z-index: 45;
-  display: grid; place-items: center; width: 56px; height: 56px;
-  border: 0; border-radius: 50%;
-  background: var(--s-primary); color: var(--s-on-primary);
-  box-shadow: var(--s-elev-3); cursor: pointer;
-  transition: transform var(--s-mo-espacial-rapido), border-radius var(--s-mo-espacial-rapido);
-  animation: s-fab-entra var(--s-mo-espacial) var(--s-ret-fab) backwards;
-}
-.theme-studio[data-v3] .s-fab:active { transform: scale(0.92); border-radius: 18px; transition-duration: var(--s-d-presion); }
-@media (max-width: 767px) { .theme-studio[data-v3] .s-fab { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); } }
 
 /* ───────── Fase 2 · integración con studio-shell.tsx ─────────
    Lo de arriba es la hoja de referencia tal cual. Esto agrega lo que el armazón real necesita
@@ -198,7 +176,7 @@
    pie del Constructor) se pegaba al final de `main`, fuera de la ventana, en vez de al borde de la pantalla. */
 
 /* K0 i · contenedor de capas: menús y tooltips del riel se dibujan acá, fuera del `overflow` de la barra */
-.theme-studio[data-v3] .s-capas { position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 60; }
+.theme-studio[data-v3] .s-capas { position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: var(--s-z-capas); }
 .theme-studio[data-v3] .s-capa { position: fixed; width: 0; height: 0; }
 /* Con dedo no hay hover: el tooltip del riel no aparece (P04) */
 @media (hover: none) { .theme-studio[data-v3] .s-capas .s-tip { display: none; } }

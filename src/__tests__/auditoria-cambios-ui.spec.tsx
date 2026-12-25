@@ -43,7 +43,7 @@ describe("Historial de cambios en Coach Studio (GOZS-723)", () => {
     expect(html).toContain("Motivo: Lesión documentada");
     expect(html).toContain("Fecha fin:");
     expect(html).not.toContain("fecha_fin");
-    expect(html).toContain("2026-11-30 → 2026-12-15");
+    expect(html).toContain("30 nov 2026 → 15 dic 2026");
     expect(html).not.toContain("estado:");
   });
 

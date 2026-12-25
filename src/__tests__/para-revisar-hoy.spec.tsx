@@ -17,6 +17,7 @@ describe("FIX-08 / GOZS-392: Bloque 'Para revisar hoy' montado con render(...) y
 
   it("GIVEN reportes de molestia y cuotas vencidas reales WHEN se monta ParaRevisarHoy con render(...) THEN prioriza la alerta clínica antes de la cuota, no filtra literales demo e invoca onSelectAlumno al hacer clic", () => {
     const onSelectAlumno = vi.fn();
+    const onGestionarCobro = vi.fn();
 
     const molestiaVivaEva7: Partial<DolorActivo> = {
       id: "reporte-vivo-eva-7",
@@ -59,6 +60,7 @@ describe("FIX-08 / GOZS-392: Bloque 'Para revisar hoy' montado con render(...) y
         molestias={[molestiaVivaEva7 as DolorActivo]}
         cuotasVencidas={[cuotaVivaVencida]}
         onSelectAlumno={onSelectAlumno}
+        onGestionarCobro={onGestionarCobro}
       />
     );
 
@@ -66,8 +68,13 @@ describe("FIX-08 / GOZS-392: Bloque 'Para revisar hoy' montado con render(...) y
 
     const root = getByTestId("para-revisar-hoy-container");
     expect(root.textContent).toContain("Para revisar hoy");
-    // Sin contador junto al título (objetivo Inicio.html): 2 filas accionables
-    expect(root.querySelectorAll("button").length).toBe(2);
+    // 2 filas, cada una con su acción, y un filtro por motivo con su cuenta
+    expect(root.querySelectorAll("li")).toHaveLength(2);
+    expect(root.querySelectorAll("li button")).toHaveLength(4);
+    const cuentas = ["todo", "dolor", "cuota", "sin_rutina", "sin_entrenar"].map((f) =>
+      getByTestId(`revisar-filtro-${f}`).textContent?.match(/\d+$/)?.[0],
+    );
+    expect(cuentas).toEqual(["2", "1", "1", "0", "0"]);
 
     // Verifica que la molestia viva encabeza la lista
     const itemsMolestia = getAllByTestId("revisar-item-molestia");
@@ -76,7 +83,6 @@ describe("FIX-08 / GOZS-392: Bloque 'Para revisar hoy' montado con render(...) y
     expect(itemsMolestia[0]!.textContent).toContain("Rodilla izquierda");
     expect(itemsMolestia[0]!.textContent).toContain("Dolor alto");
     expect(itemsMolestia[0]!.textContent).toContain("EVA 7");
-    expect(itemsMolestia[0]!.textContent).toContain("Alto");
 
     // Verifica que la cuota vencida viva se renderiza debajo
     const itemsCuota = getAllByTestId("revisar-item-cuota");
@@ -95,6 +101,13 @@ describe("FIX-08 / GOZS-392: Bloque 'Para revisar hoy' montado con render(...) y
 
     fireEvent.click(itemsCuota[0]!);
     expect(onSelectAlumno).toHaveBeenCalledWith("alumno-real-102");
+
+    // Las acciones: «Ver ficha» para el dolor y «Renovar» para la cuota
+    onSelectAlumno.mockClear();
+    fireEvent.click(getByTestId("revisar-accion-dolor"));
+    expect(onSelectAlumno).toHaveBeenCalledWith("alumno-real-101");
+    fireEvent.click(getByTestId("revisar-accion-cuota"));
+    expect(onGestionarCobro).toHaveBeenCalledWith("alumno-real-102");
   });
 
   it("GIVEN múltiples reportes de molestia en vivo THEN los ordena en el DOM por severidad clínica (EVA 9 'Alto' antes que EVA 5 'Moderado') sin literales de demo", () => {
@@ -131,11 +144,11 @@ describe("FIX-08 / GOZS-392: Bloque 'Para revisar hoy' montado con render(...) y
     const filas = getAllByTestId("revisar-item-molestia");
     expect(filas).toHaveLength(2);
     expect(filas[0]!.textContent).toContain("Carolina Méndez");
-    expect(filas[0]!.textContent).toContain("Alto");
+    expect(filas[0]!.textContent).toContain("Dolor alto");
     expect(filas[0]!.textContent).toContain("EVA 9");
 
     expect(filas[1]!.textContent).toContain("Esteban Quiroga");
-    expect(filas[1]!.textContent).toContain("Moderado");
+    expect(filas[1]!.textContent).toContain("Dolor moderado");
     expect(filas[1]!.textContent).toContain("EVA 5");
   });
 

@@ -10,6 +10,8 @@ import {
   tokenMovimiento,
   type MedidaMovimiento,
 } from "./helpers/studio-v3";
+import { esWebKit } from "@/lib/transicion-soporte";
+import { VIDRIO } from "./helpers/vidrio";
 
 /**
  * Studio v3 · movimiento sobre la app (04-MOVIMIENTO.md).
@@ -119,7 +121,13 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     const texto = await medirPresionado(page, '[data-testid="btn-nuevo-ejercicio"]');
     expect(texto.reposo.transform).toBe("none");
     expect(texto.presionado.transform).toBe("matrix(0.97, 0, 0, 0.97, 0, 0)");
-    expect(texto.presionado.radio).not.toBe(texto.reposo.radio);
+    if (VIDRIO) {
+      // Sin GPU (como en esta máquina) el gesto lo pone Studio, sin cambio de forma; con GPU lo dibuja la librería.
+      await expect(page.locator("html")).toHaveAttribute("data-vidrio-gpu", "no");
+      expect(texto.presionado.radio).toBe(texto.reposo.radio);
+    } else {
+      expect(texto.presionado.radio).not.toBe(texto.reposo.radio);
+    }
     expect(texto.transicion.duracion).toBe(`${(await token(page, "--s-d-presion")).ms / 1000}s`);
     expect(norm(texto.transicion.curva)).toBe((await token(page, "--s-ease-std")).curva);
   });
@@ -137,16 +145,21 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     // GOZS-1567 (ADR-007 T10d): entre secciones cliente (Rutinas → Agenda) el cambio ya no anima; la
     // transición de sección se mide en un cambio por el router de Next (Ranking).
     const { animaciones, lado, cab } = await cambiarDeSeccion(page, "/studio/ranking-funcional");
-    const sale = animaciones.find((a) => a.pseudo.startsWith("::view-transition-old(") && a.nombre === "s-vt-sale-y");
-    const entra = animaciones.find((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y");
-    expect(sale, "animación de salida de la página").toBeDefined();
-    expect(entra, "animación de entrada de la página").toBeDefined();
-    expect(sale!.duracion).toBeCloseTo(150, 1);
-    expect(sale!.retardo).toBe(0);
-    expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
-    expect(entra!.duracion).toBeCloseTo(450, 1);
-    expect(entra!.retardo).toBeCloseTo(150, 1);
-    expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
+    if (esWebKit(await page.evaluate(() => navigator.userAgent))) {
+      // `tablet` se presenta como iPad: en WebKit Studio cambia de sección sin animar (GOZS-1384).
+      expect(animaciones).toEqual([]);
+    } else {
+      const sale = animaciones.find((a) => a.pseudo.startsWith("::view-transition-old(") && a.nombre === "s-vt-sale-y");
+      const entra = animaciones.find((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y");
+      expect(sale, "animación de salida de la página").toBeDefined();
+      expect(entra, "animación de entrada de la página").toBeDefined();
+      expect(sale!.duracion).toBeCloseTo(150, 1);
+      expect(sale!.retardo).toBe(0);
+      expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
+      expect(entra!.duracion).toBeCloseTo(450, 1);
+      expect(entra!.retardo).toBeCloseTo(150, 1);
+      expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
+    }
     // La barra lateral y el encabezado ni se mueven ni se funden en ningún cuadro.
     expect(lado.length).toBeGreaterThan(5);
     for (const c of lado) {
@@ -164,7 +177,8 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
 
   test("animacionesVivas ignora solo lo finished de ::view-transition*; una finished suelta o una de ::view-transition* en curso se cuentan (D7)", async ({ page }) => {
     await prepararStudio(page, "light");
-    await abrirStudio(page, "/studio/rutinas");
+    // Se parte de Cobros: sin tarjetas `.s-cambia`, que animan su entrada.
+    await abrirStudio(page, "/studio/cobros");
     await cambiarDeSeccion(page, "/studio/agenda");
     // Tras la transición quedan residuales finished de ::view-transition*: no se cuentan.
     await expect.poll(() => animacionesVivas(page)).toEqual([]);
@@ -177,7 +191,8 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     // Una de ::view-transition* que sigue corriendo se cuenta: se congela una transición en curso.
     await page.evaluate(() => document.getAnimations().forEach((a) => a.cancel()));
     const enCurso = await page.evaluate(async () => {
-      const t = (document as Document & { startViewTransition: (f: () => void) => { ready: Promise<void> } }).startViewTransition(() => {
+      // La del navegador: con identidad de iPad (`tablet`) Studio tapa la del documento para no animar.
+      const t = Document.prototype.startViewTransition.call(document, () => {
         // El documento no se captura en Studio (view-transition-name: none): se captura un nombre propio.
         document.body.style.viewTransitionName = "prueba-d7";
         document.body.dataset.vt = "1";

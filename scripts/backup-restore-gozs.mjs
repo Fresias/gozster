@@ -79,6 +79,7 @@ export const TABLAS = [
   { nombre: "errores_app", fks: { usuario_id: "perfiles" } },
   { nombre: "planes_membresia", fks: {} },
   { nombre: "planes_membresia_precios", fks: { plan_membresia_id: "planes_membresia", creado_por: "perfiles" } },
+  { nombre: "planes_precios_aplicacion", fks: { precio_id: "planes_membresia_precios" } },
   { nombre: "contrataciones", fks: { alumno_id: "perfiles", plan_membresia_id: "planes_membresia" } },
   { nombre: "alumno_actividades", fks: { alumno_id: "perfiles" } },
   { nombre: "cobros", fks: { alumno_id: "perfiles", contratacion_id: "contrataciones" } },
@@ -104,6 +105,10 @@ export const TABLAS = [
   { nombre: "clases_profesores", fks: { clase_id: "clases", profesor_id: "perfiles" } },
   { nombre: "reservas", fks: { alumno_id: "perfiles", clase_id: "clases" } },
   { nombre: "feedback_clase", fks: { reserva_id: "reservas" } },
+  // GOZS-1705: sparring de alumnos de Boxeo, una fila por reserva.
+  { nombre: "sparring_box", fks: { reserva_id: "reservas", alumno_id: "perfiles" } },
+  // GOZS-1706: mensajes predeterminados del chat de Studio, por entrenador.
+  { nombre: "mensajes_predeterminados", fks: { entrenador_id: "perfiles" } },
   { nombre: "logros_racha", fks: { alumno_id: "perfiles" } },
   { nombre: "consentimientos_datos", fks: {} },
   {

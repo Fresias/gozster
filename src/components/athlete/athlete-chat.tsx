@@ -20,12 +20,6 @@ export interface AthleteChatProps {
   athleteName?: string;
 }
 
-const QUICK_GYM_REPLIES = [
-  "¿Puedo subir 5 kg en esta serie?",
-  "¿Cuánto descanso mantengo?",
-  "Me molesta la rodilla",
-];
-
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -203,8 +197,8 @@ export function AthleteChat({
     }
   }, [isOpen, ultimoMensajeId, effectiveAthleteId, markAsRead]);
 
-  const handleSend = (textToSend?: string) => {
-    const text = (textToSend ?? message).trim();
+  const handleSend = () => {
+    const text = message.trim();
     if (!text || !effectiveAthleteId) return;
 
     sendMessage({
@@ -365,15 +359,6 @@ export function AthleteChat({
             </>
           )}
           <div ref={messagesEndRef} />
-        </div>
-
-        <span className="a-t-label a-muted">Respuestas rápidas</span>
-        <div className="a-quick">
-          {QUICK_GYM_REPLIES.map((quickText) => (
-            <button key={quickText} type="button" onClick={() => handleSend(quickText)}>
-              {quickText}
-            </button>
-          ))}
         </div>
 
         <form onSubmit={handleSubmit} className="a-chatf">

@@ -1,6 +1,7 @@
 import { seedCoachStudioStore } from "@/__tests__/fixtures/store-seeders";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { obtenerMetricasRetencion, detectarSobrecargaProgresiva, obtenerRecordsHistoricos, getAlertasSobrecargaProgresiva } from "@/lib/analitica-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   calculateBrzycki1RM,
@@ -41,38 +42,34 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
 
   describe("1. RPC obtener_metricas_retencion - Tarjetas KPI", () => {
     it("calcula cantActivas con alumnos en membresía ACTIVA / ACTIVE", () => {
-      const store = useCoachStudioStore.getState();
-      const metricas = store.obtenerMetricasRetencion();
+      const metricas = obtenerMetricasRetencion();
 
       // Lucas Giménez (ACTIVA), Mateo Fernández (ACTIVA), Camila Benítez (ACTIVA)
       expect(metricas.cantActivas).toBe(3);
     });
 
     it("calcula cantSinPlanEntrenamiento con alumnos activos que no poseen plan ACTIVO", () => {
-      const store = useCoachStudioStore.getState();
-      const metricas = store.obtenerMetricasRetencion();
+      const metricas = obtenerMetricasRetencion();
 
       // Camila Benítez tiene membresía ACTIVA pero no tiene ningún plan en MOCK_PLANES
       expect(metricas.cantSinPlanEntrenamiento).toBe(1);
     });
 
     it("calcula cantClientesPerdidosMes con alumnos en BAJA / INACTIVA del mes en curso", () => {
-      const store = useCoachStudioStore.getState();
-      const metricas = store.obtenerMetricasRetencion();
+      const metricas = obtenerMetricasRetencion();
 
       // Diego Herrera está en estado INACTIVA con fecha_baja = 2026-10-01T00:00:00Z
       expect(metricas.cantClientesPerdidosMes).toBe(1);
     });
 
     it("soporta filtrado por profesor_id específico", () => {
-      const store = useCoachStudioStore.getState();
-      const metricas = store.obtenerMetricasRetencion(MOCK_PROFESOR_ID);
+      const metricas = obtenerMetricasRetencion(MOCK_PROFESOR_ID);
 
       expect(metricas.cantActivas).toBeGreaterThanOrEqual(1);
       expect(metricas.cantSinPlanEntrenamiento).toBe(1);
 
       // Con profesor inexistente debe retornar 0
-      const metricasVacias = store.obtenerMetricasRetencion("coach-inexistente-uuid");
+      const metricasVacias = obtenerMetricasRetencion("coach-inexistente-uuid");
       expect(metricasVacias.cantActivas).toBe(0);
       expect(metricasVacias.cantSinPlanEntrenamiento).toBe(0);
       expect(metricasVacias.cantClientesPerdidosMes).toBe(0);
@@ -85,7 +82,7 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
       const camilaId = "a6666666-6666-4666-8666-666666666606";
 
       // Estado previo: 1 alumno sin plan
-      expect(store.obtenerMetricasRetencion().cantSinPlanEntrenamiento).toBe(1);
+      expect(obtenerMetricasRetencion().cantSinPlanEntrenamiento).toBe(1);
 
       // Ejecución de asignación urgente
       const nuevoPlan = await store.asignarPlanUrgente(camilaId);
@@ -95,7 +92,7 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
       expect(nuevoPlan.alumno_id).toBe(camilaId);
 
       // Estado posterior en store: cantSinPlanEntrenamiento debe ser 0
-      const metricasPost = useCoachStudioStore.getState().obtenerMetricasRetencion();
+      const metricasPost = obtenerMetricasRetencion();
       expect(metricasPost.cantSinPlanEntrenamiento).toBe(0);
 
       // Debe generar notificación toast optimista
@@ -110,11 +107,10 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
 
   describe("3. RPC detectar_sobrecarga_progresiva", () => {
     it("detecta sobrecarga cuando la carga máxima o el volumen aumentan respecto a la sesión previa", () => {
-      const store = useCoachStudioStore.getState();
       const lucasId = "a1111111-1111-4111-8111-111111111101";
       const pressBancaId = "e2222222-2222-4222-8222-222222222202";
 
-      const resultado = store.detectarSobrecargaProgresiva(lucasId, pressBancaId);
+      const resultado = detectarSobrecargaProgresiva(lucasId, pressBancaId);
 
       // Lucas tiene dos sesiones registradas con press de banca:
       // ses-101 (2026-10-08): 90kg x 6 reps (volumen: 540kg, max: 90kg)
@@ -138,22 +134,20 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
     });
 
     it("retorna arreglo vacío si el alumno no registra entrenamientos en el ejercicio", () => {
-      const store = useCoachStudioStore.getState();
       const camilaId = "a6666666-6666-4666-8666-666666666606";
       const ejercicioId = "e1111111-1111-4111-8111-111111111101";
 
-      const resultado = store.detectarSobrecargaProgresiva(camilaId, ejercicioId);
+      const resultado = detectarSobrecargaProgresiva(camilaId, ejercicioId);
       expect(resultado).toEqual([]);
     });
   });
 
   describe("4. RPC obtener_records_historicos y estimación 1RM", () => {
     it("obtiene el peso máximo histórico y 1RM Epley y Brzycki con precisión", () => {
-      const store = useCoachStudioStore.getState();
       const lucasId = "a1111111-1111-4111-8111-111111111101";
       const pressBancaId = "e2222222-2222-4222-8222-222222222202";
 
-      const records = store.obtenerRecordsHistoricos(lucasId, pressBancaId);
+      const records = obtenerRecordsHistoricos(lucasId, pressBancaId);
       expect(records.length).toBe(1);
 
       const recordBanca = records[0]!;
@@ -168,10 +162,9 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
     });
 
     it("obtiene todos los récords de un alumno si no se especifica ejercicio", () => {
-      const store = useCoachStudioStore.getState();
       const lucasId = "a1111111-1111-4111-8111-111111111101";
 
-      const records = store.obtenerRecordsHistoricos(lucasId);
+      const records = obtenerRecordsHistoricos(lucasId);
       // Lucas entrena: Press Banca, Sentadilla Trasera, Peso Muerto, Press Militar, Dominadas
       expect(records.length).toBeGreaterThanOrEqual(4);
     });
@@ -179,8 +172,7 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
 
   describe("5. Feed de Alertas de Sobrecarga Progresiva", () => {
     it("genera alertas enriquecidas con comparativa de carga, volumen y récords 1RM", () => {
-      const store = useCoachStudioStore.getState();
-      const alertas = store.getAlertasSobrecargaProgresiva();
+      const alertas = getAlertasSobrecargaProgresiva();
 
       expect(alertas.length).toBeGreaterThanOrEqual(2);
 
@@ -207,8 +199,7 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
     });
 
     it("contiene alertas con incrementos de Mateo Fernández en Sentadilla Trasera", () => {
-      const store = useCoachStudioStore.getState();
-      const alertas = store.getAlertasSobrecargaProgresiva();
+      const alertas = getAlertasSobrecargaProgresiva();
 
       const alertaMateo = alertas.find(
         (a) =>
@@ -232,8 +223,7 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
     });
 
     it("genera enlace encoded de WhatsApp con felicitación personalizada de sobrecarga", () => {
-      const store = useCoachStudioStore.getState();
-      const alertas = store.getAlertasSobrecargaProgresiva();
+      const alertas = getAlertasSobrecargaProgresiva();
       const alerta = alertas[0];
 
       expect(alerta).toBeDefined();

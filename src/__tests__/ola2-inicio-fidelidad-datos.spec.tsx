@@ -5,6 +5,7 @@ import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
+import type { DolorActivo } from "@/lib/dolor";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { DEMO_KPIS_NEGOCIO, DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import {
@@ -32,7 +33,7 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
   };
 
   describe("1. Cabecera de Inicio, H1, Segmented y Alta de Alumno (08 §4.1, 09 P02)", () => {
-    it("GIVEN CoachStudioView WHEN se renderiza THEN exhibe 'Hola, {nombre}', contador de clases y alertas, Segmented y botón 'Alta de alumno' en la misma fila", () => {
+    it("GIVEN CoachStudioView WHEN se renderiza THEN exhibe 'Hola, {nombre}', contador de clases y pendientes, y botón 'Alta de alumno' en la misma fila", () => {
       const html = renderToStaticMarkup(
         <CoachStudioView initialDataset={dataset} coachName="Martín Gómez" />
       );
@@ -40,7 +41,10 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
       // Saludo H1
       expect(html).toContain("Hola, Martín");
       expect(html).toContain("clases hoy");
-      expect(html).toContain("alertas para revisar");
+      // Hasta que «Para revisar hoy» informa la cuenta va «—», nunca un 0 que no es dato.
+      expect(html).toContain("— pendientes");
+      expect(html).toContain("para revisar</span>");
+      expect(html).not.toContain("0 pendientes");
 
       // GOZS-1496: Inicio ya no tiene selector de período (se mudó a Cobros)
       expect(html).not.toContain('data-testid="periodo-selector-container"');
@@ -127,26 +131,24 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
     const molestiasMuestra = [
       {
         id: "mol-1",
-        alumnoId: "a-1",
-        alumnoNombre: "Cecilia Godoy",
-        zonaArticular: "Rodilla",
-        ejercicioNombre: "Sentadilla",
+        alumno_id: "a-1",
+        alumno_nombre: "Cecilia Godoy",
+        zona_articular: "Rodilla",
+        ejercicio_nombre: "Sentadilla",
         eva: 8,
         severidad: "CRITICA",
-        esSintomaAlarma: true,
-        fecha: "Hoy, 10:45",
-      },
+        fecha_reporte: "Hoy, 10:45",
+      } as DolorActivo,
       {
         id: "mol-2",
-        alumnoId: "a-2",
-        alumnoNombre: "Lucas Giménez",
-        zonaArticular: "Hombro",
-        ejercicioNombre: "Press de Banca",
+        alumno_id: "a-2",
+        alumno_nombre: "Lucas Giménez",
+        zona_articular: "Hombro",
+        ejercicio_nombre: "Press de Banca",
         eva: 5,
-        severidad: "MEDIA",
-        esSintomaAlarma: false,
-        fecha: "Hoy, 12:15",
-      },
+        severidad: "MODERADO",
+        fecha_reporte: "Hoy, 12:15",
+      } as DolorActivo,
     ];
 
     it("GIVEN ParaRevisarHoy THEN no incluye link azul 'Ver ficha →' ni EVA en mono suelto", () => {
@@ -164,24 +166,25 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
         <ParaRevisarHoy molestias={molestiasMuestra} onSelectAlumno={vi.fn()} />
       );
 
-      expect(html).not.toMatch(/<span[^>]*>Medio<\/span>/i);
-      expect(html).toContain("Alto");
+      expect(html).not.toMatch(/>(Dolor )?Medio</i);
+      expect(html).toContain("Dolor alto");
+      expect(html).toContain("Dolor moderado");
     });
   });
 
   describe("4. Directorio de Alumnos (08 §4.1, 09 P08)", () => {
-    it("GIVEN Directorio WHEN se renderiza THEN expone toolbar con chips h-8, búsqueda compacta de 220px y pageSize=15", () => {
+    it("GIVEN Directorio WHEN se renderiza THEN expone toolbar con chips de cuota, búsqueda compacta y 8 filas con salida a Alumnos", () => {
       const html = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} />);
 
       // Chips de estado h-8
       expect(html).toContain('data-testid="chip-filtro-todos"');
       expect(html).toContain('data-testid="chip-filtro-al-dia"');
       expect(html).toContain('data-testid="chip-filtro-pago-pendiente"');
+      expect(html).toContain('data-testid="chip-filtro-vencida"');
       expect(html).toContain('data-testid="chip-filtro-nuevos"');
 
-      // Chip de actividad punteado
-      // I8 (GOZS-1222): «+» pasa a ícono Plus en la ficha «agregar» (s-chip--agregar).
-      expect(html).toMatch(/s-chip--agregar[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>Actividad/);
+      // La modalidad se filtra en Alumnos: acá no hay ficha «agregar»
+      expect(html).not.toContain("s-chip--agregar");
 
       // Búsqueda compacta con aria-label
       expect(html).toContain('aria-label="Buscar alumno"');
@@ -196,9 +199,10 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
       // Alumnos sin rutina muestran 'Sin rutina' en texto plano
       expect(html).toContain("Sin rutina");
 
-      // Paginación 15 de 40
-      expect(html).toContain("Mostrando 15 de 40");
-      expect(html).toContain("Página 1 de 3");
+      // 8 de 40, sin paginador
+      expect(html).toContain("Mostrando 8 de 40");
+      expect(html).not.toContain("Página 1 de");
+      expect(html).toContain('data-testid="directorio-ver-todos"');
     });
   });
 

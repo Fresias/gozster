@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -129,8 +130,7 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
 
     it("el footer del Coach Studio Shell muestra estado de sincronización en el menú de cuenta y no referencias externas", () => {
-      const shellPath = path.resolve(rootDir, "src/components/coach/studio-shell.tsx");
-      const content = fs.readFileSync(shellPath, "utf-8");
+      const content = fuentePantalla("studio-shell.tsx");
 
       expect(content).toContain("Sincronizado");
       expect(content).toContain("Sin conexión · reintentando");

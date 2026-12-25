@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 /**
  * GOZS-1490 · Botón «Volver» visible en la cabecera de la ficha del alumno (también en escritorio) que
@@ -8,10 +9,13 @@ import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
 
 const volver = (page: Page) => page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn");
 
+const miga = (page: Page) =>
+  page.getByRole("navigation", { name: "Ruta de navegación" }).getByRole("button", { name: "Alumnos" });
+
 /** Abre la ficha de Cecilia con el buscador del encabezado (sirve desde cualquier sección). */
 async function abrirFichaDesdeBuscador(page: Page, ceciliaId: string) {
-  await page.getByTestId("studio-quick-search-input").fill("Cecilia");
-  await page.getByTestId(`search-result-${ceciliaId}`).first().click();
+  await buscadorEncabezado(page).fill("Cecilia");
+  await resultadoBuscador(page, { id: ceciliaId, nombre: "Cecilia Godoy" }).click();
   await expect(page.getByTestId("student-detail-header")).toContainText("Cecilia Godoy", { timeout: 30_000 });
   expect(new URL(page.url()).searchParams.get("alumno")).toBe(ceciliaId);
 }
@@ -29,7 +33,8 @@ test.describe("GOZS-1490 · Volver de la ficha a la pantalla de origen", () => {
     await volver(page).click();
 
     await expect(page).toHaveURL(/\/studio\/cobros(\?|$)/, { timeout: 30_000 });
-    await expect(page.getByTestId("filtro-vencidos-btn")).toHaveAttribute("aria-pressed", "true");
+    // Al volver, la copia anterior de Cobros queda oculta en el DOM hasta que React la retira: vale la que se ve.
+    await expect(vencidos.locator("visible=true")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("student-detail-header")).toHaveCount(0);
   });
 
@@ -68,5 +73,41 @@ test.describe("GOZS-1490 · Volver de la ficha a la pantalla de origen", () => {
     expect(url.protocol).not.toBe("about:");
     expect(url.pathname).toBe("/studio");
     expect(url.searchParams.has("alumno")).toBe(false);
+  });
+
+  for (const salida of ["miga", "volver"] as const) {
+    test(`desde Alumnos con filtros y la lista desplazada: con ${salida === "miga" ? "la miga «Alumnos»" : "«Volver»"} queda como estaba`, async ({ page }) => {
+      // Ventana baja: la lista de prueba es corta y tiene que haber algo para desplazar.
+      await page.setViewportSize({ width: 1440, height: 480 });
+      await prepararStudio(page, "light");
+      await abrirStudio(page, "/studio/alumnos?modalidad=FUNCIONAL");
+      const filas = page.getByTestId("gestion-tabla").locator("tbody tr");
+      await expect(filas.first()).toBeVisible({ timeout: 30_000 });
+      await filas.last().scrollIntoViewIfNeeded();
+      // Cuenta la posición del momento del clic: Playwright puede volver a desplazar antes de hacerlo (GOZS-1385).
+      await page.evaluate(() => {
+        addEventListener("click", () => ((window as unknown as { __scrollClic: number }).__scrollClic = scrollY), { capture: true, once: true });
+      });
+      await filas.last().click();
+      const antes = await page.evaluate(() => Math.round((window as unknown as { __scrollClic: number }).__scrollClic));
+      expect(antes).toBeGreaterThan(0);
+      await expect(page.getByTestId("student-detail-header")).toBeVisible({ timeout: 30_000 });
+
+      if (salida === "miga") await miga(page).click();
+      else await volver(page).click();
+
+      await expect(page).toHaveURL(/\/studio\/alumnos\?modalidad=FUNCIONAL$/, { timeout: 30_000 });
+      await expect(filas.first()).toBeAttached();
+      await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(antes);
+    });
+  }
+
+  test("abierta desde Inicio, la miga «Alumnos» va a Alumnos y no a Inicio", async ({ page }) => {
+    const { ids } = await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    await abrirFichaDesdeBuscador(page, ids.ceciliaId);
+    await miga(page).click();
+    await expect(page).toHaveURL(/\/studio\/alumnos$/, { timeout: 30_000 });
+    await expect(page.getByTestId("gestion-alumnos")).toBeVisible();
   });
 });

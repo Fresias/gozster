@@ -6,6 +6,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh }),
   usePathname: () => "/studio/dashboard",
   useSearchParams: () => new URLSearchParams(),
+  redirect: (ruta: string) => {
+    throw new Error(`redirect ${ruta}`);
+  },
 }));
 
 const rpcRetencion = vi.fn();
@@ -57,7 +60,7 @@ vi.mock("@/services/alumnos-service", async (importOriginal) => {
 
 import StudioIngresosPage from "@/app/(coach)/studio/ingresos/page";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
-import { StudioSankeyView } from "@/components/coach/studio-sankey-view";
+import { IngresosPanel } from "@/components/coach/ingresos-panel";
 import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
 import { crearKpisNegocioVacios } from "@/lib/kpis-negocio";
 import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
@@ -116,36 +119,32 @@ describe("GOZS-912: /studio/ingresos propaga el error de KPIs", () => {
     expect(estado.kpis?.alumnos_activos).toBe(0);
   });
 
-  it("GIVEN errorCarga en modo live THEN muestra role=alert, sin montos demo, y Reintentar refresca", () => {
+  it("GIVEN errorCarga THEN muestra role=alert, sin montos demo, y Reintentar llama a onReintentar", () => {
+    const onReintentar = vi.fn();
     const { getByTestId, getByText, container } = render(
-      <StudioSankeyView kpis={crearKpisNegocioVacios()} isLiveMode errorCarga="No pudimos cargar los ingresos y la cobranza." />,
+      <IngresosPanel
+        kpis={crearKpisNegocioVacios()}
+        detalle={{ ingresos: null, cuotas: [] }}
+        errorCarga="No pudimos cargar los ingresos y la cobranza."
+        onReintentar={onReintentar}
+      />,
     );
     expect(getByTestId("sankey-error-carga").getAttribute("role")).toBe("alert");
     expect(container.textContent).not.toContain(montoDemo);
     fireEvent.click(getByText("Reintentar"));
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("GIVEN onReintentar opcional THEN lo usa en lugar de router.refresh", () => {
-    const onReintentar = vi.fn();
-    const { getByText } = render(
-      <StudioSankeyView isLiveMode errorCarga="No pudimos cargar los ingresos y la cobranza." onReintentar={onReintentar} />,
-    );
-    fireEvent.click(getByText("Reintentar"));
     expect(onReintentar).toHaveBeenCalledTimes(1);
-    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("GIVEN sin error (base vacía) THEN no hay banner y se ven ceros reales", () => {
     // GOZS-1412: sin rol, los KPIs vacíos traen montos NULL (se ven como ***); los ceros reales son de quien ve montos.
-    const { queryByTestId, container } = render(<StudioSankeyView kpis={crearKpisNegocioVacios("ADMIN")} isLiveMode />);
+    const { queryByTestId, container } = render(<IngresosPanel kpis={crearKpisNegocioVacios("ADMIN")} detalle={{ ingresos: null, cuotas: [] }} />);
     expect(queryByTestId("sankey-error-carga")).toBeNull();
     expect(container.textContent).not.toContain(montoDemo);
     expect(container.textContent).toContain("$0");
   });
 });
 
-describe("GOZS-912: /studio/dashboard y /studio/metricas propagan errores de KPIs y retención", () => {
+describe("GOZS-912: /studio/dashboard propaga errores de KPIs y retención", () => {
   it("GIVEN la página THEN no espera obtenerKpisNegocio en SSR (GOZS-1408: TTFB sin la RPC)", () => {
     const el = CoachDashboardPage() as React.ReactElement<any>;
     expect(React.isValidElement(el)).toBe(true);
@@ -166,9 +165,9 @@ describe("GOZS-912: /studio/dashboard y /studio/metricas propagan errores de KPI
     expect(queryByTestId("kpi-cant-activas")).toBeNull();
   });
 
-  it("GIVEN /studio/metricas THEN reexporta la página del dashboard", async () => {
+  it("GIVEN /studio/metricas THEN redirige a /studio/dashboard", async () => {
     const metricas = await import("@/app/(coach)/studio/metricas/page");
-    expect(metricas.default).toBe(CoachDashboardPage);
+    expect(() => metricas.default()).toThrow("redirect /studio/dashboard");
   });
 
   it("GIVEN errorKpis THEN muestra role=alert y Reintentar reintenta la RPC y refresca", async () => {

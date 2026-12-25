@@ -12,7 +12,7 @@ import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
 import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload-feed";
 import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
-import type { AlertaSobrecargaProgresiva } from "@/store/use-coach-studio";
+import type { AlertaSobrecargaProgresiva } from "@/lib/analitica-studio";
 
 describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos activos y EmptyState", () => {
   describe("Criterio 1: Sincronización de 'Alumnos activos' con KpisNegocio (cantActivas)", () => {

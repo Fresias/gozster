@@ -72,10 +72,10 @@ export function PlateCalculatorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] backdrop-blur-sm animate-in fade-in"
       data-testid="plate-calculator-modal"
     >
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+      <div className="w-full max-w-md max-h-[min(90vh,100%)] overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
         {/* Cabecera */}
         <div className="flex items-center justify-between border-b border-border/60 pb-3">
           <div className="flex items-center gap-2">

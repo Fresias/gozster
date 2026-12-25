@@ -51,3 +51,51 @@
 | :--- | :--- | :--- | :--- |
 | **Exclusividad de Marca GOZS** | Ausencia total de referencias a plataformas de terceros ("Mynter") en la interfaz web y móvil. | `src/app/page.tsx`, `live-workout.tsx`, `studio-shell.tsx` | Ningún texto, selector ni footer puede mostrar la palabra "Mynter". |
 | **Respaldo Recuperable GOZS** | Copia exportable y restaurable de la base de datos probada mediante test automatizado. | `scripts/backup-restore-gozs.mjs` | Debe existir copia recuperable con prueba automatizada de restauración íntegra. |
+
+---
+
+## 6. Vocabulario y formatos de Coach Studio
+
+Lo que ve el coach en `/studio`. Las tablas, RPC, enums e identificadores conservan su nombre técnico: acá se define solo cómo se escribe. Lo traba `src/__tests__/studio-v3-texto.spec.tsx`.
+
+### Términos
+
+| Término | Qué es | No confundir con |
+| :--- | :--- | :--- |
+| **Alumno** | La persona que entrena. Es la única palabra para nombrarla en Studio. | «Atleta»: queda solo en nombres técnicos (`/athlete`, ids, `data-testid`). |
+| **Membresía** | El vínculo comercial del alumno con el gimnasio: qué plan tiene, desde cuándo y con qué día de vencimiento (`public.contrataciones`). | La cuenta (`public.perfiles`), que existe aunque no haya membresía. |
+| **Plan** | Lo que se contrata: actividad, clases por semana y precio (`public.planes_membresia`). | La rutina. «Plan» nunca nombra el entrenamiento. |
+| **Rutina** | El entrenamiento asignado: días, ejercicios y series (`public.planes_entrenamiento`). Una **plantilla** es una rutina sin alumno. | El plan de membresía. |
+| **Arancel** | El precio mensual pactado con un alumno para su membresía (`contrataciones.precio_pactado`). Puede diferir del precio de lista del plan. Cuando cambia el precio del plan, cambia en la misma proporción (`aplicar_precios_vigentes`). | La cuota: el arancel es el precio, la cuota es lo que se cobra cada mes. |
+| **Cuota** | Lo que se cobra por un período de la membresía, con su fecha de vencimiento (`public.cobros`). | El pago (`public.pagos`), que es el registro de que se cobró. |
+| **Ficha** | La pantalla de un alumno en Studio. Está dividida en **paneles**. | «Isla»: queda solo en el código (`islas/`, ids, `data-testid`). |
+| **Personalizar paneles** | Elegir qué paneles se ven en las fichas. El orden y lo elegido son de quien mira y se guardan en su cuenta. | «Configurar islas». No cambia lo que ve el alumno. |
+| **Ver como alumno** | La muestra de la rutina de un alumno tal como la ve en su app, sin guardar nada. | «Vista previa de…». **Vista del alumno** es otra cosa: el enlace que abre la app del alumno (`/athlete`). |
+| **Historial de cambios** | El registro de quién cambió qué (`public.auditoria_cambios`). Los ids se muestran con su nombre. | «Auditoría», «Registro de cambios». |
+| **Modalidad** | «Funcional», «Boxeo» o «Rutina online», siempre escrita. | Letras sueltas (F, B, P). |
+
+### Estado de la cuota (`src/lib/estado-cuota.ts`, `CuotaBadge`)
+
+| Rótulo | Cuándo |
+| :--- | :--- |
+| **Al día** | El alumno no debe ninguna cuota. |
+| **Pagada** | Una cuota puntual ya cobrada. |
+| **Por vencer** | Cuota sin pagar que todavía no venció (`PENDIENTE`, `PENDIENTE_RENOVACION`). |
+| **Vencida** | Cuota sin pagar con la fecha pasada (`VENCIDO`, `VENCIDA`). |
+| **En pausa**, **Sin plan**, **Inactiva**, **De baja** | La membresía está pausada, no existe, está inactiva o se dio de baja. |
+
+### Formatos
+
+| Dato | Forma | Función |
+| :--- | :--- | :--- |
+| Dinero | `$25.000` | `formatearDinero` (`src/lib/formato.ts`) |
+| Porcentaje | `80,4 %` | `formatearPorcentaje` |
+| Fecha | `4 ene 2027` | `fechaCorta` (`src/lib/fechas-ar.ts`) |
+| Fecha y hora | `4 ene 2027, 18:30` | `fechaHora` |
+| Fecha relativa | `Hoy`, `Ayer`, `Hace 8 días` | `textoHaceDias`, `tiempoRelativoAr` |
+| Hora | `18:30` | `horaLocal` (`src/lib/hora-gimnasio.ts`) |
+| Iniciales | `AF` (Abril Figueroa) | `iniciales` |
+
+### Voz
+
+Voseo («Elegí», «Intentá de nuevo»), mayúscula solo inicial, «…» en un solo carácter y errores con «No pudimos…». El detalle técnico de un error va a `errores_app` (`mensajeDeError`), no a la pantalla. El título de cada página es el rótulo del riel; la excepción es el saludo de Inicio.

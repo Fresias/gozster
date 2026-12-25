@@ -64,7 +64,7 @@ import { RankingFuncional } from "@/components/coach/ranking-funcional";
 import { cargarDatosCobros } from "@/components/coach/secciones/cobros-studio";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import { StudioDatosProvider } from "@/components/coach/studio-datos";
-import { AgendaStudio } from "@/components/coach/studio-secciones";
+import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
 import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -102,8 +102,8 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
     await useCobrosStore.getState().cargarCobros();
     const { error, cargando } = useCobrosStore.getState();
     expect(cargando).toBe(false);
-    expect(error).toContain("No se pudieron cargar los perfiles de alumnos");
-    expect(error).toContain(ERROR_DB.message);
+    expect(error).toContain("No pudimos cargar los perfiles de alumnos");
+    expect(error).not.toContain(ERROR_DB.message);
   });
 
   // GOZS-1554 (ADR-007 T06b): pagos y KPIs ya no los lee la página de servidor sino el navegador
@@ -112,7 +112,8 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
     // GOZS-1446: los pagos llegan por la RPC `vista_pagos` (primera página del período).
     mocks.browserClient = crearCliente({}, { rpc: vi.fn().mockResolvedValue({ data: null, error: ERROR_DB }) });
     const datos = await cargarDatosCobros("ADMIN");
-    expect(datos.initialError).toContain(`No se pudieron cargar los pagos: ${ERROR_DB.message}`);
+    expect(datos.initialError).toContain("No pudimos cargar los pagos.");
+    expect(datos.initialError).not.toContain(ERROR_DB.message);
     expect(datos.pagos).toEqual([]);
   });
 
@@ -134,11 +135,11 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
     const cargarCobros = vi.fn().mockResolvedValue(undefined);
     useCobrosStore.setState({ cargarCobros, error: null, aviso: null, cargando: false });
     const { getByTestId, queryByTestId } = render(
-      <CobrosPanel initialDataset={DATASET_VACIO} initialPerfiles={[]} isLiveMode initialError="No se pudieron cargar los cobros: x." />,
+      <CobrosPanel initialDataset={DATASET_VACIO} initialPerfiles={[]} isLiveMode initialError="No pudimos cargar los cobros: x." />,
     );
     const alerta = getByTestId("cobros-error-alert");
     expect(alerta.getAttribute("role")).toBe("alert");
-    expect(alerta.textContent).toContain("No se pudieron cargar los cobros: x.");
+    expect(alerta.textContent).toContain("No pudimos cargar los cobros: x.");
     fireEvent.click(getByTestId("cobros-error-reintentar"));
     expect(cargarCobros).toHaveBeenCalledTimes(1);
     expect(queryByTestId("cobros-error-alert")).toBeNull();
@@ -169,7 +170,7 @@ describe("GOZS-904 · Agenda: errores de carga con Reintentar", () => {
       dias: [],
       ejerciciosEnRutina: [],
       ejercicios: [],
-      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
+      datasetError: "No pudimos cargar los alumnos. Revisá tu conexión.",
     };
     const { getByTestId } = render(
       <StudioDatosProvider datos={{ coachName: "", userRole: "ENTRENADOR", userId: null, dataset }}>
@@ -178,19 +179,19 @@ describe("GOZS-904 · Agenda: errores de carga con Reintentar", () => {
     );
     const alerta = getByTestId("agenda-error-alert");
     expect(alerta.getAttribute("role")).toBe("alert");
-    expect(alerta.textContent).toContain("No se pudieron cargar los alumnos: error de conexión.");
+    expect(alerta.textContent).toContain("No pudimos cargar los alumnos. Revisá tu conexión.");
   });
 
   it("GIVEN initialError THEN ClassAgenda muestra role=alert y Reintentar recarga la agenda", () => {
     const cargarAgenda = vi.fn().mockResolvedValue(undefined);
     useClasesStore.setState({ cargarAgenda, subscribeToRealtime: () => () => {}, error: null, aviso: null, cargando: false });
     const { getByTestId, queryByTestId } = render(
-      <ClassAgenda isLiveMode initialClases={[]} initialReservas={[]} initialError="No se pudo cargar la agenda: x." />,
+      <ClassAgenda isLiveMode initialClases={[]} initialReservas={[]} initialError="No pudimos cargar la agenda: x." />,
     );
     const llamadasMontaje = cargarAgenda.mock.calls.length;
     const alerta = getByTestId("agenda-error-alert");
     expect(alerta.getAttribute("role")).toBe("alert");
-    expect(alerta.textContent).toContain("No se pudo cargar la agenda: x.");
+    expect(alerta.textContent).toContain("No pudimos cargar la agenda: x.");
     fireEvent.click(getByTestId("agenda-error-reintentar"));
     expect(cargarAgenda).toHaveBeenCalledTimes(llamadasMontaje + 1);
     expect(queryByTestId("agenda-error-alert")).toBeNull();
@@ -235,7 +236,7 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
         estado="listo"
         vista="SIMPLE"
         data={data}
-        rankingError="No se pudo cargar tu ranking de Funcional: rpc caída."
+        rankingError="No pudimos cargar tu ranking de Funcional: rpc caída."
         onReintentarRanking={onReintentar}
       />,
     );
@@ -256,7 +257,7 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
     // GOZS-1448: el SSR del ranking lee las clases del rango y `vista_ranking` de la clase a la vista.
     mocks.serverClient = crearCliente({}, { rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "vista caída" } }) });
     const el = (await resolverPaginaServidor(StudioRankingFuncionalPage({}))) as React.ReactElement<{ initialSyncError?: string | null }>;
-    expect(el.props.initialSyncError).toBe("No se pudo actualizar el ranking: vista caída.");
+    expect(el.props.initialSyncError).toBe("No pudimos actualizar el ranking.");
 
     useRankingStore.setState({ syncError: null });
     const { getByTestId } = render(
@@ -272,7 +273,8 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
         { id: "pr-1", clase_id: "c-1", alumno_id: "demo-alumno-01-lucas", ejercicio_id: "ej-1", peso_kg: 20, reps: 3, fecha: "2026-11-20" },
       ] as any,
     });
-    const res = useRankingStore.getState().calcularRanking({ claseId: "c-1", ejercicioId: "ej-1", alumnos: [] });
+    const { calcularRanking, prs, perfilesActualizados: perfiles } = useRankingStore.getState();
+    const res = calcularRanking({ claseId: "c-1", ejercicioId: "ej-1", alumnos: [], prs, perfiles });
     const texto = JSON.stringify(res);
     for (const demo of ["Lucas Giménez", "Emilia Castro", "Camila Navarro", "Mateo Rossi", "Renata Quiroga", "Alumno Desconocido"]) {
       expect(texto).not.toContain(demo);

@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as fs from "fs";
 import * as path from "path";
 import * as React from "react";
@@ -169,7 +170,7 @@ describe("GOZS-873 · fixes visuales y funcionales v7 + M3", () => {
       expect(filtrarEjercicios(lista, "Pecho", "", true).map((e) => e.id)).toEqual(["1"]);
       expect(filtrarEjercicios(lista, "Pecho", "").map((e) => e.id)).toEqual(["1", "2"]);
 
-      const src = fs.readFileSync(path.resolve(__dirname, "../components/coach/ejercicios-library-tab.tsx"), "utf-8");
+      const src = fuentePantalla("ejercicios-library-tab.tsx");
       expect(src).toContain('data-testid="filtro-barra"');
       expect(src).toContain("data-testid={`ejercicio-barra-${ej.id}`}");
       expect(src).toContain('data-testid="chip-usa-barra"');

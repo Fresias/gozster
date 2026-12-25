@@ -1,8 +1,9 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, beforeEach, vi } from "vitest";
+import { describe, expect, it, afterEach, beforeEach, vi } from "vitest";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
+import { render } from "@/test-utils/no-demo-literals";
 import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 vi.mock("next/navigation", () => ({
@@ -15,13 +16,16 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-describe("GOZS-380: Coach Studio - Directorio de Alumnos Abierto por Defecto y DataTable 15 Filas", () => {
+describe("GOZS-380: Coach Studio - Directorio de Alumnos siempre abierto, 8 filas y salida a Alumnos", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
-  describe("Criterio 1: Apertura por defecto en primer ingreso y DataTable con 15 filas", () => {
-    it("GIVEN una lista de más de 15 alumnos registrados WHEN el entrenador ingresa por primera vez THEN el directorio se renderiza abierto con 15 filas y leyenda 'Mostrando 15 de X'", () => {
+  describe("Criterio 1: Abierto en el primer ingreso y DataTable con 8 filas", () => {
+    it("GIVEN una lista de más de 8 alumnos registrados WHEN el entrenador ingresa por primera vez THEN el directorio se renderiza abierto con 8 filas y leyenda 'Mostrando 8 de X'", () => {
       // Mock de localStorage vacío (primer ingreso sin preferencia guardada)
       const storageMock: Record<string, string> = {};
       vi.stubGlobal("localStorage", {
@@ -31,7 +35,7 @@ describe("GOZS-380: Coach Studio - Directorio de Alumnos Abierto por Defecto y D
         }),
       });
 
-      // Dataset demo canónico con 40 alumnos (> 15)
+      // Dataset demo canónico con 40 alumnos (> 8)
       const dataset = {
         alumnos: DEMO_GIMNASIO.alumnos,
         planes: DEMO_GIMNASIO.planes,
@@ -44,23 +48,22 @@ describe("GOZS-380: Coach Studio - Directorio de Alumnos Abierto por Defecto y D
 
       const html = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} />);
 
-      // 1. Directorio abierto: aria-expanded=true
-      expect(html).toContain('aria-expanded="true"');
+      // 1. Directorio a la vista, sin control de plegado
+      expect(html).not.toContain('aria-controls="directorio-alumnos-body"');
       expect(html).toContain('data-testid="alumnos-directory"');
 
-      // 2. Exactamente 15 filas en la tabla del directorio (pageSize = 15)
+      // 2. Exactamente 8 filas en la tabla del directorio
       const tbodyMatch = html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/);
       expect(tbodyMatch).toBeTruthy();
       const trMatches = tbodyMatch && tbodyMatch[1] ? tbodyMatch[1].match(/<tr/g) || [] : [];
-      expect(trMatches.length).toBe(15);
+      expect(trMatches.length).toBe(8);
 
-      // 3. Leyenda de paginación accesible: "Mostrando 15 de 40"
-      expect(html).toContain(`Mostrando 15 de ${totalAlumnos}`);
+      // 3. Cuenta al pie: "Mostrando 8 de 40"
+      expect(html).toContain(`Mostrando 8 de ${totalAlumnos}`);
 
-      // 4. Controles de navegación de página presentes
-      expect(html).toContain("Página 1 de 3");
-      expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Anterior[\s\S]*?<\/button>/);
-      expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>[\s\S]*?Siguiente[\s\S]*?<\/button>/);
+      // 4. Sin paginador: el resto se ve en Alumnos, con un botón habilitado
+      expect(html).not.toContain("Página 1 de");
+      expect(html).toMatch(/<button(?![^>]*\sdisabled="")[^>]*data-testid="directorio-ver-todos"[^>]*>[\s\S]*?Ver todos los alumnos/);
     });
   });
 
@@ -123,31 +126,21 @@ describe("GOZS-380: Coach Studio - Directorio de Alumnos Abierto por Defecto y D
     });
   });
 
-  describe("Criterio 3: Persistencia en localStorage bajo 'gozster_directorio_alumnos_expanded'", () => {
-    it("GIVEN un valor guardado 'false' en localStorage WHEN CoachStudioView se renderiza THEN respeta el estado colapsado", () => {
-      const storageMock: Record<string, string> = {
-        gozster_directorio_alumnos_expanded: "false",
-      };
-      vi.stubGlobal("localStorage", {
-        getItem: vi.fn((key: string) => storageMock[key] ?? null),
-        setItem: vi.fn((key: string, val: string) => {
-          storageMock[key] = val;
-        }),
+  describe("Criterio 3: sin plegado, la preferencia vieja 'gozster_directorio_alumnos_expanded' no esconde el directorio", () => {
+    for (const guardado of ["false", "true"]) {
+      it(`GIVEN un valor guardado '${guardado}' en localStorage WHEN CoachStudioView se renderiza THEN la tabla está a la vista y la clave no se lee ni se escribe`, () => {
+        const getItem = vi.fn((key: string) => (key === "gozster_directorio_alumnos_expanded" ? guardado : null));
+        const setItem = vi.fn();
+        vi.stubGlobal("localStorage", { getItem, setItem, removeItem: vi.fn() });
+
+        const { container, unmount } = render(<CoachStudioView initialDataset={{ ...DEMO_GIMNASIO }} />);
+        expect(container.querySelectorAll("#directorio-alumnos-body tbody tr")).toHaveLength(8);
+        expect(container.textContent).toContain("Mostrando 8 de 40");
+        unmount();
+
+        const claves = [...getItem.mock.calls, ...setItem.mock.calls].map(([clave]) => clave);
+        expect(claves).not.toContain("gozster_directorio_alumnos_expanded");
       });
-
-      // Si initialAlumnosExpanded se provee como false explícito
-      const html = renderToStaticMarkup(<CoachStudioView initialAlumnosExpanded={false} />);
-
-      expect(html).toContain('aria-expanded="false"');
-      // El cuerpo colapsado no renderiza la tabla de alumnos
-      expect(html).not.toContain('data-testid="data-table-legend"');
-    });
-
-    it("GIVEN un valor guardado 'true' en localStorage WHEN CoachStudioView se renderiza THEN permanece abierto", () => {
-      const html = renderToStaticMarkup(<CoachStudioView initialAlumnosExpanded={true} />);
-
-      expect(html).toContain('aria-expanded="true"');
-      expect(html).toContain('data-testid="data-table-legend"');
-    });
+    }
   });
 });

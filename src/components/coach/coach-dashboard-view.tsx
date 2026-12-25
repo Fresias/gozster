@@ -5,10 +5,10 @@ import { metricasRetencionCache } from "@/lib/metricas-retencion-cache";
 import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import * as React from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
-import { calcularMetricasRetencion, useCoachStudioStore } from "@/store/use-coach-studio";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { calcularMetricasRetencion, getAlertasSobrecargaProgresiva } from "@/lib/analitica-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
@@ -20,13 +20,12 @@ import type { Perfil } from "@/types/database.types";
 import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload-feed";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { StudioButton } from "@/components/coach/glass";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChipButton } from "@/components/ui/chip";
-import { AlertCircle, AlertTriangle, CloudOff, Users } from "@/components/ui/icons";
+import { AlertTriangle, CloudOff } from "@/components/ui/icons";
+import { FilterBar } from "@/components/ui/toolbar";
 import { PageHeader } from "@/components/ui/page-header";
-import { Toast } from "@/components/ui/toast";
-import { StudioAviso, StudioButton } from "@/components/coach/glass";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import {
   ETIQUETAS_FILTRO_ACTIVIDAD,
   alumnoTieneActividad,
@@ -128,15 +127,12 @@ export function CoachDashboardView({
   );
 
   const {
-    toast,
     isHistoricalLoadsOpen,
     isChatOpen,
     chatAlumnoId,
-    dismissToast,
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
-    getAlertasSobrecargaProgresiva,
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
     getHistorialCargasAlumno,
@@ -285,36 +281,6 @@ export function CoachDashboardView({
 
   return (
     <div className="relative w-full max-w-full overflow-x-hidden pb-28 sm:pb-32 space-y-6">
-      {/* Toast feedback visual optimista */}
-      {toast && (
-        <StudioAviso titulo={toast.title} mensaje={toast.message}>
-        <div className="s-toasts" aria-live="polite">
-          <Toast variant="success" onClose={dismissToast} closeLabel="Cerrar notificación">
-            <span className="s-t-strong block text-foreground">{toast.title}</span>
-            <span className="s-t-sec block text-muted-foreground">{toast.message}</span>
-          </Toast>
-        </div>
-        </StudioAviso>
-      )}
-
-      {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
-      {errorCarga && (
-        <Alert
-          variant="destructive"
-          data-testid="dashboard-error-carga"
-          icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="s-t-body">
-              <strong className="s-t-strong">{errorCarga}</strong> Las métricas se muestran en cero hasta que la carga funcione.
-            </span>
-            <StudioButton type="button" variant="outline" size="sm" onClick={handleReintentarCarga}>
-              Reintentar
-            </StudioButton>
-          </div>
-        </Alert>
-      )}
-
       {/* Offline Status Warning Bar */}
       {!isOnline && (
         <Alert
@@ -322,57 +288,53 @@ export function CoachDashboardView({
           icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
         >
           <span className="s-t-body">
-            <strong className="s-t-strong">Modo Offline Activo:</strong> Las métricas y alertas se calculan en local. (<span className="tabular-nums">{pendingEvents.length}</span> eventos en cola).
+            <strong className="s-t-strong">Sin conexión.</strong> Las métricas se calculan con lo guardado en este dispositivo (<span className="tabular-nums">{pendingEvents.length}</span> cambios pendientes).
           </span>
         </Alert>
       )}
 
       {/* Header & Quick Navigation */}
       <PageHeader
-        title={<>Métricas &amp; Retención</>}
+        title="Métricas"
         description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
-        actions={
-          <Link href="/studio" prefetch={false} className="s-btn s-btn--contorno">
-            <Users className="s-ic s-ic-16" aria-hidden="true" />
-            Ver Directorio de Atletas
-          </Link>
-        }
       />
 
-      {/* Selector de Filtro por Actividad */}
-      <div
-        className="s-barra__filtros"
-        data-testid="filtro-actividad-container"
-      >
-        <span className="s-t-label text-subtle-foreground">Actividad:</span>
-        {(["TODAS", "FUNCIONAL", "BOXEO", "RUTINAS"] as const).map((act) => {
-          const isActive = filtroActividad === act;
-          const label = ETIQUETAS_FILTRO_ACTIVIDAD[act];
-          const count = act === "TODAS"
-            ? alumnos.length
-            : alumnos.filter((a) =>
-                alumnoTieneActividad({
-                  alumnoId: a.id,
-                  actividad: act,
-                  alumnoActividades: alumnoActividadesEfectivas,
-                  contrataciones: contratacionesEfectivas,
-                  planes,
-                  alumno: a,
-                })
-              ).length;
+      {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
+      {errorCarga && (
+        <ErrorSeccion
+          titulo={errorCarga}
+          detalle="Las métricas se muestran en cero hasta que la carga funcione."
+          onReintentar={handleReintentarCarga}
+          data-testid="dashboard-error-carga"
+        />
+      )}
 
-          return (
-            <ChipButton
-              key={act}
-              pressed={isActive}
-              data-testid={`filtro-actividad-${act.toLowerCase()}`}
-              onClick={() => setFiltroActividad(act)}
-            >
-              {label} ({count})
-            </ChipButton>
-          );
-        })}
-      </div>
+      {/* Selector de Filtro por Actividad */}
+      <FilterBar
+        aria-label="Filtrar por actividad"
+        data-testid="filtro-actividad-container"
+        className="flex-wrap"
+        value={filtroActividad}
+        onChange={setFiltroActividad}
+        options={(["TODAS", "FUNCIONAL", "BOXEO", "RUTINAS"] as const).map((act) => ({
+          value: act,
+          label: ETIQUETAS_FILTRO_ACTIVIDAD[act],
+          count:
+            act === "TODAS"
+              ? alumnos.length
+              : alumnos.filter((a) =>
+                  alumnoTieneActividad({
+                    alumnoId: a.id,
+                    actividad: act,
+                    alumnoActividades: alumnoActividadesEfectivas,
+                    contrataciones: contratacionesEfectivas,
+                    planes,
+                    alumno: a,
+                  }),
+                ).length,
+          "data-testid": `filtro-actividad-${act.toLowerCase()}`,
+        }))}
+      />
 
       {/* Tarjetas KPI de Retención (RPC: obtener_metricas_retencion sincronizadas con KpisNegocio) */}
       <RetentionKpiCards
@@ -396,9 +358,9 @@ export function CoachDashboardView({
             <ul className="s-t-body mt-2 space-y-1 text-foreground">
               {estancados.map((e) => (
                 <li key={e.alumnoId} className="flex flex-wrap items-center gap-1.5">
-                  <Button variant="link" onClick={() => handleSelectAlumno(e.alumnoId)}>
+                  <StudioButton plano variant="link" onClick={() => handleSelectAlumno(e.alumnoId)}>
                     {alumnos.find((a) => a.id === e.alumnoId)?.nombre_completo ?? "Alumno"}
-                  </Button>
+                  </StudioButton>
                   <ActivityLabels labels={getLabelsAlumno(e.alumnoId)} />
                   <span className="s-t-sec tabular-nums text-muted-foreground">· {e.diasSinPR} días sin PR</span>
                 </li>

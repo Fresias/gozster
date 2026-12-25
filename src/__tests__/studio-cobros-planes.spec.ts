@@ -97,7 +97,7 @@ describe("FE Studio/cobros: creación y modificación de planes con vigencia fut
 
       // El aviso en el store debe mencionar que no altera cobros anteriores ni vencidos
       const aviso = useCobrosStore.getState().aviso;
-      expect(aviso).toMatch(/no altera|no se modifican/i);
+      expect(aviso).toMatch(/no cambia los cobros hechos ni las cuotas vencidas/i);
 
       // Verificamos que los cobros en lista siguen con su monto histórico
       const vencidoDespues = store.cobros.find((c) => c.id === vencidoAntes!.id);
@@ -163,7 +163,7 @@ describe("FE Studio/cobros: creación y modificación de planes con vigencia fut
       const fechaFutura = getFechaRelativa(400);
 
       const nuevoPlan = await store.crearPlan({
-        nombre: "Rutinas & Asesoría Anual",
+        nombre: "Rutinas y asesoría Anual",
         actividad: "RUTINAS",
         duracionMeses: 12,
         limiteSemanal: null,

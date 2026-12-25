@@ -514,7 +514,7 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     await expect(directorio.getByLabel("Buscar alumno").locator("visible=true").first()).toHaveValue("zzqa-inicio");
   });
 
-  test("GOZS-1571: el directorio monta 10 filas y, al recorrerlo, muestra los mismos alumnos en el mismo orden que la base; ordenar abarca todo lo cargado", async ({
+  test("GOZS-1571: Inicio monta 8 filas y Alumnos de a 10; al recorrerlo, muestra los mismos alumnos en el mismo orden que la base", async ({
     page,
   }) => {
     // La primera página del directorio llega en `sync_studio` (bloque `directorio_p1`) o, si no, de `vista_alumnos`.
@@ -545,31 +545,29 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     await page.waitForLoadState("networkidle");
     const nombres = () => directorio.locator("tbody tr .s-persona__nombre").allTextContents();
     const filas = directorio.locator("tbody tr");
-    // Al volver al Inicio el navegador rehace el layout de lo montado: solo el primer tramo.
-    await expect(filas).toHaveCount(10);
+    // Al volver al Inicio el navegador rehace el layout de lo montado: solo las primeras filas.
+    await expect(filas).toHaveCount(8);
 
     // Orden de referencia: lo que devolvió la base (40 alumnos, una sola página de 50).
     const referencia = paginas.at(-1)?.filas.map((f) => f.nombre_completo);
     expect(referencia, "el Inicio leyó el directorio de la base").toHaveLength(40);
 
-    // Recorrer la lista hasta el final: el sentinela suma tramos al entrar en pantalla.
-    await expect(async () => {
-      const mas = page.getByTestId("directorio-mas-alumnos");
-      if (await mas.count()) await mas.scrollIntoViewIfNeeded();
-      await expect(filas).toHaveCount(40, { timeout: 1_000 });
-    }).toPass();
-    const recorridos = await nombres();
+    expect(await nombres()).toEqual(referencia!.slice(0, 8));
+
+    // La lista entera está en Alumnos: cada «Ver más alumnos» suma 10 filas hasta el final.
+    await directorio.getByTestId("directorio-ver-todos").click();
+    await expect(page).toHaveURL(/\/studio\/alumnos$/);
+    const filasGestion = page.locator('[data-testid^="gestion-fila-"]');
+    await expect(filasGestion).toHaveCount(10);
+    for (const total of [20, 30, 40]) {
+      await page.getByTestId("gestion-cargar-mas").click();
+      await expect(filasGestion).toHaveCount(total);
+    }
+    await expect(page.getByTestId("gestion-cargar-mas")).toHaveCount(0);
+    const recorridos = await filasGestion.locator(".s-persona__nombre").allTextContents();
     expect(new Set(recorridos).size, "sin filas repetidas").toBe(40);
     // Los mismos alumnos y en el mismo orden que devuelve la base.
     expect(recorridos).toEqual(referencia);
-
-    // Ordenar por «Alumno» (descendente) ordena los 40, no solo un tramo.
-    await page.evaluate(() => window.scrollTo({ top: 0 }));
-    const orden = directorio.locator("thead").getByRole("button", { name: /Alumno/ });
-    await orden.click();
-    await orden.click();
-    await expect(directorio.locator("thead [aria-sort]")).toHaveAttribute("aria-sort", "descending");
-    await expect.poll(nombres).toEqual([...recorridos].reverse());
   });
 
   test("Inicio → Rutinas sin precalentado: h1 de Rutinas < 30 ms y 0 _rsc", async ({ page }) => {

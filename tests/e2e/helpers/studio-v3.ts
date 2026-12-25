@@ -86,6 +86,8 @@ export async function prepararStudio(
   ]);
   await page.addInitScript(
     ({ planes, tema, clases, reservasAgenda }) => {
+      // Solo la app: en el marco del video (otro origen) no hay nada que sembrar y puede no haber localStorage.
+      if (window.top !== window) return;
       window.localStorage.setItem("gozster-dev-mode", "false");
       window.localStorage.setItem("gozster-theme", tema);
       window.localStorage.setItem(
@@ -125,6 +127,18 @@ export async function prepararStudio(
  */
 export async function esperarSeccionRevelada(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'));
+  await esperarHidratado(page);
+}
+
+/**
+ * El HTML prerenderizado se ve antes de que React lo tome: hasta entonces un clic en un botón se pierde y uno en
+ * un enlace recarga la página. Los tests miden la app ya lista (con vidrio tarda un poco más: baja su módulo).
+ */
+async function esperarHidratado(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const armazon = document.querySelector(".theme-studio .s-app");
+    return !armazon || Object.keys(armazon).some((k) => k.startsWith("__reactProps$"));
+  });
 }
 
 /** Abre una ruta de Studio y espera a que el armazón y las fuentes estén listos. */
@@ -132,7 +146,14 @@ export async function abrirStudio(page: Page, ruta: string): Promise<void> {
   await page.goto(`${APP_URL}${ruta}`);
   await page.locator(".theme-studio[data-v3]").first().waitFor({ state: "attached" });
   await page.locator("main").first().waitFor({ state: "visible" });
-  await page.locator("main .s-carga").waitFor({ state: "detached" });
+  // Entre que React toma la página y aparece el esqueleto, `main` tiene solo un marcador vacío: que no haya
+  // esqueleto no alcanza. La sección está cuando se ve su título, sin marcador ni esqueleto.
+  await esperarHidratado(page);
+  await page.waitForFunction(() => {
+    const main = document.querySelector("main");
+    if (!main || main.querySelector('.s-carga, [data-testid="studio-carga-local"]')) return false;
+    return [...main.querySelectorAll("h1")].some((h) => h.offsetParent !== null);
+  });
   await esperarSeccionRevelada(page);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -392,11 +413,25 @@ export interface CambioDeSeccion {
 }
 
 /**
- * Hace clic en el enlace de la barra lateral y, dentro de la misma evaluación (sin viajes de ida y vuelta
+ * Hace clic en el enlace de la barra (o de la hoja «Más», si la barra no lo trae) y, dentro de la misma evaluación (sin viajes de ida y vuelta
  * que se pierdan la transición), muestrea la barra y el encabezado cuadro a cuadro durante `ventanaMs`
  * y lee con getAnimations() las animaciones de `::view-transition*`.
  */
 export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 1200): Promise<CambioDeSeccion> {
+  // En el celular la barra inferior trae solo las secciones de todos los días: el resto está en la hoja «Más».
+  const enBarra = await page.locator(`.s-lado a[href="${href}"]:visible, .s-abajo a[href="${href}"]:visible`).count();
+  if (enBarra === 0) {
+    await page.getByRole("button", { name: "Más", exact: true }).click();
+    await page.locator(`dialog[open] a[href="${href}"]`).waitFor();
+    // La hoja termina de subir antes del clic: solo se miden las animaciones del cambio.
+    // Se mira `playState` y no la promesa `finished`: en el Chromium del repo, las `s-sube` de las tarjetas
+    // quedan en "finished" con la promesa pendiente para siempre. Las infinitas (spinners) no se esperan.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity),
+    );
+  }
   return page.evaluate(
     async ({ href: destino, ventana }) => {
       const caja = (el: Element | null): CajaMedida => {
@@ -436,7 +471,8 @@ export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 120
       const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find(
         (e) => getComputedStyle(e).display !== "none",
       )!;
-      (barra.querySelector(`a[href="${destino}"]`) as HTMLElement).click();
+      const enlace = barra.querySelector(`a[href="${destino}"]`) ?? document.querySelector(`dialog[open] a[href="${destino}"]`);
+      (enlace as HTMLElement).click();
       const fin = performance.now() + ventana;
       while (performance.now() < fin) {
         await new Promise<void>((r) => requestAnimationFrame(() => r()));

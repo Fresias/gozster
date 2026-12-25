@@ -39,7 +39,7 @@ import { DEFAULT_ATHLETE_SENDER, STAFF_COACH_PRINCIPAL, useChatStore } from "@/s
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { supabase } from "@/lib/supabase/client";
-import * as alumnosService from "@/services/alumnos-service";
+import * as planAlumnoService from "@/services/plan-alumno-service";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 
 const PLAN_BASE: LiveSupabaseDataset = {
@@ -484,7 +484,7 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
       if (table === "reservas") {
         return {
           select: () => ({
-            eq: async () => ({
+            eq: () => ({ gte: async () => ({
               data: [
                 {
                   id: reservaId,
@@ -496,7 +496,7 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
                 },
               ],
               error: null,
-            }),
+            }) }),
           }),
         } as any;
       }
@@ -657,7 +657,7 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     const fechas4Semanas = [0, 7, 14, 21].map((dias) =>
       new Date(ahora - dias * 86_400_000).toISOString(),
     );
-    const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
+    const fetchPlanSpy = vi.spyOn(planAlumnoService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
     const fromSpy = vi.spyOn(supabase, "from").mockImplementation((table: string) => {
       if (table === "registro_sesiones") {
         const chain: Record<string, unknown> = {
@@ -719,7 +719,7 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
       });
 
     it("GIVEN un plan recién cargado WHEN se remonta InicioMisDias dentro de 30 s THEN no repite las consultas del plan, pero 'Reintentar' sí recarga", async () => {
-      const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
+      const fetchPlanSpy = vi.spyOn(planAlumnoService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
       const fromSpy = mockFromVacio();
       let ahora = 1_800_000_000_000;
       const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => ahora);
@@ -746,7 +746,7 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     });
 
     it("sin plan en memoria el cooldown no aplica y dos cargas simultáneas comparten una sola corrida", async () => {
-      const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
+      const fetchPlanSpy = vi.spyOn(planAlumnoService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
       const fromSpy = mockFromVacio();
       try {
         await useAthleteStore.getState().cargarPlanAlumno();

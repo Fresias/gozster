@@ -14,7 +14,8 @@ import { expect, test, type Route } from "@playwright/test";
 import { abrirStudio, prepararStudio, STUB_URL } from "./helpers/studio-v3";
 
 const EMAIL_ALTA = "alta.recarga@example.test";
-const NOMBRE_NUEVO = "Renata Recarga Alta";
+// Inicio muestra las primeras 8 filas por nombre: este va primero.
+const NOMBRE_NUEVO = "Abigail Recarga Alta";
 const NUEVO_ID = "10000001-0000-4000-8000-000000001568";
 const CORS = {
   "access-control-allow-origin": "*",

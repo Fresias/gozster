@@ -23,9 +23,9 @@ test.describe("GOZS-1502 · Gestión de alumnos", () => {
     const filas = gestion.locator('[data-testid^="gestion-fila-"]');
     await expect(filas.first()).toBeVisible({ timeout: 30_000 });
     const n = await filas.count();
-    for (let i = 0; i < n; i++) await expect(filas.nth(i).getByTestId("gestion-cuota")).toHaveText("Debe");
+    for (let i = 0; i < n; i++) await expect(filas.nth(i).getByTestId("gestion-cuota")).toHaveText("Vencida");
 
-    const nombre = (await filas.first().locator("p").first().textContent())?.trim() ?? "";
+    const nombre = (await filas.first().locator(".s-persona__nombre").textContent())?.trim() ?? "";
     await filas.first().click();
     await expect(page.getByTestId("student-detail-header")).toContainText(nombre, { timeout: 30_000 });
 
@@ -33,6 +33,28 @@ test.describe("GOZS-1502 · Gestión de alumnos", () => {
     await expect(page).toHaveURL(/\/studio\/alumnos\?pago=debe$/, { timeout: 30_000 });
     await expect(page.getByTestId("gestion-pago-debe")).toHaveAttribute("aria-pressed", "true");
     await expect(gestion.locator('[data-testid^="gestion-fila-"]')).toHaveCount(n);
+  });
+
+  test("GOZS-1672: cambiar de chip de pago pide solo la lista y no cambia Activos / Inactivos / Bajas", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio/alumnos");
+    const gestion = page.getByTestId("gestion-alumnos");
+    await expect(gestion.locator('[data-testid^="gestion-fila-"]').first()).toBeVisible({ timeout: 30_000 });
+    const pestanas = page.getByTestId("gestion-pestanas-estado");
+    await expect(page.getByTestId("gestion-tab-bajas")).toHaveText(/\d/);
+    const antes = await pestanas.innerText();
+
+    const pedidos: string[] = [];
+    page.on("request", (r) => {
+      const rpc = /\/rpc\/(vista_alumnos|contar_alumnos)/.exec(r.url())?.[1];
+      if (rpc && r.method() === "POST") pedidos.push(rpc);
+    });
+    const respuesta = page.waitForResponse((r) => r.url().includes("/rpc/vista_alumnos") && r.request().method() === "POST");
+    await page.getByTestId("gestion-pago-debe").click();
+    await respuesta;
+    await expect(gestion.getByTestId("gestion-cuota").first()).toHaveText("Vencida");
+    expect(pedidos).toEqual(["vista_alumnos"]);
+    expect(await pestanas.innerText()).toBe(antes);
   });
 
   test("las pestañas Activos / Inactivos / Bajas piden su lista y quedan en la URL", async ({ page }) => {

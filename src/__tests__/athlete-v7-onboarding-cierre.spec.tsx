@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { supabase } from "@/lib/supabase/client";
-import * as alumnosService from "@/services/alumnos-service";
+import * as planAlumnoService from "@/services/plan-alumno-service";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/athlete/historial",
@@ -230,7 +230,7 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
     });
 
     it("cargarPlanAlumno() sincroniza onboardingCompletado desde perfiles.onboarding_completado y limpia defaultSession sin días (GH #548)", async () => {
-      const fetchSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue({
+      const fetchSpy = vi.spyOn(planAlumnoService, "fetchPlanAlumno").mockResolvedValue({
         alumnos: [
           {
             id: "11111111-1111-4111-8111-111111111109",

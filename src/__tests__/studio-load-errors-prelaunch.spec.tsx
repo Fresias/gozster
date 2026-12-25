@@ -157,7 +157,7 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
       );
       const alerta = getByTestId("rutinas-load-error");
       expect(alerta.getAttribute("role")).toBe("alert");
-      expect(alerta.textContent).toContain("No se pudieron cargar las rutinas");
+      expect(alerta.textContent).toContain("No pudimos cargar las rutinas");
       expect(queryByTestId("empty-state-plantillas")).toBeNull();
 
       expect(clienteDefault.actual.rpc).not.toHaveBeenCalledWith("vista_planes_rutinas", undefined);

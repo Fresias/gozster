@@ -1,7 +1,9 @@
 import * as React from "react";
-import { describe, expect, it, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
+import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
+import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -56,6 +58,10 @@ describe("GOZS-393: Coach Studio: Vista Inicio - Bloque 'Clases de hoy' y Atajos
     });
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("GIVEN clases programadas para el día actual WHEN se visualiza la sección 'Clases de hoy' en /studio THEN cada tarjeta muestra horario de inicio, disciplina y cupos ocupados/totales", () => {
     const html = renderToString(
       <ClasesHoyAtajosChat
@@ -74,14 +80,16 @@ describe("GOZS-393: Coach Studio: Vista Inicio - Bloque 'Clases de hoy' y Atajos
     // Tarjetas y detalles
     expect(html).toContain('data-testid="clases-hoy-list"');
     expect(html).toContain("Funcional");
-    expect(html).toContain("0 / 15");
+    expect(html).toContain("0/15");
 
     expect(html).toContain("Boxeo");
-    expect(html).toContain("3 / 12");
+    expect(html).toContain("3/12");
 
     // Link hacia agenda completa
     expect(html).toContain("/studio/agenda");
     expect(html).toContain(">Ver agenda<");
+    expect(html).toContain('data-testid="clases-hoy-nueva"');
+    expect(html).toContain("Nueva clase");
   });
 
   it("GIVEN 0 clases programadas para la jornada THEN muestra EmptyState específico 'Sin clases programadas para hoy.'", () => {
@@ -95,35 +103,42 @@ describe("GOZS-393: Coach Studio: Vista Inicio - Bloque 'Clases de hoy' y Atajos
     expect(html).toContain('data-testid="clases-hoy-empty"');
     expect(html).toContain("Sin clases programadas para hoy.");
     expect(html).toContain("No hay actividades pautadas en la agenda de la jornada.");
-    // Sin alumnos sin entrenar no se muestra el pie (no se inventan nombres de demo)
+    // Los alumnos sin entrenar están en «Para revisar hoy», no acá
     expect(html).not.toContain('data-testid="seccion-sin-entrenar"');
   });
 
-  it("GIVEN alumnos identificados como 'Sin entrenar +7 días' WHEN se renderiza la sección THEN lista atletas en riesgo con días y botón de contacto rápido", () => {
-    const alumnosEnRiesgo = [
-      { id: "alumno-martin", nombreCompleto: "Martín Fierro", diasSinEntrenar: 10 },
-      { id: "alumno-lucia", nombreCompleto: "Lucía Méndez", diasSinEntrenar: 8 },
-    ];
-
-    const html = renderToString(
-      <ClasesHoyAtajosChat
-        clases={mockClases}
-        fechaReferencia="2026-11-06T12:00:00Z"
-        alumnosSinEntrenar={alumnosEnRiesgo}
+  it("GIVEN alumnos identificados como 'Sin entrenar +7 días' WHEN se renderiza «Para revisar hoy» THEN lista a cada uno con sus días y su botón de contacto rápido", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-06T12:00:00Z"));
+    const onEscribirle = vi.fn();
+    const { getByTestId, getAllByTestId } = render(
+      <ParaRevisarHoy
+        molestias={[]}
+        cuotasVencidas={[]}
+        sinEntrenar={[
+          { alumnoId: "alumno-lucia", alumnoNombre: "Lucía Méndez", ultimoEntreno: "2026-10-29T12:00:00Z" },
+          { alumnoId: "alumno-martin", alumnoNombre: "Martín Fierro", ultimoEntreno: "2026-10-27T12:00:00Z" },
+        ]}
+        onEscribirle={onEscribirle}
       />
     );
 
-    // Objetivo Inicio.html: avatares apilados + "{n} sin entrenar hace +7 días" + "Escribirles"
-    expect(html).toContain('data-testid="seccion-sin-entrenar"');
-    expect(html).toContain("2<!-- --> sin entrenar hace +7 días");
-    expect(html).toContain('title="Martín Fierro"');
-    expect(html).toContain(">MF<");
-    expect(html).toContain('title="Lucía Méndez"');
-    expect(html).toContain(">LM<");
+    expect(getByTestId("revisar-filtro-sin_entrenar").textContent).toMatch(/^Sin entrenar\s*2$/);
+    // Primero quien lleva más días.
+    const filas = getAllByTestId("revisar-item-sin-entrenar").map((f) => f.textContent ?? "");
+    expect(filas).toHaveLength(2);
+    expect(filas[0]).toContain("MF");
+    expect(filas[0]).toContain("Martín Fierro");
+    expect(filas[0]).toContain("Último entreno hace 10 días");
+    expect(filas[1]).toContain("LM");
+    expect(filas[1]).toContain("Lucía Méndez");
+    expect(filas[1]).toContain("Último entreno hace 8 días");
 
-    expect(html).toContain('data-testid="quick-contact-btn"');
-    expect(html).toContain(">Escribirles<");
-    expect(html).toContain('aria-label="Escribirles a los 2 alumnos sin entrenar"');
+    const botones = getAllByTestId("revisar-accion-sin_entrenar");
+    expect(botones.map((b) => b.getAttribute("aria-label"))).toEqual(["Escribirle a Martín Fierro", "Escribirle a Lucía Méndez"]);
+    expect(botones[0]!.textContent).toBe("Escribirle");
+    fireEvent.click(botones[1]!);
+    expect(onEscribirle).toHaveBeenCalledWith("alumno-lucia");
   });
 
   it("GIVEN la acción de contacto rápido en openChatForAlumno WHEN se dispara THEN actualiza los stores de chat y studio sin alterar la vista principal", () => {

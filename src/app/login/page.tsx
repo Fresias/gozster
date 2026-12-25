@@ -19,6 +19,116 @@ import {
 } from "@/lib/auth-redirect";
 import { cerrarSesionAlumno } from "@/lib/session-scope";
 import { MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
+import {
+  MENSAJE_CAPTCHA_NO_CARGO,
+  MENSAJE_CAPTCHA_RECHAZADO,
+  captchaBloqueaEnvio,
+  cargarHCaptcha,
+  esErrorCaptcha,
+  argsSignIn,
+  opcionesReset,
+} from "@/lib/hcaptcha";
+
+const HCAPTCHA_SITEKEY = process.env.NEXT_PUBLIC_HCAPTCHA_SITEKEY;
+
+/**
+ * CAPTCHA (hCaptcha) opt-in: solo se activa si NEXT_PUBLIC_HCAPTCHA_SITEKEY está seteada.
+ * Con la variable ausente el login funciona igual que hoy (CAPTCHA apagado en Supabase).
+ * Monta el widget por callback ref (sirve para el form de login y el de recuperación, que
+ * se renderizan de forma excluyente) y expone el token para pasarlo a Supabase Auth.
+ * Si el script no carga, expone `errorCarga` y `reintentar` para no dejar el login mudo.
+ */
+function useHCaptcha() {
+  const activo = Boolean(HCAPTCHA_SITEKEY);
+  const widgetIdRef = React.useRef<string | null>(null);
+  const nodoRef = React.useRef<HTMLDivElement | null>(null);
+  const [token, setToken] = React.useState<string | null>(null);
+  const [errorCarga, setErrorCarga] = React.useState(false);
+
+  const montar = React.useCallback((node: HTMLDivElement) => {
+    setErrorCarga(false);
+    cargarHCaptcha().then(
+      () => {
+        if (!node.isConnected || widgetIdRef.current || !window.hcaptcha) return;
+        widgetIdRef.current = window.hcaptcha.render(node, {
+          sitekey: HCAPTCHA_SITEKEY as string,
+          callback: (t: string) => setToken(t),
+          "expired-callback": () => setToken(null),
+          "error-callback": () => setToken(null),
+        });
+      },
+      () => {
+        if (node.isConnected) setErrorCarga(true);
+      },
+    );
+  }, []);
+
+  const setContainer = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!activo) return;
+      nodoRef.current = node;
+      if (!node) {
+        if (widgetIdRef.current && window.hcaptcha) {
+          try {
+            window.hcaptcha.remove(widgetIdRef.current);
+          } catch {}
+        }
+        widgetIdRef.current = null;
+        setToken(null);
+        return;
+      }
+      montar(node);
+    },
+    [activo, montar],
+  );
+
+  const reintentar = React.useCallback(() => {
+    if (nodoRef.current) montar(nodoRef.current);
+  }, [montar]);
+
+  const reset = React.useCallback(() => {
+    setToken(null);
+    if (widgetIdRef.current && window.hcaptcha) {
+      try {
+        window.hcaptcha.reset(widgetIdRef.current);
+      } catch {}
+    }
+  }, []);
+
+  return { activo, token, errorCarga, reintentar, reset, setContainer };
+}
+
+function HCaptchaWidget({
+  hcaptcha,
+  testId,
+}: {
+  hcaptcha: ReturnType<typeof useHCaptcha>;
+  testId: string;
+}) {
+  if (!hcaptcha.activo) return null;
+  return (
+    <div className="space-y-2">
+      <div ref={hcaptcha.setContainer} className="flex justify-center" data-testid={testId} />
+      {hcaptcha.errorCarga && (
+        <div
+          role="alert"
+          data-testid="hcaptcha-error"
+          className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+        >
+          <p>{MENSAJE_CAPTCHA_NO_CARGO}</p>
+          <button
+            type="button"
+            onClick={hcaptcha.reintentar}
+            className="min-h-11 font-semibold underline underline-offset-4"
+            data-testid="hcaptcha-reintentar"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * Clave temporal (alta directa o reset del coach): bloquear hasta que elija una definitiva.
@@ -63,6 +173,8 @@ function LoginForm() {
     router.prefetch(redirectTo);
   }, [router, redirectTo]);
 
+  const hcaptcha = useHCaptcha();
+
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
@@ -100,15 +212,21 @@ function LoginForm() {
       const supabase = createClient();
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(
         email.trim().toLowerCase(),
-        { redirectTo: `${window.location.origin}/auth/callback` },
+        opcionesReset(`${window.location.origin}/auth/callback`, hcaptcha.token),
       );
       if (resetError) {
-        setError("No pudimos enviar el email. Intentá de nuevo en unos minutos.");
+        hcaptcha.reset();
+        setError(
+          esErrorCaptcha(resetError)
+            ? MENSAJE_CAPTCHA_RECHAZADO
+            : "No pudimos enviar el email. Intentá de nuevo en unos minutos.",
+        );
       } else {
         // Respuesta neutra: no revela si el email existe.
         setResetEnviado(true);
       }
     } catch {
+      hcaptcha.reset();
       setError("No pudimos conectar con el servidor. Revisá tu conexión e intentá otra vez.");
     }
     setLoading(false);
@@ -121,13 +239,17 @@ function LoginForm() {
 
     try {
       const supabase = createClient();
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
+      const { data, error: signInError } = await supabase.auth.signInWithPassword(
+        argsSignIn(email.trim().toLowerCase(), password, hcaptcha.token),
+      );
 
       if (signInError || !data.user) {
-        setError("Email o contraseña incorrectos. Verificá tus datos e intentá de nuevo.");
+        hcaptcha.reset();
+        setError(
+          esErrorCaptcha(signInError)
+            ? MENSAJE_CAPTCHA_RECHAZADO
+            : "Email o contraseña incorrectos. Verificá tus datos e intentá de nuevo.",
+        );
         setLoading(false);
         return;
       }
@@ -146,6 +268,7 @@ function LoginForm() {
       // GOZS-1374: cuenta dada de baja por su entrenador → no entra (el proxy también lo frena).
       if (rolClaim === "ALUMNO" && appMeta?.estado_cuenta === "BAJA_ADMINISTRATIVA") {
         await supabase.auth.signOut();
+        hcaptcha.reset();
         setError(MENSAJE_BAJA);
         setLoading(false);
         return;
@@ -184,6 +307,7 @@ function LoginForm() {
       // Usa replace para que el botón "Atrás" del navegador no vuelva a la pantalla de login (D-L4).
       window.location.replace(destino);
     } catch {
+      hcaptcha.reset();
       setError("No pudimos conectar con el servidor. Revisá tu conexión e intentá otra vez.");
       setLoading(false);
     }
@@ -234,10 +358,11 @@ function LoginForm() {
                 {error}
               </div>
             )}
+            <HCaptchaWidget hcaptcha={hcaptcha} testId="hcaptcha-reset" />
             <Button
               type="submit"
               size="lg"
-              disabled={loading || !email}
+              disabled={loading || !email || captchaBloqueaEnvio(hcaptcha.activo, hcaptcha.token)}
               className="w-full"
               data-testid="reset-submit"
             >
@@ -395,10 +520,12 @@ function LoginForm() {
         </div>
       )}
 
+      <HCaptchaWidget hcaptcha={hcaptcha} testId="hcaptcha-login" />
+
       <Button
         type="submit"
         size="lg"
-        disabled={loading || !email || !password}
+        disabled={loading || !email || !password || captchaBloqueaEnvio(hcaptcha.activo, hcaptcha.token)}
         className="w-full"
         data-testid="login-submit"
       >

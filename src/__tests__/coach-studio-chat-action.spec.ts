@@ -1,4 +1,8 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
+import { menuDeFila } from "@/__tests__/helpers/menu-fila";
+import { fireEvent } from "@/test-utils/no-demo-literals";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -11,26 +15,13 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones del alumno", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
-  const studentCardPath = path.resolve(
-    __dirname,
-    "../components/coach/student-card.tsx"
-  );
-  const studentDetailPath = path.resolve(
-    __dirname,
-    "../components/coach/student-detail.tsx"
-  );
   const chatFabPath = path.resolve(
     __dirname,
     "../components/coach/chat-fab.tsx"
   );
 
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
-  const cardContent = fs.readFileSync(studentCardPath, "utf-8");
-  const detailContent = fs.readFileSync(studentDetailPath, "utf-8");
+  const viewContent = fuenteInicio();
+  const detailContent = fuenteFicha();
   const chatFabContent = fs.readFileSync(chatFabPath, "utf-8");
 
   beforeEach(() => {
@@ -46,9 +37,12 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
 
   describe("1. Criterio de Aceptación: Botón 'Enviar mensaje' en lista de acciones", () => {
     it("GIVEN un alumno en la lista de acciones, CoachStudioView expone el botón 'Enviar mensaje' con data-testid accesible", () => {
-      expect(viewContent).toContain("btn-enviar-mensaje-${alumno.id}");
-      expect(viewContent).toContain('title="Enviar mensaje"');
-      expect(viewContent).toContain("aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}");
+      const abrirChat = vi.fn();
+      const opcion = menuDeFila({ id: "a1", nombre_completo: "Ana Prueba" } as any, { abrirChat }).getByTestId("btn-enviar-mensaje-a1");
+      expect(opcion.getAttribute("title")).toBe("Enviar mensaje");
+      expect(opcion.getAttribute("aria-label")).toBe("Enviar mensaje a Ana Prueba");
+      fireEvent.click(opcion);
+      expect(abrirChat).toHaveBeenCalledWith("a1");
     });
 
     it("WHEN el coach toca 'Enviar mensaje', THEN se abre el chat en la app para ese alumno específico", () => {
@@ -100,8 +94,15 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     });
 
     it("en la lista de acciones de la tabla, el botón de WhatsApp está condicionado a isWhatsAppEnabled", () => {
-      expect(viewContent).toContain("isWhatsAppEnabled && (");
-      expect(viewContent).toContain("btn-whatsapp-${alumno.id}");
+      // La tabla solo muestra la acción si recibe `enviarWhatsApp`, y Inicio lo pasa solo con el toggle prendido.
+      expect(viewContent).toContain("enviarWhatsApp: isWhatsAppEnabled ? (alumno) => handleOpenWhatsAppModal(alumno) : undefined");
+      const alumno = { id: "a1", nombre_completo: "Ana Prueba" } as any;
+      const sin = menuDeFila(alumno);
+      expect(sin.queryByTestId("btn-whatsapp-a1")).toBeNull();
+      sin.unmount();
+      const enviarWhatsApp = vi.fn();
+      fireEvent.click(menuDeFila(alumno, { enviarWhatsApp }).getByTestId("btn-whatsapp-a1"));
+      expect(enviarWhatsApp).toHaveBeenCalledWith(alumno);
     });
 
     it("permite al coach activar y desactivar WhatsApp opcional mediante el store", () => {
@@ -120,7 +121,7 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
 
   describe("3. Ergonomía Táctil M3 (Fat-Finger Friendly ≥ 48px y separación ≥ 8px)", () => {
     it("el menú ⋯ que contiene 'Enviar mensaje' usa el botón de ícono del diseño (32 px) dentro de una fila de 56 px", () => {
-      expect(viewContent).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
+      expect(viewContent).toMatch(/<StudioMenuTrigger\s+claseClasica="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');
     });
 
@@ -129,12 +130,7 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     });
   });
 
-  describe("4. Integración en StudentCard y StudentDetail", () => {
-    it("StudentCard incorpora botón de mensaje en app y condiciona WhatsApp a config", () => {
-      expect(cardContent).toContain("btn-enviar-mensaje-${alumno.id}");
-      expect(cardContent).toContain("isWhatsAppEnabled && (");
-    });
-
+  describe("4. Integración en StudentDetail", () => {
     it("StudentDetail incorpora botón de mensaje por app con data-testid='enviar-mensaje-btn'", () => {
       expect(detailContent).toContain('data-testid="enviar-mensaje-btn"');
       expect(detailContent).toContain("openChatForAlumno(alumno.id)");

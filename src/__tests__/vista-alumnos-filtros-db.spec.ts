@@ -229,9 +229,14 @@ function cliente(d: Dataset, viewer: string, filtro: Filtro) {
       pendiente: conPestana.filter((a) => financiero && ["PENDIENTE", "VENCIDA"].includes(cuota(a))).length,
       debe: conPestana.filter((a) => financiero && cuota(a) === "VENCIDA").length,
       nuevos: conPestana.filter((a) => esAlumnoNuevo(a.created_at, ahora)).length,
-      activos: sinPestana.filter((a) => enCuota(a) && !estaDeBaja(a as never)).length,
-      inactivos: sinPestana.filter((a) => enCuota(a) && inactivo(a)).length,
-      baja: sinPestana.filter((a) => enCuota(a) && estaDeBaja(a as never)).length,
+      // Inicio (20261231241000): membresía activa sin rutina activa.
+      sin_rutina: conPestana.filter(
+        (a) => a.estado_membresia === "ACTIVA" && !d.planes.some((p) => p.alumno_id === a.id && p.estado === "ACTIVO"),
+      ).length,
+      // GOZS-1672: las pestañas cuentan el total, sin el chip de cuota.
+      activos: sinPestana.filter((a) => !estaDeBaja(a as never)).length,
+      inactivos: sinPestana.filter(inactivo).length,
+      baja: sinPestana.filter((a) => estaDeBaja(a as never)).length,
     },
     estados: d.alumnos.map(cuota),
   };
@@ -300,6 +305,29 @@ describe("GOZS-1445 · filtros y contadores del directorio en la base", () => {
               }
     }
   }, 120_000);
+
+  it("GOZS-1672: ninguno de los 8 contadores depende del chip de cuota; búsqueda y actividad sí los cambian", async () => {
+    for (const viewer of [COACH, SIN_PERMISO])
+      for (const pestana of ["activos", "inactivos", "baja"] as const) {
+        const total = await contar(viewer, { pestana });
+        for (const cuota of ["al_dia", "pendiente", "nuevos", "debe"] as const)
+          expect(await contar(viewer, { pestana, cuota }), `${viewer} ${pestana} ${cuota}`).toEqual(total);
+      }
+    const total = await contar(COACH, { pestana: "activos", cuota: "debe" });
+    expect(total.activos).toBeGreaterThan(total.debe);
+    expect((await contar(COACH, { pestana: "activos", cuota: "debe", q: "fuerza" })).activos).toBeLessThan(total.activos);
+    expect((await contar(COACH, { pestana: "activos", cuota: "debe", actividad: "BOXEO" })).activos).toBeLessThan(total.activos);
+  });
+
+  it("GOZS-1672: `contar_alumnos` conserva SECURITY INVOKER, search_path, permisos y la regla de GOZS-1570", async () => {
+    const { rows } = await db.query(
+      `SELECT p.prosecdef AS definer, p.provolatile AS vol, p.proconfig AS config, p.prosrc ~ 'GREATEST' AS regla_1570,
+              has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
+              has_function_privilege('authenticated', p.oid, 'EXECUTE') AS autenticado
+       FROM pg_proc p WHERE p.oid = 'public.contar_alumnos(jsonb)'::regprocedure`,
+    );
+    expect(rows).toEqual([{ definer: false, vol: "s", config: ['search_path=""'], regla_1570: true, anon: false, autenticado: true }]);
+  });
 
   it("TRAMPA chips: un alumno con pago pendiente fuera de la primera página aparece con el chip y suma en el contador", async () => {
     const primera = await vista(COACH, { pestana: "activos" }, null, 50);

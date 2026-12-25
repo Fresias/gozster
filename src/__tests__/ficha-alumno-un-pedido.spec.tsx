@@ -237,7 +237,7 @@ describe("OPT-03 · las clases fijas se piden al abrir su pestaña", () => {
     // Los horarios de referencia se leen una vez por sesión, no por ficha.
     expect(red.estado.tablas).toEqual(["clases_horario"]);
 
-    fireEvent.click(r.getByRole("tab", { name: /Staff/ }));
+    fireEvent.click(r.getByRole("tab", { name: /Equipo/ }));
     fireEvent.click(r.getByRole("tab", { name: /Contratación/ }));
     await flush();
     expect(red.estado.rpc.map(([n]) => n)).toEqual(["clases_fijas_alumno"]);

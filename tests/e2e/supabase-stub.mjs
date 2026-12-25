@@ -120,6 +120,8 @@ function parseListCondition(inner) {
 
 // OPT-12: `max_rows = 1000` de supabase/config.toml. Una lectura `from()` nunca trae más filas.
 const POSTGREST_MAX_ROWS = 1000;
+// registro_sesiones_motivo_cambio_dia_check (migración 20261231220000, GOZS-1710).
+const MOTIVOS_CAMBIO_DIA = new Set(["CANSANCIO_DEPORTE", "MOLESTIA", "POCO_TIEMPO", "EQUIPO_OCUPADO", "ORDEN_ENTRENADOR"]);
 
 /** OPT-12: categoría de un pago, como `categorizarActividad` y 20261231101200_opt12_kpi_ingresos_mensuales.sql. */
 function categoriaIngreso(actividad, servicioNombre) {
@@ -580,6 +582,7 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     }));
   } else if (tabla === "reservas" && /clases(!inner)?\(/.test(select)) {
     // GOZS-1408: Ranking acota las reservas por la fecha de su clase (`clases!inner(inicio)` + `clases.inicio=gte/lte`).
+    // GOZS-1671: la Athlete App usa el mismo filtro (solo `gte`), igual que el bloque `clases` de `sync_alumno`.
     const clases = Array.isArray(fixtures.clases) ? fixtures.clases : [];
     const inner = select.includes("clases!inner(");
     rows = rows
@@ -1099,7 +1102,8 @@ http
       // OPT-01 (GOZS-1652): `sync_alumno` devuelve solo los bloques `consentimiento`, `dolor` y `chat`
       // (mismo contrato que la migración 20261231170000) cuando el cliente pide su clave. Sin `plan`,
       // `sesiones`, `racha` ni `clases`, la app cae a sus lecturas de siempre para esos bloques, que
-      // son las que estos E2E siembran. Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
+      // son las que estos E2E siembran (las reservas, acotadas a `rango.desde` como en 20261231232000).
+      // Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
       if (rpcName === "sync_alumno") {
         const pv = body?.p_versiones && typeof body.p_versiones === "object" ? body.p_versiones : {};
         const md5 = (v) => crypto.createHash("md5").update(String(v)).digest("hex");
@@ -1269,9 +1273,12 @@ http
           pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
           debe: financiero ? conPestana.filter((a) => cuotaDe(a) === "VENCIDA").length : 0,
           nuevos: conPestana.filter(nuevo).length,
-          activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
-          inactivos: base.filter((a) => enCuota(a) && inactivo(a)).length,
-          baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
+          // 20261231241000: membresía activa sin rutina activa.
+          sin_rutina: conPestana.filter((a) => (a.estado_membresia ?? "ACTIVA") === "ACTIVA" && !planes.some((p) => p.alumno_id === a.id)).length,
+          // GOZS-1672: las pestañas cuentan el total, sin el chip de cuota.
+          activos: base.filter((a) => !deBaja(a)).length,
+          inactivos: base.filter(inactivo).length,
+          baja: base.filter(deBaja).length,
         };
 
         const baja = filtro.pestana === "baja";
@@ -1457,14 +1464,16 @@ http
                 "ingresos_presencial", "ingresos_online", "cobranza_vencida_monto", "cobranza_por_vencer_monto",
               ]) if (k in fila) fila[k] = null;
             }
-            bloqueInicio("kpis_mes", { desde: `${hoyIso.slice(0, 7)}-01`, hasta: hoyIso, fila });
+            // Como la función: el rango que manda el cliente o, si falta, del día 1 a hoy.
+            const rango = vIn.kpis_rango ?? { desde: `${hoyIso.slice(0, 7)}-01`, hasta: hoyIso };
+            bloqueInicio("kpis_mes", { desde: rango.desde, hasta: rango.hasta, fila });
           }
-          // Clases del día de Buenos Aires (como `private.studio_bloque_clases_hoy`), sin canceladas.
+          // Clases del día de Buenos Aires (como `private.studio_bloque_clases_hoy`), canceladas incluidas (GOZS-1703).
           const hoyClases = getHoyArgentinaIso();
           const diaBA = (iso) =>
             new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(iso));
           const clasesHoy = (Array.isArray(fixtures.clases) ? fixtures.clases : [])
-            .filter((c) => c.estado !== "CANCELADA" && c.inicio && diaBA(c.inicio) === hoyClases)
+            .filter((c) => c.inicio && diaBA(c.inicio) === hoyClases)
             .sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)) || String(a.id).localeCompare(String(b.id)));
           const idsHoy = new Set(clasesHoy.map((c) => c.id));
           const reservasHoy = (Array.isArray(fixtures.reservas) ? fixtures.reservas : [])
@@ -1538,6 +1547,15 @@ http
         const feedbacks = (Array.isArray(fixtures.feedback_clase) ? fixtures.feedback_clase : [])
           .filter((f) => idsReservas.has(f.reserva_id))
           .map((f) => ({ reserva_id: f.reserva_id, sensacion: f.sensacion }));
+        // GOZS-1670: sin detalle (vista Mes) viaja el conteo por clase, como `ocupaCupo`.
+        if (body?.p_detalle === false) {
+          const ocupados = new Map();
+          for (const r of reservas) {
+            if (r.estado === "ANOTADO" || r.estado === "AUSENTE") ocupados.set(r.clase_id, (ocupados.get(r.clase_id) ?? 0) + 1);
+          }
+          const ocupacion = [...ocupados].map(([clase_id, n]) => ({ clase_id, ocupados: n }));
+          return send(200, { clases, reservas: [], profesores, feedbacks: [], ocupacion });
+        }
         return send(200, { clases, reservas, profesores, feedbacks });
       }
 
@@ -1797,7 +1815,12 @@ http
         if (!(monto > 0)) {
           return send(400, { code: "22023", message: "El monto debe ser mayor a 0" });
         }
+        const fechaPago = body?.p_fecha_pago ?? null;
+        if (fechaPago && fechaPago > getHoyArgentinaIso()) {
+          return send(400, { code: "22023", message: "La fecha de cobro no puede ser futura" });
+        }
         const ahoraIso = new Date().toISOString();
+        const confirmadoAt = fechaPago && fechaPago !== getHoyArgentinaIso() ? `${fechaPago}T15:00:00.000Z` : ahoraIso;
         const nota = typeof body?.p_nota === "string" && body.p_nota.trim() ? body.p_nota.trim() : null;
         if (!Array.isArray(fixtures.cobros)) fixtures.cobros = [];
         const cobro = fixtures.cobros.find((c) => c.id === cobroId);
@@ -1820,7 +1843,7 @@ http
           medio_pago: metodo,
           estado: "CONFIRMADO",
           nota,
-          confirmado_at: ahoraIso,
+          confirmado_at: confirmadoAt,
           created_at: ahoraIso,
           updated_at: ahoraIso,
         });
@@ -2439,6 +2462,13 @@ http
         if (!ses.id || series.length + parciales.length > 500) {
           return send(400, { code: "22023", message: "Lote invalido" });
         }
+        // Mismo CHECK que registro_sesiones_motivo_cambio_dia_check (GOZS-1710).
+        if (ses.motivo_cambio_dia != null && !MOTIVOS_CAMBIO_DIA.has(ses.motivo_cambio_dia)) {
+          return send(400, {
+            code: "23514",
+            message: 'new row for relation "registro_sesiones" violates check constraint "registro_sesiones_motivo_cambio_dia_check"',
+          });
+        }
         if (!Array.isArray(fixtures.registro_sesiones)) fixtures.registro_sesiones = [];
         if (!Array.isArray(fixtures.registro_series)) fixtures.registro_series = [];
         const ahora = new Date().toISOString();
@@ -2601,6 +2631,8 @@ http
         else if (tabla === "v_prs") sourceRows = derivePrs();
         else if (tabla === "ejercicios_sustitutos_molestia") sourceRows = defaultSustitutosMolestia;
         else if (tabla === "ejercicios_avisos_bloque") sourceRows = defaultAvisosBloque;
+        // GOZS-1705: sin fixture, PostgREST devuelve [] (no `{}`): el panel de sparring muestra vacío.
+        else if (tabla === "sparring_box") sourceRows = [];
       }
       if (Array.isArray(sourceRows)) {
         // OPT-12: PostgREST corta en `max_rows` (supabase/config.toml) sin error; el stub también.

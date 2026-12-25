@@ -31,6 +31,6 @@ export async function configurarTambienEntrena(
     p_activo: params.activo,
     ...(params.activo && params.titularId ? { p_titular_id: params.titularId } : {}),
   });
-  if (error) return { ok: false, error: error.message || "No se pudo guardar. Intentá de nuevo." };
+  if (error) return { ok: false, error: error.message || "No pudimos guardar. Intentá de nuevo." };
   return { ok: true };
 }

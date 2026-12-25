@@ -584,7 +584,7 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
 
     await vi.waitFor(() => {
       expect(view.container.querySelector('[data-testid="rutinas-load-error"]')).not.toBeNull();
-      expect(view.container.textContent).toContain("No se pudieron cargar las rutinas");
+      expect(view.container.textContent).toContain("No pudimos cargar las rutinas");
     });
     view.unmount();
   });

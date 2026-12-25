@@ -2,23 +2,30 @@
 
 import * as React from "react";
 import { ViewTransition } from "react";
-import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
-import Link, { useLinkStatus } from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import {
   cancelarIntencionPendiente,
   pedirEnLaIntencion,
   programarIntencionHover,
+  seAdelanta,
 } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
+import {
+  GRUPOS_STUDIO,
+  SECCIONES_STUDIO,
+  seccionDeRuta,
+  tituloPestanaStudio,
+  tituloSeccionStudio,
+  type IdSeccionStudio,
+  type SeccionStudio,
+} from "@/lib/secciones-studio";
 import { usePrepintadoStudio } from "@/components/coach/use-prepintado-studio";
 import {
   destinoEnCliente,
@@ -31,65 +38,48 @@ import { useRutaStudio } from "@/components/coach/secciones/use-ruta-studio";
 import {
   StudioIconButton,
   StudioRail,
-  StudioSearch,
-  StudioThemeToggle,
-  StudioToaster,
-  useVidrio,
   type StudioRailGrupo,
   type StudioSearchItem,
   type StudioSearchLayer,
+  useVidrio,
 } from "@/components/coach/glass";
+import { useDatosStudioSinSuspender } from "@/components/coach/studio-datos";
+import { VISTA_ALUMNOS_LIMITE } from "@/services/vista-alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { claveConteoAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
 import { claveDia } from "@/lib/hora-gimnasio";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { BottomNavButton } from "@/components/ui/bottom-nav-button";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListRow } from "@/components/ui/list-row";
-import { SearchInput } from "@/components/ui/search-input";
-import { Toast } from "@/components/ui/toast";
-import {
-  Home,
-  Users,
-  Calendar,
-  Trophy,
-  CreditCard,
-  BarChart3,
-  Dumbbell,
-  MessageSquare,
-  Menu,
-  LogOut,
-  Search,
-  Smartphone,
-  ChevronUp,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-  CloudOff,
-  CornerDownLeft,
-  FileText,
-  History,
-  BookOpen,
-} from "@/components/ui/icons";
+import { toast } from "@/components/ui/toast";
+import { AvisosStudio } from "@/components/coach/avisos-studio";
+
+/** Avisos del armazón que quedan hasta reintentar: el `id` evita que se apilen. */
+const AVISO_MAS = "studio-mas-error";
+const AVISO_BUSCAR = "studio-buscar-error";
+
+import { Users, Dumbbell, Search, Smartphone } from "@/components/ui/icons-iniciales";
 import { cn } from "@/lib/utils";
 import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
 import type { Perfil } from "@/types/database.types";
-import { elegirConversacionChat } from "@/store/chat-store-registro";
+import { ConFichaUrl, ConFichaUrlMontado } from "@/components/coach/armazon/ficha-url";
+import {
+  cargarHojaMas,
+  type HojaMasComponente,
+  cargarHojaBuscar,
+  type HojaBuscarComponente,
+  cargarChatSincronizacion,
+  type ModuloChatSincronizacion,
+  cargarNovedades,
+  type NovedadesComponente,
+  huecoNovedades,
+  olvidarConversacionChat,
+} from "@/components/coach/armazon/cargas-diferidas";
+import { MenuCuenta, BarraLateral } from "@/components/coach/armazon/barra-lateral";
+import { CabeceraEscritorio } from "@/components/coach/armazon/cabecera-escritorio";
+import { BarraInferior } from "@/components/coach/armazon/barra-inferior";
+
+export { StudioNavLinkIcon } from "@/components/coach/armazon/piezas";
 
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
@@ -99,86 +89,9 @@ const TambienEntrenaDialog = dynamic(
   { ssr: false },
 );
 
-// GOZS-1449 (T-25): la hoja «Más» no viaja en el JS inicial; se pide al señalar o tocar «Más». Se carga a
-// mano y no con next/dynamic: `React.lazy` guarda el rechazo del chunk y, sin red, el error subía hasta
-// la raíz y la hoja no volvía a abrir sin recargar. Así el armazón muestra un aviso y reintentar vuelve a
-// pedir el chunk.
-const cargarHojaMas = () => import("@/components/coach/studio-shell-mas");
-type HojaMasComponente = Awaited<ReturnType<typeof cargarHojaMas>>["HojaMasStudio"];
 let hojaMasCargada: HojaMasComponente | null = null;
 
-// ADR-007 T07 (GOZS-1545): badge, sync y Realtime del chat (con su store) bajan después de hidratar.
-// Carga a mano (como la hoja «Más»): un chunk que no baja sin señal no rompe el armazón.
-const cargarChatSincronizacion = () => import("@/components/coach/chat-sincronizacion");
-type ModuloChatSincronizacion = Awaited<ReturnType<typeof cargarChatSincronizacion>>;
-/** Olvida la conversación elegida al abrir el chat general. */
-const olvidarConversacionChat = () => elegirConversacionChat(null);
-
-/** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
-export function StudioNavLinkIcon({
-  icon: Icon,
-  className,
-}: {
-  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  className: string;
-}) {
-  const { pending } = useLinkStatus();
-  return (
-    <span
-      data-link-status=""
-      data-pending={pending ? "true" : undefined}
-      aria-busy={pending ? "true" : undefined}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center s-ic-20",
-        pending && "text-foreground",
-      )}
-    >
-      {pending ? (
-        <span
-          className="s-nav__espera"
-          data-testid="studio-nav-pending-spinner"
-          aria-hidden="true"
-        />
-      ) : (
-        <Icon className={className} aria-hidden="true" />
-      )}
-    </span>
-  );
-}
-
-/** K62 · Estado de conexión: nunca solo color (con conexión `Check` implícito en el texto, sin conexión `CloudOff`). */
-function EstadoConexion({ isOnline }: { isOnline: boolean }) {
-  return (
-    <span className="s-conexion s-t-sec text-muted-foreground" data-online={isOnline ? "true" : "false"}>
-      {!isOnline && <CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
-      <span className="truncate">{isOnline ? "Sincronizado" : "Sin conexión · reintentando"}</span>
-    </span>
-  );
-}
-
-function LeerFichaUrl({ children }: { children: (idAlumnoUrl: string | null) => React.ReactNode }) {
-  return <>{children(useSearchParams().get(PARAM_ALUMNO))}</>;
-}
-
-/**
- * GOZS-1297 · Lo que depende de la ficha abierta (`?alumno=`) se renderiza con esto. Solo `/studio` (ruta
- * dinámica) lee la URL; en las demás secciones no se llama a useSearchParams, así su prerender estático
- * no cae a render en cliente.
- */
-function ConFichaUrl({
-  enStudio,
-  children,
-}: {
-  enStudio: boolean;
-  children: (idAlumnoUrl: string | null) => React.ReactNode;
-}) {
-  if (!enStudio) return <>{children(null)}</>;
-  return (
-    <React.Suspense fallback={children(null)}>
-      <LeerFichaUrl>{children}</LeerFichaUrl>
-    </React.Suspense>
-  );
-}
+let hojaBuscarCargada: HojaBuscarComponente | null = null;
 
 /** Ancho de escritorio (≥ 1 024 px): entre 768 y 1 023 la barra es riel aunque el estado diga «expandida». */
 // GOZS-1581: una sola `MediaQueryList`. El armazón se renderiza en cada cambio de pestaña y crear una en cada
@@ -219,18 +132,11 @@ export function StudioShell({
     return () => raiz.removeAttribute("data-studio-v3");
   }, []);
 
-  const isDashboardActive = pathname === "/studio/dashboard";
-  const isStudioActive = pathname === "/studio";
-  const isRutinasActive = pathname === "/studio/rutinas";
-  const isEjerciciosActive = pathname === "/studio/ejercicios";
-  // GOZS-1502: «Alumnos» es la Gestión de alumnos (listado con filtros), no el directorio de Inicio.
-  const isAlumnosActive = pathname === "/studio/alumnos";
-  const isAgendaActive = pathname === "/studio/agenda";
-  const isRankingActive = pathname === "/studio/ranking-funcional";
-  const isCobrosActive = pathname === "/studio/cobros";
-  const isDocumentacionActive = pathname === "/studio/documentacion";
-  const isAuditoriaActive = pathname === "/studio/auditoria";
-  const isIngresosActive = pathname === "/studio/ingresos";
+  const seccionActual = seccionDeRuta(pathname)?.id;
+  const isStudioActive = seccionActual === "inicio";
+  /** Con la ficha de un alumno abierta (`/studio?alumno=`), el destino activo es Alumnos y no Inicio. */
+  const esActiva = (id: IdSeccionStudio, idAlumnoUrl: string | null) =>
+    isStudioActive && idAlumnoUrl ? id === "alumnos" : id === seccionActual;
   const isAthleteActive = pathname?.startsWith("/athlete");
 
   const store = useCoachStudioStore();
@@ -244,12 +150,17 @@ export function StudioShell({
 
   const [unreadMessagesCount, setUnreadMessagesCount] = React.useState(0);
   const [chatSincronizacion, setChatSincronizacion] = React.useState<ModuloChatSincronizacion | null>(null);
+  const [Novedades, setNovedades] = React.useState<NovedadesComponente | null>(null);
   React.useEffect(() => {
     let vigente = true;
     void cargarChatSincronizacion().then(
       (m) => {
         if (vigente) setChatSincronizacion(m);
       },
+      () => {},
+    );
+    void cargarNovedades().then(
+      (m) => vigente && setNovedades(() => m.NovedadesStudio),
       () => {},
     );
     return () => {
@@ -288,9 +199,8 @@ export function StudioShell({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   // GOZS-1449: la hoja «Más» se monta cuando su chunk bajó y queda montada (cierra con su animación).
   const [HojaMas, setHojaMas] = React.useState<HojaMasComponente | null>(() => hojaMasCargada);
-  const [masSinCargar, setMasSinCargar] = React.useState(false);
   const abrirMas = () => {
-    setMasSinCargar(false);
+    toast.dismiss(AVISO_MAS);
     setIsMobileMenuOpen(true);
     if (HojaMas) return;
     cargarHojaMas().then(
@@ -300,7 +210,36 @@ export function StudioShell({
       },
       () => {
         setIsMobileMenuOpen(false);
-        setMasSinCargar(true);
+        // GOZS-1449: sin red y sin el chunk de «Más», el armazón queda y avisa; «Reintentar» lo vuelve a pedir.
+        toast.error("Sin conexión: no pudimos abrir el menú.", {
+          id: AVISO_MAS,
+          duration: 0,
+          action: { label: "Reintentar", onClick: abrirMas, "data-testid": "studio-mas-reintentar" },
+          "data-testid": "studio-mas-error",
+        });
+      },
+    );
+  };
+
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = React.useState(false);
+  const [HojaBuscar, setHojaBuscar] = React.useState<HojaBuscarComponente | null>(() => hojaBuscarCargada);
+  const abrirBuscar = () => {
+    toast.dismiss(AVISO_BUSCAR);
+    setIsMobileSearchOpen(true);
+    if (HojaBuscar) return;
+    cargarHojaBuscar().then(
+      (m) => {
+        hojaBuscarCargada = m.HojaBuscarStudio;
+        setHojaBuscar(() => m.HojaBuscarStudio);
+      },
+      () => {
+        setIsMobileSearchOpen(false);
+        toast.error("Sin conexión: no pudimos abrir el buscador.", {
+          id: AVISO_BUSCAR,
+          duration: 0,
+          action: { label: "Reintentar", onClick: abrirBuscar },
+          "data-testid": "studio-buscar-error",
+        });
       },
     );
   };
@@ -458,6 +397,7 @@ export function StudioShell({
     }
     setSearchQuery("");
     setIsSearchOpen(false);
+    setIsMobileSearchOpen(false);
     searchInputRef.current?.blur();
   };
 
@@ -476,30 +416,12 @@ export function StudioShell({
     }
   };
 
-  const sectionTitle = React.useMemo(() => {
-    if (isStudioActive) return "Inicio";
-    if (isAlumnosActive) return "Alumnos";
-    if (isRutinasActive) return "Rutinas";
-    if (isEjerciciosActive) return "Ejercicios";
-    if (isAgendaActive) return "Agenda";
-    if (isRankingActive) return "Ranking";
-    if (isCobrosActive) return "Cobros";
-    if (isDashboardActive) return "Métricas";
-    if (isDocumentacionActive) return "Documentación";
-    if (isIngresosActive) return "Ingresos";
-    return "Studio";
-  }, [
-    isStudioActive,
-    isAlumnosActive,
-    isRutinasActive,
-    isEjerciciosActive,
-    isAgendaActive,
-    isRankingActive,
-    isCobrosActive,
-    isDashboardActive,
-    isDocumentacionActive,
-    isIngresosActive,
-  ]);
+  // La barra y la pestaña del navegador dicen lo mismo. `metadata` cubre la carga y las navegaciones de
+  // Next; los cambios de sección en el cliente no pasan por el servidor y se escriben acá.
+  const sectionTitle = tituloSeccionStudio(pathname);
+  React.useEffect(() => {
+    document.title = tituloPestanaStudio(pathname);
+  }, [pathname]);
 
   const userName = userEmail ? userEmail.split("@")[0] : "Entrenador";
   const userInitials = (userName || "GO").slice(0, 2).toUpperCase();
@@ -514,8 +436,8 @@ export function StudioShell({
   const conTooltip = esRiel;
 
   /**
-   * Destino del riel de vidrio: sus ítems son botones (la palabra que aparece al señalarlos no convive
-   * con un enlace), así que navegan desde acá. `alClic` es el mismo manejador del enlace de siempre:
+   * Clic simple en un destino del riel de vidrio que `navegarDesdeEnlace` no resolvió antes: navega desde
+   * acá para que el riel muestre la espera. `alClic` es el mismo manejador del enlace de siempre:
    * si resuelve el clic en el lugar (cerrar la ficha, ir al directorio), no se navega.
    */
   const irDesdeRiel = (href: string, alClic?: (e: Pick<React.MouseEvent, "preventDefault">) => void) => () => {
@@ -545,7 +467,7 @@ export function StudioShell({
    * Agenda, arranca la lectura de la grilla (`pedirEnLaIntencion` decide qué destinos lo admiten).
    * En hover sobre Agenda se aplica un micro-delay (~80 ms) cancelable en `pointerleave`/`pointerout`;
    * en `focus` y `pointerdown` se dispara a 0 ms.
-   * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
+   * Los enlaces se atienden desde la raíz del armazón; los del riel de vidrio, además, uno por uno.
    */
   React.useEffect(() => () => cancelarIntencionPendiente(), []);
   // GOZS-1559: en vez del precalentado `_rsc` de Rutinas (GOZS-1421), con el navegador ocioso quedan
@@ -620,155 +542,57 @@ export function StudioShell({
     if (alumno) handleSelectAlumno(alumno);
   };
 
-  const gruposRiel = (idAlumnoUrl: string | null): StudioRailGrupo[] => [
-    {
-      rotulo: "Alumnos",
-      destinos: [
-        {
-          id: "inicio",
-          etiqueta: "Inicio",
-          icono: <Home aria-hidden="true" />,
-          activo: isStudioActive && !idAlumnoUrl,
-          onSelect: irDesdeRiel("/studio", irAInicio),
-          onIntencion: adelantar("/studio"),
-        },
-        {
-          id: "alumnos",
-          etiqueta: "Alumnos",
-          icono: <Users aria-hidden="true" />,
-          activo: isAlumnosActive || (isStudioActive && Boolean(idAlumnoUrl)),
-          cuenta: alumnosList.length,
-          "aria-label": alumnosList.length > 0 ? `Alumnos, ${alumnosList.length}` : undefined,
-          onSelect: irDesdeRiel("/studio/alumnos"),
-          onIntencion: adelantar("/studio/alumnos"),
-        },
-        {
-          id: "rutinas",
-          etiqueta: "Rutinas",
-          icono: <Dumbbell aria-hidden="true" />,
-          activo: isRutinasActive,
-          onSelect: irDesdeRiel("/studio/rutinas"),
-          onIntencion: adelantar("/studio/rutinas"),
-          "data-testid": "sidebar-routine-builder-btn",
-        },
-        {
-          id: "ejercicios",
-          etiqueta: "Ejercicios",
-          icono: <BookOpen aria-hidden="true" />,
-          activo: isEjerciciosActive,
-          onSelect: irDesdeRiel("/studio/ejercicios"),
-          onIntencion: adelantar("/studio/ejercicios"),
-          "data-testid": "sidebar-ejercicios-link",
-        },
-      ],
-    },
-    {
-      rotulo: "Operación",
-      destinos: [
-        {
-          id: "agenda",
-          etiqueta: "Agenda",
-          icono: <Calendar aria-hidden="true" />,
-          activo: isAgendaActive,
-          onSelect: irDesdeRiel("/studio/agenda"),
-          onIntencion: adelantar("/studio/agenda"),
-          onCancelarIntencion: () => cancelarIntencionPendiente("/studio/agenda"),
-        },
-        {
-          id: "ranking",
-          etiqueta: "Ranking",
-          icono: <Trophy aria-hidden="true" />,
-          activo: isRankingActive,
-          onSelect: irDesdeRiel("/studio/ranking-funcional"),
-          "data-testid": "sidebar-ranking-link",
-        },
-      ],
-    },
-    {
-      rotulo: "Negocio",
-      destinos: [
-        {
-          id: "cobros",
-          etiqueta: "Cobros",
-          icono: <CreditCard aria-hidden="true" />,
-          activo: isCobrosActive,
-          cuenta: cuotasVencidasCount,
-          alerta: true,
-          "aria-label": cuotasVencidasCount > 0 ? `Cobros, ${cuotasVencidasCount} cuotas vencidas` : undefined,
-          onSelect: irDesdeRiel("/studio/cobros"),
-          onIntencion: adelantar("/studio/cobros"),
-          "data-testid": "sidebar-cobros-link",
-        },
-        {
-          id: "metricas",
-          etiqueta: "Métricas",
-          icono: <BarChart3 aria-hidden="true" />,
-          activo: isDashboardActive,
-          onSelect: irDesdeRiel("/studio/dashboard"),
-          "data-testid": "sidebar-metricas-link",
-        },
-        {
-          id: "documentacion",
-          etiqueta: "Documentación",
-          icono: <FileText aria-hidden="true" />,
-          activo: isDocumentacionActive,
-          onSelect: irDesdeRiel("/studio/documentacion"),
-          "data-testid": "sidebar-documentacion-link",
-        },
-        {
-          id: "auditoria",
-          etiqueta: "Historial de cambios",
-          icono: <History aria-hidden="true" />,
-          activo: isAuditoriaActive,
-          onSelect: irDesdeRiel("/studio/auditoria"),
-          onIntencion: adelantar("/studio/auditoria"),
-          "data-testid": "sidebar-auditoria-link",
-        },
-      ],
-    },
-  ];
+  // `alumnosList` son los leídos (de a páginas). El total sale de los contadores del arranque, o de una lectura
+  // posterior del directorio; sin contadores, una página llena se escribe «50+».
+  const semilla = useDatosStudioSinSuspender().datos?.semillaDirectorio;
+  const totalAlumnos = useVistaAlumnos((s) =>
+    semilla ? (s.conteos[claveConteoAlumnos(semilla.userId, semilla.filtro)] ?? semilla.conteo).todos : undefined,
+  );
+  const nAlumnos =
+    totalAlumnos ?? (alumnosList.length < VISTA_ALUMNOS_LIMITE ? alumnosList.length : `${alumnosList.length}+`);
+
+  /** Cuenta junto al destino: alumnos y cuotas vencidas. */
+  const cuentas: Partial<Record<IdSeccionStudio, { n: number | string; alerta?: boolean; etiqueta: string }>> = {
+    alumnos: { n: nAlumnos, etiqueta: `Alumnos, ${nAlumnos}` },
+    cobros: { n: cuotasVencidasCount, alerta: true, etiqueta: `Cobros, ${cuotasVencidasCount} cuotas vencidas` },
+  };
+  const gruposRiel = (idAlumnoUrl: string | null): StudioRailGrupo[] =>
+    GRUPOS_STUDIO.map((grupo) => ({
+      rotulo: grupo,
+      destinos: SECCIONES_STUDIO.filter((s) => s.grupo === grupo).map((s) => {
+        const cuenta = cuentas[s.id];
+        const Icono = s.icono;
+        return {
+          id: s.id,
+          etiqueta: s.rotulo,
+          icono: <Icono aria-hidden="true" />,
+          activo: esActiva(s.id, idAlumnoUrl),
+          cuenta: cuenta?.n,
+          alerta: cuenta?.alerta,
+          "aria-label": cuenta?.n ? cuenta.etiqueta : undefined,
+          href: s.ruta,
+          onSelect: irDesdeRiel(s.ruta, s.id === "inicio" ? irAInicio : undefined),
+          // Sin nada para adelantar no lleva intención propia: así, al pasar por él, se cancela la de Agenda.
+          onIntencion: seAdelanta(s.ruta) ? adelantar(s.ruta) : undefined,
+          onCancelarIntencion: () => cancelarIntencionPendiente(s.ruta),
+          "data-testid": s.testId,
+        };
+      }),
+    }));
+
+  /** Inicio y Alumnos dependen de la ficha abierta en la URL; el resto de los destinos, no. */
+  const dependeDeFicha = (s: SeccionStudio) => isStudioActive && (s.id === "inicio" || s.id === "alumnos");
 
   const menuCuenta = (
-    <DropdownMenuContent
-      forceMount
-      align="start"
-      sideOffset={0}
-      aria-label="Opciones de cuenta"
-      style={
-        {
-          top: "auto",
-          bottom: 0,
-          width: posCuenta?.width ?? 256,
-          "--s-origen": esRiel ? "bottom left" : "bottom center",
-        } as React.CSSProperties
-      }
-    >
-      <div className="s-cuenta__id">
-        <p className="s-t-strong truncate">{userName}</p>
-        <p className="s-t-sec text-muted-foreground truncate">{userEmail || "coach@gozster.ar"}</p>
-        <EstadoConexion isOnline={isOnline} />
-      </div>
-      <DropdownMenuSeparator />
-      <div className="s-cuenta__tema">
-        <span className="s-t-body">Tema</span>
-        <ThemeToggle />
-      </div>
-      <DropdownMenuSeparator />
-      {ofrecerTambienEntreno && (
-        <DropdownMenuItem onClick={() => setTambienEntrenaOpen(true)} data-testid="menu-tambien-entrena">
-          <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
-          <span>También entreno…</span>
-        </DropdownMenuItem>
-      )}
-      <DropdownMenuItem
-        variant="destructive"
-        onClick={() => void cerrarSesion()}
-        aria-label="Cerrar sesión"
-      >
-        <LogOut className="s-ic s-ic-16" aria-hidden="true" />
-        <span>Cerrar Sesión</span>
-      </DropdownMenuItem>
-    </DropdownMenuContent>
+    <MenuCuenta
+      posCuenta={posCuenta}
+      esRiel={esRiel}
+      userName={userName}
+      userEmail={userEmail}
+      isOnline={isOnline}
+      ofrecerTambienEntreno={ofrecerTambienEntreno}
+      setTambienEntrenaOpen={setTambienEntrenaOpen}
+    />
   );
 
   return (
@@ -787,7 +611,7 @@ export function StudioShell({
       data-fijo={vidrio ? String(rielFijo && esEscritorioAncho) : undefined}
     >
       {/* Vidrio prendido: riel de íconos. Apagado: la barra lateral de siempre, que va como hijo. */}
-      <ConFichaUrl enStudio={vidrio && isStudioActive}>
+      <ConFichaUrlMontado enStudio={vidrio && isStudioActive}>
         {(idAlumnoUrl) => (
       <StudioRail
         grupos={vidrio ? gruposRiel(idAlumnoUrl) : []}
@@ -797,13 +621,15 @@ export function StudioShell({
             etiqueta: etiquetaAthlete,
             icono: tambienEntrena ? <Dumbbell aria-hidden="true" /> : <Smartphone aria-hidden="true" />,
             activo: Boolean(isAthleteActive),
+            href: "/athlete",
             onSelect: irDesdeRiel("/athlete"),
+            "data-testid": tambienEntrena ? "studio-mi-entrenamiento" : undefined,
           },
         ]}
         cuenta={{
           iniciales: userInitials,
           nombre: userName ?? "Entrenador",
-          detalle: userEmail || "coach@gozster.ar",
+          detalle: userEmail ?? undefined,
           estado: isOnline ? "Sincronizado" : "Sin conexión · reintentando",
           onCerrarSesion: () => void cerrarSesion(),
           onTambienEntrena: ofrecerTambienEntreno ? () => setTambienEntrenaOpen(true) : undefined,
@@ -813,535 +639,62 @@ export function StudioShell({
         puedeFijar={esEscritorioAncho}
       >
       {/* K59 · Barra lateral (240 px desde 1 024, plegable a 56) y riel (56 px entre 768 y 1 023) */}
-      <aside className="s-lado hidden md:flex flex-col">
-        <div className="s-lado__marca">
-          <Link
-            href="/"
-            prefetch={false}
-            className="flex items-center gap-3 min-w-0"
-            title="GOZSter Coach Studio"
-          >
-            <span className="s-lado__logo">G</span>
-            {!isSidebarCollapsed && (
-              <span className="s-lado__nombre">
-                <b>GOZSter</b>
-                <span>Coach Studio</span>
-              </span>
-            )}
-          </Link>
-
-          {/* Plegar / desplegar: solo desde 1 024 px */}
-          <span className="hidden lg:contents">
-            <IconButton
-              size="sm"
-              onClick={toggleSidebar}
-              data-testid="sidebar-toggle-btn"
-              className="ml-auto"
-              title={
-                isSidebarCollapsed
-                  ? "Expandir menú de navegación"
-                  : "Colapsar menú a la izquierda"
-              }
-              aria-label={
-                isSidebarCollapsed
-                  ? "Expandir menú de navegación"
-                  : "Colapsar menú a la izquierda"
-              }
-            >
-              {isSidebarCollapsed ? (
-                <ChevronsRight className="s-ic s-ic-20" aria-hidden="true" />
-              ) : (
-                <ChevronsLeft className="s-ic s-ic-20" aria-hidden="true" />
-              )}
-            </IconButton>
-          </span>
-        </div>
-
-        {/* Navegación agrupada por secciones */}
-        <nav
-          aria-label="Navegación Coach Studio"
-          className="flex-1 overflow-y-auto w-full"
-        >
-          {/* SECCIÓN 1: Alumnos */}
-          <div className="s-lado__grupo">
-            {!isSidebarCollapsed && (
-              <p className="hidden lg:block s-lado__rotulo">
-                Alumnos
-              </p>
-            )}
-
-            {/* 1.1 Inicio */}
-            <ConFichaUrl enStudio={isStudioActive}>
-              {(idAlumnoUrl) => (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio"
-                  prefetch={false}
-                  onClick={irAInicio}
-                  aria-label="Inicio"
-                  aria-current={isStudioActive && !idAlumnoUrl ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={Home} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Inicio</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Inicio
-                </TooltipContent>
-              )}
-            </Tooltip>
-              )}
-            </ConFichaUrl>
-
-            {/* 1.2 Alumnos */}
-            <ConFichaUrl enStudio={isStudioActive}>
-              {(idAlumnoUrl) => (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/alumnos"
-                  prefetch={false}
-                  aria-label="Alumnos"
-                  aria-current={isAlumnosActive || (isStudioActive && idAlumnoUrl) ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={Users} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Alumnos</span>}
-                  {!isSidebarCollapsed && alumnosList.length > 0 && (
-                    <span className="hidden lg:inline ml-auto s-nav__n tabular-nums">
-                      {alumnosList.length}
-                    </span>
-                  )}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Alumnos
-                </TooltipContent>
-              )}
-            </Tooltip>
-              )}
-            </ConFichaUrl>
-
-            {/* 1.3 Rutinas */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/rutinas"
-                  prefetch={false}
-                  data-testid="sidebar-routine-builder-btn"
-                  aria-label="Rutinas"
-                  aria-current={isRutinasActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={Dumbbell} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Rutinas</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Rutinas
-                </TooltipContent>
-              )}
-            </Tooltip>
-
-            {/* 1.4 Ejercicios (GOZS-1501) */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/ejercicios"
-                  prefetch={false}
-                  data-testid="sidebar-ejercicios-link"
-                  aria-label="Ejercicios"
-                  aria-current={isEjerciciosActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={BookOpen} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Ejercicios</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Ejercicios
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </div>
-
-          {/* SECCIÓN 2: Operación */}
-          <div className="s-lado__grupo">
-            {!isSidebarCollapsed && (
-              <p className="hidden lg:block s-lado__rotulo">
-                Operación
-              </p>
-            )}
-
-            {/* 2.1 Agenda */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/agenda"
-                  prefetch={false}
-                  onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
-                  aria-label="Agenda"
-                  aria-current={isAgendaActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={Calendar} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Agenda</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Agenda
-                </TooltipContent>
-              )}
-            </Tooltip>
-
-            {/* 2.2 Ranking */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/ranking-funcional"
-                  prefetch={false}
-                  data-testid="sidebar-ranking-link"
-                  aria-label="Ranking"
-                  aria-current={isRankingActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={Trophy} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Ranking</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Ranking
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </div>
-
-          {/* SECCIÓN 3: Negocio */}
-          <div className="s-lado__grupo">
-            {!isSidebarCollapsed && (
-              <p className="hidden lg:block s-lado__rotulo">
-                Negocio
-              </p>
-            )}
-
-            {/* 3.1 Cobros */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/cobros"
-                  prefetch={false}
-                  data-testid="sidebar-cobros-link"
-                  aria-label="Cobros"
-                  aria-current={isCobrosActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={CreditCard} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Cobros</span>}
-                  {!isSidebarCollapsed && cuotasVencidasCount > 0 && (
-                    <span className="hidden lg:inline-flex ml-auto">
-                      <Badge variant="destructive" aria-label={`${cuotasVencidasCount} cuotas vencidas`}>
-                        <span className="tabular-nums">{cuotasVencidasCount}</span>
-                      </Badge>
-                    </span>
-                  )}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Cobros
-                </TooltipContent>
-              )}
-            </Tooltip>
-
-            {/* 3.2 Métricas */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/dashboard"
-                  prefetch={false}
-                  data-testid="sidebar-metricas-link"
-                  aria-label="Métricas"
-                  aria-current={isDashboardActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={BarChart3} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Métricas</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Métricas
-                </TooltipContent>
-              )}
-            </Tooltip>
-
-            {/* 3.3 Documentación */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/documentacion"
-                  prefetch={false}
-                  data-testid="sidebar-documentacion-link"
-                  aria-label="Documentación"
-                  aria-current={isDocumentacionActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={FileText} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Documentación</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Documentación
-                </TooltipContent>
-              )}
-            </Tooltip>
-
-            {/* 3.4 Historial de cambios (auditoría, solo lectura) */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/studio/auditoria"
-                  prefetch={false}
-                  data-testid="sidebar-auditoria-link"
-                  aria-label="Historial de cambios"
-                  aria-current={isAuditoriaActive ? "page" : undefined}
-                  className={navClase}
-                >
-                  <StudioNavLinkIcon icon={History} className="s-ic s-ic-20" />
-                  {!isSidebarCollapsed && <span className="hidden lg:inline">Historial de cambios</span>}
-                </Link>
-              </TooltipTrigger>
-              {conTooltip && (
-                <TooltipContent side="right" align="center">
-                  Historial de cambios
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </div>
-        </nav>
-
-        {/* Pie: Vista del alumno + menú de cuenta */}
-        <div className="s-lado__pie">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Link
-                href="/athlete"
-                prefetch={false}
-                aria-label={etiquetaAthlete}
-                aria-current={isAthleteActive ? "page" : undefined}
-                className={navClase}
-                data-testid={tambienEntrena ? "studio-mi-entrenamiento" : undefined}
-              >
-                <StudioNavLinkIcon icon={iconoAthlete} className="s-ic s-ic-20" />
-                {!isSidebarCollapsed && <span className="hidden lg:inline">{etiquetaAthlete}</span>}
-              </Link>
-            </TooltipTrigger>
-            {conTooltip && (
-              <TooltipContent side="right" align="center">
-                {etiquetaAthlete}
-              </TooltipContent>
-            )}
-          </Tooltip>
-
-          {/* MENÚ DE CUENTA CON UN ÚNICO CONTROL ACCESIBLE 'Cerrar sesión' (K11, montado aunque esté cerrado) */}
-          <div
-            data-testid="studio-account-menu"
-            aria-label="Menú de cuenta"
-            className="s-lado__cuenta relative w-full"
-          >
-            <DropdownMenu open={isAccountMenuOpen} onOpenChange={setIsAccountMenuOpen}>
-              <DropdownMenuTrigger
-                ref={accountTriggerRef}
-                aria-label="Menú de cuenta"
-                // El cierre por clic afuera lo resuelve el menú; el disparador no cuenta como «afuera».
-                onMouseDown={(e) => e.stopPropagation()}
-                className={cn(
-                  "s-nav s-nav--cuenta",
-                  isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start"
-                )}
-              >
-                <Avatar size="md" className="shrink-0">
-                  <AvatarFallback>{userInitials}</AvatarFallback>
-                </Avatar>
-                {!isSidebarCollapsed && (
-                  <span className="hidden lg:grid min-w-0 flex-1 text-left">
-                    <span className="s-t-strong text-foreground truncate" title={userName}>
-                      {userName}
-                    </span>
-                    <EstadoConexion isOnline={isOnline} />
-                  </span>
-                )}
-                {!isSidebarCollapsed && (
-                  <ChevronUp className="hidden lg:block s-ic s-ic-16" aria-hidden="true" />
-                )}
-              </DropdownMenuTrigger>
-
-              {capas
-                ? createPortal(
-                    <div className="s-capa" style={{ left: posCuenta?.left ?? 0, top: posCuenta?.top ?? 0 }}>
-                      {menuCuenta}
-                    </div>,
-                    capas,
-                  )
-                : menuCuenta}
-            </DropdownMenu>
-          </div>
-        </div>
-      </aside>
+      <BarraLateral
+        isSidebarCollapsed={isSidebarCollapsed}
+        toggleSidebar={toggleSidebar}
+        cuentas={cuentas}
+        dependeDeFicha={dependeDeFicha}
+        irAInicio={irAInicio}
+        esActiva={esActiva}
+        navClase={navClase}
+        conTooltip={conTooltip}
+        etiquetaAthlete={etiquetaAthlete}
+        isAthleteActive={isAthleteActive}
+        tambienEntrena={tambienEntrena}
+        iconoAthlete={iconoAthlete}
+        isAccountMenuOpen={isAccountMenuOpen}
+        setIsAccountMenuOpen={setIsAccountMenuOpen}
+        accountTriggerRef={accountTriggerRef}
+        userInitials={userInitials}
+        userName={userName}
+        isOnline={isOnline}
+        capas={capas}
+        posCuenta={posCuenta}
+        menuCuenta={menuCuenta}
+      />
       </StudioRail>
         )}
-      </ConFichaUrl>
+      </ConFichaUrlMontado>
 
       {/* Columna de contenido: encabezado + página */}
       <div className="s-main flex flex-col min-w-0">
         {/* Encabezado de escritorio (≥ 768): nombre de sección o migas (no es h1) · ⌘K · Mensajes · Tema */}
-        <header
-          className={cn(
-            "s-cab s-cab--escritorio sticky top-0 z-30 hidden md:flex h-14 items-center justify-between",
-            vidrio && "s-cab--vidrio",
-          )}
-          data-scroll={conScroll ? "true" : undefined}
-        >
-          <div className="s-cab__titulo">
-            <ConFichaUrl enStudio={isStudioActive}>
-              {(idAlumnoUrl) => {
-                const selectedAlumno = idAlumnoUrl ? alumnosList.find((a) => a.id === idAlumnoUrl) ?? null : null;
-                return selectedAlumno ? (
-              <nav aria-label="Breadcrumb" className="s-migas">
-                <Button variant="link" size="sm" onClick={cerrarFichaEnUrl}>
-                  Alumnos
-                </Button>
-                <ChevronRight className="s-ic s-ic-16 s-c-3" aria-hidden="true" />
-                <span aria-current="page" className="truncate">
-                  {selectedAlumno.nombre_completo}
-                </span>
-              </nav>
-            ) : (
-              <p className="s-t-strong">{idAlumnoUrl ? "Alumnos" : sectionTitle}</p>
-            );
-              }}
-            </ConFichaUrl>
-          </div>
-
-          <div className="s-cab__fin">
-            {/* Buscador ⌘K (K3 SearchInput + lista en línea de K28). Con vidrio: buscador en capas. */}
-            <StudioSearch
-              label="Buscar alumno o rutina"
-              placeholder="Buscar alumno o rutina…"
-              className="s-cab__busca"
-              empty="Sin resultados"
-              layers={vidrio ? capasBusqueda : []}
-              onAction={alElegirResultado}
-            >
-            <div className="s-cab__busca relative">
-              <SearchInput
-                ref={searchInputRef}
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setIsSearchOpen(true);
-                }}
-                onFocus={() => setIsSearchOpen(true)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    if (searchResults.length > 0) {
-                      handleSelectAlumno(searchResults[0]!);
-                    }
-                  } else if (e.key === "Escape") {
-                    setIsSearchOpen(false);
-                    searchInputRef.current?.blur();
-                  }
-                }}
-                placeholder="Buscar alumno o rutina…"
-                data-testid="studio-quick-search-input"
-                aria-label="Buscar alumno"
-                role="combobox"
-                aria-expanded={isSearchOpen && searchResults.length > 0}
-                shortcut="⌘K"
-              />
-
-              {/* Resultados de búsqueda */}
-              {isSearchOpen && searchResults.length > 0 && (
-                <div
-                  role="listbox"
-                  className="s-menu absolute left-0 top-full mt-1 w-80 max-h-72 overflow-y-auto"
-                >
-                  <div className="s-menu__rotulo">Alumnos encontrados</div>
-                  {searchResults.map((alumno, i) => (
-                    <ListRow
-                      key={alumno.id}
-                      role="option"
-                      aria-selected={false}
-                      onClick={() => handleSelectAlumno(alumno)}
-                      data-testid={`search-result-${alumno.id}`}
-                      leading={
-                        <Avatar size="sm" className="shrink-0">
-                          <AvatarFallback>{alumno.nombre_completo.slice(0, 2).toUpperCase()}</AvatarFallback>
-                        </Avatar>
-                      }
-                      title={alumno.nombre_completo}
-                      detail={alumno.email || "Alumno"}
-                      meta={
-                        i === 0 ? (
-                          <span className="s-conexion">
-                            Ficha
-                            <CornerDownLeft className="s-ic s-ic-16" aria-hidden="true" />
-                          </span>
-                        ) : undefined
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-            </StudioSearch>
-
-            {/* Mensajes (K2 contorno) */}
-            <StudioIconButton
-              variant="outline"
-              onClick={() => {
-                if (!isChatOpen) {
-                  store.setChatAlumnoId(null);
-                  olvidarConversacionChat();
-                }
-                setChatOpen(!isChatOpen);
-              }}
-              data-testid="topbar-mensajes-btn"
-              aria-label={
-                unreadMessagesCount > 0
-                  ? `Mensajes, ${unreadMessagesCount} sin leer`
-                  : "Mensajes"
-              }
-              title="Mensajes"
-              className="relative"
-            >
-              <MessageSquare className="s-ic s-ic-20" aria-hidden="true" />
-              {unreadMessagesCount > 0 && (
-                <span
-                  data-testid="topbar-mensajes-unread-dot"
-                  className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive"
-                  aria-hidden="true"
-                />
-              )}
-            </StudioIconButton>
-
-            <StudioThemeToggle />
-          </div>
-        </header>
+        <CabeceraEscritorio
+          vidrio={vidrio}
+          conScroll={conScroll}
+          isStudioActive={isStudioActive}
+          alumnosList={alumnosList}
+          router={router}
+          sectionTitle={sectionTitle}
+          capasBusqueda={capasBusqueda}
+          alElegirResultado={alElegirResultado}
+          searchInputRef={searchInputRef}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          setIsSearchOpen={setIsSearchOpen}
+          searchResults={searchResults}
+          handleSelectAlumno={handleSelectAlumno}
+          isSearchOpen={isSearchOpen}
+          isChatOpen={isChatOpen}
+          store={store}
+          setChatOpen={setChatOpen}
+          unreadMessagesCount={unreadMessagesCount}
+          Novedades={Novedades}
+        />
 
         {/* Encabezado de celular (< 768) */}
         <header
-          className="s-cab s-cab--movil sticky top-0 z-30 md:hidden flex h-14 items-center justify-between"
+          className="s-cab s-cab--movil sticky top-0 md:hidden flex h-14 items-center justify-between"
           data-scroll={conScroll ? "true" : undefined}
         >
           <div className="s-cab__titulo">
@@ -1352,34 +705,19 @@ export function StudioShell({
           </div>
 
           <div className="s-cab__fin">
-            {/* Buscador rápido móvil (ventana nativa: fuera de fase, L01-P09) */}
-            <IconButton
+            {Novedades ? <Novedades testIdPrefijo="mobile-novedades" /> : huecoNovedades}
+
+            {/* Buscador rápido móvil: abre su hoja */}
+            <StudioIconButton
               variant="outline"
-              onClick={() => {
-                const query = window.prompt("Buscar alumno por nombre o email:");
-                if (query && query.trim()) {
-                  const match = alumnosList.find(
-                    (a) =>
-                      a.nombre_completo
-                        .toLowerCase()
-                        .includes(query.trim().toLowerCase()) ||
-                      (a.email &&
-                        a.email
-                          .toLowerCase()
-                          .includes(query.trim().toLowerCase())),
-                  );
-                  if (match) {
-                    handleSelectAlumno(match);
-                  } else {
-                    window.alert("No se encontró ningún alumno con ese nombre.");
-                  }
-                }
-              }}
+              onClick={abrirBuscar}
+              onPointerDown={() => void cargarHojaBuscar().catch(() => {})}
+              onFocus={() => void cargarHojaBuscar().catch(() => {})}
               data-testid="mobile-search-btn"
               aria-label="Buscar alumno"
             >
               <Search className="s-ic s-ic-20" aria-hidden="true" />
-            </IconButton>
+            </StudioIconButton>
 
             {/* Iniciales: abre la hoja «Más» */}
             <IconButton
@@ -1431,7 +769,7 @@ export function StudioShell({
         />
       ) : null}
       {/* Sheet de Mensajes en rutas secundarias donde CoachStudioView/CoachDashboardView no montan ChatFab */}
-      {!isStudioActive && !isDashboardActive && isChatOpen && (
+      {!isStudioActive && seccionActual !== "metricas" && isChatOpen && (
         <ChatFab
           alumno={activeChatAlumno}
           isLiveMode={isLiveMode || store.isLiveDatabase}
@@ -1447,93 +785,15 @@ export function StudioShell({
       )}
 
       {/* BARRA INFERIOR (< 768): 5 destinos, pastilla de tinta de 56 × 32 en el activo (M7) */}
-      <nav
-        aria-label="Navegación inferior móvil"
-        data-testid="studio-mobile-bottom-nav"
-        className="s-abajo md:hidden"
-      >
-        <div className="grid h-16 grid-cols-5">
-          {/* 1. Inicio */}
-          <ConFichaUrl enStudio={isStudioActive}>
-            {(idAlumnoUrl) => (
-          <Link
-            href="/studio"
-            prefetch={false}
-            aria-current={isStudioActive && !idAlumnoUrl ? "page" : undefined}
-            onClick={irAInicio}
-            className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
-            aria-label="Inicio"
-          >
-            <span className="s-abajo__pastilla">
-              <StudioNavLinkIcon icon={Home} className="size-5 s-ic s-ic-20" />
-            </span>
-            <span>Inicio</span>
-          </Link>
-            )}
-          </ConFichaUrl>
-
-          {/* 2. Alumnos */}
-          <ConFichaUrl enStudio={isStudioActive}>
-            {(idAlumnoUrl) => (
-          <Link
-            href="/studio/alumnos"
-            prefetch={false}
-            aria-current={isAlumnosActive || (isStudioActive && idAlumnoUrl) ? "page" : undefined}
-            className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
-            aria-label="Alumnos"
-          >
-            <span className="s-abajo__pastilla">
-              <StudioNavLinkIcon icon={Users} className="size-5 s-ic s-ic-20" />
-            </span>
-            <span>Alumnos</span>
-          </Link>
-            )}
-          </ConFichaUrl>
-
-          {/* 3. Agenda */}
-          <Link
-            href="/studio/agenda"
-            prefetch={false}
-            onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
-            aria-current={isAgendaActive ? "page" : undefined}
-            className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
-            aria-label="Agenda"
-          >
-            <span className="s-abajo__pastilla">
-              <StudioNavLinkIcon icon={Calendar} className="size-5 s-ic s-ic-20" />
-            </span>
-            <span>Agenda</span>
-          </Link>
-
-          {/* 4. Mensajes */}
-          <BottomNavButton
-            onClick={() => setChatOpen(true)}
-            aria-current={isChatOpen ? "page" : undefined}
-            className="relative flex h-full flex-col items-center justify-center touch-manipulation"
-            aria-label="Mensajes"
-          >
-            <span className="s-abajo__pastilla">
-              <MessageSquare className="size-5 s-ic s-ic-20" aria-hidden="true" />
-            </span>
-            <span>Mensajes</span>
-          </BottomNavButton>
-
-          {/* 5. Más */}
-          <BottomNavButton
-            onClick={abrirMas}
-            onPointerDown={() => void cargarHojaMas().catch(() => {})}
-            onFocus={() => void cargarHojaMas().catch(() => {})}
-            aria-current={isMobileMenuOpen ? "page" : undefined}
-            className="relative flex h-full flex-col items-center justify-center touch-manipulation"
-            aria-label="Más"
-          >
-            <span className="s-abajo__pastilla">
-              <Menu className="size-5 s-ic s-ic-20" aria-hidden="true" />
-            </span>
-            <span>Más</span>
-          </BottomNavButton>
-        </div>
-      </nav>
+      <BarraInferior
+        dependeDeFicha={dependeDeFicha}
+        irAInicio={irAInicio}
+        esActiva={esActiva}
+        setChatOpen={setChatOpen}
+        isChatOpen={isChatOpen}
+        abrirMas={abrirMas}
+        isMobileMenuOpen={isMobileMenuOpen}
+      />
 
       {/* Hoja «Más» (K10: hoja inferior bajo 768). GOZS-1449: diferida; mientras baja, un estado de carga. */}
       {HojaMas ? (
@@ -1550,23 +810,21 @@ export function StudioShell({
           Cargando menú
         </span>
       ) : null}
-      {/* GOZS-1449: sin red y sin el chunk de «Más», el armazón queda y avisa; «Reintentar» lo vuelve a pedir. */}
-      {masSinCargar && (
-        <div className="s-toasts" role="region" aria-label="Avisos del menú">
-          <Toast
-            variant="error"
-            data-testid="studio-mas-error"
-            action={{ label: "Reintentar", onClick: abrirMas, "data-testid": "studio-mas-reintentar" }}
-            onClose={() => setMasSinCargar(false)}
-            closeLabel="Cerrar aviso"
-          >
-            Sin conexión: no se pudo abrir el menú.
-          </Toast>
-        </div>
-      )}
-
-      {/* Avisos de vidrio (abajo a la derecha). Con el vidrio apagado no se monta nada: cada pantalla dibuja el suyo. */}
-      {vidrio ? <StudioToaster titulo="Avisos" data-testid="studio-avisos" /> : null}
+      {HojaBuscar ? (
+        <HojaBuscar
+          open={isMobileSearchOpen}
+          onOpenChange={(abierta) => {
+            setIsMobileSearchOpen(abierta);
+            if (!abierta) setSearchQuery("");
+          }}
+          consulta={searchQuery}
+          onConsulta={setSearchQuery}
+          resultados={searchResults}
+          onElegir={handleSelectAlumno}
+        />
+      ) : null}
+      {/* Avisos pasajeros de todo Studio: una sola región, con o sin vidrio. */}
+      <AvisosStudio />
 
       {sesionStaff && tambienEntrenaOpen ? (
         <TambienEntrenaDialog

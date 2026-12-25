@@ -9,6 +9,7 @@ import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import type { EstadoConversacion, Json } from "@/types/database.types";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { registrarProveedorVersionesSync, type BloqueChatSync, type BloqueSync } from "@/lib/athlete/sync-alumno";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface ChatSender {
   id: string;
@@ -235,7 +236,7 @@ function mapearMensaje(
     remitente_nombre:
       nombreDeCoach(senderCoach) ||
       existing?.mensajes.find((x) => x.id === m.id)?.remitente_nombre ||
-      (esStaff ? "Coach" : existing?.alumno_nombre || "Atleta"),
+      (esStaff ? "Coach" : existing?.alumno_nombre || "Alumno"),
     remitente_rol: esStaff ? "ENTRENADOR" : "ALUMNO",
     contenido: m.contenido,
     leido: Boolean(m.leido),
@@ -382,7 +383,7 @@ export const useChatStore = create<ChatStoreState>()(
             nextConversations[c.alumno_id] = {
               id: c.id,
               alumno_id: c.alumno_id,
-              alumno_nombre: existing?.alumno_nombre || "Atleta",
+              alumno_nombre: existing?.alumno_nombre || "Alumno",
               created_at: c.created_at,
               updated_at: c.updated_at,
               responsable_id: c.responsable_id,
@@ -551,7 +552,7 @@ export const useChatStore = create<ChatStoreState>()(
         }
 
         const esReal = isUuid(alumnoId);
-        const resolvedNombre = alumnoNombre || "Atleta";
+        const resolvedNombre = alumnoNombre || "Alumno";
 
         const newConv: ChatConversation = {
           id: esReal ? `conv-${alumnoId.slice(0, 8)}` : `conv-${alumnoId}`,
@@ -802,7 +803,7 @@ export const useChatStore = create<ChatStoreState>()(
 
             if (error) {
               console.warn("RPC transferir_conversacion_gozs error:", error.message);
-              return { success: false, error: error.message };
+              return { success: false, error: mensajeDeError(error, "No pudimos transferir la conversación.", "coach.chat.transferir") };
             }
 
             return { success: true, data };
@@ -810,7 +811,7 @@ export const useChatStore = create<ChatStoreState>()(
             console.warn("Exception in transferir_conversacion_gozs:", err);
             return {
               success: false,
-              error: err?.message || "Error al transferir conversación",
+              error: mensajeDeError(err, "No pudimos transferir la conversación.", "coach.chat.transferir"),
             };
           }
         }
@@ -935,7 +936,7 @@ export const useChatStore = create<ChatStoreState>()(
                         (senderCoach as any).nombre
                       : existing?.mensajes.find((x) => x.id === m.id)
                           ?.remitente_nombre ||
-                        (esStaff ? "Coach" : existing?.alumno_nombre || "Atleta"),
+                        (esStaff ? "Coach" : existing?.alumno_nombre || "Alumno"),
                     remitente_rol: (esStaff ? "ENTRENADOR" : "ALUMNO") as "ENTRENADOR" | "ALUMNO",
                     contenido: m.contenido,
                     leido: Boolean(m.leido),
@@ -972,7 +973,7 @@ export const useChatStore = create<ChatStoreState>()(
               nextConversations[c.alumno_id] = {
                 id: c.id,
                 alumno_id: c.alumno_id,
-                alumno_nombre: existing?.alumno_nombre || "Atleta",
+                alumno_nombre: existing?.alumno_nombre || "Alumno",
                 created_at: c.created_at,
                 updated_at: c.updated_at,
                 responsable_id: c.responsable_id,
@@ -1052,7 +1053,7 @@ export const useChatStore = create<ChatStoreState>()(
               [alumnoId]: {
                 id: c.id,
                 alumno_id: c.alumno_id,
-                alumno_nombre: existing?.alumno_nombre || "Atleta",
+                alumno_nombre: existing?.alumno_nombre || "Alumno",
                 created_at: c.created_at,
                 updated_at: c.updated_at,
                 responsable_id: c.responsable_id,
@@ -1226,7 +1227,7 @@ export const useChatStore = create<ChatStoreState>()(
                   ? (senderCoach as any).nombre_completo || (senderCoach as any).nombre
                   : esStaff
                     ? "Coach"
-                    : conv.alumno_nombre || "Atleta",
+                    : conv.alumno_nombre || "Alumno",
                 remitente_rol: esStaff ? "ENTRENADOR" : "ALUMNO",
                 contenido: row.contenido,
                 leido: Boolean(row.leido),
@@ -1439,6 +1440,10 @@ export const useChatStore = create<ChatStoreState>()(
     {
       name: "gozster-chat-store",
       storage: createJSONStorage(() => userScopedStorage),
+      // v1: el nombre de respaldo pasó de «Atleta» a «Alumno». Lo guardado gana al sincronizar: sin esto quedaría el viejo.
+      version: 1,
+      migrate: (guardado) =>
+        JSON.parse(JSON.stringify(guardado).replace(/("(?:alumno|remitente)_nombre":)"atleta"/gi, '$1"Alumno"')),
       // El error de sincronización es efímero: nunca se persiste.
       partialize: ({ chatSyncError: _chatSyncError, ...rest }) => rest,
     },

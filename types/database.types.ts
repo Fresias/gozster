@@ -581,6 +581,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"mensajes_predeterminados": {
+                  Row: {
+                    "created_at": string,"entrenador_id": string,"id": string,"orden": number,"texto": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"texto": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"texto"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mensajes_predeterminados_entrenador_id_fkey"
+      columns: ["entrenador_id"]
+isOneToOne: false
+      referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"pagos": {
                   Row: {
                     "alumno_id": string,"cobro_id": string | null,"confirmado_at": string | null,"confirmado_por": string | null,"contratacion_id": string,"created_at": string,"estado": string,"id": string,"idempotency_key": string,"medio_pago": string,"monto": number,"monto_cobrado": number | null,"monto_lista": number | null,"nota": string | null,"updated_at": string
@@ -898,6 +918,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"sparring_box": {
+                  Row: {
+                    "alumno_id": string,"created_at": string,"fecha": string,"id": string,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alumno_id": string,"created_at"?: string,"fecha": string,"id"?: string,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "alumno_id"?: string,"created_at"?: string,"fecha"?: string,"id"?: string,"reserva_id"?: string,"rounds"?: number,"sensacion"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sparring_box_alumno_id_fkey"
+      columns: ["alumno_id"]
+isOneToOne: false
+      referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sparring_box_reserva_id_fkey"
+      columns: ["reserva_id"]
+isOneToOne: true
+      referencedRelation: "reservas"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sustituciones_ejercicios": {
                   Row: {
                     "created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_original_id": string,"ejercicio_sustituto_id": string,"id": string,"motivo": string | null,"plan_id": string,"reporte_dolor_id": string | null,"responsable_id": string | null
@@ -1122,6 +1168,9 @@ isOneToOne: false
               "aviso": string,"requiere_confirmacion": boolean,"reserva_id": string,"sobrecupo": boolean,"tipo_aviso": string
             }[]
                            },
+"aplicar_precios_vigentes":
+{ Args: { "p_fecha"?: string }; Returns: Json
+                           },
 "asignar_clase_fija":
 { Args: { "p_alumno_id"?: string,"p_horario_id": string }; Returns: string
                            },
@@ -1185,6 +1234,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"cancelar_precio_programado":
+{ Args: { "p_precio_id": string }; Returns: undefined
+                           },
 "cancelar_reserva":
 { Args: { "p_reserva_id": string }; Returns: {
               "alumno_id": string,
@@ -1339,6 +1391,9 @@ isOneToOne: false
 "historial_sesiones_alumno":
 { Args: { "p_antes_fecha"?: string,"p_antes_id"?: string,"p_limite"?: number }; Returns: Json
                            },
+"impacto_precio_plan":
+{ Args: { "p_desde": string,"p_plan_id": string,"p_precio": number }; Returns: Json
+                           },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -1383,7 +1438,7 @@ isOneToOne: false
 { Args: { "p_texto": string }; Returns: string
                            },
 "obtener_agenda_rango":
-{ Args: { "p_desde": string,"p_hasta": string }; Returns: Json
+{ Args: { "p_desde": string,"p_detalle"?: boolean,"p_hasta": string }; Returns: Json
                            },
 "obtener_alumnos_estancados":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -1530,7 +1585,7 @@ isOneToOne: false
 { Args: { "p_dia_id"?: string,"p_ejercicio_en_rutina_id"?: string,"p_ejercicio_id": string,"p_eva": number,"p_id": string,"p_momento"?: string,"p_notas"?: string,"p_numero_serie"?: number,"p_sesion_id": string,"p_sintomas"?: (string)[],"p_zona": string }; Returns: string
                            },
 "registrar_pago":
-{ Args: { "p_cobro_id": string,"p_metodo": string,"p_monto": number,"p_nota": string }; Returns: {
+{ Args: { "p_cobro_id": string,"p_fecha_pago"?: string,"p_metodo": string,"p_monto": number,"p_nota": string }; Returns: {
               "alumno_id": string,
 "concepto": string | null,
 "contratacion_id": string,

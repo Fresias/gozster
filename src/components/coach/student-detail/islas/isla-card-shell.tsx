@@ -1,6 +1,7 @@
 import * as React from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { ChevronDown, GripVertical, Maximize2, Minus, Plus } from "@/components/ui/icons";
+import { formatearPorcentaje } from "@/lib/formato";
 
 export interface IslaCardShellProps {
   id: string;
@@ -8,6 +9,8 @@ export interface IslaCardShellProps {
   meta?: React.ReactNode;
   icon?: React.ReactNode;
   badge?: React.ReactNode;
+  /** Control a la derecha del título (pestañas). Con él, la insignia queda junto al título. */
+  accion?: React.ReactNode;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isCanvasMode?: boolean;
@@ -42,6 +45,7 @@ export function IslaCardShell({
   meta,
   icon: _icon,
   badge,
+  accion,
   isCollapsed,
   onToggleCollapse,
   isCanvasMode = false,
@@ -110,15 +114,15 @@ export function IslaCardShell({
       )}
 
       {/* Cabezal de la isla */}
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+      <div className={`s-isla-cab ${accion ? "s-isla-cab--accion" : ""}`}>
         <div className="flex min-w-0 items-center gap-2">
           {isCanvasMode && (
             <IconButton
               variant="ghost"
               size="sm"
-              aria-label={`Arrastrar isla ${title}`}
+              aria-label={`Arrastrar panel ${title}`}
               data-testid={`drag-handle-${id}`}
-              title="Arrastrar isla o usar flechas del teclado para reordenar"
+              title="Arrastrá el panel o usá las flechas del teclado para reordenarlo"
               onKeyDown={handleHandleKeyDown}
               className="shrink-0"
             >
@@ -126,15 +130,34 @@ export function IslaCardShell({
             </IconButton>
           )}
 
-          <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+          <div className="s-isla-cab__tit flex min-w-0 flex-wrap items-baseline gap-2">
             <h2 className="s-t-bs truncate text-foreground">{title}</h2>
-            {meta && <span className="s-t-sec shrink-0 tabular-nums text-subtle-foreground">{meta}</span>}
-            {badge && <div className="shrink-0 self-center">{badge}</div>}
+            {meta && <span className="s-t-sec min-w-0 tabular-nums text-subtle-foreground" title={typeof meta === "string" ? meta : undefined}>{meta}</span>}
+            {badge && accion && <div className="shrink-0 self-center">{badge}</div>}
           </div>
+
+          <IconButton
+            variant="ghost"
+            size="sm"
+            onClick={onToggleCollapse}
+            aria-label={isCollapsed ? `Expandir panel ${title}` : `Colapsar panel ${title}`}
+            aria-expanded={!isCollapsed}
+            data-testid={`collapse-btn-${id}`}
+            data-discreto={!isCollapsed && !isCanvasMode}
+            title={isCollapsed ? "Expandir panel" : "Colapsar panel"}
+            className="s-isla-plegar shrink-0"
+          >
+            <ChevronDown
+              className={`s-ic s-ic-16 ${isCollapsed ? "" : "rotate-180"}`}
+              aria-hidden="true"
+            />
+          </IconButton>
         </div>
 
-        {/* Acciones del cabezal: ancho en Personalizar + colapso */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* A la derecha: insignia o pestañas, y el ancho en Personalizar */}
+        <div className="flex min-w-0 max-w-full items-center gap-2 empty:hidden">
+          {!accion && badge}
+          {!isCollapsed && accion}
           {isCanvasMode && isSharedRow && onResizeWidth && (
             <div className="s-grupo-btn items-center gap-1 border border-input px-1">
               <IconButton
@@ -148,7 +171,7 @@ export function IslaCardShell({
               >
                 <Minus className="s-ic s-ic-16" aria-hidden="true" />
               </IconButton>
-              <span className="s-t-num select-none px-1 text-foreground">{currentWidth ?? 50}%</span>
+              <span className="s-t-num select-none px-1 text-foreground">{formatearPorcentaje(currentWidth ?? 50, 0)}</span>
               <IconButton
                 variant="ghost"
                 size="sm"
@@ -166,38 +189,23 @@ export function IslaCardShell({
                   size="sm"
                   onClick={onSeparateRow}
                   data-testid={`separate-row-${id}`}
-                  aria-label="Expandir a fila propia completa (100%)"
-                  title="Expandir a fila propia completa (100%)"
+                  aria-label="Expandir a todo el ancho"
+                  title="Expandir a todo el ancho"
                 >
                   <Maximize2 className="s-ic s-ic-16" aria-hidden="true" />
                 </IconButton>
               )}
             </div>
           )}
-
-          <IconButton
-            variant="ghost"
-            size="sm"
-            onClick={onToggleCollapse}
-            aria-label={isCollapsed ? `Expandir isla ${title}` : `Colapsar isla ${title}`}
-            aria-expanded={!isCollapsed}
-            data-testid={`collapse-btn-${id}`}
-            title={isCollapsed ? "Expandir isla" : "Colapsar isla"}
-          >
-            <ChevronDown
-              className={`s-ic s-ic-20 ${isCollapsed ? "" : "rotate-180"}`}
-              aria-hidden="true"
-            />
-          </IconButton>
         </div>
       </div>
 
       {/* Resumen compacto cuando está colapsada (sin desmontar estado) */}
       <div
-        className={`s-t-sec bg-muted px-4 py-2 text-muted-foreground ${isCollapsed ? "block" : "hidden"}`}
+        className={`s-t-sec px-5 pb-4 text-muted-foreground ${isCollapsed ? "block" : "hidden"}`}
         data-testid={`isla-collapsed-summary-${id}`}
       >
-        {compactSummary || <span>Isla colapsada — hacé clic para ver detalles.</span>}
+        {compactSummary || <span>Panel colapsado. Hacé clic para ver los detalles.</span>}
       </div>
 
       {/* Cuerpo principal: queda montado al plegar */}

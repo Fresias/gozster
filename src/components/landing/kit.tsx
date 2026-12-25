@@ -257,7 +257,7 @@ export function LandingHeader({
   accion: React.ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-background/90 backdrop-blur-md">
+    <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-background/90 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
       <div className={`${CONTAINER} flex h-landing-header items-center justify-between gap-2 sm:gap-3`}>
         <div className="flex items-center gap-3 sm:gap-5">
           <Link href="/" className={`-m-2 flex items-center gap-2.5 rounded-lg p-2 ${FOCUS_RING}`} aria-label="Inicio GOZSter">

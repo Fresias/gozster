@@ -46,6 +46,7 @@ import { useClasesStore, type ReservaAgenda } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { Clase, Perfil } from "@/types/database.types";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
 
 // GOZS-1254: la app del alumno filtra `clases` por rango de `inicio` antes de ordenar.
 const conRango = (q: any) => Object.assign(q, { gte: () => q, lt: () => q });
@@ -66,12 +67,12 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
   });
 
   describe("1. Edición unificada con botón Listo, cierre de diálogo + Sheet y persistencia Supabase", () => {
-    it("DialogContent asegura scroll propio (s-dialogo--libre) y ClassAgenda expone botón 'Listo · Guardar cambios' y cierra modal + Sheet", () => {
+    it("DialogContent asegura scroll propio (s-dialogo--libre) y ClassAgenda expone botón 'Guardar cambios' y cierra modal + Sheet", () => {
       const dialogSrc = readSource("../components/ui/dialog.tsx");
-      const agendaSrc = readSource("../components/coach/class-agenda.tsx");
+      const agendaSrc = fuenteAgenda();
 
       expect(dialogSrc).toContain("s-dialogo--libre");
-      expect(agendaSrc).toContain("Listo · Guardar cambios");
+      expect(agendaSrc).toContain("Guardar cambios");
       expect(agendaSrc).toContain("setEditDialogAbierto(false)");
       expect(agendaSrc).toContain("setSheetDetalleAbierto(false)");
 
@@ -87,7 +88,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
 
       expect(html).toContain('data-testid="edit-class-dialog"');
       expect(html).toContain('data-testid="edit-class-submit"');
-      expect(html).toContain("Listo · Guardar cambios");
+      expect(html).toContain("Guardar cambios");
       // Studio v3 (L06): «Editar clase» usa el diálogo por secciones; el cuerpo (s-dialogo__cuerpo) tiene scroll propio.
       expect(html).toContain("s-dialogo__cuerpo");
     });
@@ -269,7 +270,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       expect(estado.aviso).toContain("reactivada");
     });
 
-    it("cancelarClase con 0 inscriptos invoca eliminar_clase_vacia y con >=1 inscripto invoca cancelar_clase_con_aviso", async () => {
+    it("cancelarClase invoca cancelar_clase_con_aviso con o sin inscriptos (GOZS-1703: la clase vacía queda cancelada, no se elimina)", async () => {
       const coachId = "11111111-1111-4111-8111-111111111111";
       const vaciaId = "22222222-2222-4222-8222-222222222221";
       const conGenteId = "22222222-2222-4222-8222-222222222222";
@@ -322,8 +323,13 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
 
       const okVacia = await useClasesStore.getState().cancelarClase(vaciaId, "");
       expect(okVacia).toBe(true);
-      expect(rpcSpy).toHaveBeenCalledWith("eliminar_clase_vacia", { p_clase_id: vaciaId });
-      expect(useClasesStore.getState().clases.some((c) => c.id === vaciaId)).toBe(false);
+      expect(rpcSpy).toHaveBeenCalledWith("cancelar_clase_con_aviso", {
+        p_clase_id: vaciaId,
+        p_motivo: null,
+        p_pushear_inicio: true,
+      });
+      expect(rpcSpy).not.toHaveBeenCalledWith("eliminar_clase_vacia", expect.anything());
+      expect(useClasesStore.getState().clases.find((c) => c.id === vaciaId)?.estado).toBe("CANCELADA");
 
       const okCon = await useClasesStore.getState().cancelarClase(conGenteId, "Feriado");
       expect(okCon).toBe(true);
@@ -345,7 +351,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       expect(html).toContain("No se repite (única)");
       expect(html).toContain("Semanalmente");
       expect(html).toContain('data-testid="agenda-offline-banner"');
-      expect(html).toContain("Estás sin señal");
+      expect(html).toContain("Sin conexión. Podés ver la agenda guardada");
     });
 
     it("crearClasesRecurrentes invoca RPC crear_clases_agenda en Supabase y rechaza con MENSAJE_SIN_SENAL si !isOnline", async () => {
@@ -542,7 +548,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
         if (table === "reservas") {
           return {
             select: () => ({
-              eq: async () => ({ data: [], error: null }),
+              eq: () => ({ gte: async () => ({ data: [], error: null }) }),
             }),
           } as any;
         }

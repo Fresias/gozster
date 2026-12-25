@@ -35,12 +35,7 @@ async function documentoDe(request: APIRequestContext, c: Coach): Promise<string
   return res.text();
 }
 
-/**
- * Emails permitidos en el armazón compartido. `coach@gozster.ar` es el texto fijo del menú de cuenta mientras
- * no hay sesión hidratada (`studio-shell.tsx`: `userEmail || "coach@gozster.ar"`): el mismo para todos, no
- * una fuga. Cualquier otro email en el armazón sí lo es.
- */
-const EMAILS_PERMITIDOS_EN_ARMAZON: ReadonlySet<string> = new Set(["coach@gozster.ar"]);
+/** Ningún email en el armazón compartido: hasta que hay sesión hidratada, el menú de cuenta no muestra correo. */
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/g;
 
 function prefijoComun(a: string, b: string): string {
@@ -65,7 +60,7 @@ test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", ()
       for (const dato of [ALFA.nombre, ALFA.email, ALFA.id, BETA.nombre, BETA.email, BETA.id]) {
         expect(doc, dato).not.toContain(dato);
       }
-      expect([...new Set(doc.match(EMAIL) ?? [])].filter((e) => !EMAILS_PERMITIDOS_EN_ARMAZON.has(e))).toEqual([]);
+      expect([...new Set(doc.match(EMAIL) ?? [])]).toEqual([]);
     }
   });
 
@@ -80,6 +75,25 @@ test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", ()
       await expect(page.locator("main h1").first()).toBeVisible();
       expect(errores, ruta).toEqual([]);
     }
+  });
+
+  // El servidor ya mandó el esqueleto de Ranking con su título: al hidratar no puede volver a una pantalla vacía.
+  test("Ranking: el título no desaparece entre el HTML y los datos", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await page.addInitScript(() => {
+      const w = window as unknown as { __titulo: string[] };
+      w.__titulo = [];
+      const mirar = () => {
+        const hay = [...document.querySelectorAll<HTMLElement>("main h1")].some((h) => h.offsetParent !== null);
+        const paso = hay ? "título" : "vacío";
+        if (w.__titulo.at(-1) !== paso) w.__titulo.push(paso);
+        requestAnimationFrame(mirar);
+      };
+      requestAnimationFrame(mirar);
+    });
+    await abrirStudio(page, "/studio/ranking-funcional");
+    const pasos = await page.evaluate(() => (window as unknown as { __titulo: string[] }).__titulo);
+    expect(pasos.slice(pasos.indexOf("título"))).toEqual(["título"]);
   });
 
   // cacheComponents conserva la sección anterior con <Activity>: un menú abierto al salir no tiene que

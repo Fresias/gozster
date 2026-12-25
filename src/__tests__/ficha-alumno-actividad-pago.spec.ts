@@ -1,7 +1,6 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 import {
   derivarActividadFrecuencia,
   derivarEstadoPagoAlumno,
@@ -187,7 +186,7 @@ describe("FE Studio: Ficha del alumno con actividad, frecuencia, estado de pago 
       expect(estadoTomas.pago).toBe(false);
       expect(estadoTomas.etiquetaPrincipal).toBe("No pagó");
       expect(estadoTomas.estado).toBe("VENCIDO");
-      expect(estadoTomas.etiquetaDetalle).toBe("Vencido");
+      expect(estadoTomas.etiquetaDetalle).toBe("Vencida");
     });
 
     it("reconoce pago inmediato cuando se registra en la sesión", () => {
@@ -224,11 +223,7 @@ describe("FE Studio: Ficha del alumno con actividad, frecuencia, estado de pago 
   });
 
   describe("4. Criterios de Aceptación Gherkin en Ficha del Alumno (StudentDetail)", () => {
-    const studentDetailPath = path.resolve(
-      __dirname,
-      "../components/coach/student-detail.tsx",
-    );
-    const code = fs.readFileSync(studentDetailPath, "utf-8");
+    const code = fuenteFicha();
 
     it("GIVEN la ficha de un alumno WHEN se abre THEN se ven actividades/frecuencia, estado de pago, monto de la sub y un botón para registrar el pago", () => {
       // Elementos visibles al abrir la ficha del alumno:
@@ -241,10 +236,12 @@ describe("FE Studio: Ficha del alumno con actividad, frecuencia, estado de pago 
 
     it("provee diálogo accesible para registrar el pago con monto, medio (Transferencia/Efectivo) y confirmación", () => {
       expect(code).toContain('data-testid="dialog-registrar-pago"');
-      expect(code).toContain('data-testid="input-monto-pago"');
-      expect(code).toContain('data-testid="btn-medio-transferencia"');
-      expect(code).toContain('data-testid="btn-medio-efectivo"');
-      expect(code).toContain('data-testid="btn-confirmar-pago"');
+      // Etapa 4: el formulario es `RegistrarPagoHoja`, el mismo de Cobros; la ficha le pasa sus data-testid.
+      expect(code).toContain("<RegistrarPagoHoja");
+      expect(code).toContain('monto: "input-monto-pago"');
+      expect(code).toContain('transferencia: "btn-medio-transferencia"');
+      expect(code).toContain('efectivo: "btn-medio-efectivo"');
+      expect(code).toContain('confirmar: "btn-confirmar-pago"');
     });
 
     it("al registrar el pago desde la ficha, actualiza el estado a 'Pagó' en useCobrosStore", async () => {

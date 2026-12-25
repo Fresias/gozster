@@ -126,6 +126,7 @@ import {
 } from "@/lib/catalogo-ejercicios-cache";
 import { StudioLocalFirstProvider } from "@/components/coach/studio-local-first-provider";
 import { ConDatosStudio, useDatosStudio, useDatosStudioSinSuspender } from "@/components/coach/studio-datos";
+import { rangoPeriodo } from "@/lib/kpis-negocio";
 import { resetearHidratacionStudio } from "@/lib/studio-hidratacion";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import {
@@ -137,6 +138,7 @@ import {
 import { RielVidrio } from "@/components/coach/glass/vidrio/armazon";
 import type { StudioRailDestino } from "@/components/coach/glass/tipos";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { editarPlanOptimista, editarSerieEnRutina } from "@/store/acciones-rutina-studio";
 import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { DataTable } from "@/components/ui/data-table";
 import type { Ejercicio, EjercicioEnRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
@@ -340,6 +342,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
               clases_hoy: null,
               estancados: null,
               kpis_mes: null,
+              kpis_rango: rangoPeriodo("mes"),
             },
           },
         },
@@ -529,7 +532,10 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       cobroId: COBRO_ID,
       monto: 50000,
       medioPago: "TRANSFERENCIA",
+      fechaPago: "2026-01-15",
     });
+    // La fecha elegida llega a la base, no solo a la pantalla.
+    expect(mocks.rpcsInvocadas.filter((r) => r.nombre === "registrar_pago").at(-1)?.args).toMatchObject({ p_fecha_pago: "2026-01-15" });
     await vi.waitFor(async () => {
       const snap = await leerSnapshotStudio(COACH_ID);
       expect((snap?.directorio_p1.filas[0] as { cuota?: string })?.cuota).toBe("AL_DIA");
@@ -609,7 +615,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       }),
     }));
 
-    const promesaSerie = useCoachStudioStore.getState().editarSerieEnRutina(SERIE_ID, { series: 5, repeticiones: "6-8" });
+    const promesaSerie = editarSerieEnRutina(SERIE_ID, { series: 5, repeticiones: "6-8" });
     expect(useCoachStudioStore.getState().ejerciciosEnRutina[0]?.series).toBe(5);
     resolverSerie({ data: null, error: { message: "connection reset" } });
     const resSerie = await promesaSerie;
@@ -625,7 +631,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
         }),
       }),
     }));
-    const resPlan = await useCoachStudioStore.getState().editarPlanOptimista(PLAN_ID, { nombre: "Plan Hipertrofia" });
+    const resPlan = await editarPlanOptimista(PLAN_ID, { nombre: "Plan Hipertrofia" });
     expect(resPlan.ok).toBe(true);
     await vi.waitFor(async () => {
       const snap = await leerSnapshotStudio(COACH_ID);

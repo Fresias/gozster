@@ -1,4 +1,6 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { describe, expect, it } from "vitest";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -7,13 +9,9 @@ import {
 } from "@/lib/strength-metrics";
 
 describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonomía Táctil (Issue #43 / GOZS-27)", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
   const criticalAlertsPath = path.resolve(
     __dirname,
-    "../components/coach/critical-alerts-inbox.tsx"
+    "../components/coach/para-revisar-hoy.tsx"
   );
   const retentionCardsPath = path.resolve(
     __dirname,
@@ -27,12 +25,8 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     __dirname,
     "../components/coach/whatsapp-template-modal.tsx"
   );
-  const studioShellPath = path.resolve(
-    __dirname,
-    "../components/coach/studio-shell.tsx"
-  );
 
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
+  const viewContent = fuenteInicio();
   const alertsContent = fs.readFileSync(criticalAlertsPath, "utf-8");
   const alertsDataContent = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/critical-alerts-data.ts"),
@@ -41,7 +35,9 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   const retentionContent = fs.readFileSync(retentionCardsPath, "utf-8");
   const quickSwapContent = fs.readFileSync(quickSwapModalPath, "utf-8");
   const whatsappContent = fs.readFileSync(whatsappModalPath, "utf-8");
-  const shellContent = fs.readFileSync(studioShellPath, "utf-8");
+  // Los destinos de la navegación viven en el registro de secciones, no en el armazón.
+  const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
+  const shellContent = fuentePantalla("studio-shell.tsx");
 
   // ==========================================================================
   // 1. PODA RADICAL DE BLOATWARE (FILOSOFÍAS KARPATHY & PONYTAIL)
@@ -56,8 +52,8 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
       // No debe existir el botón grande de constructor en la cabecera principal junto al título
       expect(viewContent).toContain('data-testid="open-routine-builder-btn"');
       // Debe existir en la barra de herramientas y en el menú lateral
-      expect(shellContent).toContain('data-testid="sidebar-routine-builder-btn"');
-      expect(shellContent).toContain('aria-label="Rutinas"');
+      expect(secciones).toContain('testId: "sidebar-routine-builder-btn"');
+      expect(secciones).toContain('rotulo: "Rutinas"');
     });
 
     it("elimina de la tabla matriz las columnas pesadas: Vol. Semanal, 1RM Banca y 1RM Sentadilla", () => {
@@ -88,8 +84,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
 
     it("comunica el estado de Cuota con palabra + color (StatusBadge), no con un punto aislado (00-PM §6)", () => {
-      expect(viewContent).toContain("cuotaDotColor");
-      expect(viewContent).toContain('{isAlDia ? "Al día" : venceProntoTexto ?? "Vencida"}');
+      expect(viewContent).toContain("<CuotaBadge\n              estado={estadoVisible}");
       expect(viewContent).toContain("role=\"status\"");
       // No debe contener badges textuales en la columna Cuota
       expect(viewContent).not.toMatch(/<td[^>]*>\s*<span[^>]*>Al Día<\/span>\s*<\/td>/);
@@ -103,8 +98,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
 
     it("implementa Vigencia de Rutina como micro-barra o pill sin nombre de archivo visible", () => {
       expect(viewContent).toContain("Vigencia Rutina");
-      expect(viewContent).toContain("rutinaPillColor");
-      expect(viewContent).toContain("h-2.5 w-10 rounded-full");
+      expect(viewContent).toContain("getRutinaVigenciaInfo(planConFechas)");
       // No debe renderizar el nombre de la rutina o 'SIN PLAN ASIGNADO' como texto plano en esa celda
       expect(viewContent).not.toContain("{planActivo.nombre}");
       expect(viewContent).not.toContain("SIN PLAN ASIGNADO");
@@ -126,25 +120,13 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   });
 
   // ==========================================================================
-  // 3. BANDEJA DE ALERTAS CRÍTICAS COMPACTA (EXCLUSIVA DOLOR ARTICULAR)
+  // 3. ALERTAS DE «PARA REVISAR HOY» (EXCLUSIVA DOLOR ARTICULAR)
   // ==========================================================================
-  describe("3. Bandeja de Alertas Críticas Compacta", () => {
+  describe("3. Alertas de dolor en «Para revisar hoy»", () => {
     it("filtra estrictamente alertas de dolor articular (DOLOR)", () => {
       expect(alertsContent).toContain('type === "DOLOR"');
       expect(alertsDataContent).toContain('.eq("pain_reported", true)');
       expect(alertsContent).not.toContain("VIDEO_FORM_CHECK");
-    });
-
-    it("posee un layout compacto de alta densidad con ancho contenido sin espacios vacíos muertos", () => {
-      expect(alertsContent).toContain("xl:absolute xl:inset-x-0 xl:top-0 xl:max-h-full flex flex-col");
-      expect(alertsContent).toContain("onQuickSwap");
-    });
-
-    it("arranca colapsada, con título corto y header como botón accesible sin pulso", () => {
-      expect(alertsContent).toContain("React.useState(false)");
-      expect(alertsContent).toContain("Bandeja de alertas críticas");
-      expect(alertsContent).toContain("aria-expanded={isExpanded}");
-      expect(alertsContent).toContain("w-full min-h-12 flex items-center justify-between");
     });
 
     it("no ofrece el selector Cuadro INDEC / Tarjetas: la tabla es la única vista", () => {
@@ -159,7 +141,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   // ==========================================================================
   describe("4. Acciones Táctiles 'Fat-Finger Friendly' y Templates Argentinos", () => {
     it("usa el botón de ícono ⋯ del diseño (size-target) dentro de filas de 56 px y separación de 8 px", () => {
-      expect(viewContent).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
+      expect(viewContent).toMatch(/<StudioMenuTrigger\s+claseClasica="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');
       expect(viewContent).toContain("gap-2"); // 8px de separación
     });
@@ -208,9 +190,9 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
 
     it("integra WhatsAppTemplateModal con botones táctiles ≥ 48px y soporte para los 3 templates", () => {
-      expect(whatsappContent).toContain("Templates WhatsApp (Coach Argentino)");
+      expect(whatsappContent).toContain("Mensajes de WhatsApp");
       // Studio v3 (L10, S2): el alto táctil (48 px con dedo) lo da el componente, no un literal.
-      expect(whatsappContent).toMatch(/<Button[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
+      expect(whatsappContent).toMatch(/<StudioButton\s+plano[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
       expect(whatsappContent).toContain("<IconButton");
       expect(whatsappContent).toContain("btn-send-whatsapp-cuota");
       expect(whatsappContent).toContain("btn-send-whatsapp-inactividad");
@@ -223,7 +205,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   // ==========================================================================
   describe("5. Modal de Quick Swap (Sustituir Ejercicio)", () => {
     it("provee alternativas pre-filtradas biomecánicamente seguras ante dolor articular", () => {
-      expect(quickSwapContent).toContain("Sustituir Ejercicio por Molestia Articular");
+      expect(quickSwapContent).toContain("Sustituir ejercicio por molestia articular");
       expect(quickSwapContent).toContain("Prensa de Piernas a 45°");
       expect(quickSwapContent).toContain("Hip Thrust con Barra");
       expect(quickSwapContent).toContain("Press con Mancuernas en Banco Plano (Agarre Neutro)");

@@ -7,6 +7,7 @@ import {
   respuestaErrorRpc, sembrar, siguienteTimestamp, tipear, verificarBd, type Db, type Dia,
 } from "./helpers/qa-constructor";
 import type { PlanEntrenamiento } from "@/types/database.types";
+import { pestana } from "./helpers/vidrio";
 
 // GOZS-306 / GOZS-1240 (QA constructor 4/5): ciclo de vida completo de una rutina entre el constructor,
 // la biblioteca y la Athlete App, con fixtures sintéticos propios y contrato RPC 20261202200000:
@@ -181,7 +182,7 @@ const irABiblioteca = async (page: Page) => {
   await esperarSeccionRevelada(page);
   await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
 };
-const tab = (page: Page, nombre: RegExp) => page.getByRole("tab", { name: nombre });
+const tab = (page: Page, nombre: RegExp) => pestana(page, nombre);
 const items = (page: Page) => page.getByTestId("rutina-item");
 const nombrePlan = (page: Page) => builder(page).locator("label:has-text('Nombre de la Rutina') + input");
 
@@ -271,7 +272,7 @@ test.describe("GOZS-306: QA humano — guardar, versionar, plantillas, clonar y 
     await prepararSesion(page);
     await publicar(page, db);
     await irABiblioteca(page);
-    await tab(page, /Plantillas/).click();
+    await tab(page, /^Mis plantillas/i).click();
     await expect(items(page)).toHaveCount(1);
 
     const clonar = async () => {
@@ -284,7 +285,7 @@ test.describe("GOZS-306: QA humano — guardar, versionar, plantillas, clonar y 
       await expect(m).toBeHidden();
       await page.reload();
       await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
-      await tab(page, /Plantillas/).click();
+      await tab(page, /^Mis plantillas/i).click();
     };
     await clonar();
     await clonar();
@@ -326,7 +327,7 @@ test.describe("GOZS-306: QA humano — guardar, versionar, plantillas, clonar y 
 
     const asignarAAlumna = async () => {
       await irABiblioteca(page);
-      await tab(page, /Plantillas/).click();
+      await tab(page, /^Mis plantillas/i).click();
       await items(page).first().getByRole("button", { name: "Asignar a alumno" }).click();
       await page.locator("#rutinas-alumno").selectOption({ label: ALUMNA_NOMBRE });
       await page.getByRole("button", { name: "Asignar", exact: true }).click();

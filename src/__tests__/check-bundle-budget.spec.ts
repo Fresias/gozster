@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", () => {
-  it("pasa cuando el shell HTML y analyze.data existen y están bajo el techo de 850 KB (T07)", () => {
+  it("pasa cuando el shell HTML y analyze.data existen y están bajo el techo de 851 KB (T07, GOZS-1699)", () => {
     const dir = crearNextFixture({
       scripts: ["static/chunks/a.js", "static/chunks/b.js", "static/chunks/a.js"],
       tamanoPorChunkBytes: 400 * 1024,
@@ -119,18 +119,18 @@ describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", 
     expect(() => ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true })).toThrow(/analyze\.data/i);
   });
 
-  it("ESCENARIO TRAMPA 5: falla si la suma de chunks excede el techo de 850 KB", () => {
+  it("ESCENARIO TRAMPA 5: falla si la suma de chunks excede el techo de 851 KB", () => {
     const dir = crearNextFixture({ scripts: ["static/chunks/gordo.js"], tamanoPorChunkBytes: 1500 * 1024 });
     const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
     expect(res.ok).toBe(false);
     expect(res.errores[0]).toMatch(/excede presupuesto/i);
   });
 
-  it("GOZS-1545: 860 KB de JS inicial ya no entran (techo T07 de 850 KB, antes 1300)", () => {
+  it("GOZS-1545: 860 KB de JS inicial ya no entran (techo T07 de 851 KB desde GOZS-1699, antes 1300)", () => {
     const dir = crearNextFixture({ scripts: ["static/chunks/c.js"], tamanoPorChunkBytes: 860 * 1024 });
     const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
     expect(res.ok).toBe(false);
-    expect(res.errores[0]).toMatch(/860 KB excede presupuesto de 850 KB/);
+    expect(res.errores[0]).toMatch(/860 KB excede presupuesto de 851 KB/);
   });
 
   it("GOZS-1545: los <script noModule> (polyfills legacy) no cuentan, pero se informan aparte", () => {

@@ -135,7 +135,7 @@ describe("GOZS-1494 · Alta: sin días fijos y rutinas online", () => {
       { actividad: "RUTINAS", veces_por_semana: null, pase_libre: false },
     ]);
     expect(texto).toContain("• Funcional: 2x por semana · 8 clases por mes, sin días fijos");
-    expect(texto).toContain("• Rutinas online: Precio fijo mensual");
+    expect(texto).toContain("• Rutina online: Precio fijo mensual");
     expect(texto).not.toContain("nullx");
   });
 });
@@ -215,7 +215,7 @@ describe("GOZS-1494 · Ficha: clases del ciclo", () => {
   it("GIVEN 2x sin días fijos con 3 asistencias THEN la ficha muestra 5 clases restantes de 8, sin aviso", async () => {
     const r = await panel([fila({})]);
     expect(r.getByTestId("cupo-restantes-FUNCIONAL").textContent).toBe("5 clases restantes de 8");
-    expect(r.container.textContent).toContain("3 asistencias · Ciclo 24/11 al 24/12");
+    expect(r.container.textContent).toContain("3 asistencias · Ciclo del 24 nov al 24 dic 2026");
     expect(r.queryByTestId("cupo-agotado-FUNCIONAL")).toBeNull();
   });
 

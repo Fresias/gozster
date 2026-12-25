@@ -37,6 +37,10 @@ import {
   X,
 } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
+import { ChatMensajesPredeterminados } from "@/components/coach/chat-mensajes-predeterminados";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
+import { iniciales } from "@/lib/formato";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface ChatFabProps {
   alumno: Perfil | null;
@@ -237,7 +241,7 @@ export function ChatFab({
         const lastTime = lastMsg ? new Date(lastMsg.created_at).getTime() : 0;
         const fallbackAlumno: Perfil = {
           id,
-          nombre_completo: conv.alumno_nombre || "Atleta",
+          nombre_completo: conv.alumno_nombre || "Alumno",
           rol: "ALUMNO",
           estado_membresia: "ACTIVA",
           email: `${id.slice(0, 8)}@gym.test`,
@@ -301,20 +305,25 @@ export function ChatFab({
     useChatStore.getState().setAlumnoConversacionId(null);
   };
 
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!message.trim() || !currentAlumnoId) return;
+  const enviarTexto = (texto: string) => {
+    const contenido = texto.trim();
+    if (!contenido || !currentAlumnoId) return false;
 
     sendMessage({
       alumnoId: currentAlumnoId,
       remitente: activeCoachSender,
-      contenido: message.trim(),
+      contenido,
       requiereLecturaInicio: pushOnHome,
     });
 
-    onSendMessage?.(message.trim());
-    setMessage("");
+    onSendMessage?.(contenido);
     setPushOnHome(false);
+    return true;
+  };
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (enviarTexto(message)) setMessage("");
   };
 
   const handleTransferir = async () => {
@@ -326,7 +335,7 @@ export function ChatFab({
     const targetCoach = transferCoachOptions.find(
       (c) => c.id === transferTargetCoachId,
     );
-    const targetNombre = targetCoach?.nombre || "Coach Asignado";
+    const targetNombre = targetCoach?.nombre || "Profesor asignado";
 
     try {
       const res = await transferirConversacion({
@@ -347,7 +356,7 @@ export function ChatFab({
         }, 1800);
       }
     } catch (err: any) {
-      setTransferErrorMsg(err?.message || "Error al transferir");
+      setTransferErrorMsg(mensajeDeError(err, "No pudimos transferir la conversación.", "coach.chat.transferir"));
     } finally {
       setIsTransferring(false);
     }
@@ -383,9 +392,9 @@ export function ChatFab({
       className="flex items-center gap-2 border-x-0 border-t-0 s-t-sec"
     >
       <span className="min-w-0 flex-1">
-        Modo Offline: los mensajes se enviarán al reconectar
+        Sin conexión: los mensajes se envían al reconectar
       </span>
-      <span className="s-t-strong">Cola activa</span>
+      <span className="s-t-strong">En espera</span>
     </Alert>
   ) : null;
 
@@ -425,7 +434,7 @@ export function ChatFab({
                     data-testid="chat-inbox-title"
                     className="s-t-title flex flex-wrap items-center gap-2 text-foreground"
                   >
-                    <span>Inbox de Chats</span>
+                    <span>Mensajes</span>
                     {unreadTotal > 0 && (
                       <Badge
                         variant="destructive"
@@ -448,7 +457,7 @@ export function ChatFab({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onClear={() => setSearchQuery("")}
-                placeholder="Buscar conversación..."
+                placeholder="Buscar conversación…"
                 aria-label="Buscar conversación"
                 data-testid="chat-inbox-search"
               />
@@ -506,9 +515,7 @@ export function ChatFab({
                     onClick={() => handleSelectConversation(a)}
                     data-testid={`chat-inbox-item-${a.id}`}
                     leading={
-                      <Avatar size="md" aria-hidden="true">
-                        <AvatarFallback>{a.nombre_completo.slice(0, 2).toUpperCase()}</AvatarFallback>
-                      </Avatar>
+                      <PersonaAvatar nombre={a.nombre_completo} />
                     }
                     title={<span className="block truncate">{a.nombre_completo}</span>}
                     detail={
@@ -583,7 +590,7 @@ export function ChatFab({
                   >
                     <span className="truncate">Chat con {currentAlumno.nombre_completo}</span>
                     <Badge variant="neutral" className="shrink-0">
-                      Staff Compartido
+                      Equipo
                     </Badge>
                   </h2>
                   <p className="s-t-sec text-muted-foreground">
@@ -602,7 +609,7 @@ export function ChatFab({
                         Responsable:
                       </span>
                       <Badge variant="neutral" data-testid="chat-responsable-badge">
-                        {conversation?.responsable_nombre || "Coach Principal"}
+                        {conversation?.responsable_nombre || "Profesor principal"}
                       </Badge>
                       <StatusBadge variant="neutral" size="sm" data-testid="chat-estado-badge">
                         {conversation?.estado || "ABIERTA"}
@@ -635,7 +642,7 @@ export function ChatFab({
                           Queda registrado en el historial de cambios
                         </span>
                       </div>
-                      <Field label="Nuevo Responsable:" htmlFor="coach-chat-transfer-target">
+                      <Field label="Nuevo responsable" htmlFor="coach-chat-transfer-target">
                         <Select
                           id="coach-chat-transfer-target"
                           size="sm"
@@ -672,7 +679,7 @@ export function ChatFab({
                           data-testid="confirm-transfer-btn"
                         >
                           {isTransferring
-                            ? "Transfiriendo..."
+                            ? "Transfiriendo…"
                             : "Confirmar transferencia"}
                         </StudioButton>
                       </div>
@@ -747,12 +754,12 @@ export function ChatFab({
                           >
                             {msg.remitente_nombre}
                           </span>
-                          <Badge variant="neutral">Staff</Badge>
+                          <Badge variant="neutral">Equipo</Badge>
                           <span
                             className="s-t-sec text-subtle-foreground"
-                            title="Rol: Staff Coach"
+                            title="Rol: profesor"
                           >
-                            (Coach)
+                            (profesor)
                           </span>
                         </div>
 
@@ -764,7 +771,7 @@ export function ChatFab({
                             aria-label={`Avatar de ${msg.remitente_nombre}`}
                             role="img"
                           >
-                            <AvatarFallback>{msg.remitente_nombre.charAt(0)}</AvatarFallback>
+                            <AvatarFallback>{iniciales(msg.remitente_nombre)}</AvatarFallback>
                           </Avatar>
                         </div>
 
@@ -814,7 +821,7 @@ export function ChatFab({
                           <span className="s-t-sec text-muted-foreground">
                             {msg.remitente_nombre}
                           </span>
-                          <Badge variant="neutral">Atleta</Badge>
+                          <Badge variant="neutral">Alumno</Badge>
                         </div>
 
                         <div className="flex w-full items-start gap-2">
@@ -824,7 +831,7 @@ export function ChatFab({
                             aria-label={`Avatar de ${msg.remitente_nombre}`}
                             role="img"
                           >
-                            <AvatarFallback>{msg.remitente_nombre.charAt(0)}</AvatarFallback>
+                            <AvatarFallback>{iniciales(msg.remitente_nombre)}</AvatarFallback>
                           </Avatar>
                           <p className="s-burbuja s-burbuja--ajena">{msg.contenido}</p>
                         </div>
@@ -843,13 +850,15 @@ export function ChatFab({
 
             {/* Formulario de envío ergonómico con toggle de Push en inicio */}
             <form onSubmit={handleSend} className="s-chat-redacta flex-col items-stretch">
+              {/* GOZS-1706: mensajes predeterminados del entrenador, un toque los envía. */}
+              <ChatMensajesPredeterminados isLive={isLive} onEnviar={enviarTexto} />
               <div data-testid="coach-chat-push-toggle" className="s-t-sec">
                 <Checkbox
                   id="coach-chat-push-checkbox"
                   checked={pushOnHome}
                   onChange={(e) => setPushOnHome(e.target.checked)}
                   data-testid="coach-chat-push-checkbox"
-                  label="Pushear aviso al inicio"
+                  label="Avisar al abrir la app"
                 />
               </div>
               <div className="flex gap-2">

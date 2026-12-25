@@ -52,6 +52,7 @@ export const CHIPS_MOTIVOS_CAMBIO: Array<{
   { id: "MOLESTIA", label: "Molestia" },
   { id: "POCO_TIEMPO", label: "Poco tiempo" },
   { id: "EQUIPO_OCUPADO", label: "Máquina ocupada" },
+  { id: "ORDEN_ENTRENADOR", label: "Orden del entrenador" },
 ];
 import {
   Play,

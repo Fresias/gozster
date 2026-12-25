@@ -1,10 +1,10 @@
 import * as React from "react";
-import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
+import { esCobroVencido, useCobrosStore } from "@/store/use-cobros-store";
 import { claveDia } from "@/lib/hora-gimnasio";
 import { mesCortoAr } from "@/lib/fechas-ar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertCircle, ArrowRight } from "@/components/ui/icons";
-import { StudioButton, StudioKpi, useVidrio } from "@/components/coach/glass";
+import { AlertCircle, ArrowRight } from "@/components/ui/icons-iniciales";
+import { StudioButton, StudioKpi } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import {
   crearKpisNegocioVacios,
@@ -13,6 +13,7 @@ import {
   type TipoRangoPeriodo,
 } from "@/lib/kpis-negocio";
 import { MontoOculto } from "@/components/coach/monto-oculto";
+import { formatearDinero, formatearPorcentaje, iniciales } from "@/lib/formato";
 
 /** Leyenda de altas/bajas según el período elegido (GOZS-1423). */
 const LEYENDA_PERIODO: Record<TipoRangoPeriodo, string> = {
@@ -31,8 +32,10 @@ export interface BusinessKpiStripProps {
   sinEntrenarAlDia?: number;
   /** Alumnos al día según la misma fuente que la tabla (v_estado_alumno, GOZS-694). */
   alumnosAlDia?: number;
-  /** Alumnos activos sin rutina (línea de apoyo o tarjeta Sin rutina). */
+  /** Alumnos activos sin rutina. */
   sinRutina?: number;
+  /** Faltan alumnos por leer: `sinRutina` es un mínimo («3+»), no el total. */
+  sinRutinaParcial?: boolean;
   /** Cuotas en mora de las cuotas reales (GOZS-1423); si falta, se usan las del store o el RPC. */
   cuotasEnMora?: number;
   onSinEntrenarClick?: () => void;
@@ -52,6 +55,8 @@ export interface BusinessKpiStripProps {
   totalAlumnos?: number;
   /** Control explícito de visibilidad de montos */
   puedeVer?: boolean;
+  /** false: la base no informa cuotas a este usuario; ninguna cuenta de cuotas se calcula con esa falta. */
+  veCuotas?: boolean;
   /**
    * GOZS-1389: todavía no hay KPIs (primera carga de la sesión). Las cifras que dependen de `kpis` se
    * muestran como hueco en vez de un 0 que se confunda con el cero real.
@@ -59,91 +64,6 @@ export interface BusinessKpiStripProps {
   cargando?: boolean;
 }
 
-const pesos = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-const money = (n: number) => `$${pesos.format(n)}`;
-
-/**
- * Studio v3 (K5): cada tarjeta es un indicador `s-kpi`. Las clases base dejan la tarjeta legible fuera del
- * ámbito; dentro, `s-kpi` pone radio 16, relleno 16 y elevación 1.
- */
-function KpiCard({
-  "data-testid": testId,
-  label,
-  periodo,
-  valueTestId,
-  value,
-  error,
-  onClick,
-  destacado,
-  children,
-}: {
-  "data-testid": string;
-  label: string;
-  periodo: React.ReactNode;
-  valueTestId?: string;
-  value: React.ReactNode;
-  error?: boolean;
-  onClick?: () => void;
-  /** Con el vidrio prendido, el indicador de tinta de la fila (uno solo). */
-  destacado?: boolean;
-  children: React.ReactNode;
-}) {
-  const vidrio = useVidrio();
-  // P04: en error la tarjeta deja de ser control; «Reintentar» queda fuera de cualquier control.
-  const interactiva = !error && Boolean(onClick);
-  if (vidrio) {
-    return (
-      <StudioKpi
-        testId={testId}
-        label={label}
-        periodo={periodo}
-        valueTestId={valueTestId}
-        value={value}
-        onClick={interactiva ? onClick : undefined}
-        destacado={destacado && !error}
-      >
-        {children}
-      </StudioKpi>
-    );
-  }
-  return (
-    <div
-      role={interactiva ? "button" : undefined}
-      tabIndex={interactiva ? 0 : undefined}
-      onClick={interactiva ? onClick : undefined}
-      onKeyDown={
-        interactiva
-          ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick?.();
-              }
-            }
-          : undefined
-      }
-      data-testid={testId}
-      className={cn(
-        "s-kpi flex flex-col gap-1 p-4 rounded-2xl border border-border bg-card text-card-foreground text-left min-w-0 lg:p-5",
-        interactiva && "s-card--accion cursor-pointer",
-      )}
-    >
-      <div className="s-kpi__cab flex items-center justify-between gap-2">
-        <span className="s-kpi__rotulo s-t-body text-sm text-muted-foreground">{label}</span>
-        <span className="s-kpi__periodo s-t-sec text-xs text-subtle-foreground">{periodo}</span>
-      </div>
-      <div
-        data-testid={valueTestId}
-        className={cn(
-          "s-t-metric text-2xl font-semibold tabular-nums md:text-3xl",
-          error ? "text-subtle-foreground" : "text-foreground",
-        )}
-      >
-        {value}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 /** GOZS-1389: hueco de la cifra mientras no hay dato (nunca un número). */
 function CifraCargando() {
@@ -161,7 +81,7 @@ function LineaError({ onRetry }: { onRetry?: () => void }) {
     <div className="s-t-sec flex flex-wrap items-center justify-between gap-1 text-xs text-danger-soft-foreground">
       <span className="inline-flex items-center gap-1">
         <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
-        No se pudieron cargar los datos
+        No pudimos cargar los datos
       </span>
       {onRetry ? (
         <StudioButton
@@ -176,20 +96,10 @@ function LineaError({ onRetry }: { onRetry?: () => void }) {
         >
           Reintentar
         </StudioButton>
-      ) : (
-        <span className="text-foreground">Reintentar</span>
-      )}
+      ) : null}
     </div>
   );
 }
-
-const iniciales = (n: string) =>
-  n
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
 /** Franja de 4 KPIs de negocio según PDF Página 4: Cobrado, Alumnos al día, Sin rutina y Sin entrenar +7 días. */
 export function BusinessKpiStrip({
@@ -198,6 +108,7 @@ export function BusinessKpiStrip({
   sinEntrenarAlDia,
   alumnosAlDia,
   sinRutina = 0,
+  sinRutinaParcial = false,
   cuotasEnMora,
   onSinEntrenarClick,
   onAsignarClick,
@@ -209,6 +120,7 @@ export function BusinessKpiStrip({
   onRetry,
   totalAlumnos,
   puedeVer: propPuedeVer,
+  veCuotas = true,
   cargando: propCargando = false,
 }: BusinessKpiStripProps) {
   const error = propError;
@@ -221,92 +133,42 @@ export function BusinessKpiStrip({
     (propPuedeVer ?? rol?.toUpperCase() !== "ALUMNO") && (cargando || kpis.cobrado !== null);
 
   const sinEntrenarNombres = propSinEntrenarNombres;
-  const sinEntrenarTotal =
-    sinEntrenarNombres.length > 0
-      ? sinEntrenarNombres.length
-      : kpis.sin_entrenar_7d_ids?.length ?? 0;
+  // Los ids vienen todos del servidor; los nombres, solo de los alumnos ya leídos.
+  const sinEntrenarTotal = Math.max(sinEntrenarNombres.length, kpis.sin_entrenar_7d_ids?.length ?? 0);
 
   const storeCobros = useCobrosStore((s) => s.cobros);
   const storeCuotasFrescas = useCobrosStore((s) => s.cuotasFrescas);
 
-  let storePresencial = 0;
-  let storeOnline = 0;
-  let storeVencidosMonto = 0;
-
-  if (Array.isArray(storeCobros) && storeCobros.length > 0) {
-    for (const item of storeCobros) {
-      const monto = item.ultimoPago?.monto ?? item.monto;
-      const esPresencial =
-        item.actividad === "FUNCIONAL" ||
-        item.actividad === "BOXEO" ||
-        (item.servicioNombre && /funcional|boxeo|presencial/i.test(item.servicioNombre));
-
-      if (item.estado === "PAGADO") {
-        if (esPresencial) {
-          storePresencial += monto;
-        } else {
-          storeOnline += monto;
-        }
-      } else if (item.estado === "VENCIDO") {
-        storeVencidosMonto += item.monto;
-      }
-    }
-  }
-
-  const kpisAny = kpis as any;
-  const isCustomPropKpis = propKpis !== undefined;
-
-  const cobradoMonto =
-    isCustomPropKpis && typeof propKpis?.ingresos_mes === "number"
-      ? propKpis.ingresos_mes
-      : typeof kpis.cobrado === "number"
-      ? kpis.cobrado
-      : typeof kpis.ingresos_mes === "number"
-      ? kpis.ingresos_mes
-      : 0;
-
-  const ingresosPresencial =
-    typeof kpisAny.ingresos_presencial === "number"
-      ? kpisAny.ingresos_presencial
-      : !isCustomPropKpis && (storePresencial > 0 || storeOnline > 0)
-      ? storePresencial
-      : Math.round(cobradoMonto * 0.65);
-
-  const ingresosOnline =
-    typeof kpisAny.ingresos_online === "number"
-      ? kpisAny.ingresos_online
-      : !isCustomPropKpis && (storePresencial > 0 || storeOnline > 0)
-      ? storeOnline
-      : cobradoMonto - ingresosPresencial;
-
-  const totalACobrar =
-    typeof kpisAny.a_cobrar === "number"
-      ? kpisAny.a_cobrar
-      : typeof kpis.porCobrar === "number" && typeof kpis.vencido === "number"
-      ? kpis.porCobrar + kpis.vencido
-      : !isCustomPropKpis && storeVencidosMonto > 0
-      ? storeVencidosMonto
-      : typeof kpis.cobranza_faltante === "number"
-      ? kpis.cobranza_faltante
-      : 0;
-
+  const cobradoMonto = kpis.ingresos_mes ?? kpis.cobrado ?? 0;
+  const ingresosPresencial = kpis.ingresos_presencial ?? Math.round(cobradoMonto * 0.65);
+  const ingresosOnline = kpis.ingresos_online ?? cobradoMonto - ingresosPresencial;
   // GOZS-1423: misma cuenta que el sidebar, el directorio y Cobros, sobre cuotas reales de esta carga:
   // la que pasa Inicio (dataset del layout o store hidratado) o el store si ya trae cuotas del servidor.
   // El RPC queda solo como respaldo sin cuotas a la vista.
-  const cuotasRojasCant =
-    typeof cuotasEnMora === "number"
-      ? cuotasEnMora
-      : storeCuotasFrescas
-      ? contarCuotasVencidas(storeCobros, claveDia(new Date()))
-      : typeof kpisAny.cuotas_en_rojo === "number"
-      ? kpisAny.cuotas_en_rojo
-      : typeof kpis.cobranza_vencidas === "number"
-      ? kpis.cobranza_vencidas
-      : 0;
+  // Las de alumnos activos, como el monto. Sin permiso el store está vacío por RLS: vale la cuenta del RPC.
+  const hoyIso = claveDia(new Date());
+  const vencidas =
+    storeCuotasFrescas && veCuotas
+      ? storeCobros.filter((c) => c.alumnoActivo !== false && esCobroVencido(c, hoyIso))
+      : null;
+  // Nunca menos que las vencidas que se cuentan al lado.
+  const totalACobrar = Math.max(
+    kpis.a_cobrar ?? (kpis.porCobrar ?? 0) + (kpis.vencido ?? 0),
+    vencidas?.reduce((n, c) => n + c.monto, 0) ?? 0,
+  );
+  const cuotasRojasCant: number =
+    (veCuotas ? cuotasEnMora : undefined) ??
+    vencidas?.length ??
+    kpis.cobranza_vencidas ??
+    0;
+  const alumnosEnMora = veCuotas && cuotasEnMora !== undefined ? 0 : vencidas ? new Set(vencidas.map((c) => c.alumnoId)).size : kpis.alumnos_morosos;
+  const textoVencidas =
+    `${cuotasRojasCant} ${cuotasRojasCant === 1 ? "cuota vencida" : "cuotas vencidas"}` +
+    // «Para revisar hoy» cuenta personas: acá van las dos cuentas para que no parezcan distintas.
+    (alumnosEnMora ? ` de ${alumnosEnMora} ${alumnosEnMora === 1 ? "alumno" : "alumnos"}` : "");
 
   const visibles = sinEntrenarNombres.slice(0, 3);
   const extra = sinEntrenarNombres.length - visibles.length;
-  const nuevos = kpis.alumnos_activos > 0 ? (kpis.altas_mes / kpis.alumnos_activos) * 100 : 0;
   const variacion = kpis.ingresos_variacion_pct;
   const sube = variacion !== null && variacion >= 0;
 
@@ -315,8 +177,10 @@ export function BusinessKpiStrip({
   const activosCount = kpis.alumnos_activos ?? 0;
 
   const alDiaCount = alumnosAlDia ?? activosCount;
-  const displayActivos =
-    totalAlumnos && totalAlumnos > 0 ? `${alDiaCount} de ${totalAlumnos}` : `${alDiaCount}`;
+  // Sin permiso de montos la base no informa la cuota: «0 de N» al día sería falso, así que van los activos.
+  const displayActivos = !veCuotas
+    ? `${totalAlumnos || activosCount}`
+    : totalAlumnos && totalAlumnos > 0 ? `${alDiaCount} de ${totalAlumnos}` : `${alDiaCount}`;
 
   const mesBadge = periodo === "semana" ? "semana" : periodo === "trimestre" ? "trimestre" : mesCortoAr();
 
@@ -326,8 +190,8 @@ export function BusinessKpiStrip({
       className={cn("s-grilla-kpi grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4", className)}
     >
       {/* 1. Tarjeta 'Cobrado' (con por cobrar y cuotas) */}
-      <KpiCard
-        data-testid="kpi-ingresos"
+      <StudioKpi
+        testId="kpi-ingresos"
         destacado
         label="Cobrado"
         periodo={mesBadge}
@@ -337,12 +201,13 @@ export function BusinessKpiStrip({
             <CifraCargando />
           ) : (
             <span data-testid="kpi-ingresos-total">
-              {error ? "—" : !puedeVer ? <MontoOculto testId="kpi-cobrado-oculto" /> : money(cobradoMonto)}
+              {error ? "—" : !puedeVer ? <MontoOculto testId="kpi-cobrado-oculto" /> : formatearDinero(cobradoMonto)}
             </span>
           )
         }
-        error={error}
-        onClick={onIngresosClick}
+        tone={error ? "muted" : "default"}
+        // P04: en error la tarjeta deja de ser control; «Reintentar» queda fuera de cualquier control.
+        onClick={error ? undefined : onIngresosClick}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
@@ -353,12 +218,12 @@ export function BusinessKpiStrip({
             {puedeVer && (
               <div data-testid="kpi-ingresos-desagregado" className="sr-only">
                 <span data-testid="kpi-ingresos-presencial">
-                  {money(ingresosPresencial)} presencial
+                  {formatearDinero(ingresosPresencial)} presencial
                 </span>
                 <span>(funcional + boxeo)</span>
                 <span>·</span>
                 <span data-testid="kpi-ingresos-online">
-                  {money(ingresosOnline)} online
+                  {formatearDinero(ingresosOnline)} online
                 </span>
                 <span>(rutinas)</span>
               </div>
@@ -371,18 +236,16 @@ export function BusinessKpiStrip({
               >
                 {puedeVer ? (
                   <span>
-                    <span className="tabular-nums">{money(totalACobrar)}</span> por cobrar
+                    <span className="tabular-nums">{formatearDinero(totalACobrar)}</span> por cobrar
                     {cuotasRojasCant > 0 && (
-                      <> · {cuotasRojasCant} {cuotasRojasCant === 1 ? "cuota" : "cuotas"}</>
+                      <> · {textoVencidas}</>
                     )}
                   </span>
                 ) : (
                   <span>
                     <MontoOculto testId="kpi-por-cobrar-oculto" /> por cobrar
                     {" · "}
-                    {cuotasRojasCant > 0
-                      ? `${cuotasRojasCant} ${cuotasRojasCant === 1 ? "cuota en mora" : "cuotas en mora"}`
-                      : "Operativo atletas"}
+                    {cuotasRojasCant > 0 ? textoVencidas : "Sin cuotas vencidas"}
                   </span>
                 )}
               </div>
@@ -391,7 +254,7 @@ export function BusinessKpiStrip({
                 <span className="sr-only" data-testid="kpi-ingresos-variacion">
                   {variacion === null
                     ? "—"
-                    : `${sube ? "sube" : "baja"} ${Math.abs(variacion)}% vs ${kpis.ingresos_mes_anterior_label}`}
+                    : `${sube ? "sube" : "baja"} ${formatearPorcentaje(Math.abs(variacion))} vs ${kpis.ingresos_mes_anterior_label}`}
                 </span>
               )}
               <span className="sr-only">Ver flujo de ingresos</span>
@@ -405,16 +268,16 @@ export function BusinessKpiStrip({
             )}
           </>
         )}
-      </KpiCard>
+      </StudioKpi>
 
       {/* 2. Tarjeta 'Alumnos al día' (con altas/bajas del período) */}
-      <KpiCard
-        data-testid="kpi-activos"
-        label="Alumnos al día"
+      <StudioKpi
+        testId="kpi-activos"
+        label={veCuotas ? "Alumnos al día" : "Alumnos activos"}
         periodo="hoy"
         valueTestId="kpi-alumnos-al-dia"
         value={error ? "—" : displayActivos}
-        error={error}
+        tone={error ? "muted" : "default"}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
@@ -426,10 +289,16 @@ export function BusinessKpiStrip({
             {LEYENDA_PERIODO[periodo] ?? "este mes"}
           </p>
         )}
-      </KpiCard>
+      </StudioKpi>
 
       {/* 3. Tarjeta 'Sin rutina' */}
-      <KpiCard data-testid="kpi-sin-rutina" label="Sin rutina" periodo="hoy" value={error ? "—" : sinRutina} error={error}>
+      <StudioKpi
+        testId="kpi-sin-rutina"
+        label="Sin rutina"
+        periodo="hoy"
+        value={error || (sinRutinaParcial && !sinRutina) ? "—" : `${sinRutina}${sinRutinaParcial ? "+" : ""}`}
+        tone={error ? "muted" : "default"}
+      >
         {error ? (
           <LineaError onRetry={onRetry} />
         ) : (
@@ -448,20 +317,20 @@ export function BusinessKpiStrip({
                 </StudioButton>
               </>
             ) : (
-              <span>Todos los alumnos con rutina asignada</span>
+              <span>{sinRutinaParcial ? "Falta revisar alumnos" : "Todos los alumnos con rutina asignada"}</span>
             )}
           </div>
         )}
-      </KpiCard>
+      </StudioKpi>
 
       {/* 4. Tarjeta 'Sin entrenar +7 días' */}
-      <KpiCard
-        data-testid="kpi-sin-entrenar"
+      <StudioKpi
+        testId="kpi-sin-entrenar"
         label="Sin entrenar"
         periodo="+7 días"
         value={error ? "—" : cargando ? <CifraCargando /> : sinEntrenarTotal}
-        error={error}
-        onClick={onSinEntrenarClick}
+        tone={error ? "muted" : "default"}
+        onClick={error ? undefined : onSinEntrenarClick}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
@@ -479,7 +348,7 @@ export function BusinessKpiStrip({
             )}
           </p>
         )}
-      </KpiCard>
+      </StudioKpi>
     </div>
   );
 }

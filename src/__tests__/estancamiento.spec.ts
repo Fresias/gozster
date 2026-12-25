@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diasSinPR, estaEstancado, fechasDePR } from "@/lib/estancamiento";
+import { diasSinPR, estaEstancado, fechasDePR } from "./helpers/estancamiento";
 import type { SerieHistorica } from "@/lib/historial-ejercicio";
 
 const AHORA = Date.parse("2026-10-28T12:00:00Z");

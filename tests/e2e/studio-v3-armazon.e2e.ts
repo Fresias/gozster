@@ -6,6 +6,7 @@ import {
   prepararStudio,
   cambiarDeSeccion,
 } from "./helpers/studio-v3";
+import { menuCuenta, VIDRIO } from "./helpers/vidrio";
 
 /**
  * Studio v3 · Fase 2 · Armazón (GOZS-1221, 06-PLAN §2 fase 2 y RESPUESTAS-PM-2 12).
@@ -65,6 +66,10 @@ async function entero(page: Page, selector: string) {
   }, selector);
 }
 
+/** El menú de cuenta y lo que mide: con vidrio va junto a su botón (el riel no recorta) y no en la capa. */
+const MENU_CUENTA = VIDRIO ? '[data-testid="studio-account-menu"] [role="menu"]' : '[role="menu"][aria-label="Opciones de cuenta"]';
+const MENU_CUENTA_ENTERO = { ancho: VIDRIO ? 224 : 256, dentro: true, enCapas: !VIDRIO, enAmbito: true };
+
 test.describe("Studio v3 · fase 2 · armazón", () => {
   test.describe.configure({ timeout: 300_000 });
 
@@ -87,16 +92,19 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await abrirStudio(page, "/studio");
     const aside = page.locator("aside.s-lado");
-    expect((await aside.boundingBox())!.width).toBe(240);
+    // Con vidrio es un riel de íconos (76) que se ensancha al fijar los nombres (232); sin vidrio, una barra que se pliega.
+    const [reposo, tocado, angosto] = VIDRIO ? [76, 232, 76] : [240, 56, 56];
+    const atributo = VIDRIO ? "data-fijo" : "data-plegada";
+    expect((await aside.boundingBox())!.width).toBe(reposo);
 
     await page.getByTestId("sidebar-toggle-btn").click();
-    await expect(page.locator(".s-app")).toHaveAttribute("data-plegada", "true");
-    await expect.poll(async () => (await aside.boundingBox())!.width).toBe(56);
+    await expect(page.locator(".s-app")).toHaveAttribute(atributo, "true");
+    await expect.poll(async () => (await aside.boundingBox())!.width).toBe(tocado);
     await page.getByTestId("sidebar-toggle-btn").click();
-    await expect.poll(async () => (await aside.boundingBox())!.width).toBe(240);
+    await expect.poll(async () => (await aside.boundingBox())!.width).toBe(reposo);
 
     await page.setViewportSize({ width: 900, height: 900 });
-    await expect.poll(async () => (await aside.boundingBox())!.width).toBe(56);
+    await expect.poll(async () => (await aside.boundingBox())!.width).toBe(angosto);
 
     await page.setViewportSize({ width: 390, height: 844 });
     const abajo = page.getByTestId("studio-mobile-bottom-nav");
@@ -110,7 +118,9 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
 
     // GOZS-1296: la entrada de la página la hace <ViewTransition> (13-transiciones-vista.css, punto 6);
     // la cascada M5 de 08-movimiento.css queda anulada para que no se acumulen dos entradas.
-    const { animaciones } = await cambiarDeSeccion(page, "/studio/rutinas");
+    // GOZS-1598: el destino es una ruta que remonta `<main>`. Entre secciones cliente (Inicio, Agenda, Rutinas,
+    // Cobros, Auditoría) la `key` no cambia desde GOZS-1567 y no hay transición de página.
+    const { animaciones } = await cambiarDeSeccion(page, "/studio/documentacion");
     expect(animaciones.some((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y")).toBe(true);
     const sinSube = await page.evaluate(() => {
       const primero = document.querySelector("main.s-pagina > *")!;
@@ -134,21 +144,37 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
     await page.setViewportSize({ width: 900, height: 700 });
     await abrirStudio(page, "/studio");
 
-    await page.getByTestId("sidebar-metricas-link").hover();
-    const tip = page.locator('[role="tooltip"]');
-    await expect(tip).toBeVisible();
-    await expect(tip).toHaveText("Métricas");
-    const t = await entero(page, '[role="tooltip"]');
-    expect(t).toMatchObject({ dentro: true, enCapas: true, enAmbito: true });
-    // Una sola línea: el texto no se parte palabra por palabra
-    expect((await tip.boundingBox())!.height).toBeLessThan(32);
+    const metricas = page.getByTestId("sidebar-metricas-link");
+    const anchoReposo = (await metricas.boundingBox())!.width;
+    await metricas.hover();
+    if (VIDRIO) {
+      // El destino se ensancha y muestra su palabra al lado del ícono, por encima de la página y sin recortes.
+      const palabra = metricas.getByText("Métricas", { exact: true }).first();
+      await expect(palabra).toBeVisible();
+      await expect.poll(async () => (await metricas.boundingBox())!.width).toBeGreaterThan(anchoReposo + 40);
+      await quieto(page, '[data-testid="sidebar-metricas-link"]');
+      const r = await metricas.evaluate((el) => {
+        const caja = el.getBoundingClientRect();
+        const arriba = document.elementFromPoint(caja.right - 12, caja.top + caja.height / 2);
+        return { recorte: el.scrollWidth - el.clientWidth, alto: caja.height, encima: el.contains(arriba) };
+      });
+      expect(r).toEqual({ recorte: 0, alto: 40, encima: true });
+    } else {
+      const tip = page.locator('[role="tooltip"]');
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveText("Métricas");
+      const t = await entero(page, '[role="tooltip"]');
+      expect(t).toMatchObject({ dentro: true, enCapas: true, enAmbito: true });
+      // Una sola línea: el texto no se parte palabra por palabra
+      expect((await tip.boundingBox())!.height).toBeLessThan(32);
+    }
 
     await page.locator("button[aria-label='Menú de cuenta']").click();
-    const menu = page.locator('[role="menu"][aria-label="Opciones de cuenta"]');
+    const menu = menuCuenta(page);
     await expect(menu).toBeVisible();
-    await quieto(page, '[role="menu"][aria-label="Opciones de cuenta"]');
-    const m = await entero(page, '[role="menu"][aria-label="Opciones de cuenta"]');
-    expect(m).toMatchObject({ ancho: 256, dentro: true, enCapas: true, enAmbito: true });
+    await quieto(page, MENU_CUENTA);
+    const m = await entero(page, MENU_CUENTA);
+    expect(m).toMatchObject(MENU_CUENTA_ENTERO);
     await expect(menu.getByRole("menuitem", { name: "Cerrar sesión" })).toBeVisible();
   });
 
@@ -157,9 +183,10 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
     await abrirStudio(page, "/studio");
     await page.getByTestId("sidebar-toggle-btn").click();
     await page.locator("button[aria-label='Menú de cuenta']").click();
-    await quieto(page, '[role="menu"][aria-label="Opciones de cuenta"]');
-    const m = await entero(page, '[role="menu"][aria-label="Opciones de cuenta"]');
-    expect(m).toMatchObject({ ancho: 256, dentro: true, enCapas: true, enAmbito: true });
+    await expect(menuCuenta(page)).toBeVisible();
+    await quieto(page, MENU_CUENTA);
+    const m = await entero(page, MENU_CUENTA);
+    expect(m).toMatchObject(MENU_CUENTA_ENTERO);
   });
 
   test("5 · main sin desborde horizontal en 390, 768, 1 024, 1 366 y 1 440", async ({ page }) => {

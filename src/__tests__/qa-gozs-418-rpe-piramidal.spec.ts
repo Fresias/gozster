@@ -69,9 +69,9 @@ describe("GOZS-418: Motor de Cargas - RPE Piramidal Escalonado con Guiones", () 
       expect(resMin.errores[claveEjercicio("ex-1", "rpe")]).toBe("RPE: cada valor debe estar entre 1 y 10");
     });
 
-    it("routine-builder-modal.tsx contiene data-testid='exercise-rpe-input' accesible con bloqueo de espacios", () => {
+    it("tarjeta-ejercicio.tsx contiene data-testid='exercise-rpe-input' accesible con bloqueo de espacios", () => {
       const modalCode = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/routine-builder/routine-builder-modal.tsx"),
+        path.resolve(__dirname, "../components/coach/routine-builder/tarjeta-ejercicio.tsx"),
         "utf-8"
       );
       expect(modalCode).toContain('data-testid="exercise-rpe-input"');

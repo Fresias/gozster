@@ -29,13 +29,16 @@ const RUTAS_STUDIO = [
   "/studio/cobros",
   "/studio/dashboard",
   "/studio/ingresos",
-  "/studio/metricas",
   "/studio/ranking-funcional",
   "/studio/rutinas",
 ] as const;
 
 /** Secciones cuyo contenido depende del entrenador: el armazón trae su esqueleto, no sus datos. */
-const CON_ESQUELETO = ["/studio/agenda", "/studio/ranking-funcional"];
+const CON_ESQUELETO: ReadonlyArray<[ruta: string, testId: string]> = [
+  ["/studio/agenda", "studio-loading-skeleton"],
+  // Con título propio, el armazón ya lleva el encabezado real de la sección (`ArmazonCargando`).
+  ["/studio/ranking-funcional", "seccion-armazon-cargando"],
+];
 /**
  * GOZS-1554 (ADR-007 T06b): secciones local-first. El armazón trae un marcador neutro, no el esqueleto:
  * en una recarga con snapshot el directorio lo reemplaza antes del primer cuadro, y el esqueleto queda
@@ -57,10 +60,7 @@ function htmlPrerenderizado(ruta: string): string {
 
 // Lo que identificaría a una persona o a sus alumnos si se colara en el armazón.
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/g;
-// Literal fijo del menú de cuenta mientras no hay sesión hidratada (`studio-shell.tsx`: `userEmail ||
-// "coach@gozster.ar"`): es el mismo texto para todos, no el email de nadie.
-const EMAILS_PERMITIDOS_EN_ARMAZON = new Set(["coach@gozster.ar"]);
-const emailsReales = (html: string) => (html.match(EMAIL) ?? []).filter((e) => !EMAILS_PERMITIDOS_EN_ARMAZON.has(e));
+const emailsReales = (html: string) => html.match(EMAIL) ?? [];
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 // Claves del dataset de Studio (`DatosStudio`, perfiles y alumnos) serializadas en el payload RSC.
 const CLAVES_DE_DATOS = /\\?"(coachName|userId|nombre_completo|email|telefono|alumnos|cobros|pagos|registros)\\?"\s*:/;
@@ -86,8 +86,8 @@ describe.runIf(hayBuild)("GOZS-1444: el armazón prerenderizado de Studio no tra
 
   it.each(CON_ESQUELETO)(
     "GIVEN un F5 en %s WHEN llega el primer byte THEN el armazón ya trae el esqueleto de la sección",
-    (ruta) => {
-      expect(htmlPrerenderizado(ruta)).toContain('data-testid="studio-loading-skeleton"');
+    (ruta, testId) => {
+      expect(htmlPrerenderizado(ruta)).toContain(`data-testid="${testId}"`);
     },
   );
 

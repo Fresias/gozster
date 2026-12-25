@@ -6,6 +6,7 @@ import type {
   PlanCompartido,
   PlanEntrenamiento,
 } from "@/types/database.types";
+import { fechaCorta } from "@/lib/fechas-ar";
 
 export interface RutinasClasificadas {
   plantillas: PlanEntrenamiento[];
@@ -142,8 +143,7 @@ export function nombreUnico(nombre: string, existentes: readonly string[]): stri
   return candidato;
 }
 
-const FECHA = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "short", year: "numeric" });
-export const formatFecha = (iso: string | null) => (iso ? FECHA.format(new Date(iso)) : "—");
+export const formatFecha = (iso: string | null): string => fechaCorta(iso);
 
 export const TAGS_CATALOGO_RUTINAS = [
   "Fuerza",

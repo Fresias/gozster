@@ -29,7 +29,7 @@ function Rutinas() {
 
 export function RutinasStudio() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Rutinas">
       <Rutinas />
     </ConDatos>
   );

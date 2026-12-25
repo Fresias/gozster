@@ -1,7 +1,7 @@
 import type { Perfil } from "@/types/database.types";
 import { estaDeBaja } from "@/lib/baja-alumno";
 import { superaDiasSinEntrenar } from "@/lib/sin-entrenar";
-import type { FiltroDirectorio } from "@/services/vista-alumnos-service";
+import type { AlumnoVista, ConteoDirectorio, FiltroDirectorio } from "@/services/vista-alumnos-service";
 
 /**
  * GOZS-1502 · Gestión de alumnos (`/studio/alumnos`). Los filtros viajan en la URL para que «Volver»
@@ -31,6 +31,17 @@ export function diasSinEntrenar(ultimoEntrenoAt: string | null | undefined, ahor
   const t = Date.parse(ultimoEntrenoAt);
   if (Number.isNaN(t)) return null;
   return Math.max(0, Math.floor((ahora - t) / DIA_MS));
+}
+
+/**
+ * «Por vencer» no tiene filtro propio en la base: `cuota: "pendiente"` trae las que están por vencer y las
+ * vencidas. Se pide esa lista y acá se dejan solo las primeras; la cuenta sale de los mismos contadores.
+ */
+export const filasPorVencer = (filas: AlumnoVista[]): AlumnoVista[] => filas.filter((f) => f.cuota === "PENDIENTE");
+
+/** Sin `debe` (semillas viejas) no se puede separar: no hay cuenta. */
+export function cuentaPorVencer(conteo: ConteoDirectorio | null | undefined): number | undefined {
+  return conteo?.debe === undefined ? undefined : Math.max(0, conteo.pendiente - conteo.debe);
 }
 
 export type EstadoGestion = "activos" | "inactivos" | "bajas";

@@ -298,7 +298,7 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
       );
 
       expect(htmlAntes).toContain('data-testid="coach-chat-push-checkbox"');
-      expect(htmlAntes).toContain("Pushear aviso al inicio");
+      expect(htmlAntes).toContain("Avisar al abrir la app");
       expect(htmlAntes).toContain(`data-testid="msg-read-receipt-${msgNoLeido.id}"`);
       expect(htmlAntes).toContain('aria-label="Enviado"');
       // Studio v3 (L10 §9, I4): el tilde es el ícono Check del juego, no el carácter.
@@ -582,7 +582,7 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
       );
 
       expect(html).toContain('data-testid="cancel-push-home-checkbox"');
-      expect(html).toContain("Pushear aviso al inicio de la app");
+      expect(html).toContain("Avisar al abrir la app");
       expect(html).toMatch(/<input[^>]*data-testid="cancel-push-home-checkbox"[^>]*checked=""/);
     });
 

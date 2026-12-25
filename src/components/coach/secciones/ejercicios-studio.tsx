@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { PageHeader } from "@/components/ui/page-header";
 import { useDatasetVivo } from "@/components/coach/studio-datos";
 import { supabase } from "@/lib/supabase/client";
 import { buscarEjerciciosBiblioteca, buscarEnCatalogo, type FiltrosBiblioteca } from "@/services/biblioteca-ejercicios-service";
@@ -13,6 +14,7 @@ const EjerciciosLibraryTab = dynamic(() =>
   import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
 );
 
+const DESCRIPCION = "Filtrá por patrón y enfoque, mirá la ficha y creá o editá tus ejercicios propios.";
 const porNombre = (a: Ejercicio, b: Ejercicio) => a.nombre.localeCompare(b.nombre);
 
 /**
@@ -45,12 +47,10 @@ function Ejercicios() {
 
   return (
     <section className="space-y-4" data-testid="studio-ejercicios">
-      <header className="space-y-1">
-        <h1 className="s-t-h1 text-foreground">Ejercicios</h1>
-        <p className="s-t-sec text-muted-foreground">
-          Filtrá por patrón y enfoque, mirá la ficha y creá o editá tus ejercicios propios.
-        </p>
-      </header>
+      <PageHeader
+        title="Ejercicios"
+        description={DESCRIPCION}
+      />
       <EjerciciosLibraryTab
         ejercicios={dataset.ejercicios}
         ejerciciosEnRutina={dataset.ejerciciosEnRutina}
@@ -76,7 +76,7 @@ function Ejercicios() {
 
 export function EjerciciosStudio() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Ejercicios" descripcion={DESCRIPCION}>
       <Ejercicios />
     </ConDatos>
   );

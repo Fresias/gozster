@@ -26,20 +26,14 @@ import {
 } from "@/lib/contrataciones";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import type { RutinaGuardada } from "@/services/rutinas-service";
-import {
-  type FiltroActividad,
-  obtenerActividadesAlumno,
-  alumnoTieneActividad,
-} from "@/lib/alumno-actividades";
+import type { FiltroActividad } from "@/lib/alumno-actividades";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { elegirConversacionChat } from "@/store/chat-store-registro";
 import {
   fetchAlumnosDirectorioLazy,
   fetchEstadosAlumno,
-  fetchFichaAlumnoComercialLazy,
   fetchFichasComercialesLazy,
   FICHAS_COMERCIALES_LOTE_MAX,
-  fetchHistorialCargasAlumno,
   fetchPlanesYArbolAfectado,
   fetchPlanesYCompartidosLazy,
   syncStudioDesdeSupabase,
@@ -59,10 +53,9 @@ import {
 import { esUuid } from "@/lib/athlete/uuid";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import type { PlanMembresiaConVigencia } from "@/lib/planes";
-// GOZS-1638: de `formulas-1rm` y no de `strength-metrics`, que entero pesa en el JS inicial de /studio.
-import { calculateBrzycki1RM, calculateEpley1RM } from "@/lib/formulas-1rm";
-import { esAlumno } from "@/lib/es-alumno";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
+import { mensajeDeError } from "@/lib/mensaje-error";
+import { fechaCorta } from "@/lib/fechas-ar";
 
 export type CoachStudioTab = "rutina_actual" | "historial_rutinas" | "registros_sesiones";
 
@@ -71,12 +64,6 @@ export interface ToastNotification {
   type: "success" | "info" | "warning";
   title: string;
   message: string;
-}
-
-export interface MetricasRetencion {
-  cantActivas: number;
-  cantSinPlanEntrenamiento: number;
-  cantClientesPerdidosMes: number;
 }
 
 /** GOZS-1374 · Campos del perfil que el entrenador edita desde la ficha (el email no). */
@@ -110,57 +97,22 @@ function arbolDePlanesVigentes(
  * Rollback acotado de una mutación optimista: restaura solo el ítem `id` con su versión previa
  * sobre la lista vigente, sin pisar cambios concurrentes (Realtime u otra mutación) en otros ítems.
  */
-function restaurarItem<T extends { id: string }>(vigente: T[], previo: T | undefined, id: string): T[] {
+export function restaurarItem<T extends { id: string }>(vigente: T[], previo: T | undefined, id: string): T[] {
   if (!previo) return vigente;
   return vigente.map((x) => (x.id === id ? previo : x));
 }
 
-function sinConexion(): boolean {
+export function sinConexion(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-function errorDeMutacion(err: unknown): ResultadoMutacionAlumno {
+export function errorDeMutacion(err: unknown): ResultadoMutacionAlumno {
   const e = err as { code?: string; message?: string } | null;
   const detalle = e?.message ?? (err instanceof Error ? err.message : undefined);
   if (e?.code === "42501" || /permiso|permission|row-level security/i.test(detalle ?? "")) {
     return { ok: false, error: "permiso", detalle };
   }
   return { ok: false, error: "red", detalle };
-}
-
-export interface SobrecargaProgresivaResultado {
-  sesion_id: string;
-  fecha: string;
-  volumen_ejercicio_kg: number;
-  peso_max_kg: number;
-  hubo_sobrecarga: boolean;
-}
-
-export interface RecordHistoricoResultado {
-  ejercicio_id: string;
-  peso_max_kg: number;
-  mejor_1rm_epley: number;
-  mejor_1rm_brzycki: number;
-}
-
-export interface AlertaSobrecargaProgresiva {
-  id: string;
-  alumnoId: string;
-  alumnoNombre: string;
-  ejercicioId: string;
-  ejercicioNombre: string;
-  sesionId: string;
-  fecha: string;
-  pesoMaxKg: number;
-  pesoPrevioKg: number | null;
-  deltaPesoKg: number | null;
-  volumenEjercicioKg: number;
-  volumenPrevioKg: number | null;
-  deltaVolumenKg: number | null;
-  mejor1rmEpley: number;
-  mejor1rmBrzycki: number;
-  esNuevoRecord1RM: boolean;
-  tipo: "CARGA" | "VOLUMEN" | "RECORD_1RM" | "AMBOS";
 }
 
 export interface CoachStudioState {
@@ -217,8 +169,6 @@ export interface CoachStudioState {
   /** ADR-007 T05b: sincroniza el núcleo chico de Studio vía `public.sync_studio(p_versiones)`. */
   /** GOZS-1664: `fresco` tras una escritura (no reutiliza el sync en vuelo ni uno reciente); `forzar` lo implica. */
   sincronizarStudio: (opciones?: { forzar?: boolean; fresco?: boolean }) => Promise<void>;
-  /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
-  loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
   /**
    * OPT-03: la ficha en 1 pedido (`ficha_alumno`). Escribe la primera página del historial, la adherencia,
    * el cuestionario y fusiona los días/ejercicios de los planes del alumno sin marcar el árbol global como cargado.
@@ -244,8 +194,6 @@ export interface CoachStudioState {
    * mismo `updated_at` que tiene la lista. Reemplaza a la carga del árbol de todos los planes.
    */
   asegurarArbolDePlan: (planId: string) => Promise<void>;
-  /** GOZS-1403: recarga liviana tras guardar, asignar o archivar una rutina (solo planes + árbol afectado). */
-  recargarRutinasAfectadas: (planIdsAfectados?: string[]) => Promise<PlanEntrenamiento[] | null>;
   /** OPT-07: aplica el plan, su árbol y los otros planes que devolvió `guardar_rutina_con_arbol`, sin releer. */
   aplicarRutinaGuardada: (guardada: RutinaGuardada) => Promise<void>;
 
@@ -257,7 +205,6 @@ export interface CoachStudioState {
   toggleWhatsAppEnabled: () => void;
   openChatForAlumno: (alumnoId: string) => void;
   setFiltroActividad: (filtro: FiltroActividad) => void;
-  setAlumnoActividades: (actividades: AlumnoActividad[]) => void;
   setCurrentPage: (page: number) => void;
   setRoutineBuilderOpen: (open: boolean) => void;
   setRoutineBuilderMode: (mode: "modal" | "tablero") => void;
@@ -328,19 +275,6 @@ export interface CoachStudioState {
     estado: "ACTIVO" | "BAJA_ADMINISTRATIVA",
   ) => Promise<ResultadoMutacionAlumno>;
   // ADR-007 T06: editar serie/plan optimista con rollback determinista
-  editarSerieEnRutina: (
-    ejercicioEnRutinaId: string,
-    cambios: Partial<
-      Pick<
-        EjercicioEnRutina,
-        "series" | "repeticiones" | "rpe_objetivo" | "descanso_segundos" | "tempo" | "notas"
-      >
-    >,
-  ) => Promise<ResultadoMutacionAlumno>;
-  editarPlanOptimista: (
-    planId: string,
-    cambios: Partial<Pick<PlanEntrenamiento, "nombre" | "comentarios" | "estado">>,
-  ) => Promise<ResultadoMutacionAlumno>;
 
   // Sustituciones Trazables de Ejercicios (ADR-002)
   registrarSustitucion: (input: {
@@ -356,99 +290,11 @@ export interface CoachStudioState {
   }) => Promise<SustitucionEjercicio>;
 
   // Getters & RPCs
-  getPlanesAlumno: (alumnoId: string) => PlanEntrenamiento[];
   getPlanesAlumnoCronologico: (alumnoId: string) => PlanEntrenamiento[];
   getRutinaActivaAlumno: (alumnoId: string) => PlanEntrenamiento | null;
   getHistorialCargasAlumno: (alumnoId: string) => HistoricalLoadEntry[];
   getSustitucionesPlan: (planId: string) => SustitucionEjercicio[];
   getSustitucionesAlumno: (alumnoId: string) => SustitucionEjercicio[];
-  getActividadesAlumno: (alumnoId: string) => ActividadAlumno[];
-
-  obtenerMetricasRetencion: (
-    profesorId?: string | null,
-    actividad?: FiltroActividad,
-  ) => MetricasRetencion;
-  detectarSobrecargaProgresiva: (
-    alumnoId: string,
-    ejercicioId: string,
-  ) => SobrecargaProgresivaResultado[];
-  obtenerRecordsHistoricos: (
-    alumnoId: string,
-    ejercicioId?: string | null,
-  ) => RecordHistoricoResultado[];
-  getAlertasSobrecargaProgresiva: (
-    profesorId?: string | null,
-  ) => AlertaSobrecargaProgresiva[];
-}
-
-/**
- * Métricas de retención a partir de las filas que recibe (sin leer el store). La pantalla de
- * Métricas las calcula con las mismas filas en el servidor y en el navegador: si leyera el store,
- * el servidor lo vería vacío y el navegador lleno, y React descartaría el HTML (error 418).
- */
-export function calcularMetricasRetencion({
-  alumnos,
-  planes,
-  alumnoActividades,
-  contrataciones,
-  profesorId,
-  actividad = "TODAS",
-}: Pick<CoachStudioState, "alumnos" | "planes" | "alumnoActividades" | "contrataciones"> & {
-  profesorId?: string | null;
-  actividad?: FiltroActividad;
-}): MetricasRetencion {
-  let alumnosFiltrados = profesorId
-    ? alumnos.filter((a) => a.profesor_asignado_id === profesorId)
-    : alumnos;
-
-  if (actividad !== "TODAS") {
-    alumnosFiltrados = alumnosFiltrados.filter((a) =>
-      alumnoTieneActividad({
-        alumnoId: a.id,
-        actividad,
-        alumnoActividades,
-        contrataciones,
-        planes,
-        alumno: a,
-      }),
-    );
-  }
-
-  // cantActivas: es alumno (rol ALUMNO o «También entrena», GOZS-1530) y estado_membresia = 'ACTIVA'
-  const activas = alumnosFiltrados.filter(
-    (a) =>
-      esAlumno(a) &&
-      a.estado_membresia === "ACTIVA",
-  );
-
-  // cantSinPlanEntrenamiento: activas sin plan con estado = 'ACTIVO'
-  const sinPlan = activas.filter((a) => {
-    const planActivo = planes.find(
-      (p) => p.alumno_id === a.id && p.estado === "ACTIVO",
-    );
-    return !planActivo;
-  });
-
-  // cantClientesPerdidosMes: es alumno (GOZS-1530), estado IN ('INACTIVA', 'BAJA', 'ARCHIVED')
-  // y fecha_baja >= inicio de mes actual (PostgreSQL date_trunc('month', now()))
-  const now = new Date();
-  const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
-  const perdidosMes = alumnosFiltrados.filter((a) => {
-    if (!esAlumno(a)) return false;
-    const isBaja =
-      a.estado_membresia === "INACTIVA" ||
-      a.estado_membresia === "BAJA";
-    if (!isBaja) return false;
-    if (!a.fecha_baja) return true;
-    const fechaBaja = new Date(a.fecha_baja);
-    return fechaBaja >= startOfMonth;
-  });
-
-  return {
-    cantActivas: activas.length,
-    cantSinPlanEntrenamiento: sinPlan.length,
-    cantClientesPerdidosMes: perdidosMes.length,
-  };
 }
 
 /** OPT-03: estado de los bloques de la ficha de un alumno. */
@@ -612,7 +458,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         set({
           isLoading: false,
           isLiveDatabase: true,
-          datasetError: res.dataset.datasetError ?? "No se pudieron cargar los alumnos.",
+          datasetError: res.dataset.datasetError ?? "No pudimos cargar los alumnos.",
         });
         return;
       }
@@ -793,13 +639,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return Promise.all(esperas).then(() => undefined);
     },
 
-    loadHistorialCargasAlumno: async (alumnoId) => {
-      if (!get().isLiveDatabase || !esUuid(alumnoId)) return;
-      const historial = await fetchHistorialCargasAlumno(alumnoId);
-      if (!historial) return;
-      set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
-    },
-
     cargarFichaAlumno: async (alumnoId) => {
       if (!get().isLiveDatabase || !esUuid(alumnoId)) return;
       const existente = fichasEnCurso.get(alumnoId);
@@ -890,60 +729,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return cargarArbolDePlan(planId);
     },
 
-    recargarRutinasAfectadas: async (planIdsAfectados = []) => {
-      const state = get();
-      const res = await fetchPlanesYArbolAfectado({
-        planIdsAfectados,
-      });
-      if (!res || res.planesError) {
-        if (res?.planesError) set({ planesError: res.planesError });
-        return null;
-      }
-      const { registrarArbolesListos } = await import("@/lib/arbol-de-plan");
-
-      set((prev) => {
-        const planesIdsVigentes = new Set(res.planes.map((p) => p.id));
-        const afectadosSet = new Set(res.planIdsAfectados);
-        let nextDias = prev.dias.filter(
-          (d) => planesIdsVigentes.has(d.plan_id) && (!res.arbolAfectado || !afectadosSet.has(d.plan_id)),
-        );
-        if (res.arbolAfectado) {
-          nextDias = [...nextDias, ...res.arbolAfectado.dias].sort((a, b) => a.orden - b.orden);
-        }
-        const diasVigentesIds = new Set(nextDias.map((d) => d.id));
-        const diasAfectadosIds = new Set(
-          res.arbolAfectado ? res.arbolAfectado.dias.map((d) => d.id) : [],
-        );
-        let nextEer = prev.ejerciciosEnRutina.filter(
-          (e) =>
-            diasVigentesIds.has(e.dia_id) &&
-            (!res.arbolAfectado || !diasAfectadosIds.has(e.dia_id)),
-        );
-        if (res.arbolAfectado) {
-          nextEer = [...nextEer, ...res.arbolAfectado.ejerciciosEnRutina].sort(
-            (a, b) => a.orden - b.orden,
-          );
-        }
-        // OPT-15: el árbol releído de los planes afectados queda como versión cargada.
-        const versiones: Record<string, string | null> = {};
-        if (res.arbolAfectado) {
-          for (const id of res.planIdsAfectados) {
-            const plan = res.planes.find((p) => p.id === id);
-            if (plan) versiones[id] = plan.updated_at ?? null;
-          }
-        }
-        return {
-          planes: res.planes,
-          ...registrarArbolesListos(
-            { dias: nextDias, ejerciciosEnRutina: nextEer, arbolesPlan: prev.arbolesPlan },
-            versiones,
-          ),
-          planesError: null,
-        };
-      });
-      return res.planes;
-    },
-
     aplicarRutinaGuardada: async (guardada) => {
       const { plan } = guardada;
       // OPT-07: la RPC ya devolvió el plan, su árbol y los otros planes que tocó; no se relee nada.
@@ -999,8 +784,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     setFiltroActividad: (filtroActividad) =>
       set({ filtroActividad, currentPage: 1 }),
 
-    setAlumnoActividades: (alumnoActividades) => set({ alumnoActividades }),
-
     setCurrentPage: (currentPage) => set({ currentPage }),
 
     setRoutineBuilderOpen: (isRoutineBuilderOpen) => set({ isRoutineBuilderOpen }),
@@ -1010,11 +793,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     setInviteModalOpen: (isInviteModalOpen) => set({ isInviteModalOpen }),
 
     dismissToast: () => set({ toast: null }),
-
-    getPlanesAlumno: (alumnoId) => {
-      const { planes } = get();
-      return planes.filter((p) => p.alumno_id === alumnoId);
-    },
 
     getPlanesAlumnoCronologico: (alumnoId) => {
       const { planes } = get();
@@ -1064,17 +842,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return state.sustituciones.filter((s) => planIds.includes(s.plan_id));
     },
 
-    getActividadesAlumno: (alumnoId: string) => {
-      const { alumnoActividades, contrataciones, planes, alumnos } = get();
-      return obtenerActividadesAlumno({
-        alumnoId,
-        alumnoActividades,
-        contrataciones,
-        planes,
-        alumno: alumnos.find((a) => a.id === alumnoId),
-      });
-    },
-
     registrarSustitucion: async (input) => {
       const nowIso = new Date().toISOString();
       const nuevaSustitucion: SustitucionEjercicio = {
@@ -1115,10 +882,10 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `swap-${Date.now()}`,
             type: "success",
-            title: "Sustitución confirmada (ADR-002)",
+            title: "Sustitución confirmada",
             message: `Reemplazado "${input.originalNombre || "Ejercicio"}" por "${
               input.nuevoNombre || "Alternativa"
-            }" para toda la rutina vigente. Sesiones finalizadas inmutables.`,
+            }" para toda la rutina vigente. Las sesiones terminadas no cambian.`,
           },
         };
       });
@@ -1226,8 +993,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             ? "Funcional (adicional)"
             : "Funcional"
           : actividadFinal === "RUTINAS"
-          ? "Rutinas Online"
-          : "Plan Membresía");
+          ? "Rutina online"
+          : "Plan de membresía");
 
       const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
@@ -1376,6 +1143,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     },
 
     registrarRenovacionManual: async ({ contratacion, monto, medioPago }) => {
+      const { releerCuotasAlumno, revisarAntesDeRenovar } = await import("@/store/cuotas-alumno");
+      if (esUuid(contratacion.id)) await revisarAntesDeRenovar(contratacion);
+
       // Clave estable por contratación + vencimiento + medio: un reintento no duplica el pago.
       const idempotencyKey = `renov-${contratacion.id}-${contratacion.fecha_fin}-${medioPago}`;
 
@@ -1402,30 +1172,13 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           id: `toast-${Date.now()}`,
           type: "success",
           title: "Renovación confirmada",
-          message: `Pago por ${medioPago === "TRANSFERENCIA" ? "transferencia" : "efectivo"} registrado. Próximo vencimiento: ${fechaFin}.`,
+          message: `Pago por ${medioPago === "TRANSFERENCIA" ? "transferencia" : "efectivo"} registrado. Próximo vencimiento: ${fechaCorta(fechaFin)}.`,
         },
       }));
 
-      // La cuota pagada del período vive en Cobros: se relee solo el alumno afectado (sin volcado masivo).
-      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-      const ficha = await fetchFichaAlumnoComercialLazy(contratacion.alumno_id, supabase);
-      if (ficha) {
-        const alumno = get().alumnos.find((a) => a.id === contratacion.alumno_id);
-        useCobrosStore.getState().fusionarCobrosAlumno({
-          alumnoId: contratacion.alumno_id,
-          cobros: ficha.cobros,
-          contrataciones: ficha.contrataciones,
-          perfiles: alumno ? [alumno] : [],
-        });
-        if (ficha.estadosAlumno) {
-          set((prev) => ({
-            estadosAlumno: [
-              ...(prev.estadosAlumno ?? []).filter((e) => e.alumno_id !== contratacion.alumno_id),
-              ...ficha.estadosAlumno!,
-            ],
-          }));
-        }
-      }
+      // La cuota pagada del período vive en Cobros: se relee solo el alumno afectado. El pago ya entró: si la
+      // relectura falla no se informa como error.
+      await releerCuotasAlumno(contratacion.alumno_id, actualizada).catch(() => null);
 
       return actualizada;
     },
@@ -1456,9 +1209,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         ),
         toast: {
           id: `toast-${Date.now()}`,
-          type: "warning",
+          type: "info",
           title: "Extensión excepcional aplicada",
-          message: `Vencimiento extendido a ${nuevaFechaFin}. Motivo registrado en auditoría.`,
+          message: `Vencimiento extendido al ${fechaCorta(nuevaFechaFin)}. Motivo registrado en auditoría.`,
         },
       }));
 
@@ -1482,7 +1235,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           type: "success",
           title: "Nivel de vista actualizado",
           message: `El alumno ${target.nombre_completo.split(" ")[0]} ahora usa ${
-            nivel === "SIMPLE" ? "Vista Simple (Minimalista)" : "Vista Técnica Avanzada"
+            nivel === "SIMPLE" ? "la vista simple" : "la vista técnica"
           }.`,
         },
       });
@@ -1511,8 +1264,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar nivel de vista",
-                message: "No se pudo guardar, intentá de nuevo",
+                title: "No pudimos cambiar el nivel de vista",
+                message: "Intentá de nuevo.",
               },
             });
             return false;
@@ -1526,8 +1279,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "Error al actualizar nivel de vista",
-            message: "No se pudo guardar, intentá de nuevo",
+            title: "No pudimos cambiar el nivel de vista",
+            message: "Intentá de nuevo.",
           },
         });
         return false;
@@ -1564,12 +1317,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
           if (error) {
             if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
-            const msg = error.message || "No se pudo actualizar el entrenador de apoyo.";
+            const msg = mensajeDeError(error, "No pudimos actualizar el entrenador de apoyo.", "coach.ficha.permisos");
             set({
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar entrenador de apoyo",
+                title: "No pudimos cambiar el entrenador de apoyo",
                 message: msg,
               },
             });
@@ -1578,12 +1331,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         } catch (err: unknown) {
           if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
-            err instanceof Error ? err.message : "No se pudo actualizar el entrenador de apoyo.";
+            mensajeDeError(err, "No pudimos actualizar el entrenador de apoyo.", "coach.ficha.permisos");
           set({
             toast: {
               id: `toast-${Date.now()}`,
               type: "warning",
-              title: "Error al actualizar entrenador de apoyo",
+              title: "No pudimos cambiar el entrenador de apoyo",
               message: msg,
             },
           });
@@ -1597,7 +1350,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           type: "success",
           title: profesorApoyoId ? "Entrenador de apoyo asignado" : "Entrenador de apoyo dado de baja",
           message: profesorApoyoId
-            ? "Quedó habilitado para entrenamiento sin acceso financiero ($)."
+            ? "Quedó habilitado para entrenamiento sin ver montos."
             : "Se quitó el acceso del entrenador de apoyo sobre este alumno.",
         },
       });
@@ -1628,12 +1381,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
           if (error) {
             if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
-            const msg = error.message || "No se pudo actualizar el permiso para ver montos ($).";
+            const msg = mensajeDeError(error, "No pudimos actualizar el permiso para ver montos.", "coach.ficha.permisos");
             set({
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar permiso para ver montos ($)",
+                title: "No pudimos cambiar el permiso para ver montos",
                 message: msg,
               },
             });
@@ -1642,12 +1395,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         } catch (err: unknown) {
           if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
-            err instanceof Error ? err.message : "No se pudo actualizar el permiso para ver montos ($).";
+            mensajeDeError(err, "No pudimos actualizar el permiso para ver montos.", "coach.ficha.permisos");
           set({
             toast: {
               id: `toast-${Date.now()}`,
               type: "warning",
-              title: "Error al actualizar permiso para ver montos ($)",
+              title: "No pudimos cambiar el permiso para ver montos",
               message: msg,
             },
           });
@@ -1660,8 +1413,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           id: `toast-${Date.now()}`,
           type: "success",
           title: accesoFinanciero
-            ? "Permiso para ver montos ($) habilitado"
-            : "Permiso para ver montos ($) revocado",
+            ? "Permiso para ver montos habilitado"
+            : "Permiso para ver montos revocado",
           message: accesoFinanciero
             ? "Ahora ve cobros, cuotas, pagos y totales del negocio."
             : "Los montos vuelven a mostrarse como ***.",
@@ -1740,11 +1493,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "No se pudieron guardar los cambios",
+            title: "No pudimos guardar los cambios",
             message:
               !res.ok && res.error === "permiso"
                 ? "No tenés permiso para editar a este alumno. Se revirtieron los cambios."
-                : "Error de red al actualizar el alumno. Se revirtieron los cambios.",
+                : "No pudimos guardar los datos del alumno. Se revirtieron los cambios.",
           },
         });
         return res;
@@ -1857,11 +1610,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
-            title: "No se pudo actualizar el estado",
+            title: "No pudimos actualizar el estado",
             message:
               !res.ok && res.error === "permiso"
                 ? "No tenés permiso para cambiar el estado de este alumno."
-                : "Error de red al cambiar el estado del alumno. Se revirtió el cambio.",
+                : "Revisá tu conexión. Se revirtió el cambio.",
           },
         });
         return res;
@@ -1932,157 +1685,13 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return { ok: true };
     },
 
-    editarSerieEnRutina: async (ejercicioEnRutinaId, cambios) => {
-      if (sinConexion()) return { ok: false, error: "offline" };
-      const prevEjercicios = get().ejerciciosEnRutina;
-      const existe = prevEjercicios.some((e) => e.id === ejercicioEnRutinaId);
-      if (existe) {
-        set({
-          ejerciciosEnRutina: prevEjercicios.map((e) =>
-            e.id === ejercicioEnRutinaId ? { ...e, ...cambios } : e,
-          ),
-        });
-      }
-
-      const revertir = (res: ResultadoMutacionAlumno) => {
-        set({
-          ejerciciosEnRutina: restaurarItem(
-            get().ejerciciosEnRutina,
-            prevEjercicios.find((e) => e.id === ejercicioEnRutinaId),
-            ejercicioEnRutinaId,
-          ),
-          toast: {
-            id: `toast-${Date.now()}`,
-            type: "warning",
-            title: "No se pudo actualizar la serie",
-            message:
-              !res.ok && res.error === "permiso"
-                ? "No tenés permiso para editar esta serie. Se revirtió el cambio."
-                : "Error de red al guardar la serie. Se revirtió el cambio.",
-          },
-        });
-        return res;
-      };
-
-      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-      if (esUuid(ejercicioEnRutinaId) && typeof supabase?.from === "function") {
-        try {
-          const { data, error } = await supabase
-            .from("ejercicios_en_rutina")
-            .update(cambios)
-            .eq("id", ejercicioEnRutinaId)
-            .select("*");
-          const fila = Array.isArray(data) ? data[0] : null;
-          if (error || !fila) {
-            return revertir(error ? errorDeMutacion(error) : { ok: false, error: "permiso" });
-          }
-          set({
-            ejerciciosEnRutina: get().ejerciciosEnRutina.map((e) =>
-              e.id === ejercicioEnRutinaId ? { ...e, ...(fila as EjercicioEnRutina) } : e,
-            ),
-          });
-        } catch (err: unknown) {
-          return revertir(errorDeMutacion(err));
-        }
-      }
-
-      set({
-        toast: {
-          id: `toast-${Date.now()}`,
-          type: "success",
-          title: "Serie actualizada",
-          message: "Los cambios quedaron guardados en la rutina.",
-        },
-      });
-      const userId = get().currentUserId;
-      if (userId) {
-        void actualizarSnapshotStudioLocal(userId, (actual) => actual);
-      }
-      return { ok: true };
-    },
-
-    editarPlanOptimista: async (planId, cambios) => {
-      if (sinConexion()) return { ok: false, error: "offline" };
-      const prevPlanes = get().planes;
-      const target = prevPlanes.find((p) => p.id === planId);
-      if (target) {
-        set({
-          planes: prevPlanes.map((p) => (p.id === planId ? { ...p, ...cambios } : p)),
-        });
-      }
-
-      const revertir = (res: ResultadoMutacionAlumno) => {
-        set({
-          planes: restaurarItem(get().planes, target, planId),
-          toast: {
-            id: `toast-${Date.now()}`,
-            type: "warning",
-            title: "No se pudo actualizar el plan",
-            message:
-              !res.ok && res.error === "permiso"
-                ? "No tenés permiso para editar este plan. Se revirtió el cambio."
-                : "Error de red al guardar el plan. Se revirtió el cambio.",
-          },
-        });
-        return res;
-      };
-
-      let filaFinal: PlanEntrenamiento | null = null;
-      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-      if (esUuid(planId) && typeof supabase?.from === "function") {
-        try {
-          const { data, error } = await supabase
-            .from("planes_entrenamiento")
-            .update(cambios)
-            .eq("id", planId)
-            .select("*");
-          const fila = Array.isArray(data) ? (data[0] as PlanEntrenamiento | undefined) : undefined;
-          if (error || !fila) {
-            return revertir(error ? errorDeMutacion(error) : { ok: false, error: "permiso" });
-          }
-          filaFinal = fila;
-          set({
-            planes: get().planes.map((p) => (p.id === planId ? { ...p, ...fila } : p)),
-          });
-        } catch (err: unknown) {
-          return revertir(errorDeMutacion(err));
-        }
-      }
-
-      const planActualizado = filaFinal ?? (target ? { ...target, ...cambios } : null);
-      set({
-        toast: {
-          id: `toast-${Date.now()}`,
-          type: "success",
-          title: "Plan actualizado",
-          message: "Los cambios del plan ya se reflejan en Studio.",
-        },
-      });
-      const userId = get().currentUserId;
-      if (userId && planActualizado?.alumno_id && planActualizado.estado === "ACTIVO") {
-        void actualizarSnapshotStudioLocal(userId, (actual) => ({
-          ...actual,
-          directorio_p1: {
-            ...actual.directorio_p1,
-            filas: actual.directorio_p1.filas.map((f) => {
-              const fila = f as Record<string, unknown>;
-              return fila.id === planActualizado.alumno_id
-                ? { ...fila, plan_activo: { id: planActualizado.id, nombre: planActualizado.nombre } }
-                : f;
-            }),
-          },
-        }));
-      }
-      return { ok: true };
-    },
-
     asignarPlanUrgente: async (alumnoId: string, nombrePlan?: string) => {
       const nowIso = new Date().toISOString();
       const planId = `plan-urgente-${Date.now()}`;
       const alumno = get().alumnos.find((a) => a.id === alumnoId);
       const nombreFinal =
         nombrePlan ||
-        `Plan de Fuerza & Sobrecarga (${alumno?.nombre_completo.split(" ")[0] ?? "Atleta"})`;
+        `Fuerza y sobrecarga (${alumno?.nombre_completo.split(" ")[0] ?? "Alumno"})`;
 
       const nuevoPlan: PlanEntrenamiento = {
         id: planId,
@@ -2090,7 +1699,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         alumno_id: alumnoId,
         nombre: nombreFinal,
         estado: "ACTIVO",
-        comentarios: "Plan asignado con urgencia desde el Dashboard de Retención.",
+        comentarios: "Rutina asignada con urgencia desde Métricas.",
         fecha_inicio: nowIso,
         fecha_fin: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
         tags: ["Fuerza"],
@@ -2102,7 +1711,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const nuevoDia: DiaRutina = {
         id: diaId,
         plan_id: planId,
-        nombre: "Día 1: Fuerza Básica & Sobrecarga",
+        nombre: "Día 1: Fuerza básica y sobrecarga",
         orden: 1,
         created_at: nowIso,
         updated_at: nowIso,
@@ -2147,7 +1756,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",
-          title: "¡Plan Asignado con Éxito!",
+          title: "Rutina asignada",
           message: `Se asignó "${nuevoPlan.nombre}" a ${alumno?.nombre_completo ?? "alumno"}.`,
         },
       }));
@@ -2194,8 +1803,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           toast: {
             id: `toast-${Date.now()}`,
             type: "success",
-            title: "¡Rutina Asignada con Éxito!",
-            message: `Se asignó la rutina a ${nombreAlumno}. Recarga la página para verla.`,
+            title: "Rutina asignada",
+            message: `Se asignó la rutina a ${nombreAlumno}. Recargá la página para verla.`,
           },
         });
         return null;
@@ -2215,219 +1824,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",
-          title: "¡Rutina Asignada con Éxito!",
+          title: "Rutina asignada",
           message: `Se asignó "${nuevoPlan.nombre}" a ${nombreAlumno}.`,
         },
       });
 
       return nuevoPlan;
-    },
-
-    obtenerMetricasRetencion: (
-      profesorId?: string | null,
-      actividad?: FiltroActividad,
-    ) => {
-      const { alumnos, planes, filtroActividad, alumnoActividades, contrataciones } = get();
-      return calcularMetricasRetencion({
-        alumnos,
-        planes,
-        alumnoActividades,
-        contrataciones,
-        profesorId,
-        actividad: actividad ?? filtroActividad ?? "TODAS",
-      });
-    },
-
-    detectarSobrecargaProgresiva: (alumnoId: string, ejercicioId: string) => {
-      const { historialCargas } = get();
-      const alumnoHistorial = historialCargas[alumnoId] ?? [];
-
-      const metricasPorSesion: {
-        sesion_id: string;
-        fecha: string;
-        volumen_ejercicio_kg: number;
-        peso_max_kg: number;
-      }[] = [];
-
-      for (const entry of alumnoHistorial) {
-        const seriesValidas = entry.series.filter(
-          (s) =>
-            s.ejercicio_id === ejercicioId &&
-            s.completada &&
-            s.peso_kg > 0 &&
-            s.reps_hechas > 0,
-        );
-        if (seriesValidas.length > 0) {
-          const volumen = seriesValidas.reduce(
-            (sum, s) => sum + s.peso_kg * s.reps_hechas,
-            0,
-          );
-          const pesoMax = Math.max(...seriesValidas.map((s) => s.peso_kg));
-          metricasPorSesion.push({
-            sesion_id: entry.sesion.id,
-            fecha: entry.sesion.fecha,
-            volumen_ejercicio_kg: Math.round(volumen * 100) / 100,
-            peso_max_kg: Math.round(pesoMax * 100) / 100,
-          });
-        }
-      }
-
-      // Ordenar cronológicamente ascendente para calcular LAG
-      metricasPorSesion.sort(
-        (a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime(),
-      );
-
-      const resultado: SobrecargaProgresivaResultado[] = [];
-
-      for (let i = 0; i < metricasPorSesion.length; i++) {
-        const actual = metricasPorSesion[i]!;
-        if (i === 0) {
-          resultado.push({
-            ...actual,
-            hubo_sobrecarga: false,
-          });
-        } else {
-          const previo = metricasPorSesion[i - 1]!;
-          const huboSobrecarga =
-            actual.peso_max_kg > previo.peso_max_kg ||
-            actual.volumen_ejercicio_kg > previo.volumen_ejercicio_kg;
-          resultado.push({
-            ...actual,
-            hubo_sobrecarga: huboSobrecarga,
-          });
-        }
-      }
-
-      // Devolver ordenado DESC por fecha como la RPC de Supabase
-      return resultado.sort(
-        (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
-      );
-    },
-
-    obtenerRecordsHistoricos: (alumnoId: string, ejercicioId?: string | null) => {
-      const { historialCargas } = get();
-      const alumnoHistorial = historialCargas[alumnoId] ?? [];
-
-      const seriesPorEjercicio: Record<
-        string,
-        { peso_kg: number; reps_hechas: number }[]
-      > = {};
-
-      for (const entry of alumnoHistorial) {
-        for (const serie of entry.series) {
-          if (
-            serie.completada &&
-            serie.peso_kg > 0 &&
-            serie.reps_hechas > 0 &&
-            (!ejercicioId || serie.ejercicio_id === ejercicioId)
-          ) {
-            if (!seriesPorEjercicio[serie.ejercicio_id]) {
-              seriesPorEjercicio[serie.ejercicio_id] = [];
-            }
-            seriesPorEjercicio[serie.ejercicio_id]!.push({
-              peso_kg: serie.peso_kg,
-              reps_hechas: serie.reps_hechas,
-            });
-          }
-        }
-      }
-
-      const records: RecordHistoricoResultado[] = [];
-
-      for (const [ejId, series] of Object.entries(seriesPorEjercicio)) {
-        const pesoMax = Math.max(...series.map((s) => s.peso_kg));
-        const epleyVals = series.map((s) => calculateEpley1RM(s.peso_kg, s.reps_hechas));
-        const brzyckiVals = series.map((s) => calculateBrzycki1RM(s.peso_kg, s.reps_hechas));
-
-        records.push({
-          ejercicio_id: ejId,
-          peso_max_kg: Math.round(pesoMax * 100) / 100,
-          mejor_1rm_epley: Math.round(Math.max(...epleyVals) * 100) / 100,
-          mejor_1rm_brzycki: Math.round(Math.max(...brzyckiVals) * 100) / 100,
-        });
-      }
-
-      return records;
-    },
-
-    getAlertasSobrecargaProgresiva: (profesorId?: string | null) => {
-      const { alumnos, ejercicios } = get();
-      const alumnosFiltrados = profesorId
-        ? alumnos.filter((a) => a.profesor_asignado_id === profesorId)
-        : alumnos;
-
-      const alertas: AlertaSobrecargaProgresiva[] = [];
-
-      for (const alumno of alumnosFiltrados) {
-        for (const ejercicio of ejercicios) {
-          const sobrecargas = get().detectarSobrecargaProgresiva(alumno.id, ejercicio.id);
-          const records = get().obtenerRecordsHistoricos(alumno.id, ejercicio.id);
-          const recordEj = records.find((r) => r.ejercicio_id === ejercicio.id);
-
-          // Recorrer las sobrecargas cronológicas ascendente para hallar previos
-          const sobrecargasAsc = [...sobrecargas].sort(
-            (a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime(),
-          );
-
-          for (let i = 0; i < sobrecargasAsc.length; i++) {
-            const actual = sobrecargasAsc[i]!;
-            if (!actual.hubo_sobrecarga) continue;
-
-            const previo = i > 0 ? sobrecargasAsc[i - 1]! : null;
-            const deltaPeso = previo ? Math.round((actual.peso_max_kg - previo.peso_max_kg) * 100) / 100 : null;
-            const deltaVolumen = previo ? Math.round((actual.volumen_ejercicio_kg - previo.volumen_ejercicio_kg) * 100) / 100 : null;
-
-            const esRecord = recordEj ? actual.peso_max_kg >= recordEj.peso_max_kg : false;
-
-            const sesionEntry = (get().historialCargas[alumno.id] ?? []).find(
-              (e) => e.sesion.id === actual.sesion_id,
-            );
-            const seriesEj = sesionEntry
-              ? sesionEntry.series.filter((s) => s.ejercicio_id === ejercicio.id && s.completada)
-              : [];
-            const epleyVals = seriesEj.map((s) => calculateEpley1RM(s.peso_kg, s.reps_hechas));
-            const brzyckiVals = seriesEj.map((s) => calculateBrzycki1RM(s.peso_kg, s.reps_hechas));
-
-            const mejor1rmEpley = epleyVals.length > 0 ? Math.round(Math.max(...epleyVals) * 100) / 100 : actual.peso_max_kg;
-            const mejor1rmBrzycki = brzyckiVals.length > 0 ? Math.round(Math.max(...brzyckiVals) * 100) / 100 : actual.peso_max_kg;
-
-            let tipo: "CARGA" | "VOLUMEN" | "RECORD_1RM" | "AMBOS" = "CARGA";
-            if (esRecord) {
-              tipo = "RECORD_1RM";
-            } else if ((deltaPeso ?? 0) > 0 && (deltaVolumen ?? 0) > 0) {
-              tipo = "AMBOS";
-            } else if ((deltaPeso ?? 0) > 0) {
-              tipo = "CARGA";
-            } else {
-              tipo = "VOLUMEN";
-            }
-
-            alertas.push({
-              id: `alerta-${alumno.id}-${ejercicio.id}-${actual.sesion_id}`,
-              alumnoId: alumno.id,
-              alumnoNombre: alumno.nombre_completo,
-              ejercicioId: ejercicio.id,
-              ejercicioNombre: ejercicio.nombre,
-              sesionId: actual.sesion_id,
-              fecha: actual.fecha,
-              pesoMaxKg: actual.peso_max_kg,
-              pesoPrevioKg: previo ? previo.peso_max_kg : null,
-              deltaPesoKg: deltaPeso,
-              volumenEjercicioKg: actual.volumen_ejercicio_kg,
-              volumenPrevioKg: previo ? previo.volumen_ejercicio_kg : null,
-              deltaVolumenKg: deltaVolumen,
-              mejor1rmEpley,
-              mejor1rmBrzycki,
-              esNuevoRecord1RM: esRecord,
-              tipo,
-            });
-          }
-        }
-      }
-
-      return alertas.sort(
-        (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
-      );
     },
   }),
 );

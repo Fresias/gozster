@@ -47,14 +47,14 @@ describe("GOZS-420: Finanzas: Eliminación y desactivación de Planes de Membres
       expect(html).toContain("border-danger-soft-border");
     });
 
-    it("GIVEN el diálogo de confirmación, THEN incluye encabezado accesible con el formato '¿Estás seguro de eliminar el plan {nombre}?'", () => {
+    it("GIVEN el diálogo de confirmación, THEN incluye encabezado accesible con el formato '¿Eliminar el plan «{nombre}»?'", () => {
       const html = renderToStaticMarkup(<CobrosPanel />);
 
       expect(html).toContain('data-testid="dialog-eliminar-plan"');
       expect(html).toContain('aria-labelledby="eliminar-plan-titulo"');
       expect(html).toContain('data-testid="btn-cancelar-eliminar-plan"');
       expect(html).toContain('data-testid="btn-confirmar-eliminar-plan"');
-      expect(html).toContain("¿Estás seguro de eliminar el plan");
+      expect(html).toContain("¿Eliminar el plan");
     });
   });
 
@@ -133,13 +133,13 @@ describe("GOZS-420: Finanzas: Eliminación y desactivación de Planes de Membres
 
       // 4. Intentar eliminar el plan debe arrojar excepción
       await expect(store.eliminarPlan(planConAlumnos.id)).rejects.toThrow(
-        /tiene alumnos con contrataciones activas/i
+        /hay alumnos que lo tienen contratado/i
       );
 
       // 5. El plan debe seguir activo en el store
       const planEnStore = useCobrosStore.getState().planes.find((p) => p.id === planConAlumnos.id);
       expect(planEnStore?.activo).toBe(true);
-      expect(useCobrosStore.getState().error).toContain("tiene alumnos con contrataciones activas");
+      expect(useCobrosStore.getState().error).toContain("hay alumnos que lo tienen contratado");
     });
   });
 

@@ -363,7 +363,7 @@ export async function borrarYTipear(campo: Locator, texto: string) {
 export const builder = (page: Page) => page.getByTestId("routine-builder-modal");
 export const tarjetas = (page: Page) => builder(page).locator("h4");
 export const numeros = (page: Page) => builder(page).locator("span", { hasText: /^#\d+$/ });
-export const campoNotas = (page: Page) => builder(page).getByPlaceholder("Notas técnicas del coach para el atleta...");
+export const campoNotas = (page: Page) => builder(page).getByPlaceholder("Notas técnicas para el alumno…");
 export const indice = (dia: Dia, nombre: string) => dia.ejercicios.findIndex((x) => x.nombre === nombre);
 /** Cabecera de la tarjeta del ejercicio i del día abierto (número, nombre y badges). */
 export const cabecera = (page: Page, i: number) => tarjetas(page).nth(i).locator("xpath=..");
@@ -455,7 +455,7 @@ export async function agregar(page: Page, dia: Dia, x: Ej) {
   const i = dia.ejercicios.length - 1;
   await expect(tarjetas(page).nth(i)).toHaveText(x.nombre);
   // La ventana del catálogo se cierra con salida animada: hasta que se desmonta sigue siendo modal.
-  await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: /Catálogo de ejercicios/ })).toBeHidden();
   await editar(page, dia, x.nombre, x);
 }
 

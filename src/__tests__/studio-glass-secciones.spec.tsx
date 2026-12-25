@@ -1,12 +1,17 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
+import { textoAviso } from "@/components/coach/avisos-studio";
 import { ProveedorVidrio, StudioButton, StudioTabs, precargarVidrio } from "@/components/coach/glass";
-import { textoAviso } from "@/components/coach/glass/studio-aviso";
+import { StudioTabsPanel, StudioTabsRaiz, StudioTabsSeccion } from "@/components/coach/glass/studio-tabs-seccion";
+import { Segmented } from "@/components/ui/segmented";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { leerCssStudioV3 } from "./helpers/studio-v3-css";
+import { TINTE_AVISO } from "@/components/coach/glass/vidrio/avisos";
+import { fuenteCobros } from "./helpers/fuente-cobros";
+import { contraste, leerCssStudioV3, resolver, tokensStudioV3 } from "./helpers/studio-v3-css";
 
 /**
  * Vidrio de Studio (Liquid Glass) · Fase 4 · Sección por sección.
@@ -24,62 +29,69 @@ beforeAll(async () => {
   await precargarVidrio();
 });
 
-describe("Fase 4 · pestañas compuestas (TabsList) como hijo de StudioTabs", () => {
-  const lista = (
-    <TabsList variant="segmented" data-testid="vistas">
-      <TabsTrigger value="alumnos" data-testid="tab-de-alumnos">
+describe("Fase 4 · pestañas con paneles (StudioTabsSeccion)", () => {
+  const lista = (variante: "underline" | "segmented") => (
+    <TabsList variant={variante} data-testid="vistas">
+      <TabsTrigger value="alumnos" data-testid="tab-de-alumnos" aria-label="De alumnos">
         De alumnos <span className="s-contador">32</span>
       </TabsTrigger>
       <TabsTrigger value="plantillas" data-testid="tab-plantillas">
-        Mis Plantillas <span className="s-contador">1</span>
+        Mis Plantillas <span className="s-contador">0</span>
       </TabsTrigger>
     </TabsList>
   );
-  const pestanas = (
-    <Tabs value="alumnos" onValueChange={nada}>
-      <StudioTabs
+  const pestanas = (variante?: "subrayado" | "segmentado") => (
+    <StudioTabsRaiz value="alumnos" onValueChange={nada}>
+      <StudioTabsSeccion
+        variante={variante}
         value="alumnos"
         onChange={nada}
         aria-label="Vistas de rutinas"
         data-testid="vistas"
         options={[
-          { value: "alumnos", label: "De alumnos", badge: 32, testId: "tab-de-alumnos" },
-          { value: "plantillas", label: "Mis Plantillas", badge: 1, testId: "tab-plantillas" },
+          { value: "alumnos", label: "De alumnos", "aria-label": "De alumnos", cuenta: 32, testId: "tab-de-alumnos" },
+          { value: "plantillas", label: "Mis Plantillas", cuenta: 0, testId: "tab-plantillas" },
         ]}
-      >
-        {lista}
-      </StudioTabs>
+      />
+      <StudioTabsPanel value="alumnos">Panel de alumnos</StudioTabsPanel>
+    </StudioTabsRaiz>
+  );
+  const deSiempre = (variante: "underline" | "segmented") => (
+    <Tabs value="alumnos" onValueChange={nada}>
+      {lista(variante)}
+      <StudioTabsPanel value="alumnos">Panel de alumnos</StudioTabsPanel>
     </Tabs>
   );
 
-  it("apagado: el HTML es el de las pestañas de siempre, letra por letra", () => {
-    expect(sinVidrio(pestanas)).toBe(html(<Tabs value="alumnos" onValueChange={nada}>{lista}</Tabs>));
+  it("apagado: el HTML es el de las pestañas de siempre, letra por letra, en sus dos variantes", () => {
+    expect(sinVidrio(pestanas("segmentado"))).toBe(html(deSiempre("segmented")));
+    expect(sinVidrio(pestanas())).toBe(html(deSiempre("underline")));
   });
 
-  it("prendido: GlassTabs con los mismos data-testid y los contadores", () => {
-    const salida = conVidrio(pestanas);
+  it("prendido: GlassTabs con los mismos data-testid y los contadores; el panel sigue plano", () => {
+    const salida = conVidrio(pestanas("segmentado"));
     expect(salida).toContain('role="radiogroup"');
     expect(salida).toContain('aria-label="Vistas de rutinas"');
     expect(salida).not.toContain('role="tablist"');
     for (const id of ["vistas", "tab-de-alumnos", "tab-plantillas"]) expect(salida).toContain(`data-testid="${id}"`);
     expect(salida).toMatch(/<span class="s-vidrio-cuenta">32<\/span>/);
+    expect(salida).toMatch(/<span class="s-vidrio-cuenta">0<\/span>/);
+    expect(salida).toContain("Panel de alumnos");
   });
 
-  it("con una opción deshabilitada se queda en las pestañas de siempre también con el vidrio prendido", () => {
-    const conDeshabilitada = (
-      <Tabs value="alumnos" onValueChange={nada}>
-        <StudioTabs value="alumnos" onChange={nada} options={[{ value: "alumnos", label: "De alumnos", disabled: true }]}>
-          {lista}
-        </StudioTabs>
-      </Tabs>
+  it("con una opción deshabilitada, o repetidas por fila (`plano`), StudioTabs es Segmented también con el vidrio prendido", () => {
+    const props = { value: "alumnos", onChange: nada, "aria-label": "Vistas" };
+    const deshabilitada = [{ value: "alumnos", label: "De alumnos", disabled: true }];
+    expect(conVidrio(<StudioTabs {...props} options={deshabilitada} />)).toBe(html(<Segmented {...props} options={deshabilitada} />));
+    expect(conVidrio(<StudioTabs plano {...props} options={["alumnos", "otros"]} />)).toBe(
+      html(<Segmented {...props} options={["alumnos", "otros"]} />),
     );
-    expect(conVidrio(conDeshabilitada)).toContain('role="tablist"');
   });
 
-  it("Rutinas: las dos tiras pasan por StudioTabs y conservan sus data-testid", () => {
-    const src = leer("src/components/coach/rutinas-library.tsx");
-    expect(src).toMatch(/<StudioTabs<PestanaPrincipal>[\s\S]*?data-testid="rutinas-main-nav-tabs"[\s\S]*?<TabsList data-testid="rutinas-main-nav-tabs">[\s\S]*?<\/TabsList>\s*<\/StudioTabs>/);
-    expect(src).toMatch(/<StudioTabs\s+value=\{subTab\}[\s\S]*?data-testid="rutinas-sub-tabs"[\s\S]*?<TabsList variant="segmented" data-testid="rutinas-sub-tabs">[\s\S]*?<\/TabsList>\s*<\/StudioTabs>/);
+  it("Rutinas: las dos tiras pasan por StudioTabsSeccion y conservan sus data-testid", () => {
+    const src = fuentePantalla("rutinas-library.tsx");
+    expect(src).toMatch(/<StudioTabsSeccion<PestanaPrincipal>[\s\S]*?data-testid="rutinas-main-nav-tabs"/);
+    expect(src).toMatch(/<StudioTabsSeccion\s+variante="segmentado"\s+value=\{subTab\}[\s\S]*?data-testid="rutinas-sub-tabs"/);
     for (const id of [
       "tab-biblioteca-plantillas",
       "tab-constructor-visual",
@@ -89,19 +101,25 @@ describe("Fase 4 · pestañas compuestas (TabsList) como hijo de StudioTabs", ()
       "tab-borradores",
       "tab-archivadas",
     ]) {
-      // Una vez en la opción de vidrio (`testId`) y otra en la pestaña de siempre (`data-testid`).
+      // Una sola vez: el envoltorio la pone en la pestaña de siempre o en la opción de vidrio.
+      expect(src.split(`"${id}"`), id).toHaveLength(2);
       expect(src, id).toContain(`testId: "${id}"`);
-      expect(src, id).toContain(`data-testid="${id}"`);
     }
     // El cambio de sección es uno solo para las dos caras: entrar al constructor abre una rutina en blanco.
     expect(src).toContain("onChange={elegirPestanaPrincipal}");
     expect(src).toContain("onValueChange={(val) => elegirPestanaPrincipal(val as PestanaPrincipal)}");
   });
 
-  it("la membresía de la ficha sigue con sus pestañas de siempre: cuatro rótulos no entran en la columna", () => {
+  it("la membresía de la ficha usa el envoltorio con `plano`: cuatro rótulos no entran en la columna", () => {
     const src = leer("src/components/coach/student-detail/islas/isla-administrativa.tsx");
-    expect(src).toContain('<TabsList className="flex-wrap border-b border-border pb-2">');
-    expect(src).not.toContain("<StudioTabs");
+    expect(src).toMatch(/<StudioTabsSeccion\s+plano\b[\s\S]*?className="flex-wrap border-b border-border pb-2"/);
+    const tira = (
+      <StudioTabsRaiz value="a" onValueChange={() => {}}>
+        <StudioTabsSeccion plano aria-label="Vista" className="flex-wrap" value="a" onChange={() => {}} options={[{ value: "a", label: "A" }]} />
+      </StudioTabsRaiz>
+    );
+    expect(conVidrio(tira)).toBe(sinVidrio(tira));
+    expect(sinVidrio(tira)).toContain("flex-wrap");
   });
 });
 
@@ -144,11 +162,37 @@ describe("Fase 4 · texto de los avisos de vidrio", () => {
   });
 });
 
+describe("Etapa 5b · el aviso de vidrio se lee sobre cualquier fondo", () => {
+  /** `arriba` con esa opacidad sobre `abajo` (como mezcla el navegador). */
+  const sobre = (arriba: string, opacidad: number, abajo: string) => {
+    const canal = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+    const mezcla = [0, 1, 2].map((i) => Math.round(canal(arriba, i) * opacidad + canal(abajo, i) * (1 - opacidad)));
+    return `#${mezcla.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+  };
+
+  it.each(["dia", "noche"] as const)("en %s pasa 4,5:1 sobre negro y sobre blanco, también el texto atenuado", (tema) => {
+    const t = tokensStudioV3(leerCssStudioV3(), tema);
+    const superficie = resolver(t["--s-surface"]!, t);
+    const tinta = resolver(t["--s-fg"]!, t);
+    for (const detras of ["#000000", "#ffffff", resolver(t["--s-primary"]!, t), resolver(t["--s-error"]!, t)]) {
+      const fondo = sobre(superficie, TINTE_AVISO, detras);
+      expect(contraste(tinta, fondo), `texto sobre ${detras}`).toBeGreaterThanOrEqual(4.5);
+      // La librería atenúa «Cerrar» y el detalle al 70 %.
+      expect(contraste(sobre(tinta, 0.7, fondo), fondo), `atenuado sobre ${detras}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("los avisos de Studio usan ese tinte", () => {
+    expect(leer("src/components/coach/glass/vidrio/avisos.tsx")).toContain("tint={TINTE_AVISO}");
+  });
+});
+
 describe("Fase 4 · las acciones de fila no se van bajo el dedo", () => {
   const fuente = leer("src/components/coach/glass/studio-row-actions.tsx");
 
   it("solo el mouse señala la fila: un toque usa las acciones en reposo", () => {
-    expect(fuente).toMatch(/const entrar = \(e: PointerEvent\) => \{\s*if \(e\.pointerType === "mouse"\) setActiva\(true\);/);
+    // En el acto (`flushSync`): si el grupo llegara entre presionar y soltar, el botón se iría y el clic se perdería.
+    expect(fuente).toMatch(/const entrar = \(e: PointerEvent\) => \{\s*(?:\/\/.*\s*)?if \(e\.pointerType === "mouse"\) flushSync\(\(\) => setActiva\(true\)\);/);
   });
 
   it("solo el foco de teclado monta el grupo: el foco que deja un clic no saca el botón antes del clic", () => {
@@ -161,10 +205,10 @@ describe("Fase 4 · las acciones de fila no se van bajo el dedo", () => {
     expect(fuente).toMatch(/document\.removeEventListener\("focusin", alSalirDeLaCapa\);\s*fila\.removeEventListener/);
   });
 
-  it("los dos usos reales pasan las acciones de siempre como hijo (son las que responden al toque)", () => {
-    for (const ruta of ["src/components/coach/coach-studio-view.tsx", "src/components/coach/cobros-panel.tsx"]) {
-      const pantalla = leer(ruta);
-      expect(pantalla, ruta).toMatch(/<StudioRowActions\b[\s\S]*?<\/StudioRowActions>/);
-    }
+  it("en reposo están las acciones con su palabra, que son las que responden al toque", () => {
+    // Alumnos las pasa como hijo (excepción temporal); en Cobros las dibuja el envoltorio por `nombres`.
+    expect(leer("src/components/coach/directorio/columnas-alumnos.tsx")).toMatch(/<StudioRowActions\b[\s\S]*?<\/StudioRowActions>/);
+    expect(fuenteCobros()).toMatch(/<StudioRowActions\s+nombres\b/);
+    expect(fuente).toMatch(/resto\.nombres \? \(\s*<AccionesClasicas \{\.\.\.resto\} \/>/);
   });
 });

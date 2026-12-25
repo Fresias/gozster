@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -270,7 +271,6 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
 
       const ui = render(
         <CoachStudioView
-          initialAlumnosExpanded={true}
           initialDataset={{
             alumnos: [alumno],
             planes: [],
@@ -286,8 +286,12 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       );
 
       expect(cargarCobrosSpy).not.toHaveBeenCalled();
-      expect(ui.container.textContent).toContain("Sin alumnos encontrados");
-      expect(ui.container.textContent).toContain("Mostrando 0 de 0");
+      // La modalidad se filtra en Alumnos: `filtroActividad` (Métricas y Cobros) no recorta Inicio, y las 0 filas
+      // de actividades reales no se completan con las de DEMO_*.
+      const fila = ui.container.querySelector("tbody tr")!;
+      expect(fila.textContent).toContain("Ana Real");
+      expect(fila.textContent).not.toMatch(/Funcional|Boxeo|Rutina online/);
+      expect(ui.container.textContent).toContain("Mostrando 1 de 1");
     });
 
     it("ModalAsignarPlan e InviteStudentModal bloquean doble clic / doble submit mientras asignar_suscripcion_y_cobro está en curso", async () => {
@@ -559,7 +563,7 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       const htmlCobros = renderToStaticMarkup(<CobrosPanel />);
       expect(htmlCobros).toContain("Boxeo (adicional)");
       expect(htmlCobros).toContain("$10.000");
-      expect(htmlCobros).toContain("Pendiente");
+      expect(htmlCobros).toContain("Por vencer");
 
       // Confirmar el pago via registrarPago RPC
       await useCobrosStore.getState().registrarPago({
@@ -653,7 +657,7 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       expect(htmlModalConPlan).toContain('value="22000"');
       expect(htmlModalConPlan).toContain('data-testid="toggle-asignar-pendiente"');
       expect(htmlModalConPlan).toContain('data-testid="toggle-asignar-pago"');
-      expect(htmlModalConPlan).toContain("Pendiente de cobro");
+      expect(htmlModalConPlan).toContain("Por cobrar");
       expect(htmlModalConPlan).toContain(">Pagó<");
 
       // Sin planes reales -> input vacío y botón confirmar deshabilitado (cero precios inventados)
@@ -679,17 +683,14 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       const htmlInviteSinPlanes = renderToStaticMarkup(
         <InviteStudentModal isOpen={true} onClose={vi.fn()} onInvited={vi.fn()} />,
       );
-      expect(htmlInviteSinPlanes).toContain("Pendiente de cobro");
+      expect(htmlInviteSinPlanes).toContain("Por cobrar");
       expect(htmlInviteSinPlanes).toContain("Pagó");
       expect(htmlInviteSinPlanes).toContain('data-testid="alta-monto-suscripcion"');
       expect(htmlInviteSinPlanes).toContain('value=""');
       expect(htmlInviteSinPlanes).not.toContain("25000");
       expect(htmlInviteSinPlanes).not.toContain("40000");
 
-      const inviteCode = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/invite-student-modal.tsx"),
-        "utf-8",
-      );
+      const inviteCode = fuentePantalla("invite-student-modal.tsx");
       expect(inviteCode).not.toContain("PENDIENTE_PAGO");
       expect(inviteCode).not.toContain("supabase as any");
       expect(inviteCode).toContain("asignarSuscripcionYCobro");
@@ -824,12 +825,12 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
         <ActivityLabels
           labels={[
             { codigo: "B", titulo: "Boxeo" },
-            { codigo: "P", titulo: "Plan / Rutina asignada" },
+            { codigo: "P", titulo: "Rutina online" },
           ]}
         />,
       );
-      expect(htmlLabels).toContain("border-border bg-transparent");
-      expect(htmlLabels).toContain("text-foreground");
+      expect(htmlLabels.replace(/<[^>]+>/g, "")).toBe("Boxeo · Rutina online");
+      expect(htmlLabels).toContain("text-muted-foreground");
       expect(htmlLabels).not.toMatch(/bg-(emerald|amber|rose|cyan|blue|green|red)-/);
       expect(htmlLabels).toContain('data-testid="activity-label-B"');
       expect(htmlLabels).toContain('data-testid="activity-label-P"');
@@ -837,7 +838,6 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
       // Dashboard
       const htmlDashboard = renderToStaticMarkup(
         <CoachStudioView
-          initialAlumnosExpanded={true}
           initialDataset={{
             alumnos: [alumno],
             planes: [rutina],

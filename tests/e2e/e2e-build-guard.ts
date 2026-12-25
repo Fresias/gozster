@@ -53,6 +53,22 @@ export function hasMatchingStubBuild(nextDir: string, stubOrigin: string): boole
   }
 }
 
+/** El vidrio de Studio se decide al compilar: la suite corre en el modo que pide la misma variable. */
+export function vidrioPedido(env: E2EEnv = process.env): boolean {
+  return env.NEXT_PUBLIC_STUDIO_GLASS === "on";
+}
+
+/**
+ * Modo del vidrio con el que se compiló `.next`, leído del armazón prerenderizado de Studio
+ * (`data-glass` en `.theme-studio`). Devuelve null si no se puede saber.
+ */
+export function vidrioDelBuild(nextDir: string): boolean | null {
+  const armazon = path.join(nextDir, "server", "app", "studio.html");
+  if (!existsSync(armazon)) return null;
+  const modo = /data-glass="(on|off)"/.exec(readFileSync(armazon, "utf8"))?.[1];
+  return modo ? modo === "on" : null;
+}
+
 export function shouldEnsureStubBuild(env: E2EEnv = process.env, argv: string[] = process.argv): boolean {
   if (env.VITEST) return false;
   if (env.TEST_WORKER_INDEX !== undefined) return false;
@@ -220,13 +236,16 @@ export function ensureStubBuildForStartServer(options: EnsureStubBuildOptions): 
   }
 
   const nextDir = path.join(repoRoot, ".next");
-  if (hasMatchingStubBuild(nextDir, stubOrigin)) {
+  // Un build del otro modo del vidrio se recompila: si no, la suite probaría lo que no es sin avisar.
+  const modo = vidrioDelBuild(nextDir);
+  const mismoVidrio = modo === null || modo === vidrioPedido(env);
+  if (hasMatchingStubBuild(nextDir, stubOrigin) && mismoVidrio) {
     env[E2E_BUILD_CHECKED_ENV] = stubOrigin;
     return { rebuilt: false, reason: "up-to-date" };
   }
 
   const nextBin = path.join(repoRoot, "node_modules", "next", "dist", "bin", "next");
-  console.log(`[e2e] .next ausente o compilado para otro Supabase; recompilando para ${stubOrigin}...`);
+  console.log(`[e2e] .next ausente o compilado para otro Supabase u otro modo del vidrio; recompilando para ${stubOrigin}...`);
   runBuild({
     nextBin,
     cwd: repoRoot,

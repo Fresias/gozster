@@ -15,6 +15,7 @@ import {
   type SemillaDirectorio,
 } from "@/services/vista-alumnos-service";
 import type { Database } from "@/types/database.types";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 // GOZS-1445 (T-21a): caché de navegación del directorio de Alumnos. Por usuario y filtro guarda las
 // páginas ya vistas y los contadores; al volver antes de que venza la frescura no se pide de nuevo.
@@ -25,7 +26,6 @@ export const VISTA_ALUMNOS_FRESCURA_MS = 30_000;
 export interface ListaVistaAlumnos {
   filas: AlumnoVista[];
   siguiente: CursorVistaAlumnos | null;
-  conteo: ConteoDirectorio | null;
   /** Primera página (o recarga) en curso. */
   cargando: boolean;
   /** Página siguiente en curso (scroll). */
@@ -41,6 +41,14 @@ export const claveVistaAlumnos = (userId: string | null, filtro: FiltroDirectori
   return `${userId}|${JSON.stringify(f)}`;
 };
 
+/**
+ * GOZS-1672: clave de los contadores: usuario y filtro sin la cuota, porque ninguno depende del chip
+ * elegido. El prefijo la separa de la clave de la lista sin chip en `lecturas`. Sin usuario da una
+ * clave que nunca se guarda.
+ */
+export const claveConteoAlumnos = (userId: string | null, filtro: FiltroDirectorio) =>
+  `n|${claveVistaAlumnos(userId, { ...filtro, cuota: null })}`;
+
 const lecturas = crearCacheFresca<true>(VISTA_ALUMNOS_FRESCURA_MS);
 /** Semillas del layout ya consumidas en esta carga del documento (una por objeto). */
 const semillasUsadas = new WeakSet<SemillaDirectorio>();
@@ -54,11 +62,15 @@ const semillaVieja = (semilla: SemillaDirectorio) =>
  * reemplazarla (si no, la lista vieja queda «fresca» hasta que vence la frescura).
  */
 const sembradas = new Set<string>();
+/** Conteos en curso por `version` y clave: los chips comparten el pedido; tras un cambio se pide otro. */
+const conteosEnCurso = new Map<string, Promise<void>>();
 
 type Cliente = SupabaseClient<Database>;
 
 interface VistaAlumnosState {
   porClave: Record<string, ListaVistaAlumnos>;
+  /** Contadores por `claveConteoAlumnos`: los comparten todos los chips de cuota. */
+  conteos: Record<string, ConteoDirectorio>;
   /** Sube con cada alta, edición, baja o cobro: quien muestra la lista la vuelve a pedir. */
   version: number;
   /**
@@ -67,7 +79,7 @@ interface VistaAlumnosState {
    * volver a Inicio no resiembra la foto vieja sobre páginas nuevas ni sobre una invalidación (R-06).
    */
   sembrar: (semilla: SemillaDirectorio) => void;
-  /** Primera página y contadores; no pide si lo que hay sigue fresco. */
+  /** Primera página y contadores; pide solo lo que no sigue fresco (cada uno por su lado). */
   cargar: (client: Cliente, userId: string | null, filtro: FiltroDirectorio) => Promise<void>;
   /** Página siguiente (scroll); se suma a las ya vistas. Sin cursor o con un pedido en curso, no pide. */
   cargarMas: (client: Cliente, userId: string | null, filtro: FiltroDirectorio) => Promise<void>;
@@ -76,7 +88,6 @@ interface VistaAlumnosState {
 const vacia: ListaVistaAlumnos = {
   filas: [],
   siguiente: null,
-  conteo: null,
   cargando: false,
   cargandoMas: false,
   error: null,
@@ -88,14 +99,38 @@ function sumarFilas(previas: AlumnoVista[], nuevas: AlumnoVista[]): AlumnoVista[
   return [...previas.filter((f) => !ids.has(f.id)), ...nuevas];
 }
 
-const mensaje = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const mensaje = (err: unknown) => mensajeDeError(err, "No pudimos leer los alumnos.", "coach.alumnos.leer");
 
 export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
   const actualizar = (clave: string, cambio: Partial<ListaVistaAlumnos>) =>
     set((s) => ({ porClave: { ...s.porClave, [clave]: { ...(s.porClave[clave] ?? vacia), ...cambio } } }));
 
+  const guardarConteo = (clave: string, conteo: ConteoDirectorio) => {
+    lecturas.guardar(clave, true);
+    set((s) => ({ conteos: { ...s.conteos, [clave]: conteo } }));
+  };
+
+  const pedirConteo = (client: Cliente, clave: string, filtro: FiltroDirectorio): Promise<void> => {
+    const { version } = get();
+    const enCurso = version + clave;
+    let pedido = conteosEnCurso.get(enCurso);
+    if (!pedido) {
+      pedido = fetchConteoAlumnos(client, { ...filtro, cuota: null })
+        .then((conteo) => {
+          // Un alta, una baja o un cobro durante el pedido lo deja viejo: no entra.
+          if (get().version !== version) return;
+          sembradas.delete(clave);
+          guardarConteo(clave, conteo);
+        })
+        .finally(() => conteosEnCurso.delete(enCurso));
+      conteosEnCurso.set(enCurso, pedido);
+    }
+    return pedido;
+  };
+
   return {
     porClave: {},
+    conteos: {},
     version: 0,
 
     sembrar: (semilla) => {
@@ -116,27 +151,37 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
       actualizar(clave, {
         filas: semilla.pagina.filas,
         siguiente: semilla.pagina.siguiente,
-        conteo: semilla.conteo,
         cargando: false,
         error: null,
       });
+      // Los contadores pueden venir de una lectura propia hecha con otro chip: esa también gana.
+      const claveConteo = claveConteoAlumnos(semilla.userId, semilla.filtro);
+      if (get().conteos[claveConteo] && !sembradas.has(claveConteo)) return;
+      sembradas.add(claveConteo);
+      guardarConteo(claveConteo, semilla.conteo);
     },
 
     cargar: async (client, userId, filtro) => {
       const clave = claveVistaAlumnos(userId, filtro);
       if (!clave) return;
+      const claveConteo = claveConteoAlumnos(userId, filtro);
       vigilarCambiosDeAlumnos();
       const actual = get().porClave[clave];
-      if (actual?.cargando) return;
-      if (actual && !actual.error && lecturas.faltaParaVencer(clave) > 0) return;
-      actualizar(clave, { cargando: true, error: null });
+      const faltaLista = !actual?.cargando && (!actual || Boolean(actual.error) || !lecturas.faltaParaVencer(clave));
+      const faltaConteo = !get().conteos[claveConteo] || !lecturas.faltaParaVencer(claveConteo);
+      if (faltaLista) actualizar(clave, { cargando: true, error: null });
       try {
-        const [pagina, conteo] = await Promise.all([fetchVistaAlumnos(client, { filtro }), fetchConteoAlumnos(client, filtro)]);
+        const [pagina] = await Promise.all([
+          faltaLista ? fetchVistaAlumnos(client, { filtro }) : null,
+          faltaConteo ? pedirConteo(client, claveConteo, filtro) : null,
+        ]);
+        if (!pagina) return;
         lecturas.guardar(clave, true);
         sembradas.delete(clave);
-        actualizar(clave, { filas: pagina.filas, siguiente: pagina.siguiente, conteo, cargando: false });
+        actualizar(clave, { filas: pagina.filas, siguiente: pagina.siguiente, cargando: false });
       } catch (err) {
-        actualizar(clave, { cargando: false, error: mensaje(err) });
+        // Si solo falló el conteo, la lista en curso sigue su camino.
+        actualizar(clave, { ...(faltaLista && { cargando: false }), error: mensaje(err) });
       }
     },
 

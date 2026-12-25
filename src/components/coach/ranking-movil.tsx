@@ -2,14 +2,15 @@
 
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { AlertCircle, AlertTriangle, Check, ChevronLeft, CloudOff, Plus, X } from "@/components/ui/icons";
+import { PageHeader } from "@/components/ui/page-header";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { AlertTriangle, Check, ChevronLeft, CloudOff, Plus, X } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton, StudioIconButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
-import { claveDia, horaLocal } from "@/lib/clases";
+import { horaLocal } from "@/lib/clases";
 import { PASO_PESO_PREDETERMINADO } from "@/lib/paso-peso";
 import { cn } from "@/lib/utils";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -25,6 +26,9 @@ import {
 import { SESSION_ACTIONS, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useSesionSincronizando } from "@/store/athlete/sesion-sincronizando";
 import type { Clase, Ejercicio, Perfil } from "@/types/database.types";
+import { formatearNumero, formatearRatio } from "@/lib/formato";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
+import { fechaConDia } from "@/lib/fechas-ar";
 
 /**
  * GOZS-1588: Ranking de Studio en el celular (mockup aprobado en GOZS-1587). El entrenador carga récords en
@@ -63,21 +67,8 @@ function aNumero(texto: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const fmtKg = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
-const fmtRatio = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const iniciales = (nombre: string) =>
-  nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p.charAt(0).toUpperCase())
-    .join("");
-
 function etiquetaClase(c: Clase): string {
-  const d = new Date(`${claveDia(c.inicio)}T12:00:00`);
-  const dia = d.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
-  const mes = d.toLocaleDateString("es-AR", { month: "short" }).replace(".", "");
-  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${d.getDate()} ${mes} · ${horaLocal(c.inicio)}`;
+  return `${fechaConDia(c.inicio)} · ${horaLocal(c.inicio)}`;
 }
 
 function ajustar(texto: string, delta: number, min: number): string {
@@ -104,14 +95,14 @@ function Stepper({
   testId: string;
   decimal: boolean;
 }) {
-  const pasoTxt = fmtKg.format(delta);
+  const pasoTxt = formatearNumero(delta);
   const botonCls =
     "grid h-14 size-14 shrink-0 place-items-center rounded-2xl border-[1.5px] border-border bg-background font-mono text-base font-bold [touch-action:manipulation] select-none active:bg-muted";
   return (
     <div>
       <span className="mb-2 block text-sm text-muted-foreground">{etiqueta}</span>
       <div className="flex items-center gap-2">
-        <Button
+        <StudioButton
             variant="ghost"
           type="button"
           className={botonCls}
@@ -120,7 +111,7 @@ function Stepper({
           onClick={() => onValor(ajustar(valor, -delta, decimal ? 0 : 1))}
         >
           −{pasoTxt}
-        </Button>
+        </StudioButton>
         <label className="flex min-h-[72px] flex-1 flex-col items-center justify-center rounded-2xl border-[1.5px] border-border px-2">
           <Input
             data-testid={testId}
@@ -135,7 +126,7 @@ function Stepper({
           />
           <span className="text-sm text-muted-foreground">{unidad}</span>
         </label>
-        <Button
+        <StudioButton
             variant="ghost"
           type="button"
           className={botonCls}
@@ -144,7 +135,7 @@ function Stepper({
           onClick={() => onValor(ajustar(valor, delta, decimal ? 0 : 1))}
         >
           +{pasoTxt}
-        </Button>
+        </StudioButton>
       </div>
     </div>
   );
@@ -253,6 +244,8 @@ export function RankingMovil({
       ejercicioId,
       alumnos: alumnosDisponibles,
       reservas: modoClase ? (participantes as never) : undefined,
+      prs,
+      perfiles: perfilesActualizados,
     });
     if (modoClase) return r;
     const deLaActividad = (i: RankingCalculadoItem) => tieneActividad(i.alumno_id);
@@ -263,7 +256,6 @@ export function RankingMovil({
       mujeres: posiciones(r.mujeres),
       sinClasificar: r.sinClasificar.filter(deLaActividad),
     };
-    // `prs` y `perfilesActualizados` cambian el resultado de calcularRanking.
   }, [ejercicioId, modoClase, claseVista, alumnosDisponibles, participantes, calcularRanking, tieneActividad, prs, perfilesActualizados]);
   const conRecord = ranking.hombres.length + ranking.mujeres.length + ranking.sinClasificar.length;
 
@@ -345,7 +337,7 @@ export function RankingMovil({
     });
     setGuardando(false);
     if (!res.ok) {
-      setErrorCarga(res.error ?? "No se pudo guardar el récord.");
+      setErrorCarga(res.error ?? "No pudimos guardar el récord.");
       return;
     }
     const nombre = alumnoElegido?.nombre_completo ?? "El alumno";
@@ -380,7 +372,8 @@ export function RankingMovil({
 
   const fila = (item: RankingCalculadoItem, sinClasificar = false) => (
     <li key={item.alumno_id}>
-      <Button
+      <StudioButton
+        plano
             variant="ghost"
         type="button"
         data-testid={`ranking-movil-fila-${item.alumno_id}`}
@@ -409,21 +402,21 @@ export function RankingMovil({
                 : item.motivo_exclusion === "SIN_SEXO"
                   ? "Falta la categoría"
                   : "Faltan peso y categoría"
-              : `${fmtKg.format(item.peso_corporal_kg ?? 0)} kg corp.`}
+              : `${formatearNumero(item.peso_corporal_kg ?? 0)} kg corp.`}
           </span>
         </span>
         <span className="shrink-0 text-right">
           <span className="block tabular-nums">
-            <span className="text-lg font-bold text-foreground">{fmtKg.format(item.peso_kg)} kg</span>
+            <span className="text-lg font-bold text-foreground">{formatearNumero(item.peso_kg)} kg</span>
             <span className="text-sm text-muted-foreground"> × {item.reps}</span>
           </span>
           {item.ratio !== null && (
             <span className="mt-0.5 inline-block rounded-full border border-border px-2 text-xs font-semibold tabular-nums">
-              {fmtRatio.format(item.ratio)}×
+              {formatearRatio(item.ratio)}×
             </span>
           )}
         </span>
-      </Button>
+      </StudioButton>
     </li>
   );
 
@@ -439,8 +432,10 @@ export function RankingMovil({
 
   return (
     <div className="space-y-4 pb-24" data-testid="ranking-funcional-view" data-vista="movil">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="m-0 text-2xl font-bold text-foreground">Ranking</h2>
+      <PageHeader
+        title="Ranking"
+        description="Kg levantados por kg de peso corporal."
+        actions={
         <div
           role="status"
           aria-live="polite"
@@ -449,27 +444,20 @@ export function RankingMovil({
           className="flex flex-wrap items-center justify-end gap-2"
         >
           {estadoSync.tipo === "sincronizando" && <StatusBadge variant="neutral">Sincronizando…</StatusBadge>}
-          {estadoSync.tipo === "error" && (
-            <>
-              <StatusBadge variant="danger" title={estadoSync.mensaje} icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}>
-                No se pudo actualizar
-              </StatusBadge>
-              <StudioButton
-                type="button"
-                size="sm"
-                variant="outline"
-                data-testid="ranking-sync-reintentar"
-                onClick={() => {
-                  setErrorInicial(null);
-                  void cargarVistaRanking(claseVista, ejercicioId, { forzar: true });
-                }}
-              >
-                Reintentar
-              </StudioButton>
-            </>
-          )}
         </div>
-      </div>
+        }
+      />
+
+      {estadoSync.tipo === "error" && (
+        <ErrorSeccion
+          titulo="No pudimos actualizar el ranking."
+          onReintentar={() => {
+            setErrorInicial(null);
+            void cargarVistaRanking(claseVista, ejercicioId, { forzar: true });
+          }}
+          testIdReintentar="ranking-sync-reintentar"
+        />
+      )}
 
       {estadoSync.tipo === "sin-conexion" && (
         <Alert variant="warning" data-testid="ranking-movil-offline" icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}>
@@ -572,7 +560,7 @@ export function RankingMovil({
         )}
       </div>
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-10">
+      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-[var(--s-z-acciones)]">
         <StudioButton
           type="button"
           block
@@ -634,16 +622,15 @@ export function RankingMovil({
                     const sin = !acts.includes(actividad);
                     return (
                       <li key={a.id}>
-                        <Button
+                        <StudioButton
+                          plano
             variant="ghost"
                           type="button"
                           data-testid={`ranking-movil-alumno-${a.id}`}
                           onClick={() => elegirAlumno(a.id)}
                           className="flex h-auto min-h-16 w-full items-center justify-start gap-3 rounded-none border-b border-border py-2 text-left [touch-action:manipulation] select-none active:bg-muted"
                         >
-                          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold">
-                            {iniciales(a.nombre_completo)}
-                          </span>
+                          <PersonaAvatar nombre={a.nombre_completo} className="size-10" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium text-foreground">{a.nombre_completo}</span>
                             <span className="block truncate text-sm text-muted-foreground">
@@ -658,7 +645,7 @@ export function RankingMovil({
                               Sin {nombreActividad}
                             </span>
                           )}
-                        </Button>
+                        </StudioButton>
                       </li>
                     );
                   })}
@@ -669,9 +656,7 @@ export function RankingMovil({
             <>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4">
                 <div className="flex items-center gap-3">
-                  <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-muted font-semibold">
-                    {iniciales(alumnoElegido?.nombre_completo ?? "")}
-                  </span>
+                  <PersonaAvatar nombre={alumnoElegido?.nombre_completo ?? ""} size="lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-lg font-semibold text-foreground" data-testid="ranking-movil-alumno-elegido">
                       {alumnoElegido?.nombre_completo}
@@ -720,7 +705,7 @@ export function RankingMovil({
                     size="lg"
                     aria-label="Peso corporal"
                     data-testid="ranking-movil-peso-corporal"
-                    placeholder="Ej: 72,5"
+                    placeholder="Ej.: 72,5"
                     value={pesoCorporal}
                     onChange={(e) => setPesoCorporal(e.target.value)}
                     className="text-base"
@@ -743,9 +728,7 @@ export function RankingMovil({
                   </label>
                 )}
                 {errorCarga && (
-                  <p role="alert" data-testid="ranking-movil-error" className="m-0 text-sm font-medium text-destructive">
-                    {errorCarga}
-                  </p>
+                  <ErrorSeccion titulo={errorCarga} detalle={null} data-testid="ranking-movil-error" />
                 )}
               </div>
               <div className="border-t border-border px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">

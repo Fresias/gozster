@@ -31,9 +31,10 @@ describe("AdherenciaCard — con datos (spec §5.4, §5.5, §5.8)", () => {
   });
 
   it("muestra promedio y semanas con objetivo cumplido", () => {
-    expect(t).toContain("Promedio 12 sem.:");
-    expect(t).toContain("(obj. 3)");
-    expect(t).toContain("Semanas con objetivo cumplido:");
+    // Son dos indicadores (`StudioKpi`), con su cifra; no una línea de texto.
+    expect(t).toMatch(/Promedio 12 sem\. [\d,]+ ses\/sem \(obj\. 3\)/);
+    expect(t).toMatch(/Objetivo cumplido \d+ de \d+ semanas/);
+    expect(h.match(/s-kpi--compacto/g)).toHaveLength(2);
   });
 
   it("el número de una semana bajo objetivo va en rojo (text-danger-soft-foreground)", () => {
@@ -58,7 +59,8 @@ describe("AdherenciaCard — badge por días (spec §5.5)", () => {
     const data = armarAdherencia([ses("2026-10-06"), ses("2026-10-08")], HOY, null, "2026-01-01T12:00:00Z");
     const t = texto(html({ estado: "listo", data }));
     expect(t).not.toContain("(obj.");
-    expect(t).not.toContain("Semanas con objetivo cumplido");
+    expect(t).toContain("Promedio 12 sem.");
+    expect(t).not.toContain("Objetivo cumplido");
   });
 });
 
@@ -82,7 +84,7 @@ describe("AdherenciaCard — estados (spec §5.6)", () => {
   it("error: copy y botón Reintentar", () => {
     const h = html({ estado: "error", data: null });
     const t = texto(h);
-    expect(t).toContain("No se pudo cargar la adherencia.");
+    expect(t).toContain("No pudimos cargar la adherencia.");
     expect(t).toContain("Reintentar");
   });
 });

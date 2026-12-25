@@ -1,0 +1,102 @@
+/* Ficha del alumno: resumen, encabezado de isla, días de la rutina y filas desplegables. */
+
+/* ───────── Resumen: cuatro indicadores ───────── */
+.theme-studio[data-v3] .s-ficha-resumen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 1100px) {
+  .theme-studio[data-v3] .s-ficha-resumen { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+}
+.theme-studio[data-v3] .s-ficha-resumen :is(.s-kpi__rotulo, .s-vidrio-kpi__rotulo) { white-space: nowrap; }
+.theme-studio[data-v3] .s-ficha-resumen :is(.s-kpi__periodo, .s-vidrio-kpi__periodo) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 639px) {
+  .theme-studio[data-v3] .s-ficha-resumen :is(.s-kpi, .s-vidrio-kpi) { padding: 12px; }
+  .theme-studio[data-v3] .s-ficha-resumen .s-t-metric { font-size: 1.125rem; line-height: 1.5rem; }
+  .theme-studio[data-v3] .s-ficha-resumen :is(.s-kpi__cab, .s-vidrio-kpi__cab) { flex-direction: column; gap: 0; }
+  .theme-studio[data-v3] .s-ficha-resumen :is(.s-kpi__periodo, .s-vidrio-kpi__periodo) { max-width: 100%; }
+}
+
+@media (min-width: 1100px) and (max-width: 1399px) {
+  .theme-studio[data-v3] .s-ficha-resumen .s-t-metric { font-size: 1.5rem; line-height: 2rem; }
+}
+
+/* ───────── Encabezado de isla ───────── */
+.theme-studio[data-v3] .s-isla-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 16px 20px 12px; }
+.theme-studio[data-v3] .s-isla-cuerpo { padding: 0 20px 20px; }
+.theme-studio[data-v3] .s-isla-lado { padding-left: 20px; padding-right: 20px; }
+/* Con lugar, el nombre de la rutina se acorta antes que bajar las pestañas de renglón. */
+@container (min-width: 680px) {
+  .theme-studio[data-v3] .s-isla-cab--accion { flex-wrap: nowrap; }
+  .theme-studio[data-v3] .s-isla-cab--accion .s-isla-cab__tit { flex-wrap: nowrap; }
+  .theme-studio[data-v3] .s-isla-cab--accion .s-isla-cab__tit > h2 { flex: none; }
+  .theme-studio[data-v3] .s-isla-cab--accion .s-isla-cab__tit > .s-t-sec { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .theme-studio[data-v3] .s-isla-cab--accion > :last-child { flex: none; }
+}
+@container (max-width: 420px) {
+  .theme-studio[data-v3] .s-isla-cab { padding: 14px 16px 10px; }
+  .theme-studio[data-v3] .s-isla-cuerpo { padding: 0 16px 16px; }
+  .theme-studio[data-v3] .s-isla-lado { padding-left: 16px; padding-right: 16px; }
+}
+/* Con mouse, el botón de plegar aparece al señalar la isla o al llegar con el teclado. Con toque, plegada
+   o en Personalizar se ve siempre. */
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-isla-plegar[data-discreto="true"] { opacity: 0; transition: opacity var(--s-mo-efecto-rapido); }
+  .theme-studio[data-v3] .s-card:hover > .s-isla-cab .s-isla-plegar,
+  .theme-studio[data-v3] .s-isla-plegar:focus-visible { opacity: 1; }
+}
+
+/* ───────── Días de la rutina: el nombre entra entero ───────── */
+.theme-studio[data-v3] .s-dias-rutina { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px; }
+.theme-studio[data-v3] .s-chip.s-dia-rutina {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px;
+  min-width: 0; height: auto; min-height: 44px; padding: 8px 14px; white-space: normal;
+  border: 1px solid var(--s-line-control); border-radius: var(--s-r-sm);
+  background: var(--s-surface); color: var(--s-fg);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido), color var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-dia-rutina__n { font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace; font-size: 0.75rem; line-height: 1rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+.theme-studio[data-v3] .s-dia-rutina__txt { font-size: 0.8125rem; line-height: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-dia-rutina:hover { border-color: var(--s-fg); }
+}
+.theme-studio[data-v3] .s-chip.s-dia-rutina[aria-selected="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
+
+/* ───────── Filas desplegables dentro de una isla ───────── */
+.theme-studio[data-v3] .s-colapsa--fila { border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-colapsa--fila > .s-colapsa__btn { min-height: 44px; padding: 8px 0; border-radius: var(--s-r-xs); font-size: 0.875rem; }
+.theme-studio[data-v3] .s-colapsa--fila > .s-colapsa__btn .s-ic { width: 16px; height: 16px; }
+.theme-studio[data-v3] .s-colapsa--texto > .s-colapsa__btn { width: auto; min-height: 32px; padding: 4px 0; gap: 4px; justify-content: flex-start; }
+.theme-studio[data-v3] .s-colapsa--texto > .s-colapsa__btn .s-ic { width: 16px; height: 16px; }
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-colapsa--texto > .s-colapsa__btn { min-height: 44px; }
+}
+
+/* La primera y la última columna quedan a plomo con el encabezado de la isla. */
+@media (min-width: 768px) {
+  .theme-studio[data-v3] .s-tabla--rutina :is(th, td):first-child { padding-left: 20px; }
+  .theme-studio[data-v3] .s-tabla--rutina :is(th, td):last-child { padding-right: 12px; }
+}
+
+/* ───────── Ejercicios en celular: cuatro datos en un renglón ───────── */
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-tabla--rutina tr { grid-template-columns: 1.3fr 1.2fr 1fr auto; gap: 8px 12px; }
+  .theme-studio[data-v3] .s-tabla--rutina td.s-tabla__principal { grid-column: 1 / 4; }
+  .theme-studio[data-v3] .s-tabla--rutina td.s-tabla__accion { grid-column: 4; }
+  .theme-studio[data-v3] .s-tabla--rutina td[data-rot] { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; grid-column: auto; }
+  .theme-studio[data-v3] .s-tabla--rutina td[data-rot]::before { line-height: 1rem; }
+}
+
+/* ───────── Botones de la membresía ───────── */
+.theme-studio[data-v3] .s-membresia-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.theme-studio[data-v3] .s-membresia-acciones > * { flex: 1 1 auto; }
+
+/* El relleno del botón de vidrio viene de su propia hoja: sin `!important` no se achica. */
+@container (max-width: 360px) {
+  .theme-studio[data-v3] .s-membresia-acciones { gap: 6px; }
+  .theme-studio[data-v3] .s-membresia-acciones > * { padding-left: 10px !important; padding-right: 10px !important; }
+}
+
+/* ───────── Columna lateral angosta: las tres opciones entran en un renglón ───────── */
+@container (max-width: 340px) {
+  .theme-studio[data-v3] .s-salud-estado [role="radio"],
+  .theme-studio[data-v3] .s-salud-estado [role="tab"] { padding-left: 10px; padding-right: 10px; }
+}

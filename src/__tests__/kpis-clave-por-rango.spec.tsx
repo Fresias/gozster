@@ -59,12 +59,12 @@ beforeEach(() => {
 });
 
 describe("OPT-11 (b) · clave de KPIs por rango", () => {
-  it("GIVEN un rango día 1 a fin de mes y otro día 1 a hoy THEN las claves son distintas", () => {
+  it("GIVEN un rango día 1 a hoy y otro del mes entero THEN las claves son distintas", () => {
     const ahora = new Date("2026-12-10T15:00:00-03:00");
-    const mesCompleto = rangoPeriodo("mes", ahora);
+    const hastaHoy = { desde: "2026-12-01", hasta: rangoPeriodo("hoy", ahora).hasta };
     const enCurso = calcularPeriodoMesEnCurso(ahora);
-    expect(mesCompleto.hasta).not.toBe(enCurso.p_hasta);
-    const a = claveKpisNegocio("coach-1", "ADMIN", periodoKpis(mesCompleto.desde, mesCompleto.hasta));
+    expect(hastaHoy.hasta).not.toBe(enCurso.p_hasta);
+    const a = claveKpisNegocio("coach-1", "ADMIN", periodoKpis(hastaHoy.desde, hastaHoy.hasta));
     const b = claveKpisMesEnCurso("coach-1", "ADMIN", ahora);
     expect(a).not.toBe(b);
     expect(b).toBe(claveKpisNegocio("coach-1", "ADMIN", periodoKpis(enCurso.p_desde, enCurso.p_hasta)));

@@ -5,6 +5,7 @@ import {
   construirFixturesStudio,
   type StudioFixturesBundle,
 } from "./helpers/studio-fixtures";
+import { buscadorEncabezado, menuCuenta, resultadoBuscador, VIDRIO } from "./helpers/vidrio";
 
 /**
  * GOZS-390: Auditoría E2E de Shell, Inicio, Directorio Abierto y Layout Ficha (UX-S, UX-I, UX-D)
@@ -120,12 +121,14 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     // Studio v3 (K11, K0 i): «Cerrar sesión» es un ítem del menú de cuenta y el menú se dibuja en la capa
     // `#s-capas`, fuera de la barra lateral (así el riel no lo recorta).
     const logoutBtns = page.locator('[role="menuitem"][aria-label="Cerrar sesión"]');
-    await expect(logoutBtns).toHaveCount(1);
+    // Con vidrio el menú se monta recién al abrirse.
+    await expect(logoutBtns).toHaveCount(VIDRIO ? 0 : 1);
     const accountTrigger = accountMenu.getByRole("button", { name: /Menú de cuenta/i });
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "false");
     await accountTrigger.click();
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator("#s-capas").getByRole("menuitem", { name: /Cerrar sesión/i })).toBeVisible();
+    await expect(menuCuenta(page).getByRole("menuitem", { name: /Cerrar sesión/i })).toBeVisible();
+    await expect(logoutBtns).toHaveCount(1);
 
     // B. Sidebar agrupado en secciones lógicas
     await expect(page.getByTestId("sidebar-routine-builder-btn")).toBeVisible();
@@ -134,13 +137,13 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(page.getByTestId("sidebar-metricas-link")).toBeVisible();
 
     // C. Buscador rápido ⌘K: enfoca, filtra y navega al presionar Enter
-    const quickSearch = page.getByTestId("studio-quick-search-input");
+    const quickSearch = buscadorEncabezado(page);
     await expect(quickSearch).toBeVisible();
     await quickSearch.click();
     await quickSearch.fill("Lucas");
 
     // Aparece resultado de búsqueda rápida
-    const searchResult = page.getByTestId(`search-result-${bundle.ids.lucasId}`).first();
+    const searchResult = resultadoBuscador(page, { id: bundle.ids.lucasId, nombre: "Lucas Giménez" });
     await expect(searchResult).toBeVisible({ timeout: 5_000 });
 
     // Presionar Enter abre la ficha de Lucas Giménez
@@ -150,7 +153,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(studentHeader).toContainText("Lucas Giménez");
 
     // Volver a inicio
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
+    await page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click();
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 15_000 });
 
     // D. Ausencia de scroll horizontal y ruido técnico
@@ -185,11 +188,14 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(paraRevisar).toBeVisible();
     await expect(page.getByTestId("revisar-item-molestia").first()).toBeVisible();
 
-    // D. Bloque 'Clases de hoy' y atajos de chat
+    // D. Bloque 'Clases de hoy'; escribirle a quien no entrena está en «Para revisar hoy»
     const clasesHoy = page.getByTestId("clases-hoy-container");
     await expect(clasesHoy).toBeVisible();
     await expect(page.getByTestId("clase-hoy-card").first()).toBeVisible();
-    await expect(page.getByTestId("quick-contact-btn").first()).toBeVisible();
+    await expect(page.getByTestId("clases-hoy-nueva")).toHaveAttribute("href", "/studio/agenda");
+    await page.getByTestId("revisar-filtro-sin_entrenar").click();
+    await expect(paraRevisar.getByTestId("revisar-item-sin-entrenar").first()).toBeVisible();
+    await expect(paraRevisar.getByTestId("revisar-accion-sin_entrenar").first()).toBeVisible();
 
     // E. Ausencia de scroll horizontal y ruido técnico
     await verificarSinScrollHorizontal(page);
@@ -203,27 +209,18 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await page.goto("/studio");
     await esperarSeccionRevelada(page);
 
-    // A. Directorio abierto por defecto. GOZS-1445 (T-21a): la lista llega por páginas de 50 desde
-    // `vista_alumnos` y las siguientes con scroll; con 40 alumnos llegan todos, sin paginador.
-    // GOZS-1571: de lo cargado se montan tramos de 10 filas; el scroll (o «Ver más alumnos») suma el resto.
+    // A. Directorio siempre abierto, con 8 filas y la cuenta de la base; el resto se ve en Alumnos.
     const directorio = page.getByTestId("alumnos-directory");
     await expect(directorio).toBeVisible({ timeout: 45_000 });
-    await expect(directorio.locator("button").first()).toHaveAttribute("aria-expanded", "true");
 
     const tableRows = directorio.locator("tbody tr");
-    await expect(tableRows).toHaveCount(10);
-    await expect(page.getByRole("button", { name: "Página siguiente" })).toHaveCount(0);
-    // Al bajar hasta el final (el sentinela entra en pantalla y suma tramos) aparecen los 40.
-    const recorrerHasta = (total: number) =>
-      expect(async () => {
-        const mas = page.getByTestId("directorio-mas-alumnos");
-        if (await mas.count()) await mas.scrollIntoViewIfNeeded();
-        await expect(tableRows).toHaveCount(total, { timeout: 1_000 });
-      }).toPass();
-    await recorrerHasta(40);
+    const mostrando = directorio.getByTestId("directorio-mostrando");
+    await expect(tableRows).toHaveCount(8);
+    await expect(mostrando).toHaveText("Mostrando 8 de 40");
 
-    // B. Sin más alumnos: ni paginador ni «Ver más alumnos».
-    await expect(page.getByTestId("btn-cargar-mas-alumnos")).toHaveCount(0);
+    // B. Sin paginador ni botón para sumar filas: la salida es «Ver todos los alumnos».
+    await expect(page.getByRole("button", { name: "Página siguiente" })).toHaveCount(0);
+    await expect(directorio.getByRole("button", { name: "Ver más alumnos" })).toHaveCount(0);
 
     // C. Toolbar unificada: buscador en vivo
     const searchInput = directorio.getByPlaceholder("Buscar alumno", { exact: true });
@@ -231,40 +228,41 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(directorio.locator("tbody tr")).toHaveCount(1);
     await expect(directorio).toContainText("Facundo Medina");
     await searchInput.fill("");
+    await expect(tableRows).toHaveCount(8);
 
     // D. Filtros por estado de cuota ("Al día", "Todos")
     const btnAlDia = page.getByTestId("chip-filtro-al-dia");
     await expect(btnAlDia).toContainText(/Al día\s*32/i);
     await btnAlDia.click();
-    // El chip filtra en la base: llegan los 32 al día (antes, 15 por página del paginador); se montan de a 10.
-    await expect(directorio.locator("tbody tr")).toHaveCount(10);
-    await recorrerHasta(32);
+    // El chip filtra en la base: el pie dice los 32 al día.
+    await expect(mostrando).toHaveText("Mostrando 8 de 32");
+    await expect(tableRows).toHaveCount(8);
 
     const btnTodos = page.getByTestId("chip-filtro-todos");
     await expect(btnTodos).toContainText(/Todos\s*40/i);
     await btnTodos.click();
+    await expect(mostrando).toHaveText("Mostrando 8 de 40");
 
     // E. Badges semánticos con texto legible
     await expect(page.getByTestId("columna-cuota-actividad").first()).toBeVisible();
     await expect(directorio.locator("tbody").getByText("Funcional").first()).toBeVisible();
 
-    // F. Persistencia de apertura/colapso en localStorage
-    const toggleDirectorio = directorio.locator("button").first();
-    await toggleDirectorio.click();
-    await expect(toggleDirectorio).toHaveAttribute("aria-expanded", "false");
-
-    const savedState = await page.evaluate(() =>
-      window.localStorage.getItem("gozster_directorio_alumnos_expanded")
-    );
-    expect(savedState).toBe("false");
-
-    // Re-abrir para dejar el estado restaurado
-    await toggleDirectorio.click();
-    await expect(toggleDirectorio).toHaveAttribute("aria-expanded", "true");
-
-    // G. Ausencia de scroll horizontal y ruido técnico
+    // F. Ausencia de scroll horizontal y ruido técnico
     await verificarSinScrollHorizontal(page);
     await verificarSinRuidoTecnico(page);
+
+    // G. Los 40 están en Alumnos, a un toque y con el mismo filtro
+    await btnAlDia.click();
+    await expect(mostrando).toHaveText("Mostrando 8 de 32");
+    await directorio.getByTestId("directorio-ver-todos").click();
+    await expect(page).toHaveURL(/\/studio\/alumnos\?pago=al_dia$/, { timeout: 30_000 });
+    const filasGestion = page.locator('[data-testid^="gestion-fila-"]');
+    await expect(filasGestion).toHaveCount(10, { timeout: 30_000 });
+    for (const total of [20, 30, 32]) {
+      await page.getByTestId("gestion-cargar-mas").click();
+      await expect(filasGestion).toHaveCount(total);
+    }
+    await expect(page.getByTestId("gestion-cargar-mas")).toHaveCount(0);
   });
 
   test("4. Ficha (UX-Ficha Base): Cabecera limpia con 'Enviar mensaje', menú ⋯ y layout 2 columnas", async ({
@@ -288,11 +286,22 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(btnEnviarMensaje).toBeVisible();
     await expect(btnEnviarMensaje).toContainText("Enviar mensaje");
     // Variante primaria: fondo primario
-    const className = await btnEnviarMensaje.getAttribute("class");
-    expect(className).toContain("bg-primary");
+    if (VIDRIO) {
+      const [fondo, primario] = await btnEnviarMensaje.evaluate((el) => {
+        const muestra = document.createElement("i");
+        muestra.style.background = "var(--s-primary)";
+        el.parentElement!.append(muestra);
+        const par = [getComputedStyle(el).backgroundColor, getComputedStyle(muestra).backgroundColor];
+        muestra.remove();
+        return par;
+      });
+      expect(fondo).toBe(primario);
+    } else {
+      expect(await btnEnviarMensaje.getAttribute("class")).toContain("bg-primary");
+    }
 
     // C. Acciones secundarias en outline
-    await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Ruta de navegación" }).getByRole("button", { name: "Alumnos" })).toBeVisible();
     await expect(page.getByTestId("btn-asignar-rutina")).toBeVisible();
 
     // D. Menú ⋯ desplegable con acciones accesibles
@@ -309,7 +318,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(canvas).toBeVisible();
 
     // F. Botón '← Volver' regresa limpiamente al directorio
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
+    await page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click();
     await expect(directorio).toBeVisible({ timeout: 15_000 });
 
     // G. Ausencia de scroll horizontal y ruido técnico

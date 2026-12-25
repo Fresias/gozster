@@ -9,6 +9,7 @@ import {
   hasMatchingStubBuild,
   resolveAvailableE2EPorts,
   shouldEnsureStubBuild,
+  vidrioDelBuild,
   type E2EEnv,
 } from "./e2e-build-guard";
 
@@ -170,6 +171,30 @@ describe("GOZS-1127: detección y reparación del build .next para E2E_SERVER=st
 
     expect(res).toEqual({ rebuilt: false, reason: "up-to-date" });
     expect(runBuild).not.toHaveBeenCalled();
+  });
+
+  it("GIVEN .next del otro modo del vidrio WHEN ensureStubBuildForStartServer THEN recompila; con el mismo modo, no", () => {
+    const argv = ["node", "/repo/node_modules/@playwright/test/cli.js", "test"];
+    const correr = (compilado: "on" | "off" | null, pedido: string | undefined) => {
+      const repo = createFakeRepoWithBuild({
+        routesOrigin: "http://localhost:54321",
+        middlewareOrigin: "http://localhost:54321",
+      });
+      if (compilado) {
+        mkdirSync(path.join(repo, ".next", "server", "app"), { recursive: true });
+        writeFileSync(path.join(repo, ".next", "server", "app", "studio.html"), `<div data-glass="${compilado}">`, "utf8");
+      }
+      const runBuild = vi.fn();
+      const env: E2EEnv = { E2E_SERVER: "start", NEXT_PUBLIC_STUDIO_GLASS: pedido };
+      const { reason } = ensureStubBuildForStartServer({ stubOrigin: "http://localhost:54321", repoRoot: repo, env, argv, runBuild });
+      return { reason, modo: vidrioDelBuild(path.join(repo, ".next")), builds: runBuild.mock.calls.map(([a]) => a.env.NEXT_PUBLIC_STUDIO_GLASS) };
+    };
+    expect(correr("off", "on")).toEqual({ reason: "rebuilt-for-stub", modo: false, builds: ["on"] });
+    expect(correr("on", undefined)).toEqual({ reason: "rebuilt-for-stub", modo: true, builds: [undefined] });
+    expect(correr("on", "on")).toEqual({ reason: "up-to-date", modo: true, builds: [] });
+    expect(correr("off", undefined)).toEqual({ reason: "up-to-date", modo: false, builds: [] });
+    // Sin armazón prerenderizado no se puede saber: no se recompila por las dudas.
+    expect(correr(null, "on")).toEqual({ reason: "up-to-date", modo: null, builds: [] });
   });
 
   it("applyPlaywrightWorkerEnvDefaults inyecta NEXT_PUBLIC_SUPABASE_* solo fuera de Vitest cuando faltan (fix descubrimiento CI)", () => {

@@ -48,7 +48,8 @@ vi.mock("next/navigation", () => ({
 
 import { render } from "@/test-utils/no-demo-literals";
 import { StudioDatosProvider, useDatasetVivo, type DatosStudio } from "@/components/coach/studio-datos";
-import { InicioStudio, RutinasStudio } from "@/components/coach/studio-secciones";
+import { InicioStudio } from "@/components/coach/secciones/inicio-studio";
+import { RutinasStudio } from "@/components/coach/secciones/rutinas-studio";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";

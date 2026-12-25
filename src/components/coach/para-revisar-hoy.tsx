@@ -5,319 +5,302 @@ import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
-import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
-import {
-  etiquetaNivelDolor,
-  tonoNivelDolor,
-  nivelDesdeEva,
-  type DolorActivo,
-} from "@/lib/dolor";
-import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
-import {
-  getDemoCriticalAlerts,
-  type CriticalAlert,
-} from "@/components/coach/critical-alerts-data";
-import { useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
-import { ChevronRight } from "@/components/ui/icons";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { FilterBar } from "@/components/ui/toolbar";
+import { AlertTriangle } from "@/components/ui/icons-iniciales";
+import { type DolorActivo } from "@/lib/dolor";
+import { useCobrosStore } from "@/store/use-cobros-store";
+import { getDemoCriticalAlerts } from "@/components/coach/critical-alerts-data";
+import { useDemoAlertEstados } from "@/components/coach/demo-alert-estados";
 import { StudioButton } from "@/components/coach/glass";
-import { diasCalendarioAr, tiempoRelativoAr } from "@/lib/fechas-ar";
-
-export interface ItemRevisarMolestia {
-  id: string;
-  alumnoId: string;
-  alumnoNombre: string;
-  zonaArticular: string;
-  ejercicioNombre: string;
-  eva: number;
-  severidad?: string;
-  esSintomaAlarma?: boolean;
-  fecha?: string;
-}
+import { PersonaFila } from "@/components/coach/persona-fila";
+import {
+  armarPendientes,
+  ROTULO_PENDIENTE,
+  TIPOS_PENDIENTE,
+  type AlumnoPendiente,
+  type CuotaPendiente,
+  type MolestiaPendiente,
+  type Pendiente,
+  type TipoPendiente,
+} from "@/lib/pendientes-hoy";
 
 export interface ParaRevisarHoyProps {
-  molestias?: DolorActivo[] | ItemRevisarMolestia[];
-  cuotasVencidas?: CobroItem[];
+  molestias?: DolorActivo[];
+  cuotasVencidas?: CuotaPendiente[];
+  sinRutina?: AlumnoPendiente[];
+  /** null = todavía no se sabe: el filtro va sin cuenta. */
+  sinEntrenar?: AlumnoPendiente[] | null;
+  /** Sin permiso de montos no hay filtro de cuota. */
+  veCuotas?: boolean;
   onSelectAlumno?: (alumnoId: string) => void;
   onGestionarCobro?: (alumnoId: string) => void;
-  onVerTodasPendientes?: () => void;
+  onAsignarRutina?: (alumnoId: string) => void;
+  onEscribirle?: (alumnoId: string) => void;
   isLiveMode?: boolean;
-  /** Informa el total de pendientes (para el subtítulo del saludo). */
+  /** Faltan alumnos por leer: las listas son de los ya leídos y las cuentas salen del servidor. */
+  parcial?: PendientesParciales | null;
+  /** Informa cuántos alumnos hay para revisar (para el subtítulo del saludo). */
   onTotalChange?: (total: number) => void;
   className?: string;
 }
 
-/** "Hoy, 10:45" · "Ayer, 18:30" · "Hace 5 días" en hora de Argentina; si no es ISO se devuelve tal cual. */
-export function tiempoRelativo(fecha: string | undefined, ahora: Date = new Date()): string {
-  return tiempoRelativoAr(fecha, ahora);
+export interface PendientesParciales {
+  revisados: number;
+  total?: number;
+  /** Cuenta real por motivo; el que falta no se sabe y se muestra como mínimo («3+»). */
+  totales: Partial<Record<TipoPendiente, number>>;
+  cargando: boolean;
+  onRevisarTodos: () => void;
 }
 
-function diasDesde(fecha: string | undefined, ahora: Date = new Date()): number | null {
-  const dias = diasCalendarioAr(fecha, ahora);
-  if (dias === null) return null;
-  return Math.max(0, dias);
-}
+const SIN_ALUMNOS: AlumnoPendiente[] = [];
+/** Filas a la vista antes de «Ver los N pendientes»; en celular entran menos. */
+const FILAS = 6;
+const FILAS_CELULAR = 4;
 
-interface ItemFilaRevisar {
-  id: string;
-  tipo: "molestia" | "cuota" | "progreso";
-  alumnoId: string;
-  alumnoNombre: string;
-  badgeTexto: string;
-  badgeTono: "danger" | "warning" | "neutral";
-  detalle: string;
-  tiempo: string;
-  prioridad: number;
-}
+const TESTID_FILA: Readonly<Record<TipoPendiente, string>> = {
+  dolor: "revisar-item-molestia",
+  cuota: "revisar-item-cuota",
+  sin_rutina: "revisar-item-sin-rutina",
+  sin_entrenar: "revisar-item-sin-entrenar",
+};
+
+const ACCION: Readonly<Record<TipoPendiente, string>> = {
+  dolor: "Ver ficha",
+  cuota: "Renovar",
+  sin_rutina: "Asignar",
+  sin_entrenar: "Escribirle",
+};
+
+const NOMBRE_ACCION: Readonly<Record<TipoPendiente, (nombre: string) => string>> = {
+  dolor: (n) => `Ver ficha de ${n}`,
+  cuota: (n) => `Renovar la cuota de ${n}`,
+  sin_rutina: (n) => `Asignar rutina a ${n}`,
+  sin_entrenar: (n) => `Escribirle a ${n}`,
+};
 
 /**
- * Bandeja única 'Para revisar hoy' en Coach Studio (08 §4.1, 07 §8 FIX-05, 09 P07).
- * Reemplaza definitivamente la bandeja roja de alertas críticas.
- * - Header 15 px font-semibold + "Ordenado por prioridad" en 12 px text-muted-foreground.
- * - Filas min-h-14 px-4 py-3 sin card propia, separadas por border-b border-border-subtle.
- * - Estructura: badge semántico suave + nombre 500 + detalle 13 px + tiempo relativo 12 px + chevron.
- * - Sin "Ver ficha →" en azul, sin EVA en mono suelto.
- * - Límite de 5 filas visibles; si hay más de 5, incluir link "Ver las {n} pendientes".
- * - Datos en vivo: consume molestias reales (v_dolor_activo / DolorActivo[]) y cuotas vencidas reales.
+ * «Para revisar hoy» de Inicio: dolor, cuotas vencidas, alumnos sin rutina y sin entrenar en una lista,
+ * con un filtro por motivo y una acción por fila. El criterio y el orden están en `lib/pendientes-hoy.ts`.
+ * Tocar a la persona abre su ficha; el botón hace lo que pide ese motivo.
  */
 export function ParaRevisarHoy({
   molestias: molestiasProp,
   cuotasVencidas: cuotasProp,
+  sinRutina = SIN_ALUMNOS,
+  sinEntrenar = SIN_ALUMNOS,
+  veCuotas = true,
   onSelectAlumno,
   onGestionarCobro,
-  onVerTodasPendientes,
+  onAsignarRutina,
+  onEscribirle,
   isLiveMode = false,
+  parcial,
   onTotalChange,
   className,
 }: ParaRevisarHoyProps) {
   const cobrosStore = useCobrosStore((s) => s.cobros);
   const demoEstados = useDemoAlertEstados((s) => s.estados);
 
-  // 1. Molestias activas: normalización desde props reales o fallback demo solo en modo no-live
-  const listaMolestias = React.useMemo<ItemRevisarMolestia[]>(() => {
+  const molestias = React.useMemo<MolestiaPendiente[]>(() => {
     if (molestiasProp !== undefined) {
-      return (molestiasProp as any[])
+      return molestiasProp
         .filter((m) => !m.estado || String(m.estado).toUpperCase() === "PENDIENTE")
-        .map((m) => {
-          const eva = typeof m.eva === "number" ? m.eva : m.setNumber || 5;
-          const esAlarma = Boolean(m.esSintomaAlarma || m.es_sintoma_alarma || m.severidad === "CRITICA");
-          return {
-            id: m.id || `molestia-${m.alumnoId || m.alumno_id}`,
-            alumnoId: m.alumnoId || m.alumno_id || "demo-alumno",
-            alumnoNombre: m.alumnoNombre || m.alumno_nombre || "Atleta",
-            zonaArticular: m.zonaArticular || m.zona_articular || m.zona || "Articular",
-            ejercicioNombre: m.ejercicioNombre || m.ejercicio_nombre || "Ejercicio general",
-            eva,
-            severidad: m.severidad,
-            esSintomaAlarma: esAlarma,
-            fecha: m.fecha || m.fecha_reporte || "Hoy",
-          };
-        })
-        .sort((a, b) => b.eva - a.eva);
+        .map((m) => ({
+          id: m.id,
+          // Sin alumno, cada reporte cuenta por separado.
+          alumnoId: m.alumno_id || m.id,
+          alumnoNombre: m.alumno_nombre || "Alumno",
+          zona: m.zona_articular || "Articular",
+          eva: typeof m.eva === "number" ? m.eva : 5,
+          esAlarma: Boolean((m as { es_sintoma_alarma?: boolean }).es_sintoma_alarma || m.severidad === "CRITICA"),
+          fecha: m.fecha_reporte ?? undefined,
+        }));
     }
-
-    if (isLiveMode) {
-      return [];
-    }
-
-    // Datos por defecto derivados del modelo demo para tests unitarios / offline
-    const alerts = getDemoCriticalAlerts();
-    return alerts
-      .filter((a) => {
-        const estado = demoEstados[a.id] || a.estado || "PENDIENTE";
-        return estado === "PENDIENTE" && a.type === "DOLOR";
-      })
-      .map((a, idx) => {
-        const evaCalculado = a.severidad === "CRITICA" || a.esSintomaAlarma ? 8 : (idx === 1 ? 7 : 5);
-        return {
-          id: a.id,
-          alumnoId: a.alumnoId,
-          alumnoNombre: a.alumnoNombre,
-          zonaArticular: a.zona || "Articular",
-          ejercicioNombre: a.ejercicioNombre,
-          eva: evaCalculado,
-          severidad: a.severidad,
-          esSintomaAlarma: Boolean(a.esSintomaAlarma),
-          fecha: a.fecha,
-        };
-      })
-      .sort((a, b) => b.eva - a.eva);
+    if (isLiveMode) return [];
+    // Sin modo real: las alertas de ejemplo.
+    return getDemoCriticalAlerts()
+      .filter((a) => a.type === "DOLOR" && (demoEstados[a.id] || a.estado || "PENDIENTE") === "PENDIENTE")
+      .map((a, idx) => ({
+        id: a.id,
+        alumnoId: a.alumnoId,
+        alumnoNombre: a.alumnoNombre,
+        zona: a.zona || "Articular",
+        eva: a.severidad === "CRITICA" || a.esSintomaAlarma ? 8 : idx === 1 ? 7 : 5,
+        esAlarma: a.severidad === "CRITICA" || Boolean(a.esSintomaAlarma),
+        fecha: a.fecha,
+      }));
   }, [molestiasProp, demoEstados, isLiveMode]);
 
-  // 2. Cuotas vencidas: desde props o cobrosStore
-  const listaCuotasVencidas = React.useMemo<CobroItem[]>(() => {
+  const cuotas = React.useMemo<CuotaPendiente[]>(() => {
+    if (!veCuotas) return [];
     if (cuotasProp !== undefined) return cuotasProp;
-    if (isLiveMode) return [];
-    return cobrosStore.filter((c) => c.estado === "VENCIDO");
-  }, [cuotasProp, cobrosStore, isLiveMode]);
+    return isLiveMode ? [] : cobrosStore.filter((c) => c.estado === "VENCIDO");
+  }, [veCuotas, cuotasProp, cobrosStore, isLiveMode]);
 
-  // 3. Fusión unificada y priorización estricta (Molestias primero por EVA, luego Cuotas por vencimiento)
-  const { totalPendientes, filasVisibles } = React.useMemo(() => {
-    const filasMolestias: ItemFilaRevisar[] = [];
-    const filasCuotas: ItemFilaRevisar[] = [];
+  const { todo, porTipo } = React.useMemo(
+    () => armarPendientes({ molestias, cuotas, sinRutina, sinEntrenar: sinEntrenar ?? SIN_ALUMNOS }),
+    [molestias, cuotas, sinRutina, sinEntrenar],
+  );
 
-    // Molestias primero (prioridad 100 + eva)
-    for (const m of listaMolestias) {
-      const nivel = nivelDesdeEva(m.eva, m.esSintomaAlarma || m.severidad === "CRITICA");
-      const etiqueta = etiquetaNivelDolor(nivel);
-      const tono = tonoNivelDolor(nivel);
-      const badgeTexto = etiqueta === "alto" ? "Alto" : etiqueta === "moderado" ? "Moderado" : "Leve";
-      const zonaCap = m.zonaArticular
-        ? m.zonaArticular.charAt(0).toUpperCase() + m.zonaArticular.slice(1).toLowerCase()
-        : "Articular";
+  const [filtro, setFiltro] = React.useState<TipoPendiente | "todo">("todo");
+  const [abierto, setAbierto] = React.useState(false);
+  const filas = filtro === "todo" ? todo : porTipo[filtro];
+  const visibles = abierto ? filas : filas.slice(0, FILAS);
 
-      filasMolestias.push({
-        id: `m-${m.id}`,
-        tipo: "molestia",
-        alumnoId: m.alumnoId,
-        alumnoNombre: m.alumnoNombre,
-        badgeTexto,
-        badgeTono: tono,
-        detalle: `Dolor ${etiqueta} · ${zonaCap} · EVA ${m.eva}`,
-        tiempo: tiempoRelativo(m.fecha),
-        prioridad: 100 + m.eva,
-      });
-    }
-
-    // Cuotas después
-    for (const c of listaCuotasVencidas) {
-      const dias = diasDesde(c.fechaVencimiento);
-      filasCuotas.push({
-        id: `c-${c.contratacionId || c.id}`,
-        tipo: "cuota",
-        alumnoId: c.alumnoId,
-        alumnoNombre: c.alumnoNombre,
-        badgeTexto: "Cuota",
-        badgeTono: "neutral",
-        detalle:
-          dias === null ? "Cuota vencida" : dias === 0 ? "Cuota vencida hoy" : `Cuota vencida hace ${dias} ${dias === 1 ? "día" : "días"}`,
-        tiempo: dias === null ? "Vencida" : dias === 0 ? "Hoy" : dias === 1 ? "Ayer" : `Hace ${dias} días`,
-        prioridad: 50,
-      });
-    }
-
-    const total = filasMolestias.length + filasCuotas.length;
-
-    // En las 5 filas visibles: prioriza molestias primero, y si hay cuotas vencidas
-    // asegura que las cuotas tengan visibilidad inmediata (ej. hasta 3-4 molestias + cuotas)
-    let visibles: ItemFilaRevisar[] = [];
-    if (filasCuotas.length > 0 && filasMolestias.length >= 4) {
-      visibles = [...filasMolestias.slice(0, 3), ...filasCuotas.slice(0, 2)];
-    } else {
-      visibles = [...filasMolestias, ...filasCuotas].slice(0, 5);
-    }
-
-    return { totalPendientes: total, filasVisibles: visibles };
-  }, [listaMolestias, listaCuotasVencidas]);
-
-  const tieneMasDeCinco = totalPendientes > 5;
-
+  // Con la lista parcial, «Todo» es al menos el motivo más numeroso.
+  const total = Math.max(todo.length, ...Object.values(parcial?.totales ?? {}));
+  const mas = parcial ? "+" : "";
   React.useEffect(() => {
-    onTotalChange?.(totalPendientes);
-  }, [onTotalChange, totalPendientes]);
+    onTotalChange?.(total);
+  }, [onTotalChange, total]);
 
-  if (totalPendientes === 0) {
-    return (
-      <Card
-        role="region"
-        aria-labelledby="hoy-t"
-        data-testid="para-revisar-hoy-container"
-        className={cn("s-card--destacada flex flex-col h-full", className)}
-      >
-        <div className="s-card__cab flex items-center justify-between px-4 py-3 border-b border-border">
-          <h2 id="hoy-t" className="s-t-bs text-base font-semibold text-foreground m-0">
-            Para revisar hoy
-          </h2>
-          <span className="s-t-sec hidden sm:inline text-xs text-subtle-foreground">Ordenado por prioridad</span>
-        </div>
-        <EmptyState
-          data-testid="para-revisar-hoy-empty"
-          title="Nada urgente por hoy."
-          description="No hay molestias activas ni cobros vencidos que requieran tu atención inmediata."
-          bordered={false}
-          className="flex-1 justify-center"
-        />
-      </Card>
-    );
-  }
+  const alTocar: Record<TipoPendiente, ((id: string) => void) | undefined> = {
+    dolor: onSelectAlumno,
+    cuota: onGestionarCobro,
+    sin_rutina: onAsignarRutina ?? onSelectAlumno,
+    sin_entrenar: onEscribirle,
+  };
 
   return (
     <Card
       role="region"
       aria-labelledby="hoy-t"
       data-testid="para-revisar-hoy-container"
-      className={cn("s-card--destacada flex flex-col h-full", className)}
+      className={cn("flex flex-col", className)}
     >
-      <div className="s-card__cab flex items-center justify-between px-4 py-3 border-b border-border">
-        <h2 id="hoy-t" className="s-t-bs text-base font-semibold text-foreground m-0">
-          Para revisar hoy
-        </h2>
-        <span className="s-t-sec hidden sm:inline text-xs text-subtle-foreground">Ordenado por prioridad</span>
+      <div className="s-card__cab s-card__cab--pila border-b border-border">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h2 id="hoy-t" className="s-t-bs text-base font-semibold text-foreground m-0">
+            Para revisar hoy
+          </h2>
+          <span className="s-t-sec hidden sm:inline text-xs text-subtle-foreground">Ordenado por prioridad · una fila por alumno</span>
+        </div>
+        {(total > 0 || parcial) && (
+          <FilterBar<TipoPendiente | "todo">
+            aria-label="Filtrar pendientes por motivo"
+            data-testid="revisar-filtro"
+            value={filtro}
+            onChange={(v) => {
+              setFiltro(v);
+              setAbierto(false);
+            }}
+            options={[
+              { value: "todo", label: "Todo", count: `${total}${mas}` },
+              ...TIPOS_PENDIENTE.filter((t) => t !== "cuota" || veCuotas).map((t) => ({
+                value: t,
+                label: ROTULO_PENDIENTE[t],
+                count: t === "sin_entrenar" && sinEntrenar === null ? undefined : (parcial?.totales[t] ?? `${porTipo[t].length}${t === "dolor" ? "" : mas}`),
+              })),
+            ]}
+          />
+        )}
       </div>
 
-      <div data-testid="para-revisar-hoy-list" className="flex flex-col divide-y divide-border">
-        {filasVisibles.map((item, idxFila) => {
-          // Studio v3 (C3, K7): peligro suave / advertencia suave / neutro.
-          const badgeVariant: StatusBadgeVariant =
-            item.badgeTono === "danger" ? "danger" : item.badgeTono === "warning" ? "warning" : "neutral";
+      {filas.length === 0 ? (
+        <EmptyState
+          data-testid="para-revisar-hoy-empty"
+          title={parcial ? "Nadie entre los alumnos leídos." : total === 0 ? "Nada urgente por hoy." : "Nadie con este motivo."}
+          description={
+            parcial
+              ? "Falta revisar al resto."
+              : total === 0
+              ? "No hay dolores sin atender, cuotas vencidas ni alumnos sin rutina o sin entrenar."
+              : "Probá con otro filtro."
+          }
+          bordered={false}
+          size="compact"
+          className="flex-1 justify-center"
+        />
+      ) : (
+        <ul data-testid="para-revisar-hoy-list" className="m-0 flex list-none flex-col divide-y divide-border p-0">
+          {visibles.map((item, i) => (
+            <FilaPendiente
+              key={item.clave}
+              item={item}
+              className={!abierto && i >= FILAS_CELULAR ? "hidden sm:flex" : "flex"}
+              onAbrir={onSelectAlumno}
+              onAccion={alTocar[item.tipo]}
+            />
+          ))}
+        </ul>
+      )}
 
-          const testId =
-            item.tipo === "molestia"
-              ? "revisar-item-molestia"
-              : "revisar-item-cuota";
-
-          const handleClick = () => {
-            if (item.tipo === "cuota" && onGestionarCobro) {
-              onGestionarCobro(item.alumnoId);
-            } else if (onSelectAlumno) {
-              onSelectAlumno(item.alumnoId);
-            }
-          };
-
-          return (
-            // En 390 px se muestran las 3 más prioritarias (objetivo Movil.html)
-            <div key={item.id} className={idxFila >= 3 ? "hidden sm:block" : undefined}>
-              <ListRow
-                data-testid={testId}
-                onClick={handleClick}
-                size="double"
-                className="flex items-center gap-3 w-full px-4 py-3 text-left"
-                leading={
-                  <StatusBadge variant={badgeVariant} className="whitespace-nowrap">
-                    {item.badgeTexto}
-                  </StatusBadge>
-                }
-                title={
-                  <span className="s-t-strong block text-sm font-semibold text-foreground truncate">
-                    {item.alumnoNombre}
-                  </span>
-                }
-                detail={
-                  <span className="s-t-body block text-sm text-muted-foreground truncate">{item.detalle}</span>
-                }
-                meta={
-                  <span className="s-t-sec text-xs text-subtle-foreground whitespace-nowrap hidden sm:inline">
-                    {item.tiempo}
-                  </span>
-                }
-                trailing={
-                  <ChevronRight
-                    className="s-ic s-ic-16 hidden sm:block text-subtle-foreground shrink-0"
-                    aria-hidden="true"
-                  />
-                }
-              />
-            </div>
-          );
-        })}
-      </div>
-
-      {tieneMasDeCinco && (
-        <div className="s-card__pie p-3 px-4 justify-center text-center border-t border-border">
-          <StudioButton type="button" variant="link" size="sm" onClick={onVerTodasPendientes}>
-            Ver las {totalPendientes} pendientes
+      {filas.length > FILAS_CELULAR && (
+        <div className={cn("s-card__pie border-t border-border", filas.length <= FILAS && "sm:hidden")}>
+          <StudioButton
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => setAbierto((v) => !v)}
+            aria-expanded={abierto}
+            data-testid="revisar-ver-todos"
+          >
+            {abierto ? "Ver menos" : `Ver los ${filas.length} pendientes`}
+          </StudioButton>
+        </div>
+      )}
+      {parcial && (
+        <div className="s-card__pie flex flex-wrap items-center gap-x-3 border-t border-border" data-testid="revisar-parcial">
+          <span className="s-t-sec text-xs text-muted-foreground">
+            Lista de los primeros {parcial.revisados}
+            {parcial.total ? ` de ${parcial.total}` : ""} alumnos.
+          </span>
+          <StudioButton type="button" variant="link" size="sm" disabled={parcial.cargando} onClick={parcial.onRevisarTodos}>
+            {parcial.cargando ? "Revisando…" : "Revisar a todos"}
           </StudioButton>
         </div>
       )}
     </Card>
+  );
+}
+
+function FilaPendiente({
+  item,
+  className,
+  onAbrir,
+  onAccion,
+}: {
+  item: Pendiente;
+  className: string;
+  onAbrir?: (alumnoId: string) => void;
+  onAccion?: (alumnoId: string) => void;
+}) {
+  return (
+    <li className={cn("s-revisar items-center gap-3", className)} data-tipo={item.tipo}>
+      <ListRow
+        className="s-revisar__persona"
+        onClick={() => onAbrir?.(item.alumnoId)}
+        data-testid={TESTID_FILA[item.tipo]}
+        title={<PersonaFila nombre={item.alumnoNombre} subtitulo={item.detalle} />}
+        trailing={
+          <StatusBadge
+            variant={item.tono}
+            size="sm"
+            className="s-revisar__motivo whitespace-nowrap"
+            icon={item.tipo === "dolor" && item.tono !== "neutral" ? <AlertTriangle className="s-ic" aria-hidden="true" /> : undefined}
+          >
+            {item.insignia}
+          </StatusBadge>
+        }
+      />
+      {onAccion && (
+        <span className="s-revisar__accion">
+          {/* Uno por fila: `plano`, sin una lente de vidrio por fila. */}
+          <StudioButton
+            plano
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onAccion(item.alumnoId)}
+            aria-label={NOMBRE_ACCION[item.tipo](item.alumnoNombre)}
+            data-testid={`revisar-accion-${item.tipo}`}
+          >
+            {ACCION[item.tipo]}
+          </StudioButton>
+        </span>
+      )}
+    </li>
   );
 }

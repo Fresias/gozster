@@ -36,7 +36,7 @@ import {
   tiempoRelativoAr,
 } from "@/lib/fechas-ar";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
-import { ParaRevisarHoy, tiempoRelativo } from "@/components/coach/para-revisar-hoy";
+import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
 import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
@@ -91,7 +91,7 @@ describe("GOZS-1109 (B-3): helpers de fecha relativa en America/Argentina/Buenos
           cuotaAyer2355: diasCalendarioAr("2026-12-02", nocheFin),
           entrenoHoyNocturno: etiquetaRecenciaEntrenoAr("2026-12-04T00:15:00Z", nocheFin),
           entrenoAyerNocturno: etiquetaRecenciaEntrenoAr("2026-12-03T02:30:00Z", nocheFin),
-          relativoNocturno: tiempoRelativo("2026-12-04T00:15:00Z", nocheFin),
+          relativoNocturno: tiempoRelativoAr("2026-12-04T00:15:00Z", nocheFin),
         };
       };
 
@@ -155,7 +155,7 @@ describe("GOZS-1109 (B-1 + B-2 + B-3 + Pluralización): coherencia en /studio, /
     expect(htmlNov).toContain(">nov<");
   });
 
-  it("B-3: ParaRevisarHoy muestra 'Cuota vencida hace 1 día' y 'Ayer' para vencimiento 03/12 el 04/12 08:00 ART", () => {
+  it("B-3: ParaRevisarHoy muestra 'Cuota vencida' y 'venció ayer' para vencimiento 03/12 el 04/12 08:00 ART", () => {
     const cuotaVencidaAyer: CobroItem = {
       id: "c-venc-ayer",
       contratacionId: "cont-venc-ayer",
@@ -175,9 +175,9 @@ describe("GOZS-1109 (B-1 + B-2 + B-3 + Pluralización): coherencia en /studio, /
       <ParaRevisarHoy molestias={[]} cuotasVencidas={[cuotaVencidaAyer]} isLiveMode={true} />,
     );
 
-    expect(html).toContain("Cuota vencida hace 1 día");
-    expect(html).toContain(">Ayer<");
-    expect(html).not.toContain("Cuota vencida hoy");
+    expect(html).toContain("Cuota vencida");
+    expect(html).toContain("$50.000 · venció ayer");
+    expect(html).not.toContain("venció hoy");
   });
 
   it("B-3: CoachStudioView directorio muestra 'Último entreno: Ayer' para sesión del 03/12 20:00 ART vista el 04/12 08:00 ART", () => {
@@ -314,7 +314,7 @@ describe("GOZS-1109 (B-1 + B-2 + B-3 + Pluralización): coherencia en /studio, /
     expect(htmlCoach).toContain("1 alumno con cuota vencida");
     // GOZS-1423: la leyenda de la tasa de cobro dice los mismos montos que el porcentaje.
     expect(htmlCoach).toContain("$50.000 de $145.000 facturado");
-    expect(htmlCoach).toContain(">34%<");
+    expect(htmlCoach).toContain(">34 %<");
     expect(htmlCoach).toContain("1 alumno al día");
     expect(htmlCoach).not.toContain("1 pagos este mes");
     expect(htmlCoach).not.toContain("1 cuotas próximas a vencer");

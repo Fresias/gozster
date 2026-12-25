@@ -3,7 +3,7 @@ import type { ActividadPlanOpcion } from "@/lib/planes";
 /** Textos de la pantalla Cobros: fuera de `planes.ts` para no viajar en el chunk inicial de /studio. */
 
 export const AVISO_VIGENCIA_FUTURA =
-  "Los aumentos o cambios de precio solo aplican a partir de la fecha de vigencia futura. No alteran pagos ya cobrados ni cuotas vencidas.";
+  "Los cambios de precio necesitan una fecha futura. No alteran pagos ya cobrados ni cuotas vencidas.";
 
 export function formatearDuracionPlan(duracionMeses: number): string {
   switch (duracionMeses) {
@@ -27,7 +27,7 @@ export function formatearActividadPlan(actividad?: ActividadPlanOpcion): string 
     case "BOXEO":
       return "Boxeo";
     case "RUTINAS":
-      return "Rutinas Online";
+      return "Rutina online";
     case "FUNCIONAL_BOXEO":
       return "Funcional + Boxeo";
     default:

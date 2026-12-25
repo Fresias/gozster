@@ -54,7 +54,9 @@ import {
   olvidarBloquesInicio,
   publicarBloquesInicio,
 } from "@/store/use-inicio-studio-sync";
+import { rangoPeriodo } from "@/lib/kpis-negocio";
 import { abrirArranqueStudio, armarArranqueStudio } from "@/lib/arranque-studio";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export type { SyncStudioRespuesta };
 
@@ -62,12 +64,14 @@ export type { SyncStudioRespuesta };
  * GOZS-1560 (OPT-02): las versiones guardadas más las claves de los bloques del Inicio (null si
  * todavía no hay copia). Por presencia de clave, `sync_studio` los evalúa en el mismo viaje.
  */
-export function versionesParaSync(base: StudioSnapshotGuardado | null): Record<string, string | null> {
-  const versiones: Record<string, string | null> = { ...(base?.versiones ?? {}) };
+export function versionesParaSync(base: StudioSnapshotGuardado | null): Record<string, unknown> {
+  const versiones: Record<string, unknown> = { ...(base?.versiones ?? {}) };
   for (const clave of CLAVES_BLOQUES_INICIO) {
     const guardada = base?.inicio?.[clave] !== undefined ? base.versiones?.[clave] : undefined;
     versiones[clave] = guardada ?? null;
   }
+  // Sin rango, la función calcula hasta hoy; los KPIs de Inicio son del mes entero.
+  versiones.kpis_rango = rangoPeriodo("mes");
   return versiones;
 }
 
@@ -208,13 +212,13 @@ export function StudioLocalFirstProvider({
           return;
         }
         if (rpcError || !data) {
-          const msg = rpcError?.message ?? "No se pudo sincronizar Studio";
+          const msg = mensajeDeError(rpcError, "No pudimos sincronizar Studio.", "coach.studio.sync");
           setError(msg);
           if (!base) {
             entregarDatos(
               construirDatosStudioDesdeSnapshot(null, {
                 userId,
-                errorMensaje: "No se pudieron cargar los alumnos.",
+                errorMensaje: "No pudimos cargar los alumnos.",
               }),
             );
           }
@@ -230,7 +234,11 @@ export function StudioLocalFirstProvider({
           if (gen !== obtenerGeneracionSnapshotStudio()) {
             return;
           }
-          aplicarSnapshot(siguiente);
+          // GOZS-1596: sin copia local se está viendo el esqueleto. React solo anima su paso al contenido
+          // (`s-vt-revela`) si los datos entran en una transición; con copia no hay esqueleto y va directo.
+          // Costo aceptado por Gabriel: mientras dura (~0,6 s) Chrome no entrega los clics al contenido que entra.
+          if (base) aplicarSnapshot(siguiente);
+          else React.startTransition(() => aplicarSnapshot(siguiente));
           await guardarSnapshotStudio(siguiente, gen);
         } else if (versionCatalogoNueva) {
           // Sin cambios en bloques de Studio: si el catálogo local sigue en la misma versión,
@@ -249,13 +257,13 @@ export function StudioLocalFirstProvider({
         if (gen !== obtenerGeneracionSnapshotStudio()) {
           return;
         }
-        const msg = e instanceof Error ? e.message : "Error de red al sincronizar Studio";
+        const msg = mensajeDeError(e, "No pudimos sincronizar Studio.", "coach.studio.sync");
         setError(msg);
         if (!base) {
           entregarDatos(
             construirDatosStudioDesdeSnapshot(null, {
               userId,
-              errorMensaje: "No se pudieron cargar los alumnos: error de conexión.",
+              errorMensaje: "No pudimos cargar los alumnos. Revisá tu conexión.",
             }),
           );
         }
