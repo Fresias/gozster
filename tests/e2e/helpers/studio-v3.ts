@@ -424,7 +424,13 @@ export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 120
     await page.getByRole("button", { name: "Más", exact: true }).click();
     await page.locator(`dialog[open] a[href="${href}"]`).waitFor();
     // La hoja termina de subir antes del clic: solo se miden las animaciones del cambio.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => null))));
+    // Se mira `playState` y no la promesa `finished`: en el Chromium del repo, las `s-sube` de las tarjetas
+    // quedan en "finished" con la promesa pendiente para siempre. Las infinitas (spinners) no se esperan.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity),
+    );
   }
   return page.evaluate(
     async ({ href: destino, ventana }) => {
