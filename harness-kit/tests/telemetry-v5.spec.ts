@@ -83,7 +83,7 @@ const shellPost = (stdout: string, extra: Record<string, unknown> = {}) =>
   });
 /** Corre un hook como proceso real, con la telemetría redirigida. */
 function run(script: string, payload: unknown, opts: { cwd: string; env?: Record<string, string> }) {
-  const env: Record<string, string | undefined> = { ...process.env, HARNESS_TELEMETRY: "1", ...opts.env };
+  const env: NodeJS.ProcessEnv = { ...process.env, HARNESS_TELEMETRY: "1", ...opts.env };
   for (const k of ["HARNESS_AGENT", "HARNESS_RUN_ID", "CLAUDE_PROJECT_DIR", "HARNESS_CALIB"]) if (!(opts.env && k in opts.env)) delete env[k];
   return spawnSync(process.execPath, [script, "--runtime", "claude-code"], { cwd: opts.cwd, input: JSON.stringify(payload), encoding: "utf8", env });
 }
@@ -275,6 +275,8 @@ describe("v5: scripts del kit en cualquier segmento del comando", () => {
     expect(detectScripts("node harness-kit/core/scripts/harness-ship.mjs --help")).toEqual({ scripts: ["harness-ship"], help: true });
     expect(detectScripts("cd x; node harness-kit/core/scripts/harness-clean.mjs -h")).toEqual({ scripts: ["harness-clean"], help: true });
     expect(detectScripts("node harness-kit/core/scripts/harness-ship.mjs --help --dry-run").help).toBe(false);
+    // Forma real de L-004 (66 casos): la redirección y el pipe no son argumentos del script.
+    expect(detectScripts("git status -s; node harness-kit/core/scripts/harness-ship.mjs --help 2>&1 | head -30")).toEqual({ scripts: ["harness-ship"], help: true });
     expect(detectScripts("node harness-kit/core/scripts/harness-ship.mjs")).toEqual({ scripts: ["harness-ship"], help: false });
     expect(detectScripts("npm test")).toEqual({ scripts: [], help: false });
   });
@@ -322,6 +324,8 @@ describe("v5: orch y wake (CLI del orquestador)", () => {
     expect(detectWake("multica chat wakeup create --cron '0 9 * * 1'", wakeSpec)).toEqual({ scope: "chat", mode: "cron" });
     expect(detectWake("multica issue wakeup create PROJ-1 --kind event --event pr.merged", wakeSpec)).toEqual({ scope: "issue", mode: "event", cond: "pr.merged" });
     expect(detectWake("multica issue wakeup list PROJ-1", wakeSpec)).toBeNull();
+    // Pedir la ayuda no crea nada (21 casos reales en L-004).
+    expect(detectWake("multica issue wakeup create --help 2>/dev/null | head -40", wakeSpec)).toBeNull();
     expect(detectWake("echo 'multica issue wakeup create --every 1m'", wakeSpec)).toBeNull();
     expect(detectWake("multica issue wakeup create PROJ-1 --every 5m", null)).toBeNull();
     expect(buildEvent(shellCall("multica issue get PROJ-1"), { allowed: true })).not.toHaveProperty("wake");

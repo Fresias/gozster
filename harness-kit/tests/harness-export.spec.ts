@@ -192,7 +192,7 @@ describe("harness-export: paquete local desde fixtures", () => {
     // gate-corridas.csv: solo la ventana, con las columnas nuevas y los objetos como JSON en la celda.
     const gateCsv = read(sb, "gate-corridas.csv").trim().split("\n");
     for (const col of ["infra", "rpc_timeout", "holders_at_start", "failed_tests", "failed_files", "projects_run", "stages_ms", "log_path"]) {
-      expect(gateCsv[0].split(",")).toContain(col);
+      expect((gateCsv[0] ?? "").split(",")).toContain(col);
     }
     expect(gateCsv).toHaveLength(4);
     expect(gateCsv[2]).toContain('"[""a.spec.ts"",""b.spec.ts""]"');

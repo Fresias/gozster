@@ -96,13 +96,15 @@ export function failedTestsFromLog(text) {
  * `infra` of a run (telemetría v5). "lock": no slot, nothing ran (exit 75). "deadline": cut by the deadline,
  * no verdict (exit 124). "rpc-timeout": a stage failed with vitest's `Timeout calling "onTaskUpdate"` and no
  * failed test. null: green, or a failure of the code. It only labels the row: the exit code is not touched.
- * @param {{ lock?: boolean, deadline?: boolean, failed?: boolean, rpcTimeout?: boolean, failedTests?: number }} run
+ * A file that fails as a whole (an import error) reports 0 failed tests but is a failure of the code, so a
+ * failed file also rules "rpc-timeout" out.
+ * @param {{ lock?: boolean, deadline?: boolean, failed?: boolean, rpcTimeout?: boolean, failedTests?: number, failedFiles?: number }} run
  * @returns {"lock" | "deadline" | "rpc-timeout" | null}
  */
-export function classifyInfra({ lock = false, deadline = false, failed = false, rpcTimeout = false, failedTests = 0 }) {
+export function classifyInfra({ lock = false, deadline = false, failed = false, rpcTimeout = false, failedTests = 0, failedFiles = 0 }) {
   if (lock) return "lock";
   if (deadline) return "deadline";
-  if (failed && rpcTimeout && failedTests === 0) return "rpc-timeout";
+  if (failed && rpcTimeout && failedTests === 0 && failedFiles === 0) return "rpc-timeout";
   return null;
 }
 
@@ -731,6 +733,7 @@ export async function main(argv, deps = {}) {
         failed: seen.failed,
         rpcTimeout: seen.stageRpc,
         failedTests: record.failed_tests,
+        failedFiles: (record.failed_files || []).length,
       });
     } catch {
       // telemetry only: the exit code below is already decided

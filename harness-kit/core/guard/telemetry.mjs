@@ -629,7 +629,8 @@ export function detectScripts(rawCommand) {
       const m = idx < tokens.length ? KIT_SCRIPT_RE.exec(tokens[idx]) : null;
       if (!m) continue;
       invocations++;
-      const rest = tokens.slice(idx + 1);
+      // Redirections (`2>&1`, `>/dev/null`) are not arguments: `script --help 2>&1 | head` is still only help.
+      const rest = tokens.slice(idx + 1).filter((t) => !/^\d*(?:>>?|<)(?:&[\d-]+|\S*)$/.test(t));
       if (rest.length > 0 && rest.every((t) => t === "--help" || t === "-h")) helps++;
       if (!scripts.includes(m[1]) && scripts.length < LIST_MAX) scripts.push(m[1]);
     }
@@ -688,6 +689,8 @@ export function detectWake(rawCommand, spec) {
       const positionals = args.filter((a) => !a.startsWith("-")).slice(0, 1 + spec.verb.length).map((a) => a.toLowerCase());
       if (!spec.scopes.includes(positionals[0])) continue;
       if (!spec.verb.every((v, i) => positionals[i + 1] === v)) continue;
+      // `wakeup create --help` only prints the usage: it creates nothing.
+      if (args.some((a) => a === "--help" || a === "-h")) continue;
       const wake = { scope: positionals[0] };
       let mode = "";
       let cond = "";

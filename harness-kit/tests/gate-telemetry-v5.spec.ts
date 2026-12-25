@@ -171,6 +171,8 @@ describe("telemetría v5: clasificación de cada corrida del gate", () => {
     expect(classifyInfra({})).toBeNull();
     expect(classifyInfra({ failed: true, rpcTimeout: true, failedTests: 0 })).toBe("rpc-timeout");
     expect(classifyInfra({ failed: true, rpcTimeout: true, failedTests: 2 })).toBeNull();
+    // Un archivo que falla entero (error de import) trae 0 tests fallidos, pero es un fallo de código.
+    expect(classifyInfra({ failed: true, rpcTimeout: true, failedTests: 0, failedFiles: 1 })).toBeNull();
     expect(classifyInfra({ failed: true, rpcTimeout: false, failedTests: 0 })).toBeNull();
     expect(classifyInfra({ deadline: true, rpcTimeout: true })).toBe("deadline");
     expect(classifyInfra({ lock: true })).toBe("lock");
