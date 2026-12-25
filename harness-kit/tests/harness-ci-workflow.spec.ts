@@ -290,6 +290,65 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       expect(onSection).toMatch(/pull_request_target:\s*\r?\n\s*branches:\s*\[main,\s*develop\]/);
     });
 
+    it("GIVEN harness-merge-check.yml (L-005) WHEN alguien envía o descarta una review THEN se reevalúa por workflow_run desde la señal, nunca por pull_request_review", () => {
+      const content = readFileSync(mergeCheckWorkflowPath, "utf8");
+      const yaml = content
+        .split(/\r?\n/)
+        .filter((line) => !/^\s*#/.test(line))
+        .join("\n");
+      const onSection = yaml.slice(yaml.indexOf("on:"), yaml.indexOf("concurrency:"));
+
+      // The privileged workflow listens to the signal's completion, which always runs the default branch's code.
+      expect(onSection).toMatch(/workflow_run:\s*\n\s*workflows:\s*\["Harness² Review Signal"\]\s*\n\s*types:\s*\[completed\]/);
+      // pull_request_review / pull_request would run the PR's own workflow and code with a write token.
+      expect(yaml).not.toMatch(/^\s*pull_request_review(_comment)?:/m);
+      expect(yaml).not.toMatch(/^\s*pull_request:/m);
+      expect(onSection).toMatch(/pull_request_target:/);
+
+      // Never the PR's code: no checkout ref at all, no head refs, no install, no downloaded artifacts.
+      expect(yaml).not.toMatch(/^\s*ref:/m);
+      expect(yaml).not.toMatch(/head_sha|head\.sha|head\.ref|head_branch|head_repository/);
+      expect(yaml).not.toMatch(/npm\s+(ci|install)|download-artifact/);
+
+      // Only the PR number is read from the event, through the environment and checked to be an integer.
+      const runBlock = yaml.slice(yaml.lastIndexOf("run: |"));
+      expect(runBlock).not.toContain("${{");
+      expect(runBlock).toContain("''|*[!0-9]*)");
+      expect(runBlock).toContain('harness-merge-check.mjs "$PR_NUMBER" --post-status --event-action "$EVENT_ACTION"');
+      expect(yaml).toContain("github.event.workflow_run.pull_requests[0].number");
+
+      // The review path only runs for the review signal, for a PR of this repo, and can be switched off.
+      const ifBlock = yaml.slice(yaml.indexOf("    if: >-"), yaml.indexOf("    runs-on:"));
+      expect(ifBlock).toContain("github.event_name == 'pull_request_target'");
+      expect(ifBlock).toContain("github.event.workflow_run.event == 'pull_request_review'");
+      expect(ifBlock).toContain("github.event.workflow_run.pull_requests[0].number");
+      expect(ifBlock).toContain("vars.HARNESS_REVIEW_RECHECK != 'off'");
+
+      // A review run waits for its turn: it must not cancel the `synchronize` run that revokes harness-authorized.
+      expect(yaml).toMatch(/cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request_target'\s*\}\}/);
+      expect(yaml).toMatch(/group:\s*harness-merge-check-\$\{\{\s*github\.event\.pull_request\.number \|\| github\.event\.workflow_run\.pull_requests\[0\]\.number/);
+      // Same permissions as before: nothing new for the review path.
+      expect(yaml.match(/^\s+[a-z-]+:\s*write\s*$/gm)?.map((l) => l.trim()).sort()).toEqual(["issues: write", "pull-requests: write", "statuses: write"]);
+    });
+
+    it("GIVEN harness-review-signal.yml (L-005) THEN escucha reviews enviadas o descartadas sin permisos, sin checkout, sin secretos y sin interpolar datos del evento", () => {
+      const signalPath = path.join(repoRoot, ".github", "workflows", "harness-review-signal.yml");
+      expect(existsSync(signalPath)).toBe(true);
+      const yaml = readFileSync(signalPath, "utf8")
+        .split(/\r?\n/)
+        .filter((line) => !/^\s*#/.test(line))
+        .join("\n");
+
+      // The name is the link: harness-merge-check.yml listens to it by name.
+      expect(yaml).toMatch(/^name: Harness² Review Signal$/m);
+      expect(yaml).toMatch(/pull_request_review:\s*\n\s*types:\s*\[submitted, dismissed\]/);
+      expect(yaml).toMatch(/^permissions:\s*\{\}\s*$/m);
+      expect(yaml).not.toMatch(/uses:/);
+      expect(yaml).not.toContain("${{");
+      expect(yaml).not.toMatch(/secrets\.|GH_TOKEN|GITHUB_TOKEN|:\s*write/);
+      expect(yaml.match(/^\s+run:.*$/gm)).toEqual(['        run: "true"']);
+    });
+
     it("GIVEN restore-rutinas-production.yml (GOZS-1482) THEN solo se dispara a mano, dry-run por defecto, entrenadores obligatorio sin emails en el YAML y enmascarado antes de cualquier otro paso", () => {
       const content = readFileSync(path.join(repoRoot, ".github", "workflows", "restore-rutinas-production.yml"), "utf8");
       const onSection = content.slice(content.indexOf("on:"), content.indexOf("concurrency:"));
