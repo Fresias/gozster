@@ -6,7 +6,9 @@
  *
  * Telemetry v5 (record only, never a decision):
  * - Stop / UserPromptSubmit / PreCompact / PostCompact payloads are session phases: one event, NO stdout (stdout
- *   of UserPromptSubmit and PreCompact would reach the model) and exit 0.
+ *   of UserPromptSubmit would reach the model) and exit 0.
+ * - L-005: PreCompact also prints the fixed instructions for the summary (its stdout IS used for that) and leaves
+ *   the state photo in `.harness/` (compact.mjs; HARNESS_COMPACT=0 turns both off). Any failure: exit 0, no text.
  * - Claude Code tools outside the guarded kinds (kind "other": `mcp__*`, Agent, WebFetch, …) are recorded and
  *   allowed without evaluating any rule.
  */
@@ -56,7 +58,19 @@ process.stdin.on("end", () => {
     } catch {
       // Telemetry never breaks the agent.
     }
-    process.exit(0);
+    if (payload.hook_event_name !== "PreCompact") process.exit(0);
+    // L-005: instructions first (a slow photo must not cost them), then the photo. Loaded on demand so a broken
+    // module can never take the guard down.
+    import("./compact.mjs")
+      .then(async (compact) => {
+        const repoRoot = findRepoRoot();
+        const text = compact.compactInstructions(repoRoot);
+        if (text) process.stdout.write(text + "\n");
+        await compact.writeSnapshot(repoRoot, { trigger: payload.trigger });
+      })
+      .catch(() => {})
+      .finally(() => process.exit(0));
+    return;
   }
 
   const isExplicitPost = phase === "post" || phase === "result";
