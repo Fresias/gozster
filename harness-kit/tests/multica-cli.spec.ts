@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -34,6 +34,8 @@ interface StubConfig {
   children?: Record<string, unknown> | Array<Record<string, unknown>>;
   pullRequests?: Record<string, unknown> | Array<Record<string, unknown>>;
   agents?: Array<Record<string, unknown>>;
+  members?: Array<Record<string, unknown>> | Record<string, unknown>;
+  commentAddStderr?: string;
   issuesList?: Array<Record<string, unknown>>;
   searchResults?: Array<Record<string, unknown>>;
   commentAddId?: string;
@@ -103,6 +105,10 @@ if (args[0] === "agent" && args[1] === "list") {
   process.stdout.write(JSON.stringify(cfg.agents ?? []));
   process.exit(0);
 }
+if (args[0] === "workspace" && args[1] === "members") {
+  process.stdout.write(JSON.stringify(cfg.members ?? []));
+  process.exit(0);
+}
 if (args[0] === "issue" && args[1] === "list") {
   process.stdout.write(JSON.stringify(cfg.issuesList ?? []));
   process.exit(0);
@@ -112,7 +118,7 @@ if (args[0] === "issue" && args[1] === "search") {
   process.exit(0);
 }
 if (args[0] === "issue" && args[1] === "comment" && args[2] === "add") {
-  process.stderr.write("Comment posted (warning on stderr must not break JSON)\\n");
+  process.stderr.write((cfg.commentAddStderr ?? "Comment posted (warning on stderr must not break JSON)") + "\\n");
   process.stdout.write(JSON.stringify({ id: cfg.commentAddId ?? "c0000001-0000-4000-8000-000000000001" }));
   process.exit(0);
 }
@@ -145,13 +151,14 @@ function runScript(
   args: string[],
   cwd: string,
   stubPath: string,
+  extraEnv: Record<string, string> = {},
 ): { code: number; stdout: string; stderr: string } {
   try {
     const stdout = execFileSync(process.execPath, [scriptPath, ...args], {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, MULTICA_CLI_PATH: stubPath },
+      env: { ...process.env, MULTICA_CLI_PATH: stubPath, ...extraEnv },
     });
     return { code: 0, stdout: stdout.replace(/\r\n/g, "\n").trimEnd(), stderr: "" };
   } catch (err) {
@@ -483,10 +490,11 @@ describe("multica-post.mjs", () => {
       JSON.stringify({ cached_at: new Date().toISOString(), agents: [{ id: "a-qa", name: "qa-eng", role: "QA" }] }),
       "utf8",
     );
+    writeFileSync(path.join(cacheDir, "multica-members.json"), JSON.stringify({ cached_at: new Date().toISOString(), members: [] }), "utf8");
     const file = path.join(env.dir, "handoff.md");
     writeFileSync(file, "Listo para @qa-eng; `@qa-eng` en código y @desconocido quedan igual.\n", "utf8");
 
-    const res = runScript(postScript, ["GOZS-993", "--file", "handoff.md", "--mentions", "--json"], env.dir, env.stubPath);
+    const res = runScript(postScript, ["GOZS-993", "--file", "handoff.md", "--mentions", "--allow-plain-mentions", "--json"], env.dir, env.stubPath);
     expect(res.code).toBe(0);
     const parsed = JSON.parse(res.stdout) as { mentions: string[]; unknown_mentions: string[] };
     expect(parsed.mentions).toEqual(["qa-eng"]);
@@ -495,7 +503,7 @@ describe("multica-post.mjs", () => {
     const calls = env.readCalls();
     expect(calls).toHaveLength(1);
     expect(calls[0]!.slice(0, 6)).toEqual(["issue", "comment", "add", "GOZS-993", "--content-file", "handoff.mentions.md"]);
-    expect(calls.some((c) => c[0] === "agent")).toBe(false);
+    expect(calls.some((c) => c[0] === "agent" || c[0] === "workspace")).toBe(false);
     expect(existsSync(path.join(env.dir, "handoff.mentions.md"))).toBe(false);
     expect(existsSync(file)).toBe(false);
   });
@@ -510,12 +518,18 @@ describe("multica-post.mjs", () => {
     expect(out.unknown).toEqual(["otro"]);
   });
 
-  it("GOZS-993: GIVEN sin --mentions THEN publica el archivo tal cual (las menciones nunca se agregan solas)", () => {
-    const env = createStubEnv({});
-    writeFileSync(path.join(env.dir, "plain.md"), "Gracias @qa-eng.\n", "utf8");
-    const res = runScript(postScript, ["GOZS-993", "--file", "plain.md"], env.dir, env.stubPath);
-    expect(res.code).toBe(0);
-    expect(env.readCalls()[0]?.[5]).toBe("plain.md");
+  it("L-005: GIVEN --no-mentions o HARNESS_MULTICA_POST_MENTIONS=off THEN publica el archivo tal cual, sin consultar agentes ni miembros", () => {
+    for (const [args, extraEnv] of [
+      [["--no-mentions"], {}],
+      [[], { HARNESS_MULTICA_POST_MENTIONS: "off" }],
+    ] as Array<[string[], Record<string, string>]>) {
+      const env = createStubEnv({});
+      writeFileSync(path.join(env.dir, "plain.md"), "Gracias @qa-eng.\n", "utf8");
+      const res = runScript(postScript, ["GOZS-993", "--file", "plain.md", ...args], env.dir, env.stubPath, extraEnv);
+      expect(res.code).toBe(0);
+      expect(env.readCalls()).toHaveLength(1);
+      expect(env.readCalls()[0]?.[5]).toBe("plain.md");
+    }
   });
 
   it("GIVEN fallo persistente del CLI THEN reintenta máximo 2 veces, falla con código != 0 y conserva el archivo", () => {
@@ -532,6 +546,233 @@ describe("multica-post.mjs", () => {
     expect(res.stderr).toContain("server down");
     expect(existsSync(file)).toBe(true);
     expect(env.readCalls()).toHaveLength(2);
+  });
+});
+
+describe("multica-post.mjs como camino único para comentar (L-005)", () => {
+  const AGENT_ID = "a1111111-1111-4111-8111-111111111111";
+  const OWNER_ID = "u2222222-2222-4222-8222-222222222222";
+  const directory = {
+    agents: [
+      { id: AGENT_ID, name: "qa-eng" },
+      { id: "a3333333-3333-4333-8333-333333333333", name: "UI/UX & Art Director" },
+    ],
+    members: [
+      { id: "row-1", user_id: OWNER_ID, name: "Fresias", role: "owner" },
+      { id: "row-2", user_id: "u4444444-4444-4444-8444-444444444444", name: "Ana Pérez", role: "member" },
+    ],
+  };
+  const NO_AGENT = "This comment triggered no agent through mentions or squad routing";
+
+  /** Runs multica-post keeping stderr also on success (the warnings go there). */
+  function post(args: string[], cwd: string, stubPath: string, extraEnv: Record<string, string> = {}) {
+    const res = spawnSync(process.execPath, [postScript, ...args], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, MULTICA_CLI_PATH: stubPath, ...extraEnv },
+    });
+    return { code: res.status ?? 1, stdout: res.stdout.trimEnd(), stderr: res.stderr.trimEnd() };
+  }
+
+  /**
+   * A fake CLI in front of the stub: like the real one it rejects a --content-file outside the current
+   * directory, and it keeps a copy of the body it was asked to post.
+   */
+  function createCapturingEnv(config: StubConfig) {
+    const env = createStubEnv(config);
+    const wrapper = path.join(env.dir, "multica-capture.mjs");
+    const captured = path.join(env.dir, "captured-body.txt");
+    writeFileSync(
+      wrapper,
+      `import { copyFileSync, existsSync } from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+const args = process.argv.slice(2);
+const i = args.indexOf("--content-file");
+if (i !== -1) {
+  const rel = path.relative(process.cwd(), path.resolve(args[i + 1]));
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    process.stderr.write('--content-file path "' + args[i + 1] + '" resolves outside the current working directory\\n');
+    process.exit(1);
+  }
+  if (existsSync(args[i + 1])) copyFileSync(args[i + 1], ${JSON.stringify(captured)});
+}
+const res = spawnSync(process.execPath, [${JSON.stringify(env.stubPath)}, ...args], { encoding: "utf8" });
+process.stdout.write(res.stdout ?? "");
+process.stderr.write(res.stderr ?? "");
+process.exit(res.status ?? 1);
+`,
+      "utf8",
+    );
+    return { ...env, stubPath: wrapper, readBody: () => readFileSync(captured, "utf8") };
+  }
+
+  it("GIVEN --file ../reply.md (fuera del directorio actual) THEN publica una copia temporal de adentro, la limpia y borra el original", () => {
+    const env = createCapturingEnv({});
+    const repo = path.join(env.dir, "repo");
+    mkdirSync(repo);
+    const outside = path.join(env.dir, "reply.md");
+    writeFileSync(outside, "Entrega sin menciones.\n", "utf8");
+
+    const res = post(["GOZS-1", "--file", "../reply.md"], repo, env.stubPath);
+    expect(res.stderr).toBe("");
+    expect(res.code).toBe(0);
+    const call = env.readCalls()[0]!;
+    expect(call[5]).toMatch(/^\.multica-post-\d+-reply\.md$/);
+    expect(call).not.toContain("--allow-external-file");
+    expect(env.readBody()).toBe("Entrega sin menciones.\n");
+    expect(readdirSync(repo)).toEqual([]);
+    expect(existsSync(outside)).toBe(false);
+  });
+
+  it("GIVEN una ruta absoluta externa y un fallo del CLI THEN limpia la copia y conserva el original; con HARNESS_MULTICA_POST_STAGE=off pasa la ruta tal cual", () => {
+    const env = createCapturingEnv({ failSubcommands: { "issue comment add": { times: 2, stderr: "server down" } } });
+    const repo = path.join(env.dir, "repo");
+    mkdirSync(repo);
+    const outside = path.join(env.dir, "final.md");
+    writeFileSync(outside, "Texto.\n", "utf8");
+
+    const failed = post(["GOZS-1", "--file", outside], repo, env.stubPath);
+    expect(failed.code).not.toBe(0);
+    expect(failed.stderr).toContain("server down");
+    expect(readdirSync(repo)).toEqual([]);
+    expect(existsSync(outside)).toBe(true);
+
+    const off = post(["GOZS-1", "--file", "../final.md"], repo, env.stubPath, { HARNESS_MULTICA_POST_STAGE: "off" });
+    expect(off.code).not.toBe(0);
+    expect(off.stderr).toContain("resolves outside the current working directory");
+  });
+
+  it("GIVEN @agente y @miembro WHEN publica THEN los convierte al enlace canónico (agent / member con user_id) y cachea las dos listas", () => {
+    const env = createCapturingEnv(directory);
+    writeFileSync(path.join(env.dir, "v.md"), "APPROVED. Falta la aprobación de @Fresias; aviso a @qa-eng, @UI/UX & Art Director y @ana.\n", "utf8");
+
+    const res = post(["GOZS-2", "--file", "v.md", "--json"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    expect(env.readBody()).toBe(
+      `APPROVED. Falta la aprobación de [@Fresias](mention://member/${OWNER_ID}); aviso a [@qa-eng](mention://agent/${AGENT_ID}), ` +
+        "[@UI/UX & Art Director](mention://agent/a3333333-3333-4333-8333-333333333333) y [@Ana Pérez](mention://member/u4444444-4444-4444-8444-444444444444).\n",
+    );
+    expect(JSON.parse(res.stdout).mentions).toEqual(["Fresias", "qa-eng", "UI/UX & Art Director", "Ana Pérez"]);
+    expect(existsSync(path.join(env.dir, ".git", "harness", "cache", "multica-members.json"))).toBe(true);
+    expect(existsSync(path.join(env.dir, "v.md"))).toBe(false);
+    expect(existsSync(path.join(env.dir, "v.mentions.md"))).toBe(false);
+
+    // Second post: both lists come from the cache.
+    writeFileSync(path.join(env.dir, "w.md"), "Gracias @fresias.\n", "utf8");
+    const before = env.readCalls().length;
+    expect(post(["GOZS-2", "--file", "w.md"], env.dir, env.stubPath).code).toBe(0);
+    expect(env.readCalls().slice(before).map((c) => c[0])).toEqual(["issue"]);
+  });
+
+  it("GIVEN una mención que no se puede resolver THEN no publica, sale con 3 y dice cuál y qué hacer; --allow-plain-mentions la deja pasar con aviso", () => {
+    const env = createCapturingEnv(directory);
+    const file = path.join(env.dir, "v.md");
+    writeFileSync(file, "Listo @qa-eng, falta @Gabriel.\n", "utf8");
+
+    const res = post(["GOZS-3", "--file", "v.md"], env.dir, env.stubPath);
+    expect(res.code).toBe(3);
+    expect(res.stderr).toContain("no publiqué nada: @Gabriel");
+    expect(res.stderr).toContain("@Fresias");
+    expect(res.stderr).toContain("--allow-plain-mentions");
+    expect(env.readCalls().some((c) => c[1] === "comment")).toBe(false);
+    expect(existsSync(file)).toBe(true);
+    expect(readdirSync(env.dir).filter((n) => n.includes("mentions") || n.startsWith(".multica-post"))).toEqual([]);
+
+    const allowed = post(["GOZS-3", "--file", "v.md", "--allow-plain-mentions"], env.dir, env.stubPath);
+    expect(allowed.code).toBe(0);
+    expect(allowed.stderr).toContain("@Gabriel se publica como texto");
+    expect(env.readBody()).toBe(`Listo [@qa-eng](mention://agent/${AGENT_ID}), falta @Gabriel.\n`);
+  });
+
+  it("GIVEN la CLI sin `agent list` ni `workspace members` THEN una mención no se publica y el error dice qué lista faltó; sin menciones publica igual", () => {
+    const env = createCapturingEnv({
+      failSubcommands: { "agent list": { times: 9, stderr: "offline" }, "workspace members": { times: 9, stderr: "unknown command" } },
+    });
+    writeFileSync(path.join(env.dir, "a.md"), "Hola @qa-eng.\n", "utf8");
+    const res = post(["GOZS-3", "--file", "a.md"], env.dir, env.stubPath);
+    expect(res.code).toBe(3);
+    expect(res.stderr).toContain("No pude cargar la lista de agentes ni la de miembros");
+
+    writeFileSync(path.join(env.dir, "b.md"), "Sin menciones.\n", "utf8");
+    expect(post(["GOZS-3", "--file", "b.md"], env.dir, env.stubPath).code).toBe(0);
+  });
+
+  it("GIVEN menciones dentro de bloques de código, enlaces ya hechos, emails y paquetes THEN no las toca ni las cuenta como desconocidas", async () => {
+    const { resolveMentions } = await import(pathToFileURL(postScript).href);
+    const entries = [
+      { id: "a-qa", name: "qa-eng", type: "agent" },
+      { id: "u-1", name: "Fresias", type: "member" },
+    ];
+    const body = [
+      "Para @qa-eng:",
+      "```ts",
+      "// @qa-eng y @Fresias y @desconocido quedan igual",
+      "```",
+      "~~~",
+      "@Fresias",
+      "~~~",
+      "Inline `@qa-eng`, enlace [@Fresias](mention://member/otro), [ver @qa-eng](https://x.test/@qa-eng),",
+      "correo dev@fresias.dev, paquete @supabase/ssr y @qa-engineer.",
+    ].join("\n");
+    const out = resolveMentions(body, entries);
+    expect(out.text).toBe(body.replace("Para @qa-eng:", "Para [@qa-eng](mention://agent/a-qa):"));
+    expect(out.resolved).toEqual(["qa-eng"]);
+    expect(out.unknown).toEqual(["qa-engineer"]);
+    // An unterminated fence protects everything after it.
+    expect(resolveMentions("```\n@Fresias", entries).text).toBe("```\n@Fresias");
+  });
+
+  it("GIVEN un bloque de código con menciones WHEN publica por CLI THEN el cuerpo publicado conserva el bloque intacto", () => {
+    const env = createCapturingEnv(directory);
+    const body = "Revisá @qa-eng:\n\n```sh\necho @Fresias @nadie\n```\n";
+    writeFileSync(path.join(env.dir, "c.md"), body, "utf8");
+    const res = post(["GOZS-6", "--file", "c.md"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    expect(env.readBody()).toBe(body.replace("@qa-eng:", `[@qa-eng](mention://agent/${AGENT_ID}):`));
+  });
+
+  it("GIVEN --expect-handoff y la CLI avisa «triggered no agent» THEN sale con 4 y dice cómo arreglarlo; sin el flag es un aviso con código 0", () => {
+    const commentId = "01a20b99-5555-7555-8555-555555555555";
+    const env = createCapturingEnv({ ...directory, commentAddId: commentId, commentAddStderr: NO_AGENT });
+    writeFileSync(path.join(env.dir, "h.md"), "PR listo para QA.\n", "utf8");
+
+    const res = post(["GOZS-4", "--file", "h.md", "--expect-handoff", "--status", "in_review"], env.dir, env.stubPath);
+    expect(res.code).toBe(4);
+    expect(res.stdout).toContain(commentId);
+    expect(res.stderr).toContain("no disparó a ningún agente");
+    expect(res.stderr).toContain(`--parent ${commentId} --expect-handoff`);
+    expect(res.stderr).toContain("no lo repitas");
+    // The comment is published: the status change and the cleanup still happen.
+    expect(env.readCalls().at(-1)).toEqual(["issue", "status", "GOZS-4", "in_review"]);
+    expect(existsSync(path.join(env.dir, "h.md"))).toBe(false);
+
+    writeFileSync(path.join(env.dir, "n.md"), "Nota de cierre.\n", "utf8");
+    const warn = post(["GOZS-4", "--file", "n.md", "--json"], env.dir, env.stubPath);
+    expect(warn.code).toBe(0);
+    expect(warn.stderr).toMatch(/^aviso: el comentario no disparó a ningún agente/);
+    expect(JSON.parse(warn.stdout)).toMatchObject({ ok: true, triggered_agent: false });
+
+    writeFileSync(path.join(env.dir, "o.md"), "Otra nota.\n", "utf8");
+    const off = post(["GOZS-4", "--file", "o.md", "--expect-handoff"], env.dir, env.stubPath, { HARNESS_MULTICA_POST_HANDOFF: "off" });
+    expect(off.code).toBe(0);
+    expect(off.stderr).toMatch(/^aviso:/);
+  });
+
+  it("GIVEN --expect-handoff y la CLI no avisa nada THEN código 0 sin avisos; GIVEN el aviso «is plain text» de la CLI THEN lo repite como aviso", () => {
+    const env = createCapturingEnv(directory);
+    writeFileSync(path.join(env.dir, "h.md"), "Tu turno, @qa-eng.\n", "utf8");
+    const ok = post(["GOZS-5", "--file", "h.md", "--expect-handoff", "--json"], env.dir, env.stubPath);
+    expect(ok.code).toBe(0);
+    expect(ok.stderr).toBe("");
+    expect(JSON.parse(ok.stdout).triggered_agent).toBe(true);
+
+    const plain = createCapturingEnv({ commentAddStderr: '"@Fresias" is plain text and did not mention anyone' });
+    writeFileSync(path.join(plain.dir, "p.md"), "Falta @Fresias.\n", "utf8");
+    const res = post(["GOZS-5", "--file", "p.md", "--no-mentions"], plain.dir, plain.stubPath);
+    expect(res.code).toBe(0);
+    expect(res.stderr).toContain("la CLI dejó como texto @Fresias");
   });
 });
 
