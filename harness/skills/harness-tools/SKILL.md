@@ -13,7 +13,7 @@ Catálogo auto-generado de scripts del arnés (`harness-kit/core/scripts/` y `ha
   Devuelve en ≤ 150 líneas: rama (`git status -sb`, adelante/atrás de `origin/main` sin repetir `fetch` si se hizo hace < 10 min, `git diff --stat` contra merge-base), issue (vía `multica-ctx`), PR (vía `harness-pr-status`, o «sin PR»), hasta 5 lecciones de `harness/experience/`, última migración y `.harness/scope.json`. El issue sale de `--issue` o del número de la rama.
 - Reemplaza la ronda inicial de `git status/diff/log`, `gh pr view` y `multica issue get`/`comment list`. Si falta Multica, `gh` o la red, esa sección dice qué falta y el script termina con código 0.
 - **Retomar trabajo empezado (relevo):** si la rama ya tiene commits propios, hay `.harness/progress.md` o el contexto abre con «⚠ Relevo», corré primero `node harness-kit/core/scripts/harness-resume.mjs [--check-pr]`. En menos de 1000 tokens da rama, commits propios, árbol, notas de avance, último gate (etapa que falló y ruta del log) y últimas acciones, con un único «Primero:». No reconstruyas ese estado con `git log`/`git diff` ni releyendo el issue entero.
-- **Sesiones largas:** el contexto se compacta solo y el estado se reinyecta; no hay que «cerrar la sesión» ni abrir otra para seguir. `.harness/progress.md` (máximo 20 líneas: hecho, pendiente, próximo comando, bloqueos) es opcional y sirve para que otra corrida retome; `.harness/` no se versiona y viaja con el workdir, no con la rama.
+- **Sesiones largas:** el contexto se compacta solo y el estado se reinyecta; no hay que «cerrar la sesión» ni abrir otra para seguir. Al compactar, el arnés deja una foto en `.harness/compact-state.md` (generada: no la edites) y después recibís el relevo `[harness SessionStart: compact]`: seguí por su «Primero:» sin volver a correr `harness-resume` ni `harness-context`. Si el resumen y el checkout difieren, manda el checkout. Tus notas van en `.harness/progress.md` (máximo 20 líneas: hecho, pendiente, próximo comando, bloqueos); `.harness/` no se versiona y viaja con el workdir, no con la rama. Apagado: `HARNESS_COMPACT=0` o `"compact": false` en `harness/project.json`.
 
 ## Multica
 
@@ -55,8 +55,8 @@ Para **comentar** hay un solo camino: `multica-post.mjs`. Para **leer**, el CLI 
 | Esperás… | En un issue (`multica issue wakeup create`) | En chat |
 | --- | --- | --- |
 | CI, merge o conflictos de una PR | `--until-pr checks\|merged\|conflicts` | `--until-pr <owner/repo#N>[:merged\|closed\|checks]` |
-| Que otro issue avance | `--until-issue <ISSUE> [--until-issue-state ...]` | `--until-issue`, `--until-issues` |
-| Que terminen los sub-issues | `--until-children-done` | `--until-children-done` |
+| Que otro issue avance | `--until-issue <ISSUE> [--until-issue-state done\|ended\|in_review\|blocked]` | `--until-issue <ISSUE>`, `--until-issues <A,B>` |
+| Que terminen los sub-issues | `--until-children-done [--stage N]` | `--until-children-done <ISSUE>` |
 | Un cambio de estado | `--until-status <KEY>` | — |
 | Que un agente termine su tarea | `--event task.completed --filter-agent-id <uuid>` | `--until-run <TASK_ID>` |
 | Una respuesta | — | `--until-reply <ISSUE> [--from <user>]` |
@@ -78,11 +78,18 @@ Para **comentar** hay un solo camino: `multica-post.mjs`. Para **leer**, el CLI 
 
 ## PRs y esperas
 - **Estado de PR (una sola llamada, solo lectura):** `node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] [--json] [--body] [--files]` — resume sello, atraso respecto de `main`, checks (OK / fallidos / pendientes), etiqueta `harness-authorized`, revisión, `merge-check` y un único «Próximo paso» (≤ 25 líneas). `--body` / `--files` agregan el cuerpo y los archivos cambiados (reemplazan `gh pr view --json body,files`).
-- **Esperar CI sin polling:** `node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] --wait-checks [--timeout 30m]` (una sola llamada bloqueante sobre `gh pr checks --watch --interval 30`, con corte interno por `--timeout`) o `multica issue wakeup create --until-pr checks`.
+- **Esperar CI sin polling:** `node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] --wait-checks [--timeout 30m]` (una sola llamada bloqueante sobre `gh pr checks --watch --interval 30`, con corte interno por `--timeout`) o `multica issue wakeup create --until-pr checks`. `gh pr checks` sin `--watch` está bloqueado (`gh.prefer-pr-checks`): usá `harness-pr-status.mjs <n>`.
 - **Esperas en Multica:** solo wakeups por condición (tabla en «Wakeups: solo por condición»), nunca bucles ni reintentos.
 - **Aprobación del dueño:** al enviar o descartar una review, `harness/merge-check` se reevalúa solo (workflow `Harness² Review Signal` → `Harness² Merge Check`); no hace falta relanzar el check. PRs desde un fork: ahí sí hay que relanzarlo.
-- **Probar una PR ajena:** `gh pr checkout <n>` se reescribe solo a un checkout separado (HEAD sin rama), así no choca con la rama tomada por otro worktree. El equivalente manual: `node harness-kit/core/scripts/harness-pr-checkout.mjs <n>` (`git fetch origin pull/<n>/head` + `git checkout --detach FETCH_HEAD`; imprime una línea con SHA y título).
+- **Probar una PR ajena:** `gh pr checkout <n>` se reescribe solo (`gh.pr-checkout-detach`) a un checkout separado (HEAD sin rama), así no choca con la rama tomada por otro worktree. El equivalente manual: `node harness-kit/core/scripts/harness-pr-checkout.mjs <n>` (`git fetch origin pull/<n>/head` + `git checkout --detach FETCH_HEAD`; imprime una línea con SHA y título).
+- **Apagar una regla de eficiencia del guard:** `{ "id": "<regla>", "mode": "off" }` en `harness/rules.local.json` (solo las reglas que admiten modo observe).
 - **Esperas activas (`shell.polling`):** el guard bloquea `Start-Sleep`, `sleep`, `timeout /t` y `ping -n <n> 127.0.0.1` en bucles, combinados con `gh`/`multica` tras más de 1 s, o mayores a 5 s sin verificación local. `Wait-Process` y `Get-CimInstance … CommandLine` son esperas encubiertas (`shell.covert-wait`): corré el trabajo en primer plano. Para esperar un servidor local en E2E (> 5 s), juntá la espera y la verificación (`Invoke-WebRequest`/`curl`/`Test-NetConnection`/`Get-NetTCPConnection` contra `localhost` o `127.0.0.1`) en un solo comando (permitido y registrado como `shell.wait`).
+
+## Benchmarks sin tokens (`harness-bench.mjs`)
+Antes de desplegar un cambio del guard o del gate, medilo contra datos grabados (nivel 0: sin tokens ni red). Todos los modos aceptan `--json` y `--repo <dir>`.
+- **Corpus:** `node harness-kit/core/scripts/harness-bench.mjs corpus --from-events [events.jsonl] --from-transcripts <paquete-export> [--since/--until]` arma `.harness/bench/corpus.jsonl`. Los corpus reales no se commitean.
+- **Replay del guard:** `replay [corpus] --out base.json` en el árbol de referencia y `replay [corpus] --baseline base.json` en el árbol con el cambio: lista bloqueos nuevos o perdidos, cambios de regla y reescrituras. `--rules-overlay reglas.json` prueba un cambio de modo sin editar; `--expect archivo.json` sale con 1 si no se cumple. Las diferencias en reglas con estado (`pr.requires-seal`, `read.oversize`…) van a `excluded`: no son regresión.
+- **Simuladores:** `sim-context [events.jsonl] --cap 150000 [--floor 60000]` (ahorro estimado de cache read con ese tope de compactación) y `sim-gate [gate-runs.jsonl] --slots 3 --wait 90 --deadline 560 --scale 0,5` (corridas sin turno, cortadas por plazo, espera p50/p90).
 
 ## Carpeta de trabajo
 
@@ -106,7 +113,8 @@ El agente arranca en `<workdir>` y el repo vive en `<workdir>/gozster`. Nunca es
 - **Tools nativos en lugar de Bash:** leé con `Read` (`offset`/`limit`), buscá con `Grep` (`-C`, `glob`, `output_mode`) y `Glob`, y editá con `Edit`. No necesitan `permissions.allow` y Multica no los deshabilita (solo lanza con `--disallowedTools AskUserQuestion`).
 - **Evitar por Bash:** `cat`, `head`, `tail`, `sed -n`, `grep`/`rg` sobre archivos del repo y `sed -i`. `rg -n` queda para runtimes sin búsqueda nativa.
 - **Aviso del guard (`remediate.native-read`):** si el primer tramo de un comando Bash lee o busca en archivos del repo sin pipe ni redirección, o edita con `sed -i`, el guard inyecta (una vez por sesión, sin bloquear) la sugerencia de `Read`/`Grep`/`Glob` o `Edit`. Evalúa el comando, nunca la salida.
-- **Sesiones largas:** el contexto se compacta solo y el estado (rama, issue, avance) se reinyecta después de cada compactación. No hay que «cerrar la sesión» ni abrir una nueva: seguí con la tarea. Si aparece el aviso `remediate.session-bloat`, es informativo y no bloquea.
+- **Sesiones largas:** el contexto se compacta solo y el estado (rama, issue, avance) se reinyecta después de cada compactación (ver «Al empezar una tarea»). No hay que «cerrar la sesión» ni abrir una nueva. Si aparece el aviso `remediate.session-bloat` (contexto de 150 K, fuerte a 220 K; no bloquea): terminá el paso en curso, dejá el estado en `.harness/progress.md` y no abras trabajo nuevo.
+- **Ventana de compactación:** `node harness-kit/core/plugins/claude-code/install.mjs --check` avisa si `autoCompactWindow` falta o supera 250000; se fija con `--compact-window 200000 [--compact-models <id>,<id>]`.
 
 <!-- BEGIN GENERATED:HELPER_SCRIPTS -->
 <!-- Auto-populated by harness-render.mjs into .claude/skills/harness-tools/SKILL.md and .agents/skills/harness-tools/SKILL.md -->
