@@ -13,13 +13,16 @@
 //   passive `phase: "quota-hit"` event is recorded (once per message). Nothing reads it to act; it only makes the
 //   cut visible in the telemetry. Fail-open, and it never changes the exit code.
 //
+// - Telemetry v5: every Stop leaves one `phase: "turn"` event with the session's token snapshot, whether or not
+//   tests run (a chat-only session used to leave no trace). Record only: it never changes the exit code.
+//
 // Usage (hook): node harness-kit/core/scripts/harness-stop-tests.mjs   (stdin = hook payload: session_id, hook_event_name, transcript_path)
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordQuotaHit, recordStopTests, resolveTelemetryDir } from "../guard/telemetry.mjs";
+import { recordQuotaHit, recordSessionHook, recordStopTests, resolveTelemetryDir } from "../guard/telemetry.mjs";
 
 const CODE = /\.(?:[cm]?[jt]sx?)$/;
 const BASES = ["origin/develop", "origin/main"];
@@ -107,6 +110,22 @@ export function noteQuotaHit(repoRoot, payload, { record = recordQuotaHit, telem
 }
 
 const realGit = (cwd) => (args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+
+/** v5: one `turn` event per Stop (not TaskCompleted: that is not the end of an assistant turn). Never throws. */
+export function noteTurn(payload, { cwd = process.cwd(), git = realGit(cwd), record = recordSessionHook, ...options } = {}) {
+  try {
+    if (payload?.hook_event_name !== "Stop") return false;
+    let root = cwd;
+    try {
+      root = git(["rev-parse", "--show-toplevel"]) || cwd;
+    } catch {
+      // not a git checkout: the event goes to the cwd's telemetry
+    }
+    return record(root, payload, options) === true;
+  } catch {
+    return false;
+  }
+}
 
 /** Merge-base with the base branch the work is closest to (fewest own commits); HEAD when none exists. */
 function closestBase(git) {
@@ -212,5 +231,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } catch {
     // No or invalid payload: run without session id.
   }
+  noteTurn(payload);
   process.exit(main({ payload }));
 }

@@ -165,6 +165,16 @@ now_ms() {
 }
 
 GATE_START_MS="$(now_ms)"
+
+# Telemetría v5: one gate-runs.jsonl row (failed_stage "preflight:<name>") for a cut before the stages. It only
+# records: no output, never fails, and the caller keeps its own message and exit code.
+record_preflight() {
+  node "$SCRIPT_DIR/harness-gate-runner.mjs" --repo "$REPO_ROOT" --record-preflight "$1" \
+    --started-ms "$GATE_START_MS" --exit-code "${2:-1}" \
+    --layers "migrations=${LAYER_MIGRATIONS_MS:-0},drift=${LAYER_DRIFT_MS:-0},lesson=${LAYER_LESSON_MS:-0},ppc=${LAYER_PPC_MS:-0},claim_check=${LAYER_CLAIM_CHECK_MS:-0}" \
+    >/dev/null 2>&1 || true
+}
+
 LAYER_MIGRATIONS_MS=0
 LAYER_DRIFT_MS=0
 LAYER_LESSON_MS=0
@@ -262,6 +272,7 @@ if [ -n "$ALTERED_MIGRATIONS" ]; then
   if [ -n "$MIGRATION_INTEGRATION_REF" ]; then
     echo "Una migración queda congelada cuando llega a main o a $MIGRATION_INTEGRATION_BRANCH, porque algún entorno ya la corrió. Creá una migración nueva; solo se corrige la que existe nada más que en tu rama." >&2
   fi
+  [ "$QUICK" = true ] || record_preflight migrations
   exit 1
 fi
 LAYER_MIGRATIONS_MS="$(( $(now_ms) - T0 ))"
@@ -293,6 +304,7 @@ if [ -f "$RENDER_SCRIPT" ] && [ -f "$OVERLAY_DIR/harness.json" ]; then
   fi
   if ! node "$RENDER_SCRIPT" "${RENDER_ARGS[@]}"; then
     echo "ERROR: Harness drift detected! Run harness-render.mjs to re-sync runtime artifacts." >&2
+    record_preflight drift
     exit 1
   fi
 fi
@@ -319,6 +331,7 @@ if [ -n "$ISSUE_ID" ]; then
     process.exit(ok ? 0 : 1);
   ' "$LESSON_FILE" "$ISSUE_ID"; then
     echo "ERROR: missing lesson for $ISSUE_ID. Run: bash harness-kit/core/scripts/harness-learn.sh --lesson \"<what the next agent must know>\" and commit harness/experience/$ISSUE_ID.jsonl" >&2
+    record_preflight lesson
     exit 1
   fi
 fi
@@ -333,6 +346,7 @@ if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
   fi
   if ! node "$SCRIPT_DIR/harness-merge-check.mjs" "${MERGE_CHECK_ARGS[@]}"; then
     echo "ERROR: Harness PPC check failed before sealing." >&2
+    record_preflight ppc
     exit 1
   fi
 fi
@@ -383,6 +397,7 @@ if [ -f "$SCRIPT_DIR/harness-claim-check.mjs" ]; then
     process.stdout.write(data.status === "warn" ? "warn" : "passed");
   ' "$CLAIM_CHECK_RC")" || {
     echo "ERROR: Claim check failed before sealing." >&2
+    record_preflight claim-check
     exit 1
   }
 fi
@@ -391,6 +406,7 @@ LAYER_CLAIM_CHECK_MS="$(( $(now_ms) - T0 ))"
 # 3. Read and execute gate commands configured in project.json
 if [ ! -f "$PROJECT_JSON" ]; then
   echo "ERROR: project.json not found at $PROJECT_JSON" >&2
+  record_preflight project
   exit 1
 fi
 
@@ -406,6 +422,7 @@ GATE_CMD="$(node -e '
 
 if [ -z "$GATE_CMD" ]; then
   echo "ERROR: Missing gate command in $PROJECT_JSON" >&2
+  record_preflight project
   exit 1
 fi
 

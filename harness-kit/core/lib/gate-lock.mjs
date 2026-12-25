@@ -196,8 +196,11 @@ function freshWaiters(dir, selfName, now) {
  *   owner?: Record<string, unknown>, now?: () => number, sleep?: (ms: number) => Promise<void>,
  *   alive?: (pid: number) => boolean, host?: string, onWait?: (info: { waitedMs: number, holders: object[] }) => void,
  * }} options
+ * `holdersAtStart` (telemetría v5): gates holding another slot at the moment this one got its turn (null when it
+ * got none); `others()` counts them again later, for a peak. Both only observe: they never change who gets a slot.
  * @returns {Promise<{ acquired: boolean, slot: number | null, waitedMs: number, queueDepth: number,
- *   holders: object[], heartbeat: () => void, release: () => void }>}
+ *   holders: object[], holdersAtStart: number | null, others: () => number | null,
+ *   heartbeat: () => void, release: () => void }>}
  */
 export async function acquireGateSlot(options) {
   const dir = options.dir;
@@ -259,18 +262,29 @@ export async function acquireGateSlot(options) {
       waitedMs,
       queueDepth,
       holders: slotHolders(dir, slots),
+      holdersAtStart: null,
+      others: () => null,
       heartbeat: () => {},
       release: () => {},
     };
   }
 
   const mine = () => readOwner(got.slotDir)?.token === token;
+  const others = () => {
+    try {
+      return runningGates(dir, slots, token, staleOptions());
+    } catch {
+      return null; // telemetry only
+    }
+  };
   return {
     acquired: true,
     slot: got.slot,
     waitedMs,
     queueDepth,
     holders: [],
+    holdersAtStart: others(),
+    others,
     heartbeat: () => {
       try {
         if (!mine()) return;
