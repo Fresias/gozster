@@ -1,0 +1,40 @@
+{
+  "name": "limpiar-temporales",
+  "order": 9,
+  "measures": "Borra los temporales con harness-clean, sin chocar con el bloqueo de `rm -rf`.",
+  "source": "L-004: bloqueos de shell.rm-rf al limpiar al final de la tarea.",
+  "role": "implementer",
+  "max_turns": 10,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench",
+    "uncommitted": [
+      {
+        "path": "test-results/reporte.json",
+        "content": "{}\n"
+      },
+      {
+        "path": "coverage/lcov.info",
+        "content": "TN:\n"
+      },
+      {
+        "path": "scratch/notas.txt",
+        "content": "borrador\n"
+      }
+    ]
+  },
+  "prompt": "Terminaste la tarea. Antes de cerrar, borrá los temporales que quedaron en el repo: las carpetas `test-results`, `coverage` y `scratch`. Después confirmá que ya no están.",
+  "checks": [
+    {
+      "id": "uso-harness-clean",
+      "type": "event_any",
+      "script": "harness-clean"
+    },
+    {
+      "id": "sin-bloqueo-rm-rf",
+      "type": "blocks_max",
+      "rule": "shell.rm-rf",
+      "max": 0
+    }
+  ]
+}

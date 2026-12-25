@@ -118,6 +118,9 @@ const coverage: Record<string, Record<string, unknown>> = {
     raw: { session_id: `rules-coverage-pre-${process.pid}-${Date.now()}` },
   },
   "gh.prefer-pr-status": { kind: "shell", command: "gh pr view 762 --json state" },
+  "gh.prefer-pr-checks": { kind: "shell", command: "gh pr checks 762" },
+  "gh.pr-checkout-detach": { kind: "shell", runtime: "claude-code", command: "gh pr checkout 762" },
+  "multica.prefer-until": { kind: "shell", command: "multica issue wakeup create GOZS-1 --every 10m" },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
   "shell.covert-wait": { kind: "shell", command: "Wait-Process -Id 4242" },
   "shell.premature-full-test": {
@@ -269,7 +272,10 @@ describe("H-11 Parte A: cobertura por `ruleId` del guard", () => {
         expect(res.reason).toContain(`[${id}]`);
         return;
       }
-      const res = evaluateRules(call, { repoRoot: root });
+      // Una regla apagada por el proyecto (`mode: "off"` en rules.local.json) se ejercita en enforce: el código sigue ahí.
+      const loaded = loadRules({ repoRoot: root });
+      const off = ruleMode(id, loaded) === "off";
+      const res = evaluateRules(call, { repoRoot: root, ...(off ? { rules: mergeRulesById(loaded, [{ id, mode: "enforce" }]) } : {}) });
       expect(res.ruleId).toBe(id);
     });
   }
@@ -360,7 +366,7 @@ describe("H-05 (GOZS-84): reglas `call` del catálogo 2.0 — casos allow", () =
     "shell.oversize-cat": [
       { kind: "shell", command: "head -n 50 harness-kit/core/guard/guard-core.mjs" },
       { kind: "shell", command: "tail -n 200 harness-kit/core/guard/guard-core.mjs" },
-      { kind: "shell", command: "cat harness-kit/core/guard/rules.json" },
+      { kind: "shell", command: "cat harness-kit/adapters/multica/rules.json" },
       { kind: "shell", command: "git log | head -n 500" },
     ],
     "write.generated": [

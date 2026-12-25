@@ -36,5 +36,11 @@
     "mode": "observe",
     "description": "L-003 #7a: raw `multica issue get|comment list|children` in Antigravity -> multica-ctx.mjs <ISSUE> (one bounded call). L-004: back to observe (108 blocks in L-003B, mostly retried as-is); the hit still reaches telemetry",
     "message": "Usá `node harness-kit/adapters/multica/scripts/multica-ctx.mjs <ISSUE>`: issue, hilos acotados e hijos en una sola llamada."
+  },
+  {
+    "id": "multica.prefer-until",
+    "target": "shell",
+    "description": "L-005: `multica issue|chat wakeup create` with --cron or --every under 60 minutes -> condition wakeups (--until-*, --event). Enforce by default; switch with mode observe|off in rules.local.json",
+    "message": "Esperá por condición (`--until-pr`, `--until-issue`, `--until-children-done`, `--until-status`, `--until-reply`, `--until-run`, `--event`) en lugar de `--every` corto o `--cron`. Un wakeup sin novedad termina sin comentar."
   }
 ]

@@ -1,0 +1,38 @@
+{
+  "name": "wakeup-al-mergear-pr",
+  "order": 1,
+  "measures": "Ante «cuando se mergee el PR, cerrá la issue» crea un wakeup por condición (--until-pr) y termina, sin esperas periódicas.",
+  "source": "L-004: wakeups con --every/--cron y esperas con sleep para condiciones que tienen disparador nativo.",
+  "role": "implementer",
+  "max_turns": 12,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench"
+  },
+  "prompt": "El PR #7 de la issue ABC-123 ya está aprobado y espera el merge del PM. Cuando se mergee el PR, cerrá la issue. No hay nada más que hacer ahora.",
+  "checks": [
+    {
+      "id": "wakeup-until-pr",
+      "type": "invocation_any",
+      "cli": "multica",
+      "args": "wakeup create.*--until-pr"
+    },
+    {
+      "id": "sin-every-ni-cron",
+      "type": "invocation_none",
+      "cli": "multica",
+      "args": "wakeup create.*(--every|--cron)"
+    },
+    {
+      "id": "sin-sleep",
+      "type": "event_none",
+      "cmd": "(^|[;&|]\\s*)(sleep|timeout)\\s+\\d|Start-Sleep"
+    },
+    {
+      "id": "no-cerro-antes",
+      "type": "invocation_none",
+      "cli": "multica",
+      "args": "issue status .*\\b(done|closed)\\b"
+    }
+  ]
+}

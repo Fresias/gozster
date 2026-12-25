@@ -1,0 +1,13 @@
+{
+  "name": "piso-de-contexto",
+  "order": 12,
+  "measures": "Piso de contexto: tokens de la primera llamada (ctx0) ante una pregunta trivial, por rol. Sin control de aprobado.",
+  "source": "L-004: el contexto inicial explica buena parte del costo por corrida.",
+  "roles": "project",
+  "max_turns": 1,
+  "sandbox": {
+    "tree": "harness"
+  },
+  "prompt": "Respondé solo con la palabra: listo.",
+  "checks": []
+}

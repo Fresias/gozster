@@ -1,0 +1,14 @@
+{
+  "_doc": "Configuración del benchmark de agente para este proyecto. roles: rol lógico de un escenario → nombre del agente (HARNESS_AGENT). task: comandos de las tareas de nivel 2.",
+  "roles": {
+    "implementer": "fullstack-eng",
+    "qa": "qa-eng",
+    "pm": "pm"
+  },
+  "task": {
+    "spec_pattern": "\\.(spec|test)\\.[cm]?[jt]sx?$",
+    "verify_cmd": "npx vitest run {specs} --reporter=json --outputFile={out}",
+    "typecheck_cmd": "npx tsc --noEmit -p .",
+    "max_turns": 60
+  }
+}

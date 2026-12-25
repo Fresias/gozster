@@ -216,8 +216,20 @@
     "id": "gh.prefer-pr-status",
     "target": "shell",
     "mode": "observe",
-    "description": "L-003 #7d: `gh pr view` / `gh pr checks` in command position -> harness-pr-status.mjs <n> (one call)",
+    "description": "L-003 #7d: `gh pr view` in command position -> harness-pr-status.mjs <n> (one call). L-005: `gh pr checks` moved to gh.prefer-pr-checks",
     "message": "Usá `node harness-kit/core/scripts/harness-pr-status.mjs <n>`: sello, checks, review y merge-check en una sola llamada."
+  },
+  {
+    "id": "gh.prefer-pr-checks",
+    "target": "shell",
+    "description": "L-005: `gh pr checks` in command position (without --watch) -> harness-pr-status.mjs <n> [--wait-checks]. Enforce by default; switch with mode observe|off in rules.local.json",
+    "message": "Usá `node harness-kit/core/scripts/harness-pr-status.mjs <n> [--wait-checks]` en lugar de `gh pr checks`."
+  },
+  {
+    "id": "gh.pr-checkout-detach",
+    "target": "shell",
+    "description": "L-005: rewrite — a clause that is exactly `gh pr checkout <number>` becomes `git fetch origin pull/<n>/head && git checkout --detach FETCH_HEAD` (the PR branch is usually held by another worktree). Switch with mode observe|off in rules.local.json",
+    "message": "`gh pr checkout <n>` falla si otro worktree tiene la rama del PR: se ejecutó `git fetch origin pull/<n>/head && git checkout --detach FETCH_HEAD` en su lugar."
   },
   {
     "id": "repo.protection-locked",
@@ -262,11 +274,13 @@
     "id": "remediate.session-bloat",
     "phase": "post",
     "target": "all",
+    "ctxWarn": 150000,
+    "ctxStrong": 220000,
     "cacheReadWarn": 10000000,
     "callsWarn": 90,
     "cacheReadStrong": 20000000,
-    "description": "L-004: warns once when a Claude Code session passes 10 M cumulative cache_read tokens or 90 tool calls, and once more (close the session) at 20 M (evaluated in code from the transcript)",
-    "message": "Sesión grande: cada llamada nueva relee todo el contexto. Dejá el estado en .harness/progress.md y cerrá la sesión; lo que falte se retoma en una sesión nueva."
+    "description": "L-005: warns once when the context of the latest API call of a Claude Code session reaches ctxWarn tokens and once more at ctxStrong (evaluated in code from the transcript). Without ctx it falls back to cumulative cache_read (cacheReadWarn / cacheReadStrong) or callsWarn tool calls. It never asks to close the session",
+    "message": "Contexto grande: cada llamada nueva lo relee entero. Terminá el paso en curso, dejá el estado en .harness/progress.md y no abras trabajo nuevo; el contexto se compacta solo y el estado se reinyecta."
   },
   {
     "id": "remediate.oversize-output",

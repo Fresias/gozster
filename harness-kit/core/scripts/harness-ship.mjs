@@ -3,7 +3,17 @@
 //
 // Usage:
 //   node harness-kit/core/scripts/harness-ship.mjs --lesson "<texto>" --title "<título>" --body-file <ruta>
-//       [--base <rama>] [--draft] [--issue GOZS-n] [--allow-second-pr]
+//       [--base <rama>] [--draft] [--issue GOZS-n] [--allow-second-pr] [--all]
+//   node harness-kit/core/scripts/harness-ship.mjs          (retry: reuses the arguments saved in .harness/ship.json)
+//
+// L-005:
+//   - The first run saves --title, --lesson, --body-file, --base and --issue in .harness/ship.json (per branch); a
+//     later run without them reuses them. --title is optional when the branch already has an open PR.
+//   - Pre-flight before the lesson commit and before a gate turn is taken: branch behind the base, dirty tree,
+//     harness drift, claim-check and the quick checks of `gate_preflight`. A failed pre-flight is not an attempt.
+//   - Exit 75 (no turn) or 124 (deadline): the retry is scheduled through the orchestrator adapter of the project
+//     (`adapters/<name>/scripts/<name>-retry.mjs`), at most one per run and `gate_retry.max` per commit.
+// Env: HARNESS_SHIP_STATE=0 (no ship.json), HARNESS_SHIP_PREFLIGHT=0 (no pre-flight), HARNESS_SHIP_RETRY=0 (no retry).
 //
 // Never force-pushes, never uses --no-verify, never merges. Idempotent: a second run does not duplicate
 // the lesson or the seal block, and skips the gate when the seal is already valid for HEAD.
@@ -48,25 +58,32 @@ export function shipBranchName(issue, title, touchesHarness = false) {
   return `${type}/${n}-${slug}`;
 }
 
+const SHIP_CMD = "node harness-kit/core/scripts/harness-ship.mjs";
 const USAGE = `harness-ship — lección → gate → sello → PR en una sola llamada
 
 Uso:
-  node harness-kit/core/scripts/harness-ship.mjs --lesson "<texto>" --title "<título>" --body-file <ruta>
-      [--base <rama>] [--draft] [--issue GOZS-n]
+  ${SHIP_CMD} --lesson "<texto>" --title "<título>" --body-file <ruta>
+      [--base <rama>] [--draft] [--issue GOZS-n] [--all]
+  ${SHIP_CMD}
+      (reintento: reutiliza los argumentos de la corrida anterior en esta rama, guardados en .harness/ship.json)
 
   --lesson     Lección para harness/experience/<ISSUE>.jsonl (opcional si ya está registrada)
-  --title      Título de la PR (se usa solo al crearla)
+  --title      Título de la PR (se usa solo al crearla; opcional si la rama ya tiene una PR abierta)
   --body-file  Cuerpo de la PR; el bloque del sello se agrega o reemplaza solo. Ponelo fuera del repo.
   --base       Rama base (por defecto: default_base_branch de project.json o main)
   --draft      Crea la PR como borrador
   --issue      Id del issue (por defecto: se deriva de la rama <tipo>/<n>-slug + issue_prefix). Desde un
                checkout agent/* crea <tipo>/<n>-<slug> con git checkout -b (tipo y slug del --title)
   --allow-second-pr  el issue ya tiene una PR abierta en otra rama y esta es otra entrega distinta (no un duplicado)
+  --all        El gate corre todos los proyectos de test aunque el diff permita omitir alguno
 `;
 
-/** Parse CLI arguments. */
-export function parseArgs(argv) {
-  const opts = { lesson: "", title: "", bodyFile: "", base: "", draft: false, issue: "", allowSecondPr: false, help: false, error: "" };
+/**
+ * Parse CLI arguments. `lenient`: --title and --body-file may be missing (the ship flow fills them from
+ * .harness/ship.json or does without the title when the branch already has a PR).
+ */
+export function parseArgs(argv, { lenient = false } = {}) {
+  const opts = { lesson: "", title: "", bodyFile: "", base: "", draft: false, issue: "", allowSecondPr: false, all: false, help: false, error: "" };
   const valued = { "--lesson": "lesson", "--title": "title", "--body-file": "bodyFile", "--base": "base", "--issue": "issue" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -75,6 +92,7 @@ export function parseArgs(argv) {
     if (a === "-h" || a === "--help") opts.help = true;
     else if (a === "--draft") opts.draft = true;
     else if (a === "--allow-second-pr") opts.allowSecondPr = true;
+    else if (a === "--all") opts.all = true;
     else if (valued[flag]) {
       const value = eq > 0 && flag !== a ? a.slice(eq + 1) : argv[++i];
       if (value === undefined || value === "") {
@@ -87,9 +105,112 @@ export function parseArgs(argv) {
       return opts;
     }
   }
+  if (lenient) return opts;
   if (!opts.help && !opts.title) opts.error = "Falta --title.";
   else if (!opts.help && !opts.bodyFile) opts.error = "Falta --body-file.";
   return opts;
+}
+
+/** Arguments kept in .harness/ship.json between runs of the same branch (ship.json key -> option). */
+const STATE_KEYS = { title: "title", lesson: "lesson", body_file: "bodyFile", base: "base", issue: "issue" };
+
+function shellQuote(value) {
+  const text = String(value);
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `"${text.replace(/(["\\$`])/g, "\\$1")}"`;
+}
+
+/**
+ * The exact line to run again, with what is already known filled in and `<...>` where a value is missing.
+ * @param {{ lesson?: string, title?: string, bodyFile?: string, base?: string, issue?: string }} opts
+ */
+export function retryLine(opts = {}) {
+  const parts = [SHIP_CMD];
+  if (opts.lesson) parts.push("--lesson", shellQuote(opts.lesson));
+  parts.push("--title", opts.title ? shellQuote(opts.title) : '"<tipo(ámbito): título de la PR>"');
+  parts.push("--body-file", opts.bodyFile ? shellQuote(opts.bodyFile) : "<ruta del cuerpo de la PR, fuera del repo>");
+  if (opts.base) parts.push("--base", shellQuote(opts.base));
+  if (opts.issue) parts.push("--issue", shellQuote(opts.issue));
+  return parts.join(" ");
+}
+
+/** Wrong usage: what is missing and the exact line to retry, in a handful of lines (never the whole help). */
+export function usageError(message, opts = {}) {
+  return [
+    `ERROR: ${message}`,
+    "Reintentá con esta línea (completá lo que quedó entre < >):",
+    `  ${retryLine(opts)}`,
+    `Si harness-ship ya corrió en esta rama alcanza con \`${SHIP_CMD}\`: reutiliza .harness/ship.json.`,
+    "Opcionales: --lesson \"<texto>\" --base <rama> --issue <PREFIJO-N> --draft --all (detalle: --help).",
+  ].join("\n");
+}
+
+/** Arguments saved for `branch` in .harness/ship.json, or null (no file, another branch, unreadable). */
+export function loadShipState(repoRoot, branch, readFile = (f) => readFileSync(f, "utf8")) {
+  try {
+    const state = JSON.parse(readFile(path.join(repoRoot, ".harness", "ship.json")));
+    return state && typeof state === "object" && branch && state.branch === branch ? state : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveShipState(repoRoot, state, writeFile) {
+  try {
+    const file = path.join(repoRoot, ".harness", "ship.json");
+    const text = JSON.stringify(state, null, 2) + "\n";
+    if (writeFile) writeFile(file, text);
+    else {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, text, "utf8");
+    }
+    return true;
+  } catch {
+    return false; // a convenience for the next run: never a reason to stop this one
+  }
+}
+
+/**
+ * Extension point (L-005): ask the orchestrator of the project to run this ship again later. Core knows no
+ * orchestrator: the first adapter of project.json that ships `adapters/<name>/scripts/<name>-retry.mjs` gets
+ *   --issue <id> --branch <branch> --after <delay> --reason <no-slot|deadline> --command "<cmd>" [--fallback "<cmd>"] --json
+ * and answers with one JSON line `{ "scheduled": true, "id": "..." }` or `{ "scheduled": false, "reason": "..." }`.
+ * It never throws and never fails the ship: without an adapter, a CLI or an issue it says so and the caller goes on.
+ * @returns {{ scheduled: boolean, id?: string, reason?: string, adapter?: string, off?: boolean }}
+ */
+export function scheduleRetry({ repoRoot, project = {}, adaptersDir, run, exists = existsSync, env = process.env, issue, branch, reason, fallback = "" }) {
+  try {
+    const config = project.gate_retry;
+    if (env.HARNESS_SHIP_RETRY === "0" || config === false || config?.enabled === false) {
+      return { scheduled: false, off: true, reason: "el reintento programado está apagado (HARNESS_SHIP_RETRY=0 o gate_retry en project.json)" };
+    }
+    const after = /^\d+[smh]$/.test(String(config?.after || "")) ? String(config.after) : "10m";
+    const names = (Array.isArray(project.adapters) ? project.adapters : []).map(String).filter((n) => /^[\w.-]+$/.test(n));
+    for (const name of names) {
+      const script = path.join(adaptersDir, name, "scripts", `${name}-retry.mjs`);
+      if (!exists(script)) continue;
+      const args = [script, "--issue", issue, "--branch", branch, "--after", after, "--reason", reason, "--command", SHIP_CMD];
+      if (fallback) args.push("--fallback", fallback);
+      args.push("--json");
+      const res = run(process.execPath, args, { cwd: repoRoot, env, timeout: 45_000 });
+      let answer = null;
+      for (const line of String(res.stdout || "").split(/\r?\n/).reverse()) {
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed && typeof parsed === "object" && typeof parsed.scheduled === "boolean") {
+            answer = parsed;
+            break;
+          }
+        } catch {
+          // not the JSON line
+        }
+      }
+      if (!answer) return { scheduled: false, adapter: name, after, reason: `el adaptador ${name} no respondió (código ${res.status}): ${tail(res.stderr || res.stdout, 2) || "sin salida"}` };
+      return { scheduled: answer.scheduled === true, id: answer.id ? String(answer.id) : "", reason: answer.reason ? String(answer.reason) : "", adapter: name, after };
+    }
+    return { scheduled: false, reason: "ningún adaptador de project.json (`adapters`) sabe programar reintentos" };
+  } catch (e) {
+    return { scheduled: false, reason: `no se pudo llamar al adaptador: ${e?.message || e}` };
+  }
 }
 
 /** Remove any previous seal block and append the new one (idempotent). */
@@ -158,7 +279,9 @@ function loadProject(repoRoot) {
 
 export const SHIP_RUNS_SCHEMA = 1;
 /** `outcome` of a ship-runs.jsonl row that is not a real attempt to ship (not counted in `attempt`). */
-const NOT_AN_ATTEMPT = new Set(["help", "usage"]);
+// L-005: a cut by a pre-flight (quick check, branch behind its base, dirty tree) spent no gate either.
+const NOT_AN_ATTEMPT = new Set(["help", "usage", "preflight", "behind-base", "dirty-tree"]);
+const NOT_AN_ATTEMPT_NOTE = "Esto fue un pre-flight: NO cuenta como intento de gate (no se commiteó la lección ni se pidió turno).";
 
 /** Last `bytes` of a file as text ("" when it cannot be read). */
 function readTail(file, bytes = 256 * 1024) {
@@ -248,6 +371,10 @@ export function recordShipRun({ deps = {}, tele, started, exitCode }) {
       gate_run_id: gateRunId,
       total_ms: Math.max(0, Date.now() - started),
       attempt,
+      // L-005: the pre-flight that stopped the run, whether it reused .harness/ship.json and the retry it scheduled.
+      preflight: tele.preflight || null,
+      reused_args: tele.reused === true,
+      retry_scheduled: tele.retry || null,
     };
     mkdirSync(dir, { recursive: true });
     appendFileSync(file, JSON.stringify(row) + "\n");
@@ -273,6 +400,9 @@ export async function main(argv, deps = {}) {
     branch: "",
     issue: "",
     repoRoot: "",
+    preflight: "",
+    reused: false,
+    retry: "",
   };
   let result;
   try {
@@ -289,17 +419,19 @@ export async function main(argv, deps = {}) {
 async function shipFlow(argv, deps, tele) {
   const log = deps.log || ((s) => process.stdout.write(`${s}\n`));
   const err = deps.err || ((s) => process.stderr.write(`${s}\n`));
-  const opts = parseArgs(argv);
+  const opts = parseArgs(argv, { lenient: true });
   if (opts.help) {
     tele.outcome = "help";
     log(USAGE);
     return { exitCode: 0 };
   }
-  if (opts.error) {
+  const usage = (message) => {
     tele.outcome = "usage";
-    err(`ERROR: ${opts.error}\n\n${USAGE}`);
+    err(usageError(message, opts));
     return { exitCode: 2 };
-  }
+  };
+  if (opts.error) return usage(opts.error);
+  const env = deps.env || process.env;
 
   const run = deps.run || defaultRun;
   const readFile = deps.readFile || ((f) => readFileSync(f, "utf8"));
@@ -320,19 +452,74 @@ async function shipFlow(argv, deps, tele) {
   tele.step = "branch";
   const git = (...args) => run("git", args, { cwd: repoRoot });
   const project = deps.project || loadProject(repoRoot);
-  const baseBranch =
-    opts.base ||
-    (typeof project.default_base_branch === "string" ? project.default_base_branch.trim() : "") ||
-    "main";
   const bash = deps.bash || resolveBash();
   const scripts = (deps.scriptsDir || here).replace(/\\/g, "/");
   // The gate records who asked for it (gate-runs.jsonl `trigger`): this is the ship flow.
   // HARNESS_SHIP_ID goes to the gate-runs.jsonl row (`ship_id`), so a ship run finds the gate row it produced.
   const shEnv = { ...process.env, HARNESS_GATE_TRIGGER: "ship", HARNESS_SHIP_ID: tele.shipId };
   const sh = (script, ...args) => run(bash, [`${scripts}/${script}`, ...args], { cwd: repoRoot, env: shEnv });
+  // gate-runs.jsonl row `preflight:<name>` for a cut of this script before the gate. Best-effort.
+  const recordPreflight = (name) => {
+    try {
+      run(process.execPath, [`${scripts}/harness-gate-runner.mjs`, "--repo", repoRoot, "--record-preflight", name, "--started-ms", String(Date.now())], {
+        cwd: repoRoot,
+        env: shEnv,
+      });
+    } catch {
+      // telemetry only
+    }
+  };
 
   // 1. Branch <type>/<n>-slug and clean tree (only the lesson file may be pending)
   let branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim();
+
+  // 0. Arguments: what was passed, then what the previous run of this branch saved (.harness/ship.json).
+  const stateOn = env.HARNESS_SHIP_STATE !== "0";
+  const given = Object.values(STATE_KEYS).filter((key) => opts[key]);
+  let state = stateOn ? loadShipState(repoRoot, branch, readFile) : null;
+  const reused = [];
+  if (state) {
+    for (const [stored, key] of Object.entries(STATE_KEYS)) {
+      if (!opts[key] && typeof state[stored] === "string" && state[stored]) {
+        opts[key] = state[stored];
+        reused.push(`--${stored.replace("_", "-")}`);
+      }
+    }
+    if (!given.length && state.draft === true) opts.draft = true;
+  }
+  if (!opts.bodyFile) {
+    return usage("falta --body-file y esta rama no tiene argumentos guardados en .harness/ship.json (es la primera corrida acá, o cambió la rama).");
+  }
+  if (reused.includes("--body-file") && !exists(path.resolve(opts.bodyFile))) {
+    const gone = opts.bodyFile;
+    opts.bodyFile = "";
+    return usage(`el --body-file guardado (${gone}) ya no existe. Volvé a escribir el cuerpo de la PR y pasá --body-file; el resto de los argumentos se conserva.`);
+  }
+  if (!opts.title) {
+    // No title: fine when the branch already has an open PR (the title is only used to create it).
+    let open = false;
+    let why = "la rama no cumple <tipo>/<n>-<slug>, así que no puede tener una PR abierta";
+    if (BRANCH_RE.test(branch)) {
+      const prs = run("gh", ["pr", "list", "--head", branch, "--state", "open", "--json", "number,url"], { cwd: repoRoot });
+      why = prs.status === 0 ? `la rama ${branch} no tiene una PR abierta` : "no pude consultar si la rama ya tiene una PR abierta (gh no respondió)";
+      try {
+        open = prs.status === 0 && JSON.parse(prs.stdout || "[]").length > 0;
+      } catch {
+        open = false;
+      }
+    }
+    if (!open) return usage(`falta --title: ${why} y no hay un título guardado en .harness/ship.json.`);
+  }
+  // After the merge with ship.json: a saved --base counts like one passed now.
+  const baseBranch =
+    opts.base ||
+    (typeof project.default_base_branch === "string" ? project.default_base_branch.trim() : "") ||
+    "main";
+  if (reused.length) {
+    tele.reused = true;
+    log(`[harness-ship] Reutilizo de .harness/ship.json: ${reused.join(", ")}.`);
+  }
+
   let m = branch.match(BRANCH_RE);
   if (!m && /^agent\//.test(branch) && opts.issue) {
     // Multica checkout (agent/*) + --issue: create the right branch from HEAD (git checkout -b, never a rename).
@@ -364,6 +551,26 @@ async function shipFlow(argv, deps, tele) {
   // gate-runs.jsonl `issue` when the branch does not carry it (GOZS-1628).
   shEnv.HARNESS_ISSUE = issue;
   tele.issue = issue;
+  // Save the arguments for the retry (a run that passed none keeps what was saved).
+  const persist = (extra = {}) => {
+    if (!stateOn) return;
+    state = {
+      v: 1,
+      branch,
+      issue,
+      title: opts.title,
+      lesson: opts.lesson,
+      body_file: path.resolve(opts.bodyFile),
+      base: opts.base,
+      draft: opts.draft,
+      ...(state?.branch === branch && state.retry ? { retry: state.retry } : {}),
+      ...extra,
+      saved_at: new Date().toISOString(),
+    };
+    if (state.retry === null) delete state.retry;
+    saveShipState(repoRoot, state, deps.writeFile);
+  };
+  if (given.length || opts.issue || !state) persist();
   tele.step = "tree";
   const lessonRel = `harness/experience/${issue}.jsonl`;
   const dirty = git("status", "--porcelain").stdout.split("\n").filter((l) => l.trim());
@@ -378,7 +585,11 @@ async function shipFlow(argv, deps, tele) {
   const foreign = dirty.filter((l) => l.slice(3).trim().replace(/^"|"$/g, "") !== lessonRel);
   if (foreign.length) {
     tele.outcome = "dirty-tree";
-    return fail(`hay cambios sin commitear fuera de la lección:\n${foreign.slice(0, 10).join("\n")}\nCommitealos (o mové el --body-file fuera del repo) y volvé a correr.`);
+    tele.preflight = "dirty-tree";
+    recordPreflight("dirty-tree");
+    return fail(
+      `hay cambios sin commitear fuera de la lección:\n${foreign.slice(0, 10).join("\n")}\nCommitealos (o mové el --body-file fuera del repo) y volvé a correr: ${SHIP_CMD}\n${NOT_AN_ATTEMPT_NOTE}`,
+    );
   }
 
   // 2. Behind origin/<base>? Stop before committing the lesson.
@@ -388,10 +599,12 @@ async function shipFlow(argv, deps, tele) {
   const behind = Number(git("rev-list", "--count", `HEAD..origin/${baseBranch}`).stdout.trim() || "0");
   if (behind > 0) {
     tele.outcome = "behind-base";
+    tele.preflight = "behind-base";
+    recordPreflight("behind-base");
     return fail(
       `la rama está ${behind} commit(s) atrás de origin/${baseBranch}. Actualizala antes de sellar:\n` +
         `  git merge origin/${baseBranch}   (resolvé conflictos y commiteá)\n` +
-        `y volvé a correr harness-ship.mjs. No se commiteó la lección ni se corrió el gate.`,
+        `y volvé a correr: ${SHIP_CMD}\n${NOT_AN_ATTEMPT_NOTE}`,
     );
   }
 
@@ -432,6 +645,26 @@ async function shipFlow(argv, deps, tele) {
     }
   }
 
+  // 2c. Pre-flight (L-005): the quick checks that used to fail AFTER the lesson commit and the wait for a turn
+  // (harness drift, claim-check, the checks of `gate_preflight`). Skipped when the seal is already valid.
+  tele.step = "preflight";
+  if (env.HARNESS_SHIP_PREFLIGHT !== "0" && sh("harness-gate.sh", "--verify").status !== 0) {
+    const pre = sh("harness-gate.sh", "--preflight", "--base", `origin/${baseBranch}`);
+    if (pre.status !== 0) {
+      const output = pre.stdout + pre.stderr;
+      const name = /PRE-FLIGHT ([a-z0-9_-]+) FALLÓ/.exec(output)?.[1] || "";
+      tele.outcome = "preflight";
+      tele.preflight = name || "unknown";
+      err(
+        `[harness-ship] Pre-flight${name ? ` «${name}»` : ""} falló (código ${pre.status}). Últimas líneas:\n${tail(output, 25)}\n` +
+          `[harness-ship] ${NOT_AN_ATTEMPT_NOTE} Tampoco hubo push ni PR. Arreglá lo que marca, commiteá y reintentá: ${SHIP_CMD}`,
+      );
+      return { exitCode: pre.status || 1 };
+    }
+    // The gate below runs on the same tree plus the lesson commit: its declared quick checks already passed.
+    shEnv.HARNESS_GATE_PREFLIGHT_DONE = "1";
+  }
+
   // 3-4. Lesson, then its own commit (never --no-verify)
   tele.step = "lesson";
   if (opts.lesson) {
@@ -453,23 +686,53 @@ async function shipFlow(argv, deps, tele) {
   } else {
     log("[harness-ship] Corriendo harness-gate.sh…");
     tele.gate = "ran";
-    const gate = sh("harness-gate.sh", "--base", `origin/${baseBranch}`);
+    const gate = sh("harness-gate.sh", "--base", `origin/${baseBranch}`, ...(opts.all ? ["--all"] : []));
     if (gate.status !== 0) {
       tele.outcome = gate.status === EXIT_QUEUE_FULL ? "no-slot" : gate.status === EXIT_DEADLINE ? "deadline" : "gate-failed";
+      // L-005: no verdict (75 or 124) -> this script schedules its own retry, at most one per run.
+      const retryNote = (reason) => {
+        const max = Number.isInteger(project.gate_retry?.max) && project.gate_retry.max >= 0 ? project.gate_retry.max : 2;
+        const head = git("rev-parse", "HEAD").stdout.trim();
+        const done = stateOn && state?.retry?.head === head ? Number(state.retry.count) || 0 : 0;
+        if (done >= max) {
+          return (
+            `[harness-ship] Ya se programaron ${done} reintento(s) para este commit (máximo ${max}): no programo otro. ` +
+            "Dejá el issue en `blocked` con este mensaje como evidencia y avisá al PM. No hubo push ni PR."
+          );
+        }
+        const retry = scheduleRetry({
+          repoRoot,
+          project,
+          adaptersDir: deps.adaptersDir || path.resolve(here, "..", "..", "adapters"),
+          run,
+          exists,
+          env: deps.env ? { ...shEnv, ...deps.env } : shEnv,
+          issue,
+          branch,
+          reason,
+          fallback: retryLine(opts),
+        });
+        if (retry.scheduled) {
+          tele.retry = retry.id || "sin-id";
+          persist({ retry: { head, count: done + 1, id: retry.id || "" } });
+          return (
+            `[harness-ship] Reintento programado: wakeup ${retry.id || "(sin id legible)"} en ${retry.after} (${done + 1} de ${max}), que va a correr \`${SHIP_CMD}\` sin argumentos en ${branch}. ` +
+            "No reintentes ahora ni crees otro wakeup: dejá el estado en .harness/progress.md y cerrá la sesión. No hubo push ni PR."
+          );
+        }
+        return (
+          `[harness-ship] Reintento NO programado: ${retry.reason || "sin motivo"}. Reintentá más tarde, sin cambiar código, con: ${SHIP_CMD}\n` +
+          "Si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR."
+        );
+      };
       if (gate.status === EXIT_QUEUE_FULL) {
         // The gate did not run: the queue was full. Nothing to fix in the code.
-        err(
-          `[harness-ship] Código 75, el gate no corrió: ${MSG_QUEUE_FULL}.\n${tail(gate.stdout + gate.stderr, 6)}\n` +
-            "Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
-        );
+        err(`[harness-ship] Código 75, el gate no corrió: ${MSG_QUEUE_FULL}.\n${tail(gate.stdout + gate.stderr, 6)}\n${retryNote("no-slot")}`);
         return { exitCode: EXIT_QUEUE_FULL };
       }
       if (gate.status === EXIT_DEADLINE) {
         // The gate was cut by its deadline: no verdict either way, so it is not a code failure.
-        err(
-          `[harness-ship] Código 124: ${MSG_DEADLINE}.\n${tail(gate.stdout + gate.stderr, 6)}\n` +
-            "Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
-        );
+        err(`[harness-ship] Código 124: ${MSG_DEADLINE}.\n${tail(gate.stdout + gate.stderr, 6)}\n${retryNote("deadline")}`);
         return { exitCode: EXIT_DEADLINE };
       }
       err(`[harness-ship] El gate falló (código ${gate.status}). Últimas ${TAIL_LINES} líneas:\n${tail(gate.stdout + gate.stderr)}`);
@@ -517,6 +780,10 @@ async function shipFlow(argv, deps, tele) {
     tele.outcome = "pr-updated";
     log(`[harness-ship] PR #${existing.number} actualizada (cuerpo con el sello nuevo).`);
   } else {
+    if (!opts.title) {
+      // The PR that made --title optional was closed or merged while the gate ran.
+      return usage(`la rama ${branch} ya no tiene una PR abierta y para crearla falta --title. El sello sigue vigente: el gate no se repite.`);
+    }
     const args = ["pr", "create", "--title", opts.title, "--body-file", bodyPath, "--base", baseBranch];
     if (opts.draft) args.push("--draft");
     const create = run("gh", args, { cwd: repoRoot });
@@ -531,6 +798,7 @@ async function shipFlow(argv, deps, tele) {
   try {
     fingerprint = JSON.parse(readFile(path.join(repoRoot, ".harness", "complete.json"))).fingerprint || "";
   } catch {}
+  if (state?.retry) persist({ retry: null });
   log(`PR: ${url}`);
   log(`Sello: ${fingerprint}`);
   return { exitCode: 0, url, fingerprint };

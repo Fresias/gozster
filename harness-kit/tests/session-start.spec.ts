@@ -77,6 +77,22 @@ describe("SessionStart: dispatchers (Claude Code / Antigravity)", () => {
     expect(text.length).toBeLessThanOrEqual(kit.SESSION_CONTEXT_MAX_CHARS);
   });
 
+  it("L-005: GIVEN SessionStart con origen compact THEN recibe el relevo acotado en vez del contexto de inicio; con HARNESS_COMPACT_RELAY=0, el de siempre", () => {
+    const payload = { hook_event_name: "SessionStart", source: "compact", cwd: workdir, session_id: "s1" };
+    const r = run(ccDispatch, payload);
+    expect(r.code).toBe(0);
+    const text: string = JSON.parse(r.out).hookSpecificOutput.additionalContext;
+    expect(text.startsWith("[harness SessionStart: compact]")).toBe(true);
+    expect(text).toContain("# Relevo: ");
+    expect((text.match(/Primero:/g) || []).length).toBe(1);
+    expect(text).not.toContain("== Agentes ==");
+    expect(text.length).toBeLessThan(3000);
+    const off = execFileSync(process.execPath, [ccDispatch], { input: JSON.stringify(payload), encoding: "utf8", stdio: "pipe", env: { ...ENV, HARNESS_COMPACT_RELAY: "0" } });
+    const same: string = JSON.parse(off).hookSpecificOutput.additionalContext;
+    expect(same).toContain("== Agentes ==");
+    expect(same).not.toContain("# Relevo: ");
+  });
+
   it("GIVEN SessionStart en Antigravity (--event session-start) THEN injectSteps sin nota de cwd persistente y lastUserInput resuelve el issue", () => {
     const r = run(agyDispatch, { hookEventName: "SessionStart", workspacePaths: [workdir], modelName: "gemini-x", lastUserInput: "Trabajá en GOZS-77" }, [
       "--event",

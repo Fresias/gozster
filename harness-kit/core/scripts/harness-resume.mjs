@@ -79,19 +79,28 @@ function defaultGit(cwd) {
   };
 }
 
+/** Base declared by the project (`default_base_branch` of harness/project.json), without `origin/`. */
+function declaredBase(project) {
+  return typeof project?.default_base_branch === "string" ? project.default_base_branch.replace(/^origin\//, "") : "";
+}
+
 function resolveBase(git, wanted, project) {
-  const names = [wanted, typeof project?.default_base_branch === "string" ? project.default_base_branch : "", "main", "develop"].filter(Boolean);
+  const declared = declaredBase(project);
+  const names = [wanted, declared, "main", "develop"].filter(Boolean);
   let best = null;
   for (const name of [...new Set(names)]) {
     const ref = name.startsWith("origin/") ? name : `origin/${name}`;
     if (git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status !== 0) continue;
     if (wanted) return ref;
-    // Without an explicit base, the closest one is the one this branch was cut from: fewest own commits,
-    // then fewest commits behind (a harness branch cut from main is far behind develop).
+    // Without an explicit base, the closest one is the one this branch was cut from: fewest own commits (a harness
+    // branch cut from main carries main's commits when measured against develop). On a tie the project's declared
+    // base wins: after a promotion both hold the same commits and "fewest behind" used to pick the wrong one.
+    // Only without a declared base does "fewest commits behind" break the tie.
     const count = Number(git(["rev-list", "--count", `${ref}..HEAD`]).stdout || "NaN");
     const behind = Number(git(["rev-list", "--count", `HEAD..${ref}`]).stdout || "NaN");
     if (!Number.isFinite(count) || !Number.isFinite(behind)) continue;
-    if (!best || count < best.count || (count === best.count && behind < best.behind)) best = { ref, count, behind };
+    const isDeclared = ref === `origin/${declared}`;
+    if (!best || count < best.count || (count === best.count && !best.isDeclared && (isDeclared || behind < best.behind))) best = { ref, count, behind, isDeclared };
   }
   return best ? best.ref : "";
 }
@@ -207,6 +216,9 @@ export function buildResume(opts, deps = {}) {
   const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]).stdout || "";
   const head = git(["rev-parse", "HEAD"]).stdout || "";
   const base = resolveBase(git, opts.base, project);
+  // The project's base is not in this checkout: say so instead of silently measuring against another one.
+  const declared = declaredBase(project);
+  const missingBase = !opts.base && declared && git(["rev-parse", "--verify", "--quiet", `origin/${declared}^{commit}`]).status !== 0 ? declared : "";
   const commits = base ? (git(["log", "--oneline", "--no-decorate", `${base}..HEAD`]).stdout || "").split("\n").filter(Boolean) : [];
   const behind = base ? Number(git(["rev-list", "--count", `HEAD..${base}`]).stdout || "0") || 0 : 0;
   const status = (git(["status", "--short"]).stdout || "").split("\n").filter(Boolean);
@@ -232,7 +244,7 @@ export function buildResume(opts, deps = {}) {
 
   const out = [];
   out.push(`# Relevo: ${branch || "(sin rama)"}`);
-  out.push(`- HEAD \`${state.head || "?"}\` | base \`${base || "sin origin/<base>"}\` | ${commits.length} commit(s) propios, ${behind} atrás | ${status.length} archivo(s) sin commitear`);
+  out.push(`- HEAD \`${state.head || "?"}\` | base \`${base || "sin origin/<base>"}\`${missingBase ? ` (la base del proyecto, \`origin/${missingBase}\`, no está en este checkout: \`git fetch origin ${missingBase}\`)` : ""} | ${commits.length} commit(s) propios, ${behind} atrás | ${status.length} archivo(s) sin commitear`);
   out.push(`- **Primero:** ${state.next}`);
   if (pr) {
     if (pr.error) out.push(`- PR: no pude consultar (${pr.error})`);

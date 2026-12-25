@@ -6,6 +6,9 @@
 #   harness-gate.sh --verify        exit 0 only if the seal matches HEAD + working tree
 #   harness-gate.sh --pr-block      print the seal block to paste in the PR body (required by gh pr create / merge)
 #   harness-gate.sh --quick         intermediate check: `gate_quick` from project.json (related tests only), NO seal
+#   harness-gate.sh --preflight     quick checks only (migrations, drift, claim-check, `gate_preflight` of project.json):
+#                                   no lesson needed, no turn taken, no stages, NO seal. harness-ship runs it first.
+#   harness-gate.sh --all           run every test project even when the diff would skip some (or HARNESS_GATE_ALL=1)
 
 set -euo pipefail
 
@@ -20,6 +23,8 @@ OVERLAY_DIR=""
 VERIFY_ONLY=false
 PR_BLOCK=false
 QUICK=false
+PREFLIGHT=false
+GATE_ALL=false
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -33,6 +38,14 @@ while [ $# -gt 0 ]; do
       ;;
     --quick)
       QUICK=true
+      shift
+      ;;
+    --preflight)
+      PREFLIGHT=true
+      shift
+      ;;
+    --all)
+      GATE_ALL=true
       shift
       ;;
     --base)
@@ -173,6 +186,20 @@ record_preflight() {
     --started-ms "$GATE_START_MS" --exit-code "${2:-1}" \
     --layers "migrations=${LAYER_MIGRATIONS_MS:-0},drift=${LAYER_DRIFT_MS:-0},lesson=${LAYER_LESSON_MS:-0},ppc=${LAYER_PPC_MS:-0},claim_check=${LAYER_CLAIM_CHECK_MS:-0}" \
     >/dev/null 2>&1 || true
+  # harness-ship reads this line to say which quick check stopped it (a cut before the stages is not an attempt).
+  if [ "$PREFLIGHT" = true ]; then
+    echo "[harness-gate] PRE-FLIGHT $1 FALLÓ: es un chequeo previo, NO cuenta como intento de gate (no se pidió turno ni corrieron las etapas)." >&2
+  fi
+}
+
+# Quick checks declared in project.json (`gate_preflight`) whose paths the diff touches. The runner prints why
+# one failed and leaves its own gate-runs.jsonl row (preflight:<name>).
+run_declared_preflight() {
+  local args=(--repo "$REPO_ROOT" --project "$PROJECT_JSON" --preflight-checks)
+  if [ -n "$EXPLICIT_BASE" ]; then
+    args+=(--base "$EXPLICIT_BASE")
+  fi
+  node "$SCRIPT_DIR/harness-gate-runner.mjs" "${args[@]}"
 }
 
 LAYER_MIGRATIONS_MS=0
@@ -319,7 +346,7 @@ ISSUE_ID="$(node -e '
   const m = String(process.argv[2] || "").match(/^[a-z]+\/(\d+)-/);
   process.stdout.write(prefix && m ? prefix + "-" + m[1] : "");
 ' "$PROJECT_JSON" "$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")")"
-if [ -n "$ISSUE_ID" ]; then
+if [ -n "$ISSUE_ID" ] && [ "$PREFLIGHT" != true ]; then
   LESSON_FILE="$OVERLAY_DIR/experience/$ISSUE_ID.jsonl"
   if ! node -e '
     const fs = require("fs");
@@ -339,7 +366,7 @@ LAYER_LESSON_MS="$(( $(now_ms) - T0 ))"
 
 # 2c. Harness PPC verification: if branch touches harness, verify probe reports and PPC record
 T0="$(now_ms)"
-if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
+if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ] && [ "$PREFLIGHT" != true ]; then
   MERGE_CHECK_ARGS=(--local)
   if [ -n "$RESOLVED_BASE" ] && { [ "$RESOLVED_BASE" != "HEAD~1" ] || [ "$BASE_REF" = "HEAD~1" ]; }; then
     MERGE_CHECK_ARGS+=(--base "$RESOLVED_BASE")
@@ -403,6 +430,22 @@ if [ -f "$SCRIPT_DIR/harness-claim-check.mjs" ]; then
 fi
 LAYER_CLAIM_CHECK_MS="$(( $(now_ms) - T0 ))"
 
+# 2e. Quick checks of the project (L-005), before a turn is taken. Pre-flight mode stops here: it never needs the
+# lesson, never waits for a turn and never writes the seal. harness-ship sets HARNESS_GATE_PREFLIGHT_DONE=1 for
+# the gate it runs right after its own pre-flight, so the declared checks do not run twice.
+if [ "$PREFLIGHT" = true ]; then
+  if ! run_declared_preflight; then
+    exit 1
+  fi
+  echo "[harness-gate] Pre-flight OK (migraciones, drift, claim-check y chequeos rápidos). No es el sello."
+  exit 0
+fi
+if [ "${HARNESS_GATE_PREFLIGHT_DONE:-}" != "1" ]; then
+  if ! run_declared_preflight; then
+    exit 1
+  fi
+fi
+
 # 3. Read and execute gate commands configured in project.json
 if [ ! -f "$PROJECT_JSON" ]; then
   echo "ERROR: project.json not found at $PROJECT_JSON" >&2
@@ -430,7 +473,14 @@ fi
 # commands, same order), times each stage, keeps the full output in a log file and holds one of the K gate
 # slots shared by the worktrees of this clone (exit 75 = no slot within the wait, nothing ran).
 T0="$(now_ms)"
-node "$SCRIPT_DIR/harness-gate-runner.mjs" --repo "$REPO_ROOT" --project "$PROJECT_JSON"
+RUNNER_ARGS=(--repo "$REPO_ROOT" --project "$PROJECT_JSON")
+if [ -n "$EXPLICIT_BASE" ]; then
+  RUNNER_ARGS+=(--base "$EXPLICIT_BASE")
+fi
+if [ "$GATE_ALL" = true ]; then
+  RUNNER_ARGS+=(--all)
+fi
+node "$SCRIPT_DIR/harness-gate-runner.mjs" "${RUNNER_ARGS[@]}"
 LAYER_GATE_MS="$(( $(now_ms) - T0 ))"
 
 # 3b. Selective E2E smoke (runs after build only when diff touches e2e_paths; warn mode by default)
@@ -627,6 +677,9 @@ node -e '
       seal.gate_stages_ms = run.stages_ms && typeof run.stages_ms === "object" ? run.stages_ms : {};
       if (run.vitest && run.vitest.projects) seal.vitest_projects = run.vitest.projects;
       if (run.log_path) seal.gate_log = String(run.log_path);
+      // L-005 (additive): what the diff let the test stage skip, and a green run that only saw the RPC timeout.
+      if (Array.isArray(run.projects_skipped) && run.projects_skipped.length) seal.projects_skipped = run.projects_skipped.map(String);
+      if (run.infra_warn) seal.infra_warn = String(run.infra_warn);
     }
   } catch {}
 

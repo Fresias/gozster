@@ -3,18 +3,41 @@ name: Harness² Merge Check
 # Usa pull_request_target sobre la base (main / develop) para que ningún PR pueda alterar
 # el script, el workflow o harness/project.json y aprobarse solo.
 # PROHIBIDO hacer checkout del head del PR o ejecutar código del PR.
+#
+# Reviews (L-005): aprobar o descartar una review tiene que reevaluar el check. `pull_request_review`
+# NO se escucha acá a propósito: ese evento corre el workflow y el código del merge del PR (no los de la
+# base) y, en un PR del mismo repo, con token de escritura; el PR podría reescribir este archivo y
+# aprobarse solo. En su lugar, `harness-review-signal.yml` (sin permisos, sin checkout, sin código)
+# corre ante cada review y este workflow se dispara por `workflow_run` cuando termina: `workflow_run`
+# siempre usa el workflow y el código de la rama por defecto, nunca los del PR. Del evento solo se lee
+# el número de PR, validado como entero, para volver a consultar su estado por la API.
+# Para apagarlo sin tocar código: variable de repositorio HARNESS_REVIEW_RECHECK=off.
 on:
   pull_request_target:
     branches: [main, develop]
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  workflow_run:
+    workflows: ["Harness² Review Signal"]
+    types: [completed]
 
+# Un mismo grupo por PR para los dos eventos. Solo pull_request_target cancela una corrida en curso:
+# una corrida por review espera su turno, así nunca corta la de `synchronize` (que revoca
+# `harness-authorized`) ni publica un estado calculado antes de esa revocación.
 concurrency:
-  group: harness-merge-check-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: harness-merge-check-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || 'sin-pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
 
 jobs:
   merge-check:
     name: Harness² merge check
+    # Por review: solo si la señal vino de `pull_request_review` y GitHub asoció la corrida a un PR de
+    # este repo. Un PR desde un fork llega sin PR asociado y no se reevalúa solo (no hay forma segura de
+    # identificarlo): ahí sigue valiendo relanzar el check o editar/etiquetar el PR.
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.workflow_run.event == 'pull_request_review' &&
+       github.event.workflow_run.pull_requests[0].number &&
+       vars.HARNESS_REVIEW_RECHECK != 'off')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -24,6 +47,7 @@ jobs:
       statuses: write
 
     steps:
+      # Sin `ref`: pull_request_target trae la base del PR y workflow_run la rama por defecto.
       - name: Checkout base repository
         uses: actions/checkout@v7
 
@@ -33,6 +57,19 @@ jobs:
           node-version: 22
 
       - name: Harness² merge check (seal == PR head, lesson, PPC, authz)
+        if: github.event_name == 'pull_request_target'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node harness-kit/core/scripts/harness-merge-check.mjs ${{ github.event.pull_request.number }} --post-status --event-action ${{ github.event.action }}
+
+      # Mismo script y mismos permisos; el número de PR llega por el entorno y se valida como entero.
+      - name: Harness² merge check tras una review (workflow_run)
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          case "$PR_NUMBER" in
+            ''|*[!0-9]*) echo "::error::número de PR inválido: no evalúo nada"; exit 1 ;;
+          esac
+          node harness-kit/core/scripts/harness-merge-check.mjs "$PR_NUMBER" --post-status --event-action review

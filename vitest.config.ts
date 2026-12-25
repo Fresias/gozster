@@ -60,6 +60,19 @@ const stageReporters = process.env.HARNESS_GATE_STAGE_REPORT
   ? { reporters: ["default", "./harness-kit/core/lib/vitest-stage-reporter.mjs"] }
   : {};
 
+// L-005: the harness gate sets HARNESS_GATE_PROJECTS (comma-separated names) when the diff of the branch lets it
+// skip projects (rules in harness/project.json, `gate_projects`). Without the variable (CI, `npm test` by hand)
+// every project runs, as always. A value that names no known project is ignored: never an empty run.
+function gateProjects<T extends { test: { name: string } }>(all: T[]): T[] {
+  const wanted = (process.env.HARNESS_GATE_PROJECTS ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (wanted.length === 0) return all;
+  const picked = all.filter((project) => wanted.includes(project.test.name));
+  return picked.length > 0 ? picked : all;
+}
+
 export default defineConfig({
   test: {
     environment: "node",
@@ -81,9 +94,9 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 120000,
     teardownTimeout: 60000,
-    projects: [
+    projects: gateProjects([
       {
-        extends: true,
+        extends: true as const,
         test: {
           name: "unit",
           include: ALL_INCLUDE,
@@ -91,7 +104,7 @@ export default defineConfig({
         },
       },
       {
-        extends: true,
+        extends: true as const,
         test: {
           name: "db",
           include: dbSpecs,
@@ -99,13 +112,13 @@ export default defineConfig({
         },
       },
       {
-        extends: true,
+        extends: true as const,
         test: {
           name: "harness",
           include: harnessSpecs,
         },
       },
-    ],
+    ]),
   },
   resolve: {
     alias: {

@@ -5,5 +5,20 @@
     "description": "Editing AGENTS.md directly is forbidden — edit harness/ files and run harness-render.mjs",
     "pathPattern": "(^|[\\\\/])AGENTS\\.md$",
     "message": "Editing AGENTS.md directly is forbidden. Edit files under harness/ and run harness-render.mjs to generate AGENTS.md."
+  },
+  {
+    "id": "shell.native-read",
+    "mode": "off",
+    "description": "L-005: apagada (1.637 observaciones en L-004 sin cambio de conducta). Para reactivarla: mode observe o enforce"
+  },
+  {
+    "id": "remediate.native-read",
+    "mode": "off",
+    "description": "L-005: apagada (130 inyecciones en L-004 sin cambio de conducta). Para reactivarla: quitar esta entrada o mode observe"
+  },
+  {
+    "id": "multica.prefer-ctx",
+    "mode": "off",
+    "description": "L-005: apagada (0 disparos en L-004: solo aplica a Antigravity). Para reactivarla: mode observe o enforce"
   }
 ]

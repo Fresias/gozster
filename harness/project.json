@@ -7,11 +7,43 @@
   "bot_noreply_email": "356475546+AgentsMultica@users.noreply.github.com",
   "authorizers": { "owner": "Fresias", "delegates": [] },
   "gate": "npm run typecheck && npm run build && npm test",
+  "gate_projects": {
+    "always": ["unit"],
+    "on_paths": {
+      "harness": [
+        "harness/", "harness-kit/", ".claude/", ".agents/", ".github/", "AGENTS.md", "CLAUDE.md",
+        "vitest.config.ts", "package.json", "package-lock.json", "tests/harness*"
+      ],
+      "db": ["supabase/", "*.db.spec.*"]
+    },
+    "on_spec_content": {
+      "harness": "\\bchild_process\\b",
+      "db": "@electric-sql\\/pglite|pglite-migrada"
+    },
+    "all_on_branch": "^[a-z]+/\\d+-harness-"
+  },
+  "gate_preflight": [
+    {
+      "name": "deuda-visual",
+      "on": "added",
+      "paths": ["src/components/coach/", "src/app/(coach)/studio/"],
+      "cmd": "npx vitest run src/__tests__/studio-v3-deuda-visual.spec.ts --project unit",
+      "timeout_s": 120
+    }
+  ],
+  "gate_retry": { "after": "10m", "max": 2 },
   "gate_quick": "npm run typecheck && npx vitest run --changed \"$HARNESS_BASE\"",
   "e2e_smoke_cmd": "E2E_SERVER=start npx playwright test --project desktop --grep @smoke",
   "e2e_paths": ["src/app/", "src/components/", "src/store/", "tests/e2e/"],
   "e2e_smoke_mode": "off",
   "required_env": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+  "clean": {
+    "repo": ["pack", ".harness-*.txt", ".harness-*.log", "pw.log", "tmp-*"],
+    "workdir": [
+      "att", "reply.md", "final.md", "relevo*.md", "pr-body.md", "pr-*.md", "ship*.log", "base*.log", "npmci.log",
+      "wk.md", "wake.md", "rl.md", "wi.md", "r.json"
+    ]
+  },
   "risk": {
     "ignore": ["^harness/experience/"],
     "low": ["\\.md$"],

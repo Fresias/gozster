@@ -493,6 +493,18 @@ describe("L-004 PR 3: harness-resume.mjs de punta a punta", () => {
     const ev = events(tel).find((e) => e.phase === "resume");
     expect(ev).toMatchObject({ runtime: "gemini", session: "s-e2e", progress: true, gate: "failed", ahead: 1, dirty: 1, issue: "GOZS-1556" });
   });
+
+  it("L-005: GIVEN default_base_branch develop y develop más adelantada que main WHEN corre THEN la base es origin/develop (antes mostraba origin/main)", () => {
+    const root = gitRepo();
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: root, encoding: "utf8" }).trim();
+    // develop = main + 1 commit: la rama (cortada de main) tiene 1 commit propio contra las dos y 1 atrás solo contra develop.
+    const tree = git("rev-parse", "main^{tree}");
+    git("update-ref", "refs/remotes/origin/develop", git("commit-tree", tree, "-p", "main", "-m", "chore: develop avanza"));
+    const resume = () => spawnSync(process.execPath, [path.join(kitScripts, "harness-resume.mjs"), "--json"], { cwd: root, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
+    expect(JSON.parse(resume().stdout)).toMatchObject({ base: "origin/main", ahead: 1, behind: 0 });
+    writeFileSync(path.join(root, "harness", "project.json"), JSON.stringify({ issue_prefix: "GOZS", default_base_branch: "develop" }));
+    expect(JSON.parse(resume().stdout)).toMatchObject({ base: "origin/develop", ahead: 1, behind: 1 });
+  });
 });
 
 describe("L-004 PR 3: harness-approve.mjs", () => {

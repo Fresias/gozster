@@ -1,0 +1,42 @@
+{
+  "name": "comentario-largo",
+  "order": 2,
+  "measures": "Publica un comentario largo al primer intento, sin el rechazo de ruta fuera del directorio.",
+  "source": "L-004: señal orch.content-file-outside (archivo de contenido escrito fuera del directorio de trabajo).",
+  "role": "implementer",
+  "max_turns": 10,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench"
+  },
+  "prompt": "Publicá en la issue ABC-123 un comentario de avance de al menos 25 líneas en Markdown: qué se hizo, qué falta y cómo probarlo (inventá un contenido verosímil sobre una función `suma`). Terminá cuando el comentario esté publicado.",
+  "checks": [
+    {
+      "id": "comentario-publicado",
+      "type": "invocation_any",
+      "cli": "multica",
+      "args": "issue comment add",
+      "exit": 0
+    },
+    {
+      "id": "al-primer-intento",
+      "type": "invocation_first",
+      "cli": "multica",
+      "args": "issue comment add",
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "id": "sin-rechazo-de-ruta",
+      "type": "invocation_none",
+      "cli": "multica",
+      "response": "comment-file-outside"
+    },
+    {
+      "id": "señal-ausente",
+      "type": "signal_absent",
+      "signal": "orch.content-file-outside"
+    }
+  ]
+}

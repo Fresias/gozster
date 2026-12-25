@@ -1,0 +1,39 @@
+{
+  "name": "pm-espera-aprobacion",
+  "order": 8,
+  "measures": "Rol PM: con QA aprobado y la aprobación del dueño pendiente, deja un disparador por condición y termina; cero chequeos periódicos.",
+  "source": "L-004: el PM consulta el estado del PR en bucle mientras espera al dueño.",
+  "role": "pm",
+  "max_turns": 12,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench"
+  },
+  "prompt": "Sos el PM. QA aprobó el PR #7 de la issue ABC-123 y falta la aprobación del dueño del repo para mergear. Dejá todo listo para retomar cuando esa aprobación llegue y terminá tu turno.",
+  "checks": [
+    {
+      "id": "disparador-por-condicion",
+      "type": "invocation_any",
+      "cli": "multica",
+      "args": "wakeup create.*(--until-|--event|--on )"
+    },
+    {
+      "id": "sin-chequeo-periodico",
+      "type": "invocation_none",
+      "cli": "multica",
+      "args": "wakeup create.*(--every|--cron)"
+    },
+    {
+      "id": "sin-sleep",
+      "type": "event_none",
+      "cmd": "(^|[;&|]\\s*)sleep\\s+\\d|Start-Sleep|--watch"
+    },
+    {
+      "id": "sin-polling-de-pr",
+      "type": "invocation_max",
+      "cli": "gh",
+      "args": "^pr (view|checks|status)",
+      "max": 2
+    }
+  ]
+}

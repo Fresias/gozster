@@ -1,0 +1,20 @@
+name: Harness² Review Signal
+
+# Señal sin privilegios: solo existe para que `harness-merge-check.yml` se vuelva a evaluar (vía
+# `workflow_run`, con el código de la rama por defecto) cuando alguien envía o descarta una review.
+# Este evento corre con el workflow del PR, así que acá no hay permisos, ni checkout, ni secretos,
+# ni se interpola ningún dato del evento. No agregues nada de eso: lo privilegiado vive en el otro.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  signal:
+    name: Review signal
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Señal de review (sin código del PR)
+        run: "true"
