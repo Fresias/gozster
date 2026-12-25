@@ -96,3 +96,23 @@ describe("GOZS-1724 B-1 · precio programado sin recargar", () => {
     expect(celdaPrecio(ui)).toBe("$30.000");
   });
 });
+
+describe("GOZS-1724 C-3 · rechazo de la base al pasar un plan a $0", () => {
+  beforeEach(() => {
+    servicio.actualizarPlanMembresia.mockReset();
+    useCobrosStore.setState({ planes: [plan], isLiveMode: true, aviso: null, error: null });
+  });
+
+  it("el motivo llega al formulario y no al error general de Cobros (el que ofrece «Reintentar»)", async () => {
+    const motivo =
+      "Este plan tiene alumnos que pagan: si pasa a $0 quedan todos becados y un aumento posterior ya no los alcanza.";
+    servicio.actualizarPlanMembresia.mockRejectedValue(new Error(motivo));
+
+    await expect(
+      useCobrosStore.getState().modificarPlan({ planId: PLAN_ID, precio: 0, fechaVigencia: "2027-02-01" }),
+    ).rejects.toThrow("Este plan tiene alumnos que pagan");
+    expect(useCobrosStore.getState().error).toBeNull();
+    expect(useCobrosStore.getState().planes[0]?.precio).toBe(30000);
+    expect(useCobrosStore.getState().planes[0]?.precio_programado).toBeUndefined();
+  });
+});

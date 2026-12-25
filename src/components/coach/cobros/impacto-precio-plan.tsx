@@ -67,6 +67,20 @@ export function useImpactoPrecioPlan(
   return { tipo: "listo", impacto: leido.impacto };
 }
 
+/** Mismo texto que la regla de la base (`rechazar_precio_cero_con_alumnos`). */
+export const MOTIVO_PRECIO_CERO =
+  "Este plan tiene alumnos que pagan: si pasa a $0 quedan todos becados y un aumento posterior ya no los alcanza. Para becar a alguien cambiá su arancel, o creá un plan aparte de $0.";
+
+/**
+ * GOZS-1724 C-3: la base rechaza llevar a $0 un plan con alumnos que pagan. Si lo leído ya lo muestra, no se
+ * anuncia el impacto como si fuera a aplicarse ni se deja guardar: se explica el motivo.
+ */
+export function rechazaPrecioCero(estado: EstadoImpacto, precio: number): boolean {
+  if (precio !== 0 || estado.tipo !== "listo" || !estado.impacto) return false;
+  const { cambian, de_otros, especiales } = estado.impacto;
+  return cambian > 0 || de_otros > 0 || especiales.some((e) => (e.arancel ?? 0) > 0);
+}
+
 const alumnos = (n: number) => `${n} ${n === 1 ? "alumno" : "alumnos"}`;
 
 type Especial = ImpactoPrecioPlan["especiales"][number];
@@ -140,6 +154,14 @@ export function AvisoImpactoPrecio({ estado, precio, desde }: { estado: EstadoIm
         <StudioButton type="button" variant="outline" size="sm" onClick={estado.reintentar}>
           Reintentar
         </StudioButton>
+      </Alert>
+    );
+  }
+  if (rechazaPrecioCero(estado, precio)) {
+    return (
+      <Alert variant="destructive" data-testid="impacto-precio-cero-rechazo">
+        <p className="s-aviso__titulo">Este plan no puede pasar a $0</p>
+        <p className="s-aviso__desc">{MOTIVO_PRECIO_CERO}</p>
       </Alert>
     );
   }

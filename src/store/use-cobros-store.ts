@@ -1324,9 +1324,9 @@ export const useCobrosStore = create<CobrosState>()(
             });
             nuevoPlan = { ...nuevoPlan, ...data, actividad_tipo: actividad, vigente_desde: fechaVigencia };
           } catch (e) {
-            const errorMsg = mensajeDeError(e, "No pudimos guardar el plan.", "coach.cobros.guardar_plan");
-            set({ error: errorMsg });
-            throw new Error(errorMsg);
+            // GOZS-1724 C-3: el motivo lo muestra el formulario. En el error general de Cobros aparecía con
+            // «Reintentar», que recarga la pantalla y no tiene sentido ante una regla de negocio.
+            throw new Error(mensajeDeError(e, "No pudimos guardar el plan.", "coach.cobros.guardar_plan"));
           }
         }
 
@@ -1397,9 +1397,9 @@ export const useCobrosStore = create<CobrosState>()(
               cambiaPrecio ? { precio, vigente_desde: fechaVigencia } : null,
             );
           } catch (e) {
-            const errorMsg = mensajeDeError(e, "No pudimos guardar el plan.", "coach.cobros.guardar_plan");
-            set({ error: errorMsg });
-            throw new Error(errorMsg);
+            // GOZS-1724 C-3: el motivo lo muestra el formulario. En el error general de Cobros aparecía con
+            // «Reintentar», que recarga la pantalla y no tiene sentido ante una regla de negocio.
+            throw new Error(mensajeDeError(e, "No pudimos guardar el plan.", "coach.cobros.guardar_plan"));
           }
         }
 
