@@ -59,6 +59,17 @@ export function sessionStartEvents(events, options = {}) {
 
 /** Hook events that are not agent actions: out of the action stream, duration, TTFE and C4 (GOZS-1130, GOZS-1162). */
 export const NON_ACTION_PHASES = new Set(["session-start", "stop-tests", "resume", "quota-hit"]);
+/** v5 session events (`kind: "session"`): end of turn, user prompt and compaction. Not agent actions either. */
+export const V5_SESSION_PHASES = new Set(["turn", "prompt", "compact"]);
+
+/**
+ * Events that are not agent actions: the session phases above, plus (v5) the tool events the guard only observes
+ * (`kind: "other"`: MCP, subagents, etc.). Events before v5 keep their meaning: only an explicit v5 "other" is left out.
+ */
+export function isNonActionEvent(e) {
+  if (NON_ACTION_PHASES.has(e?.phase) || V5_SESSION_PHASES.has(e?.phase)) return true;
+  return e?.kind === "other" && typeof e?.v === "number" && e.v >= 5;
+}
 
 export function isExcludedEvent(e) {
   if (!e || typeof e !== "object") return true;
@@ -99,7 +110,7 @@ export function filterEvents(events, options = {}) {
   const inWindow = list.filter((e) => {
     if (isExcludedEvent(e)) return false;
     // GOZS-1130 / GOZS-1162: SessionStart deliveries and Stop-hook test runs are not tool calls.
-    if (NON_ACTION_PHASES.has(e.phase)) return false;
+    if (isNonActionEvent(e)) return false;
     if (sinceMs !== null || untilMs !== null) {
       const ts = Date.parse(e?.ts);
       if (!Number.isFinite(ts)) return false;
@@ -707,6 +718,8 @@ function printUsage() {
       "  --gate-min-sec <N>      Minimum duration (s) for harness-ship to count as a gate run (default: 60)",
       "  --compare <FILE>        Compare --deep report against baseline deep-dive.json",
       "  --targets <FILE>        Targets JSON file for --deep --compare",
+      "  --gate-runs <FILE>      gate-runs.jsonl for --deep (default: next to the events file)",
+      "  --ship-runs <FILE>      ship-runs.jsonl for --deep (default: next to the events file)",
       "  --no-examples           Omit raw command examples in --deep report",
       "  -h, --help              Show this help message",
       "",
@@ -730,6 +743,8 @@ export function parseCliArgs(args) {
     gateMinSec: 60,
     compare: null,
     targets: null,
+    gateRuns: null,
+    shipRuns: null,
     excludeKinds: [],
     excludeRules: [],
     top: 20,
@@ -801,6 +816,10 @@ export function parseCliArgs(args) {
       const rawVal = readValue("--targets");
       if (!rawVal.trim()) fail("Missing value for --targets");
       opts.targets = rawVal;
+    } else if (flag === "--gate-runs" || flag === "--ship-runs") {
+      const rawVal = readValue(flag);
+      if (!rawVal.trim()) fail(`Missing value for ${flag}`);
+      opts[flag === "--gate-runs" ? "gateRuns" : "shipRuns"] = rawVal;
     } else if (flag === "--exclude-kind") {
       const rawVal = readValue("--exclude-kind").trim();
       if (!rawVal) fail("Missing value for --exclude-kind");
@@ -883,6 +902,12 @@ function main(argv) {
       process.stderr.write(`Targets file not found: ${opts.targets}\n`);
       process.exit(1);
     }
+    for (const [flag, value] of [["--gate-runs", opts.gateRuns], ["--ship-runs", opts.shipRuns]]) {
+      if (value && !existsSync(value)) {
+        process.stderr.write(`File not found for ${flag}: ${value}\n`);
+        process.exit(1);
+      }
+    }
     const report = runDeepDive({
       file,
       since: opts.since,
@@ -892,6 +917,8 @@ function main(argv) {
       gateMinSec: opts.gateMinSec,
       compare: opts.compare,
       targets: opts.targets,
+      gateRunsFile: opts.gateRuns,
+      shipRunsFile: opts.shipRuns,
       excludeKinds: opts.excludeKinds,
       excludeRules: opts.excludeRules,
       top: opts.top,

@@ -23,6 +23,7 @@ import { CMD_MAX, TELEMETRY_SCHEMA, resolveTelemetryDir } from "../guard/telemet
 import {
   filterEvents,
   isExcludedEvent,
+  isNonActionEvent,
   NON_ACTION_PHASES,
   pairPrePostEvents,
   parseJsonl,
@@ -1037,8 +1038,10 @@ export function analyzeDeep(rawEvents, options = {}) {
   const ex = (s) => (examples ? short(maskText(s, root), 100) : "(oculto)");
 
   // ── filtro reutilizado de harness-telemetry.mjs
-  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e) && !NON_ACTION_PHASES.has(e.phase));
-  const excluded = raw.length - nonSynthetic.length;
+  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e) && !isNonActionEvent(e));
+  // Los eventos v5 que no son acciones (turn/prompt/compact, kind "other") no son «excluidos»: los cuenta la sección 24.
+  const v5NonActions = raw.filter((e) => !isExcludedEvent(e) && isNonActionEvent(e) && !NON_ACTION_PHASES.has(e.phase)).length;
+  const excluded = raw.length - nonSynthetic.length - v5NonActions;
   const inWindow = filterEvents(raw, { since, until });
   const outOfWindow = nonSynthetic.length - inWindow.length;
   const afterKind = excludeKinds.length > 0 ? filterEvents(raw, { since, until, excludeKinds }) : inWindow;
@@ -3271,11 +3274,919 @@ export function analyzeDeep(rawEvents, options = {}) {
     J.observe.sample = observeSample(hits, 100).map(({ key: _key, ...h }) => ({ ...h, cmd: examples ? maskText(h.cmd, root) : "(oculto)" }));
   });
 
+  // 16–25. Telemetría v5: lo que antes se recalculaba a mano (tokens, corridas, gate por tipo, fricción).
+  section("telemetría v5", () => {
+    const v5 = analyzeV5(raw, { since, until, top: topN, gateRuns: options.gateRuns, shipRuns: options.shipRuns });
+    md.push(...v5.md);
+    Object.assign(J, v5.json);
+    if (v5.errors.length) (J.errors ||= []).push(...v5.errors);
+  });
+
   return {
     markdown: `${md.join("\n")}\n`,
     json: J,
     crossCheck,
   };
+}
+
+// ───────────────────────────── telemetría v5 (secciones 16–25) ─────────────────────────────
+
+const TOK_FIELDS = ["in", "out", "cr", "cw", "api"];
+/** Tramos de llamadas API acumuladas de la sesión: [clave JSON, etiqueta, tope inclusivo]. */
+const CTX_BUCKETS = [
+  ["1-20", "1–20", 20],
+  ["21-50", "21–50", 50],
+  ["51-100", "51–100", 100],
+  ["101-150", "101–150", 150],
+  ["150+", "más de 150", Infinity],
+];
+/** Una sesión cuya primera foto de `tok` en la ventana trae más llamadas que esto ya venía empezada. */
+const SESSION_STARTED_API = 4;
+const BLOAT_RULE = "remediate.session-bloat";
+const RUN_ORDINALS = ["1", "2", "3", "4", "5+"];
+const WAKE_MODES = ["until", "every", "cron", "at", "event"];
+const BIG_SESSION_TIERS = [
+  ["ge10m", 10e6],
+  ["ge20m", 20e6],
+];
+const SEGMENT_SPLIT_RE = /&&|\|\||[;|\n]/;
+const KIT_SCRIPT_RE = /((?:[^\s"'`()=]*[\\/])?harness-[a-z0-9-]+\.(?:mjs|cjs|js|sh|ps1))(?![\w.-])/gi;
+const KIT_INTERPRETER_RE = /(?:^|[\s"'`(=])(?:node|bash|sh|zsh|pwsh|powershell(?:\.exe)?|tsx|source|\.|&)\s+(?:-\S+\s+)*["']?$/i;
+const KIT_COMMAND_POS_RE = /^(?:\s*(?:[A-Za-z_]\w*=\S*|do|then|else|if|while|until|time|!)(?=\s))*[\s($"'`]*$/i;
+const HELP_FLAG_RE = /(?:^|\s)(?:--help|-h)(?=$|[\s"'`)])/;
+
+/** `harness-kit/core/scripts/harness-pr-status.mjs` → `harness-pr-status` (igual para el campo v5 `scripts`). */
+function kitScriptName(s) {
+  const base = String(s || "").trim().replace(/\\/g, "/").split("/").pop() || "";
+  return base.replace(/\.(?:mjs|cjs|js|sh|ps1)$/i, "");
+}
+
+/**
+ * Scripts del kit que un comando invoca en CUALQUIER tramo (`&&`, `||`, `;`, `|`, salto de línea), no solo en
+ * la firma principal. Cuenta el script en posición de comando o detrás de un intérprete; una mención dentro de
+ * otro comando (`git commit -m "… harness-ship.mjs"`) no es una invocación.
+ * @returns {{ name: string, help: boolean }[]}
+ */
+export function kitScriptInvocations(cmd) {
+  const out = [];
+  for (const seg of String(cmd || "").split(SEGMENT_SPLIT_RE)) {
+    KIT_SCRIPT_RE.lastIndex = 0;
+    let m;
+    while ((m = KIT_SCRIPT_RE.exec(seg))) {
+      const before = seg.slice(0, m.index);
+      if (!KIT_INTERPRETER_RE.test(before) && !KIT_COMMAND_POS_RE.test(before)) continue;
+      out.push({ name: kitScriptName(m[1]), help: HELP_FLAG_RE.test(seg.slice(m.index + m[0].length)) });
+    }
+  }
+  return out;
+}
+
+/** Modo de un wakeup creado, derivado del texto cuando el evento no trae `wake` (v4). */
+function wakeModesFromCmd(cmd) {
+  const out = [];
+  for (const seg of String(cmd || "").split(SEGMENT_SPLIT_RE)) {
+    if (!/\bwakeup\s+create\b/.test(seg)) continue;
+    if (/\s--until-[a-z]/.test(seg)) out.push("until");
+    else if (/\s--every\b/.test(seg)) out.push("every");
+    else if (/\s--cron\b/.test(seg)) out.push("cron");
+    else if (/\s--kind[=\s]+["']?at\b|\s--after\b|\s--at\b/.test(seg)) out.push("at");
+    else if (/\s--event\b/.test(seg)) out.push("event");
+    else out.push("(otro)");
+  }
+  return out;
+}
+
+const zeroTok = () => ({ in: 0, out: 0, cr: 0, cw: 0, api: 0 });
+const tokTotal = (t) => t.in + t.out + t.cr + t.cw;
+const pctNum = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
+const mill = (n) => (n == null ? "–" : `${r1(n / 1e6)} M`);
+const kilo = (n) => (n == null ? "–" : `${r1(n / 1000)} K`);
+
+function tokSnap(e) {
+  const t = e?.tok;
+  if (!t || typeof t !== "object" || !Number.isFinite(t.api)) return null;
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  return {
+    in: n(t.in),
+    out: n(t.out),
+    cr: n(t.cr),
+    cw: n(t.cw),
+    api: t.api,
+    ctx: Number.isFinite(t.ctx) ? t.ctx : null,
+    ctx0: Number.isFinite(t.ctx0) ? t.ctx0 : null,
+  };
+}
+
+/** Lo que sumó la sesión entre dos fotos acumuladas; si el contador retrocede (transcript nuevo), la foto entera. */
+function tokDelta(cur, prev) {
+  const d = zeroTok();
+  const reset = cur.api < prev.api;
+  for (const f of TOK_FIELDS) d[f] = reset ? cur[f] : Math.max(0, cur[f] - prev[f]);
+  return d;
+}
+
+/**
+ * Sesiones con sus eventos en la ventana (todas las fases) y sus tokens ya recortados a la ventana.
+ * `steps`: una entrada por foto de `tok` dentro de la ventana, con lo que sumó desde la foto anterior.
+ */
+function v5Sessions(raw, sinceMs, untilMs) {
+  const map = new Map();
+  raw.forEach((e, i) => {
+    if (isExcludedEvent(e)) return;
+    const id = e.session || "unknown";
+    let s = map.get(id);
+    if (!s) map.set(id, (s = { id, all: [] }));
+    s.all.push({ e, i, t: Date.parse(e.ts) });
+  });
+  const bounded = sinceMs !== null || untilMs !== null;
+  const known = (v) => (v != null && v !== "" && v !== "unknown" ? String(v) : null);
+  for (const s of map.values()) {
+    s.all.sort((a, b) => (Number.isFinite(a.t) ? a.t : 0) - (Number.isFinite(b.t) ? b.t : 0) || a.i - b.i);
+    s.all.forEach((x, o) => {
+      x.o = o;
+      x.w = !bounded || (Number.isFinite(x.t) && (sinceMs === null || x.t >= sinceMs) && (untilMs === null || x.t < untilMs));
+    });
+    s.win = s.all.filter((x) => x.w);
+    const first = (list, key) => {
+      for (const x of list) {
+        const v = known(x.e[key]);
+        if (v) return v;
+      }
+      return null;
+    };
+    s.agent = first(s.all, "agent");
+    s.model = first(s.all, "model");
+    s.issue = first(s.win, "issue") || first(s.all, "issue");
+
+    // Corridas del orquestador: `run` es por evento; un evento sin `run` hereda la última corrida vista.
+    s.runs = [];
+    let curRun = null;
+    for (const x of s.win) {
+      const run = known(x.e.run);
+      if (run) {
+        curRun = run;
+        if (!s.runs.includes(run)) s.runs.push(run);
+      }
+      x.run = curRun;
+    }
+
+    s.steps = [];
+    s.tokWin = zeroTok();
+    s.tokBefore = zeroTok();
+    s.hasTok = false;
+    s.ctx0 = null;
+    s.ctx0Derived = false;
+    let pre = null;
+    let prev = null;
+    let firstSnap = null;
+    for (const x of s.all) {
+      const snap = tokSnap(x.e);
+      if (!snap) continue;
+      if (!firstSnap) firstSnap = snap;
+      if (s.ctx0 == null && snap.ctx0 != null) s.ctx0 = snap.ctx0;
+      if (!x.w) {
+        if (!s.hasTok) pre = prev = snap;
+        continue;
+      }
+      let d;
+      if (!s.hasTok) {
+        s.hasTok = true;
+        if (pre) {
+          d = tokDelta(snap, pre);
+          if (snap.api >= pre.api) s.tokBefore = { in: pre.in, out: pre.out, cr: pre.cr, cw: pre.cw, api: pre.api };
+        } else if (snap.api > SESSION_STARTED_API) {
+          d = zeroTok();
+          s.tokBefore = { in: snap.in, out: snap.out, cr: snap.cr, cw: snap.cw, api: snap.api };
+        } else {
+          d = tokDelta(snap, zeroTok());
+        }
+      } else {
+        d = tokDelta(snap, prev);
+      }
+      for (const f of TOK_FIELDS) s.tokWin[f] += d[f];
+      s.steps.push({ x, d, snap });
+      prev = snap;
+    }
+    s.adjusted = TOK_FIELDS.some((f) => s.tokBefore[f] > 0);
+    if (s.ctx0 == null && firstSnap && firstSnap.api >= 1 && firstSnap.api <= SESSION_STARTED_API) {
+      s.ctx0 = (firstSnap.cr + firstSnap.cw) / firstSnap.api;
+      s.ctx0Derived = true;
+    }
+  }
+  return [...map.values()].filter((s) => s.win.length > 0);
+}
+
+/** Tipo de infraestructura de una corrida roja del gate; las filas viejas se clasifican por código de salida. */
+function gateInfra(r) {
+  if (r.ok === true) return null;
+  if (Object.hasOwn(r, "infra")) return typeof r.infra === "string" && r.infra ? r.infra : null;
+  if (r.failed_stage === "lock" || r.exit_code === 75) return "lock";
+  if (r.exit_code === 124) return "deadline";
+  if (r.rpc_timeout === true) return "rpc-timeout";
+  return null;
+}
+
+/**
+ * Secciones 16–25 del análisis profundo: lo que el post-mortem de L-004 recalculó a mano. Usa los campos v5
+ * cuando existen (`agent`, `run`, `tok.ctx`, `scripts`, `orch`, `wake`, `signals`) y deriva lo que puede de v3/v4.
+ * Lee todos los eventos de la ventana (también los que no son acciones) y no altera las secciones 0–15.
+ *
+ * @param {object[]} rawEvents
+ * @param {{ since?: string | null, until?: string | null, top?: number, gateRuns?: object[] | null, shipRuns?: object[] | null }} [options]
+ * @returns {{ json: Record<string, any>, md: string[], errors: { section: string, error: string }[] }}
+ */
+export function analyzeV5(rawEvents, options = {}) {
+  const raw = Array.isArray(rawEvents) ? rawEvents : [];
+  const sinceMs = options.since != null ? Date.parse(options.since) : null;
+  const untilMs = options.until != null ? Date.parse(options.until) : null;
+  const topN = options.top ?? 20;
+  const bounded = sinceMs !== null || untilMs !== null;
+  const inWindowTs = (ts) => {
+    if (!bounded) return true;
+    const t = Date.parse(ts);
+    return Number.isFinite(t) && (sinceMs === null || t >= sinceMs) && (untilMs === null || t < untilMs);
+  };
+  const S = v5Sessions(raw, sinceMs, untilMs);
+  const winEvents = S.flatMap((s) => s.win.map((x) => x.e));
+  const isAction = (e) => e.phase !== "post" && !isNonActionEvent(e);
+  const windowTok = zeroTok();
+  for (const s of S) for (const f of TOK_FIELDS) windowTok[f] += s.tokWin[f];
+
+  const md = [];
+  const json = {};
+  const errors = [];
+  const H = (t) => md.push("", `## ${t}`, "");
+  const P = (...t) => md.push(...t);
+  const T = (headers, rows) => {
+    if (!rows.length) {
+      md.push("_(sin datos)_");
+      return;
+    }
+    md.push(
+      `| ${headers.join(" | ")} |`,
+      `|${headers.map(() => "---").join("|")}|`,
+      ...rows.map((r) => `| ${r.map((c) => cell(c ?? "–", 110)).join(" | ")} |`),
+    );
+  };
+  const sub = (name, fn) => {
+    try {
+      fn();
+    } catch (err) {
+      md.push("", `> Error en la sección «${name}»: ${err?.message}`);
+      errors.push({ section: name, error: String(err?.stack || err) });
+    }
+  };
+
+  // 16. Adopción real de scripts
+  sub("adopción de scripts", () => {
+    H("16. Adopción real de scripts (cualquier tramo del comando)");
+    const by = new Map();
+    let fromField = 0;
+    let derived = 0;
+    let truncatedWithoutField = 0;
+    for (const s of S) {
+      for (const { e } of s.win) {
+        if (!isAction(e)) continue;
+        let inv;
+        if (Array.isArray(e.scripts)) {
+          inv = e.scripts.map((n) => ({ name: kitScriptName(n), help: e.help === true })).filter((v) => v.name);
+          if (inv.length) fromField++;
+        } else if (e.kind === "shell") {
+          inv = kitScriptInvocations(e.cmd);
+          if (inv.length) derived++;
+          else if (typeof e.cmdLen === "number" && e.cmdLen > String(e.cmd || "").length) truncatedWithoutField++;
+        } else {
+          continue;
+        }
+        if (!inv.length) continue;
+        const main = e.kind === "shell" ? mainOf(String(e.cmd || "")).main : "";
+        const seen = new Set();
+        const helped = new Set();
+        for (const v of inv) {
+          let r = by.get(v.name);
+          if (!r) by.set(v.name, (r = { calls: 0, invocations: 0, sessions: new Set(), help: 0, blocked: 0, asMain: 0 }));
+          r.invocations++;
+          if (!seen.has(v.name)) {
+            seen.add(v.name);
+            r.calls++;
+            r.sessions.add(s.id);
+            if (e.decision === "block") r.blocked++;
+            if (main.includes(`${v.name}.`)) r.asMain++;
+          }
+          if (v.help && !helped.has(v.name)) {
+            helped.add(v.name);
+            r.help++;
+          }
+        }
+      }
+    }
+    const rows = [...by].sort((a, b) => b[1].calls - a[1].calls || a[0].localeCompare(b[0]));
+    T(
+      ["script", "llamadas", "invocaciones", "sesiones", "`--help`", "como firma principal", "bloqueadas"],
+      rows.map(([k, r]) => [k, r.calls, r.invocations, r.sessions.size, r.help, r.asMain, r.blocked]),
+    );
+    P(
+      "",
+      `_«Llamadas»: comandos que invocan el script en algún tramo; «invocaciones»: veces que aparece (un comando puede llamarlo más de una vez). «Como firma principal» es lo que cuenta la tabla de firmas de la sección 2. Fuente: campo \`scripts\` en ${fromField} comandos, derivado del texto en ${derived}${truncatedWithoutField ? `; ${truncatedWithoutField} comandos truncados sin \`scripts\` pueden esconder invocaciones` : ""}._`,
+    );
+    json.scriptAdoption = {
+      source: { field: fromField, derived },
+      truncatedWithoutField,
+      scripts: Object.fromEntries(
+        rows.map(([k, r]) => [
+          k,
+          { calls: r.calls, invocations: r.invocations, sessions: r.sessions.size, help: r.help, asMain: r.asMain, blocked: r.blocked },
+        ]),
+      ),
+    };
+  });
+
+  // 17. Contexto por llamada API
+  sub("contexto por llamada API", () => {
+    H("17. Contexto por llamada API");
+    const mk = (by) => ({ by, sessions: 0, buckets: CTX_BUCKETS.map(() => []), ctx0: [], over150: 0, over200: 0, floorSessions: 0, floorTok: 0, floorCr: 0 });
+    const groups = new Map();
+    const total = mk(null);
+    let v5Sess = 0;
+    let derivedSess = 0;
+    for (const s of S) {
+      if (!s.hasTok) continue;
+      const key = s.agent || s.model || "(sin modelo)";
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = mk(s.agent ? "agent" : "model")));
+      let peak = null;
+      let usedV5 = false;
+      let usedDerived = false;
+      s.steps.forEach((st, idx) => {
+        let ctx = null;
+        if (st.snap.ctx != null) {
+          // `tok.ctx` es el contexto de la última llamada: una muestra por foto que avanzó de llamada.
+          if (st.d.api > 0 || idx === 0) {
+            ctx = st.snap.ctx;
+            usedV5 = true;
+          }
+        } else if (st.d.api > 0) {
+          ctx = (st.d.cr + st.d.cw) / st.d.api;
+          usedDerived = true;
+        }
+        if (ctx == null) return;
+        const b = CTX_BUCKETS.findIndex(([, , max]) => st.snap.api <= max);
+        g.buckets[b].push(ctx);
+        total.buckets[b].push(ctx);
+        peak = peak == null ? ctx : Math.max(peak, ctx);
+      });
+      if (usedV5) v5Sess++;
+      else if (usedDerived) derivedSess++;
+      for (const t of [g, total]) {
+        t.sessions++;
+        if (s.ctx0 != null) t.ctx0.push(s.ctx0);
+        if (peak != null && peak > 150000) t.over150++;
+        if (peak != null && peak > 200000) t.over200++;
+        if (s.ctx0 != null && s.tokWin.api > 0) {
+          t.floorSessions++;
+          t.floorTok += s.ctx0 * s.tokWin.api;
+          t.floorCr += s.tokWin.cr;
+        }
+      }
+    }
+    const toJson = (g) => ({
+      ...(g.by ? { by: g.by } : {}),
+      sessions: g.sessions,
+      buckets: Object.fromEntries(
+        CTX_BUCKETS.map(([k], i) => {
+          const st = stats(g.buckets[i]);
+          return [k, { n: st.n, p50: st.p50, p90: st.p90 }];
+        }),
+      ),
+      ctx0: { n: g.ctx0.length, p50: stats(g.ctx0).p50 },
+      peakOver150k: g.over150,
+      peakOver200k: g.over200,
+      floor: { sessions: g.floorSessions, tokens: Math.round(g.floorTok), cacheRead: g.floorCr, pct: pctNum(g.floorTok, g.floorCr) },
+    });
+    const ordered = [...groups].sort((a, b) => b[1].sessions - a[1].sessions || a[0].localeCompare(b[0]));
+    json.apiContext = {
+      source: { v5Sessions: v5Sess, derivedSessions: derivedSess },
+      groups: Object.fromEntries(ordered.map(([k, g]) => [k, toJson(g)])),
+      total: toJson(total),
+    };
+    if (!total.sessions) {
+      P("_(sin fotos de `tok` en la ventana: no se puede calcular el contexto por llamada)_");
+      return;
+    }
+    const row = (name, by, g) => {
+      const j = toJson(g);
+      return [
+        name,
+        by === "agent" ? "agente" : by === "model" ? "modelo" : "–",
+        j.sessions,
+        ...CTX_BUCKETS.map(([k]) => (j.buckets[k].n ? `${kilo(j.buckets[k].p50)} / ${kilo(j.buckets[k].p90)} (${j.buckets[k].n})` : "–")),
+        j.ctx0.n ? kilo(j.ctx0.p50) : "–",
+        j.peakOver150k,
+        j.peakOver200k,
+        j.floor.pct != null ? `${j.floor.pct}%` : "–",
+      ];
+    };
+    T(
+      ["grupo", "por", "sesiones", ...CTX_BUCKETS.map(([, label]) => `llamadas ${label}: p50 / p90 (n)`), "1.ª llamada p50", "pico > 150 K", "pico > 200 K", "piso % del cache read"],
+      [...ordered.map(([k, g]) => row(k, g.by, g)), row("(todas)", null, total)],
+    );
+    P(
+      "",
+      `_Contexto de cada llamada API según las llamadas acumuladas de la sesión. Con v5 se usa \`tok.ctx\`/\`tok.ctx0\` (${v5Sess} sesiones); sin ellos se deriva entre fotos consecutivas como (Δcr + Δcw) / Δapi (${derivedSess} sesiones). «Piso»: contexto de la primera llamada × llamadas API de la ventana, sobre el cache read de esas sesiones._`,
+    );
+  });
+
+  // 18. Corte de ventana
+  sub("corte de ventana", () => {
+    H("18. Tokens: corte de ventana");
+    const rawTok = zeroTok();
+    const adjusted = [];
+    let withTok = 0;
+    for (const s of S) {
+      if (!s.hasTok) continue;
+      withTok++;
+      for (const f of TOK_FIELDS) rawTok[f] += s.tokWin[f] + s.tokBefore[f];
+      if (s.adjusted) adjusted.push(s);
+    }
+    const mis = zeroTok();
+    for (const f of TOK_FIELDS) mis[f] = rawTok[f] - windowTok[f];
+    const withTotal = (t) => ({ ...t, total: tokTotal(t) });
+    adjusted.sort((a, b) => tokTotal(b.tokBefore) - tokTotal(a.tokBefore) || a.id.localeCompare(b.id));
+    json.windowCut = {
+      sessionsWithTok: withTok,
+      adjustedSessions: adjusted.length,
+      raw: withTotal(rawTok),
+      inWindow: withTotal(windowTok),
+      misattributed: withTotal(mis),
+      adjusted: adjusted.slice(0, JSON_TOP).map((s) => ({ session: s.id, agent: s.agent, before: withTotal(s.tokBefore) })),
+    };
+    if (!withTok) {
+      P("_(sin fotos de `tok` en la ventana)_");
+      return;
+    }
+    const labels = { in: "input", out: "output", cr: "cache read", cw: "cache write", api: "llamadas API" };
+    T(
+      ["métrica", "total bruto", "dentro de la ventana", "atribuido de más"],
+      [
+        ...TOK_FIELDS.map((f) => (f === "api" ? [labels[f], rawTok[f], windowTok[f], mis[f]] : [labels[f], mill(rawTok[f]), mill(windowTok[f]), mill(mis[f])])),
+        ["tokens (in + out + cr + cw)", mill(tokTotal(rawTok)), mill(tokTotal(windowTok)), mill(tokTotal(mis))],
+      ],
+    );
+    P(
+      "",
+      `- Sesiones con \`tok\`: ${withTok} · **ajustadas: ${adjusted.length}** (entraron a la ventana ya empezadas: hay una foto anterior a la ventana o su primera foto trae más de ${SESSION_STARTED_API} llamadas API). El total bruto les sumaba **${mill(tokTotal(mis))}** acumulados antes de la ventana.`,
+      "_`tok` es acumulado por sesión: dentro de la ventana cuenta solo lo que la sesión sumó desde su foto de referencia (la última anterior a la ventana o, si no hay, la primera de la ventana)._",
+    );
+  });
+
+  // 19. Sesiones, issues y corridas
+  sub("sesiones, issues y corridas", () => {
+    H("19. Sesiones, issues y corridas");
+    const hasAgent = S.some((s) => s.agent);
+    const hasRun = S.some((s) => s.runs.length > 0);
+    const missing = [...(hasAgent ? [] : ["agent"]), ...(hasRun ? [] : ["run"])];
+    const NO_AGENT = "(sin agente)";
+
+    const byAgent = new Map();
+    for (const s of S) {
+      const k = s.agent || NO_AGENT;
+      let a = byAgent.get(k);
+      if (!a) byAgent.set(k, (a = { sessions: 0, cacheRead: 0, tiers: BIG_SESSION_TIERS.map(() => ({ sessions: 0, cacheRead: 0 })) }));
+      a.sessions++;
+      a.cacheRead += s.tokWin.cr;
+      BIG_SESSION_TIERS.forEach(([, min], i) => {
+        if (s.tokWin.cr >= min) {
+          a.tiers[i].sessions++;
+          a.tiers[i].cacheRead += s.tokWin.cr;
+        }
+      });
+    }
+    const agentRows = [...byAgent].sort((a, b) => b[1].sessions - a[1].sessions || a[0].localeCompare(b[0]));
+    const agentJson = (a) => ({
+      sessions: a.sessions,
+      cacheRead: a.cacheRead,
+      ...Object.fromEntries(
+        BIG_SESSION_TIERS.map(([k], i) => [k, { sessions: a.tiers[i].sessions, cacheRead: a.tiers[i].cacheRead, pct: pctNum(a.tiers[i].cacheRead, a.cacheRead) }]),
+      ),
+    });
+
+    let issuesMulti = null;
+    if (hasAgent) {
+      const pairs = new Map();
+      for (const s of S) if (s.agent && s.issue) inc(pairs, `${s.issue}\u0000${s.agent}`);
+      const list = top(new Map([...pairs].filter(([, n]) => n > 1)), Infinity).map(([k, n]) => {
+        const [issue, agent] = k.split("\u0000");
+        return { issue, agent, sessions: n };
+      });
+      issuesMulti = { count: list.length, extraSessions: list.reduce((a, x) => a + x.sessions - 1, 0), list: list.slice(0, JSON_TOP) };
+    }
+
+    let runsPerSession = null;
+    let byOrdinal = null;
+    if (hasRun) {
+      const counts = S.filter((s) => s.runs.length > 0).map((s) => s.runs.length);
+      const st = stats(counts);
+      runsPerSession = { sessions: counts.length, runs: st.sum, p50: st.p50, p90: st.p90, max: st.max, multiRun: counts.filter((n) => n > 1).length };
+      const ord = Object.fromEntries(RUN_ORDINALS.map((k) => [k, { runs: 0, cacheRead: 0 }]));
+      let unattributed = 0;
+      for (const s of S) {
+        s.runs.forEach((_, i) => ord[RUN_ORDINALS[Math.min(i, RUN_ORDINALS.length - 1)]].runs++);
+        for (const st2 of s.steps) {
+          const i = st2.x.run ? s.runs.indexOf(st2.x.run) : -1;
+          if (i < 0) unattributed += st2.d.cr;
+          else ord[RUN_ORDINALS[Math.min(i, RUN_ORDINALS.length - 1)]].cacheRead += st2.d.cr;
+        }
+      }
+      for (const k of RUN_ORDINALS) ord[k].perRun = ord[k].runs ? Math.round(ord[k].cacheRead / ord[k].runs) : null;
+      byOrdinal = { ...ord, unattributed };
+    }
+
+    json.sessionsRuns = {
+      hasAgent,
+      hasRun,
+      missing,
+      byAgent: Object.fromEntries(agentRows.map(([k, a]) => [k, agentJson(a)])),
+      issuesMultiSession: issuesMulti,
+      runsPerSession,
+      cacheReadByRunOrdinal: byOrdinal,
+    };
+
+    if (missing.length) {
+      const cannot = [
+        ...(hasAgent ? [] : ["sesiones por agente", "issues con más de una sesión del mismo agente"]),
+        ...(hasRun ? [] : ["corridas por sesión", "cache read por ordinal de corrida"]),
+      ];
+      P(`> Sin \`${missing.join("`/`")}\` en los eventos de la ventana (anteriores a v5) no se puede calcular: ${cannot.join("; ")}.`, "");
+    }
+    T(
+      ["agente", "sesiones", "cache read", "sesiones ≥ 10 M", "% del cache read", "sesiones ≥ 20 M", "% del cache read"],
+      agentRows.map(([k, a]) => {
+        const j = agentJson(a);
+        return [k, a.sessions, mill(a.cacheRead), j.ge10m.sessions, j.ge10m.pct != null ? `${j.ge10m.pct}%` : "–", j.ge20m.sessions, j.ge20m.pct != null ? `${j.ge20m.pct}%` : "–"];
+      }),
+    );
+    if (issuesMulti) {
+      P("", `- Issues con más de una sesión del mismo agente: **${issuesMulti.count}** (${issuesMulti.extraSessions} sesiones de más).`);
+      if (issuesMulti.count) {
+        P("");
+        T(["issue", "agente", "sesiones"], issuesMulti.list.slice(0, topN).map((x) => [x.issue, x.agent, x.sessions]));
+      }
+    }
+    if (runsPerSession) {
+      P(
+        "",
+        `- Corridas distintas por sesión (\`run\`): p50 **${r1(runsPerSession.p50)}**, p90 ${r1(runsPerSession.p90)}, máx ${runsPerSession.max} · ${runsPerSession.multiRun} de ${runsPerSession.sessions} sesiones con más de una corrida.`,
+        "",
+        "Cache read por ordinal de corrida dentro de la sesión:",
+        "",
+      );
+      T(
+        ["corrida", "corridas", "cache read", "por corrida"],
+        RUN_ORDINALS.map((k) => [k === "5+" ? "5.ª o más" : `${k}.ª`, byOrdinal[k].runs, mill(byOrdinal[k].cacheRead), byOrdinal[k].runs ? mill(byOrdinal[k].perRun) : "–"]),
+      );
+      if (byOrdinal.unattributed > 0) P("", `_Cache read anterior al primer evento con \`run\`: ${mill(byOrdinal.unattributed)} (sin atribuir)._`);
+    }
+  });
+
+  // 20. Después del aviso de sesión grande
+  sub("después del aviso de sesión grande", () => {
+    H("20. Después del aviso de sesión grande");
+    const list = [];
+    for (const s of S) {
+      const warn = s.win.find((x) => x.e.rule === BLOAT_RULE && x.e.decision !== "observe");
+      if (!warn) continue;
+      let cacheRead = 0;
+      let apiCalls = 0;
+      for (const st of s.steps) {
+        if (st.x.o <= warn.o) continue;
+        cacheRead += st.d.cr;
+        apiCalls += st.d.api;
+      }
+      list.push({ session: s.id, agent: s.agent, warnedAt: warn.e.ts || null, cacheRead, apiCalls });
+    }
+    list.sort((a, b) => b.cacheRead - a.cacheRead || a.session.localeCompare(b.session));
+    const cacheRead = list.reduce((a, x) => a + x.cacheRead, 0);
+    const apiCalls = list.reduce((a, x) => a + x.apiCalls, 0);
+    json.afterBloat = {
+      rule: BLOAT_RULE,
+      sessions: list.length,
+      cacheRead,
+      apiCalls,
+      pctCacheRead: pctNum(cacheRead, windowTok.cr),
+      pctApiCalls: pctNum(apiCalls, windowTok.api),
+      list: list.slice(0, JSON_TOP),
+    };
+    if (!list.length) {
+      P(`_(ninguna sesión recibió \`${BLOAT_RULE}\` en la ventana)_`);
+      return;
+    }
+    P(
+      `- Sesiones con \`${BLOAT_RULE}\`: **${list.length}** · después del primer aviso: **${mill(cacheRead)}** de cache read (${pc(cacheRead, windowTok.cr)} de la ventana) y ${apiCalls} llamadas API (${pc(apiCalls, windowTok.api)}).`,
+      "",
+    );
+    T(["sesión", "agente", "primer aviso", "cache read posterior", "llamadas API posteriores"], list.slice(0, topN).map((x) => [x.session, x.agent || "–", x.warnedAt || "–", mill(x.cacheRead), x.apiCalls]));
+  });
+
+  // 21. Gate por tipo
+  sub("gate por tipo", () => {
+    H("21. Gate por tipo de resultado");
+    const allRuns = Array.isArray(options.gateRuns) ? options.gateRuns.filter((r) => r && typeof r === "object") : null;
+    const allShips = Array.isArray(options.shipRuns) ? options.shipRuns.filter((r) => r && typeof r === "object") : null;
+    let gate = null;
+    if (allRuns) {
+      const rows = allRuns.filter((r) => inWindowTs(r.ts));
+      const spans = allRuns
+        .filter((r) => gateInfra(r) !== "lock" && Number.isFinite(Date.parse(r.ts)) && Number.isFinite(r.total_ms))
+        .map((r) => ({ r, a: Date.parse(r.ts), b: Date.parse(r.ts) + r.total_ms }));
+      let byHolders = 0;
+      let byOverlap = 0;
+      const shared = (r) => {
+        const h = r.holders_at_start;
+        if (typeof h === "number" || Array.isArray(h)) {
+          byHolders++;
+          return (Array.isArray(h) ? h.length : h) > 0;
+        }
+        byOverlap++;
+        const a = Date.parse(r.ts);
+        const b = a + (Number.isFinite(r.total_ms) ? r.total_ms : 0);
+        return spans.some((o) => o.r !== r && o.a < b && a < o.b);
+      };
+      const infraByType = new Map();
+      const codeByStage = new Map();
+      const preflight = new Map();
+      const alone = [];
+      const withOther = [];
+      let green = 0;
+      let redInfra = 0;
+      let redCode = 0;
+      for (const r of rows) {
+        if (r.ok === true) {
+          green++;
+          if (Number.isFinite(r.total_ms)) (shared(r) ? withOther : alone).push(r.total_ms);
+          continue;
+        }
+        const infra = gateInfra(r);
+        if (infra) {
+          redInfra++;
+          inc(infraByType, infra);
+          continue;
+        }
+        redCode++;
+        const stage = String(r.failed_stage || "?");
+        inc(codeByStage, stage);
+        if (stage.startsWith("preflight:")) inc(preflight, stage.slice("preflight:".length));
+      }
+      const dur = (v) => {
+        const st = stats(v);
+        return { n: st.n, p50: st.p50, p90: st.p90 };
+      };
+      gate = {
+        runs: rows.length,
+        green,
+        redInfra,
+        redCode,
+        infraByType: Object.fromEntries(top(infraByType, Infinity)),
+        infraPctOfRuns: pctNum(redInfra, rows.length),
+        infraPctOfRed: pctNum(redInfra, redInfra + redCode),
+        codeByStage: Object.fromEntries(top(codeByStage, JSON_TOP)),
+        preflight: Object.fromEntries(top(preflight, JSON_TOP)),
+        greenAloneMs: dur(alone),
+        greenSharedMs: dur(withOther),
+        sharedSource: { holdersAtStart: byHolders, overlap: byOverlap },
+      };
+    }
+    let ship = null;
+    if (allShips) {
+      const rows = allShips.filter((r) => inWindowTs(r.ts));
+      const byOutcome = new Map();
+      const perIssue = new Map();
+      for (const r of rows) {
+        inc(byOutcome, String(r.outcome || "(sin outcome)"));
+        const known = (v) => (v != null && v !== "" && v !== "unknown" ? String(v) : null);
+        inc(perIssue, known(r.issue) || known(r.branch) || "(sin issue)");
+      }
+      const st = stats([...perIssue.values()]);
+      ship = {
+        invocations: rows.length,
+        byOutcome: Object.fromEntries(top(byOutcome, Infinity)),
+        attemptsPerIssue: { issues: st.n, p50: st.p50, p90: st.p90, max: st.max },
+        topIssues: top(perIssue, JSON_TOP).map(([issue, attempts]) => ({ issue, attempts })),
+      };
+    }
+    json.gateTypes = { available: gate !== null, ...(gate || {}), ship };
+
+    if (!gate) {
+      P("_(sin `gate-runs.jsonl`: no se puede clasificar el gate por tipo)_");
+    } else {
+      T(
+        ["tipo", "corridas", "%"],
+        [
+          ["verdes", gate.green, pc(gate.green, gate.runs)],
+          ["rojas de infraestructura", gate.redInfra, pc(gate.redInfra, gate.runs)],
+          ...Object.entries(gate.infraByType).map(([k, v]) => [`· ${k}`, v, pc(v, gate.runs)]),
+          ["rojas de código", gate.redCode, pc(gate.redCode, gate.runs)],
+          ...Object.entries(gate.codeByStage).slice(0, topN).map(([k, v]) => [`· ${k}`, v, pc(v, gate.runs)]),
+          ["(todas)", gate.runs, gate.runs ? "100%" : "–"],
+        ],
+      );
+      P(
+        "",
+        `- Infraestructura: **${gate.infraPctOfRed ?? "–"}%** de las rojas (${gate.infraPctOfRuns ?? "–"}% de todas las corridas). Las filas sin \`infra\` se clasifican por código de salida (75 = sin turno, 124 = plazo).`,
+        `- Verdes solas: p50 **${sec(gate.greenAloneMs.p50)} s**, p90 ${sec(gate.greenAloneMs.p90)} s (n = ${gate.greenAloneMs.n}) · verdes con otro gate en curso: p50 **${sec(gate.greenSharedMs.p50)} s**, p90 ${sec(gate.greenSharedMs.p90)} s (n = ${gate.greenSharedMs.n}). «Con otro gate»: \`holders_at_start\` > 0 (${gate.sharedSource.holdersAtStart} filas) o, sin ese campo, solapamiento con otra corrida (${gate.sharedSource.overlap} filas).`,
+      );
+    }
+    if (!ship) {
+      P("", "_(sin `ship-runs.jsonl`: no se pueden contar las invocaciones de ship por resultado ni los intentos por issue)_");
+    } else {
+      P("", `Invocaciones de ship: **${ship.invocations}** · intentos por issue: p50 **${r1(ship.attemptsPerIssue.p50)}**, máx ${ship.attemptsPerIssue.max ?? "–"} (${ship.attemptsPerIssue.issues} issues).`, "");
+      T(["outcome", "invocaciones", "%"], Object.entries(ship.byOutcome).map(([k, v]) => [k, v, pc(v, ship.invocations)]));
+    }
+  });
+
+  // 22. Señales de fricción
+  sub("señales de fricción", () => {
+    H("22. Señales de fricción");
+    const by = new Map();
+    const seen = new Set();
+    let withField = 0;
+    for (const s of S) {
+      for (const { e, i } of s.win) {
+        if (!Array.isArray(e.signals)) continue;
+        withField++;
+        for (const sig of new Set(e.signals.filter(Boolean).map(String))) {
+          // El pre y el post de una misma llamada no cuentan dos veces la misma señal.
+          const key = `${s.id}\u0000${e.id != null && e.id !== "" ? e.id : `#${i}`}\u0000${sig}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          let r = by.get(sig);
+          if (!r) by.set(sig, (r = { count: 0, sessions: new Set() }));
+          r.count++;
+          r.sessions.add(s.id);
+        }
+      }
+    }
+    const rows = [...by].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+    json.signals = {
+      eventsWithField: withField,
+      total: rows.reduce((a, [, r]) => a + r.count, 0),
+      bySignal: Object.fromEntries(rows.map(([k, r]) => [k, { count: r.count, sessions: r.sessions.size }])),
+    };
+    if (!withField) {
+      P("_(ningún evento de la ventana trae `signals`: campo v5)_");
+      return;
+    }
+    T(["señal", "ocurrencias", "sesiones"], rows.map(([k, r]) => [k, r.count, r.sessions.size]));
+  });
+
+  // 23. Orquestación
+  sub("orquestación", () => {
+    H("23. Orquestación: wakeups y subcomandos");
+    const byMode = new Map();
+    const byScope = new Map();
+    const subs = new Map();
+    const src = { wakeField: 0, wakeDerived: 0, orchField: 0, orchDerived: 0 };
+    for (const s of S) {
+      for (const { e } of s.win) {
+        if (!isAction(e)) continue;
+        if (e.wake && typeof e.wake === "object") {
+          src.wakeField++;
+          inc(byMode, WAKE_MODES.includes(e.wake.mode) ? e.wake.mode : "(otro)");
+          if (e.wake.scope) inc(byScope, String(e.wake.scope));
+        } else if (e.kind === "shell") {
+          for (const mode of wakeModesFromCmd(e.cmd)) {
+            src.wakeDerived++;
+            inc(byMode, mode);
+          }
+        }
+        let list = null;
+        if (Array.isArray(e.orch)) {
+          list = e.orch.filter(Boolean).map(String);
+          if (list.length) src.orchField++;
+        } else if (e.kind === "shell" && /multica/i.test(String(e.cmd || ""))) {
+          // Misma resolución que la sección 12: `comment <acción>` y `wakeup <acción>` salen del texto del comando.
+          list = mainOf(String(e.cmd || ""))
+            .sigs.filter((x) => x.startsWith("multica "))
+            .map((x) => classifyMulticaCall(x, e.cmd).subcommand.slice("multica ".length));
+          if (list.length) src.orchDerived++;
+        }
+        for (const name of list || []) {
+          let r = subs.get(name);
+          if (!r) subs.set(name, (r = { calls: 0, sessions: new Set() }));
+          r.calls++;
+          r.sessions.add(s.id);
+        }
+      }
+    }
+    const wakeTotal = [...byMode.values()].reduce((a, b) => a + b, 0);
+    const subRows = [...subs].sort((a, b) => b[1].calls - a[1].calls || a[0].localeCompare(b[0]));
+    json.orchestration = {
+      source: src,
+      wakeups: {
+        total: wakeTotal,
+        byMode: Object.fromEntries([...WAKE_MODES, "(otro)"].map((m) => [m, byMode.get(m) || 0])),
+        byScope: Object.fromEntries(top(byScope, Infinity)),
+      },
+      orch: {
+        total: subRows.reduce((a, [, r]) => a + r.calls, 0),
+        subcommands: Object.fromEntries(subRows.slice(0, JSON_TOP).map(([k, r]) => [k, { calls: r.calls, sessions: r.sessions.size }])),
+      },
+    };
+    P(`Wakeups creados: **${wakeTotal}** (campo \`wake\`: ${src.wakeField} · derivados del texto del comando: ${src.wakeDerived}).`, "");
+    T(["modo", "wakeups", "%"], [...WAKE_MODES, "(otro)"].filter((m) => byMode.get(m)).map((m) => [m, byMode.get(m), pc(byMode.get(m), wakeTotal)]));
+    P("", `Subcomandos del orquestador más frecuentes (campo \`orch\`: ${src.orchField} comandos · derivados de la firma: ${src.orchDerived}):`, "");
+    T(["subcomando", "llamadas", "sesiones"], subRows.slice(0, topN).map(([k, r]) => [k, r.calls, r.sessions.size]));
+  });
+
+  // 24. Cobertura v5
+  sub("cobertura v5", () => {
+    H("24. Cobertura de la telemetría");
+    const byKind = new Map();
+    const bySchema = new Map();
+    const phases = { turn: 0, prompt: 0, compact: 0 };
+    let shellCmds = 0;
+    let truncated = 0;
+    for (const e of winEvents) {
+      inc(byKind, e.kind || "(sin kind)");
+      inc(bySchema, typeof e.v === "number" ? String(e.v) : "(sin v)");
+      if (e.kind === "session" && Object.hasOwn(phases, e.phase)) phases[e.phase]++;
+      if (e.kind === "shell" && isAction(e)) {
+        shellCmds++;
+        const cmd = String(e.cmd || "");
+        const limit = typeof e.v === "number" && e.v >= 3 ? CMD_MAX : isV2Event(e) ? V2_CMD_MAX : LEGACY_CMD_MAX;
+        if (typeof e.cmdLen === "number" ? e.cmdLen > cmd.length : cmd.length >= limit) truncated++;
+      }
+    }
+    const withoutAgent = S.filter((s) => !s.agent).length;
+    const withoutTok = S.filter((s) => !s.hasTok).length;
+    json.coverageV5 = {
+      events: winEvents.length,
+      byKind: Object.fromEntries(top(byKind, Infinity)),
+      bySchema: Object.fromEntries(top(bySchema, Infinity)),
+      sessions: S.length,
+      sessionsWithoutAgent: withoutAgent,
+      sessionsWithoutTok: withoutTok,
+      sessionEvents: phases,
+      truncated: { shell: shellCmds, truncated, pct: pctNum(truncated, shellCmds) },
+    };
+    P(`Eventos en la ventana (todas las fases, también las que no son acciones): **${winEvents.length}** · sesiones: **${S.length}**.`, "");
+    T(["kind", "eventos", "%"], top(byKind, Infinity).map(([k, v]) => [k, v, pc(v, winEvents.length)]));
+    P(
+      "",
+      `- Sesiones sin \`agent\`: **${withoutAgent}** de ${S.length} (${pc(withoutAgent, S.length)}) · sesiones sin ningún \`tok\`: **${withoutTok}** (${pc(withoutTok, S.length)}).`,
+      `- Eventos de sesión: \`turn\` ${phases.turn} · \`prompt\` ${phases.prompt} · \`compact\` ${phases.compact}.`,
+      `- Comandos de shell truncados: ${truncated} de ${shellCmds} (${pc(truncated, shellCmds)}).`,
+      `- Eventos por versión de esquema: ${top(bySchema, Infinity).map(([k, v]) => `v${k} ×${v}`).join(", ") || "–"}.`,
+    );
+  });
+
+  // 25. Reglas en observe: decisión de cierre de ciclo
+  sub("reglas en observe (decisión)", () => {
+    H("25. Reglas en `observe` e inyecciones: decisión de cierre de ciclo");
+    const by = new Map();
+    const get = (rule) => {
+      let r = by.get(rule);
+      if (!r) by.set(rule, (r = { hits: 0, perSession: new Map(), injections: 0, injectionSessions: new Set() }));
+      return r;
+    };
+    for (const h of observeHits(winEvents)) {
+      const r = get(h.rule);
+      r.hits++;
+      inc(r.perSession, h.session);
+    }
+    for (const e of winEvents) {
+      if (e.inject !== true || !e.rule) continue;
+      const r = get(e.rule);
+      r.injections++;
+      r.injectionSessions.add(e.session || "unknown");
+    }
+    const rows = [...by].sort((a, b) => b[1].hits - a[1].hits || b[1].injections - a[1].injections || a[0].localeCompare(b[0]));
+    const toJson = (r) => {
+      const st = stats([...r.perSession.values()]);
+      return {
+        observeHits: r.hits,
+        observeSessions: r.perSession.size,
+        hitsPerSession: { p50: st.p50, p90: st.p90, max: st.max },
+        topSessions: top(r.perSession, 5).map(([session, hits]) => ({ session, hits })),
+        injections: r.injections,
+        injectionSessions: r.injectionSessions.size,
+      };
+    };
+    json.observeRules = { sessions: S.length, byRule: Object.fromEntries(rows.map(([k, r]) => [k, toJson(r)])) };
+    if (!rows.length) {
+      P("_(sin disparos en `observe` ni inyecciones en la ventana)_");
+      return;
+    }
+    T(
+      ["regla", "disparos en observe", "sesiones", "% de sesiones", "por sesión p50", "máx", "inyecciones", "sesiones con inyección"],
+      rows.map(([k, r]) => {
+        const j = toJson(r);
+        return [k, j.observeHits, j.observeSessions, pc(j.observeSessions, S.length), r1(j.hitsPerSession.p50), j.hitsPerSession.max ?? "–", j.injections, j.injectionSessions];
+      }),
+    );
+    P("", "_Al cierre de cada ciclo, una regla en `observe` pasa a `enforce` o se elimina: disparos concentrados en pocas sesiones o sin efecto en las inyecciones son candidatas a eliminar._");
+  });
+
+  return { json, md, errors };
 }
 
 // ───────────────────────────── comparación entre ventanas (C8) ─────────────────────────────
@@ -3475,6 +4386,10 @@ export function formatComparisonMarkdown(comparison) {
  *   gateMinSec?: number,
  *   compare?: string | null,
  *   targets?: string | null,
+ *   gateRunsFile?: string | null,
+ *   shipRunsFile?: string | null,
+ *   gateRuns?: object[] | null,
+ *   shipRuns?: object[] | null,
  *   excludeKinds?: string[],
  *   excludeRules?: string[],
  *   top?: number,
@@ -3483,6 +4398,16 @@ export function formatComparisonMarkdown(comparison) {
  *   repoRoot?: string | null,
  * }} [options]
  */
+/** Rows of a `*-runs.jsonl` file: the explicit path, or the file next to the events file; null when it is not there. */
+function readRunsFile(explicit, eventsFile, name) {
+  const p = explicit ? path.resolve(explicit) : path.join(path.dirname(eventsFile), name);
+  try {
+    return existsSync(p) ? parseJsonl(readFileSync(p, "utf8")) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function runDeepDive(options = {}) {
   const repoCwd = path.resolve(options.repoRoot || process.cwd());
   const telemetryDir = resolveTelemetryDir(repoCwd);
@@ -3515,6 +4440,8 @@ export function runDeepDive(options = {}) {
     file,
     invalidLines,
     seals: options.seals ?? collectWorktreeSeals(repoCwd),
+    gateRuns: options.gateRuns ?? readRunsFile(options.gateRunsFile, file, "gate-runs.jsonl"),
+    shipRuns: options.shipRuns ?? readRunsFile(options.shipRunsFile, file, "ship-runs.jsonl"),
   });
 
   let comparison = null;
