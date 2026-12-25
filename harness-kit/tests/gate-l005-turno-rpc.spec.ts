@@ -96,6 +96,8 @@ describe("L-005: un gate a la vez", () => {
     expect(describeHolders([{ branch: "fix/3-x", pid: 42, started: 1000 }], 31_000)).toBe("fix/3-x (pid 42, hace 30 s)");
     expect(describeHolders([{ pid: 7 }], 0)).toBe("rama desconocida (pid 7)");
     expect(describeHolders([])).toBe("sin datos del dueño");
+    // Turno con owner.json ilegible (pid null): no se muestra «pid null».
+    expect(describeHolders([{ slot: 0, pid: null, branch: "", started: 0 }], 0)).toBe("dueño desconocido (owner.json ilegible)");
   });
 
   it("HARNESS_GATE_SLOTS=2 vuelve a la conducta anterior: dos gates a la vez", async () => {

@@ -54,7 +54,6 @@ const HEARTBEAT_FILE = "heartbeat";
  */
 function readOwnerState(slotDir) {
   const file = path.join(slotDir, "owner.json");
-  let unreadable = false;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) pauseMs(3);
     let text = "";
@@ -62,16 +61,15 @@ function readOwnerState(slotDir) {
       text = readFileSync(file, "utf8");
     } catch (err) {
       if (err?.code === "ENOENT") return { state: "absent" };
-      unreadable = true;
       continue;
     }
     try {
       return { state: "ok", owner: JSON.parse(text) };
     } catch {
-      unreadable = true; // half-written or corrupt: look again
+      // half-written or corrupt: look again
     }
   }
-  return unreadable ? { state: "unreadable" } : { state: "absent" };
+  return { state: "unreadable" }; // three looks, all failed
 }
 
 /** Owner of a slot, or null when it has none or cannot be read (callers that need the difference use readOwnerState). */
@@ -213,13 +211,13 @@ function tryAcquireOnce(dir, slots, owner, options) {
 }
 
 /**
- * Who holds the turn, for the messages of the queue: `<branch> (pid <n>, hace <s> s)`.
+ * Who holds the turn, for the messages of the queue: `<branch> (pid <n>, hace <s> s)`; a turn whose owner.json is unreadable (pid null) says "dueño desconocido".
  * @param {Array<{ pid?: number, branch?: string, started?: number }>} holders
  */
 export function describeHolders(holders, now = Date.now()) {
   const list = (Array.isArray(holders) ? holders : []).map((h) => {
     const age = Number(h?.started) > 0 ? `, hace ${Math.max(0, Math.round((now - Number(h.started)) / 1000))} s` : "";
-    return `${h?.branch || "rama desconocida"} (pid ${h?.pid ?? "?"}${age})`;
+    return h?.pid == null && !h?.branch ? "dueño desconocido (owner.json ilegible)" : `${h?.branch || "rama desconocida"} (pid ${h?.pid ?? "?"}${age})`;
   });
   return list.join(", ") || "sin datos del dueño";
 }

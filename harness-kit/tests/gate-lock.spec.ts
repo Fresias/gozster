@@ -412,3 +412,99 @@ describe("gate-lock: dueño ilegible, ausente y convivencia de versiones (L-005)
     expect(bad).toEqual({});
   });
 });
+
+describe("gate-lock: reclamo simultáneo de un turno vencido (L-005)", () => {
+  const lib = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "core", "lib", "gate-lock.mjs")).href;
+  const agePath = (p: string, secondsAgo: number) => {
+    const t = (Date.now() - secondsAgo * 1000) / 1000;
+    utimesSync(p, t, t);
+  };
+
+  /** Dos gates piden el turno a la vez (barrera por reloj) sobre un turno vencido; devuelve quién lo obtuvo. */
+  async function race(dir: string, script: string) {
+    const startAt = Date.now() + 700;
+    const kids = [0, 1].map(() => {
+      const child = spawn(process.execPath, [script, String(startAt)], { stdio: ["pipe", "pipe", "inherit"] });
+      let buf = "";
+      const result = new Promise<{ acquired: boolean; pid: number }>((resolve) => {
+        child.stdout.on("data", (d) => {
+          buf += d;
+          const line = buf.split("\n").find((l) => l.startsWith("{"));
+          if (line) resolve(JSON.parse(line));
+        });
+        child.on("exit", () => resolve({ acquired: false, pid: -1 }));
+      });
+      const exit = new Promise<void>((resolve) => child.on("exit", () => resolve()));
+      return { child, result, exit };
+    });
+    const results = await Promise.all(kids.map((k) => k.result));
+    const slotDir = path.join(dir, "gate-slot-0");
+    const owner = existsSync(path.join(slotDir, "owner.json")) ? JSON.parse(readFileSync(path.join(slotDir, "owner.json"), "utf8")) : null;
+    const state = { results, slotExists: existsSync(slotDir), owner };
+    for (const k of kids) k.child.stdin.write("fin\n");
+    await Promise.all(kids.map((k) => k.exit));
+    return state;
+  }
+
+  function childScript(dir: string) {
+    const script = path.join(dir, "reclama.mjs");
+    writeFileSync(
+      script,
+      [
+        `const { acquireGateSlot } = await import(${JSON.stringify(lib)});`,
+        "while (Date.now() < Number(process.argv[2])) { /* barrera */ }",
+        `const got = await acquireGateSlot({ dir: ${JSON.stringify(dir)}, slots: 1, waitMs: 0 });`,
+        "process.stdout.write(JSON.stringify({ acquired: got.acquired, pid: process.pid }) + \"\\n\");",
+        "const done = () => { got.release(); process.exit(0); };",
+        "process.stdin.once(\"data\", done);",
+        "process.stdin.once(\"end\", done);",
+      ].join("\n"),
+    );
+    return script;
+  }
+
+  const variants: Array<[string, (slotDir: string) => void]> = [
+    [
+      "dueño legible con el proceso muerto",
+      (slotDir) => {
+        const now = Date.now();
+        writeFileSync(
+          path.join(slotDir, "owner.json"),
+          JSON.stringify({ pid: 2 ** 22 + 777, host: hostname(), started: now - 600_000, heartbeat: now - 600_000, token: "muerto", branch: "fix/0-viejo" }),
+        );
+      },
+    ],
+    [
+      "dueño ilegible con todo vencido (no se compara por token)",
+      (slotDir) => {
+        writeFileSync(path.join(slotDir, "owner.json"), "{");
+        writeFileSync(path.join(slotDir, "heartbeat"), "");
+        agePath(path.join(slotDir, "owner.json"), 300);
+        agePath(path.join(slotDir, "heartbeat"), 300);
+      },
+    ],
+  ];
+
+  for (const [name, seed] of variants) {
+    it(`dos gates sobre un turno vencido (${name}): solo uno se queda con el turno y nadie borra el nuevo`, async () => {
+      let totalWinners = 0;
+      for (let round = 0; round < Number(process.env.GATE_LOCK_ROUNDS || 6); round++) {
+        const dir = lockDir();
+        const slotDir = path.join(dir, "gate-slot-0");
+        mkdirSync(slotDir);
+        seed(slotDir);
+        agePath(slotDir, 300);
+        const { results, slotExists, owner } = await race(dir, childScript(dir));
+        const winners = results.filter((r) => r.acquired);
+        expect(winners.length, `ronda ${round}: ganadores`).toBeLessThanOrEqual(1);
+        totalWinners += winners.length;
+        if (winners.length === 1) {
+          expect(slotExists, `ronda ${round}: el turno nuevo sigue ahí`).toBe(true);
+          expect(owner?.pid, `ronda ${round}: el dueño es el ganador`).toBe(winners[0].pid);
+        }
+        expect(readdirSync(dir).filter((f) => f.includes(".stale-")), `ronda ${round}: sin restos`).toEqual([]);
+      }
+      expect(totalWinners, "alguna ronda tuvo ganador").toBeGreaterThan(0);
+    });
+  }
+});
