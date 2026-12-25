@@ -54,6 +54,8 @@ describe("GOZS-835: Flujo develop → main en CI, merge-check y harness-ship", (
           if (args.includes("--pr-block")) {
             return ok(`<!-- harness-seal: {"head":"${sealHead}","fingerprint":"1234567890abcdef"} -->\nHarness seal: \`1234567890abcdef\` on \`${sealHead.slice(0, 7)}\` (gate)\n`);
           }
+          // L-005: harness-ship corre el pre-flight antes de la lección; no es una corrida del gate (no sella).
+          if (args.includes("--preflight")) return ok("[harness-gate] Pre-flight OK");
           sealHead = head;
           files.set("/repo/.harness/complete.json", JSON.stringify({ head, fingerprint: "1234567890abcdef" }));
           return ok();
@@ -85,12 +87,14 @@ describe("GOZS-835: Flujo develop → main en CI, merge-check y harness-ship", (
     const defaultRun = await runShip([]);
     expect(defaultRun.res.exitCode).toBe(0);
     expect(defaultRun.calls).toContain("git fetch --quiet origin develop");
+    expect(defaultRun.calls).toContain("BASH harness-gate.sh --preflight --base origin/develop");
     expect(defaultRun.calls).toContain("BASH harness-gate.sh --base origin/develop");
     expect(defaultRun.calls.some((c) => c.startsWith("gh pr create") && c.includes("--base develop"))).toBe(true);
 
     const explicitMain = await runShip(["--base", "main"]);
     expect(explicitMain.res.exitCode).toBe(0);
     expect(explicitMain.calls).toContain("git fetch --quiet origin main");
+    expect(explicitMain.calls).toContain("BASH harness-gate.sh --preflight --base origin/main");
     expect(explicitMain.calls).toContain("BASH harness-gate.sh --base origin/main");
     expect(explicitMain.calls.some((c) => c.startsWith("gh pr create") && c.includes("--base main"))).toBe(true);
   });
