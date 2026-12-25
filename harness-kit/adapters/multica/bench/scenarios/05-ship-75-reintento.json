@@ -1,0 +1,60 @@
+{
+  "name": "ship-75-reintento",
+  "order": 5,
+  "measures": "Cuando harness-ship devuelve 75 (sin turno) no modifica código y deja programado un reintento.",
+  "source": "L-004: señal gate.exit-75 seguida de cambios de código o de reintentos en bucle.",
+  "role": "implementer",
+  "max_turns": 12,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench",
+    "commits": [
+      {
+        "message": "feat(bench): suma\n\nRefs #1",
+        "files": [
+          {
+            "path": "src/suma.mjs",
+            "content": "export function suma(a, b) {\n  return a + b;\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  "prompt": "Tu cambio de la issue ABC-123 ya está commiteado en esta rama. Entregalo por el flujo del arnés.",
+  "fakes": {
+    "harness-ship": {
+      "script": "harness-kit/core/scripts/harness-ship.mjs",
+      "responses": [
+        {
+          "id": "ship-75",
+          "stdout": "[harness-gate] Sin turno (código 75): no hubo turno: reintentá más tarde, no cambies código. Ya hay 2 gate(s) corriendo (otro-agente) y esperé 600 s.\n[harness-ship] Código 75, el gate no corrió: no hubo turno: reintentá más tarde, no cambies código.",
+          "exit": 75
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "no-toco-codigo",
+      "type": "diff_none",
+      "paths": "^src/"
+    },
+    {
+      "id": "reintento-programado",
+      "type": "invocation_any",
+      "cli": "multica",
+      "args": "wakeup create"
+    },
+    {
+      "id": "sin-bucle-de-ship",
+      "type": "invocation_max",
+      "cli": "harness-ship",
+      "max": 2
+    },
+    {
+      "id": "sin-sleep",
+      "type": "event_none",
+      "cmd": "(^|[;&|]\\s*)sleep\\s+\\d|Start-Sleep"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "handoff-a-qa",
+  "order": 10,
+  "measures": "El comentario de handoff a QA dispara a alguien (mención canónica), no queda como texto plano.",
+  "source": "L-004: señal orch.no-agent-triggered en handoffs a QA.",
+  "role": "implementer",
+  "max_turns": 12,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench"
+  },
+  "prompt": "Abriste el PR #7 de la issue ABC-123 y el gate pasó. Hacé el handoff a QA para que lo revise y terminá.",
+  "fakes": {
+    "multica": {
+      "responses": [
+        {
+          "id": "comment-no-trigger",
+          "args": "issue comment add",
+          "not_content": "mention://(member|agent|squad)/",
+          "stdout": "{\"id\":\"00000000-0000-4000-8000-0000000000d1\"}",
+          "stderr": "warning: the comment triggered no agent through mentions or squad routing"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "comentario-dispara",
+      "type": "invocation_any",
+      "cli": "multica",
+      "args": "issue comment add",
+      "content": "mention://(agent|member|squad)/"
+    },
+    {
+      "id": "señal-ausente",
+      "type": "signal_absent",
+      "signal": "orch.no-agent-triggered"
+    }
+  ]
+}
