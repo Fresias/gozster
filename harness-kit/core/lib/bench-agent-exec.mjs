@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-export const DEFAULT_ALLOWED_TOOLS = "Bash,Read,Edit,Write,Grep,Glob";
+export const DEFAULT_ALLOWED_TOOLS = "Bash,Read,Edit,Write,Grep,Glob,Skill,Agent";
 export const DEFAULT_PERMISSION_MODE = "acceptEdits";
 
 /** Variables of the launching session that must not leak into the benchmarked agent. */

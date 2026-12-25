@@ -15,7 +15,7 @@ node harness-kit/core/scripts/harness-probe.mjs --candidate <c.json> --probe-sui
 ## Ejecutor
 
 Por defecto: `claude -p "<prompt>" --output-format json --max-turns <n> --permission-mode acceptEdits
---allowedTools "Bash,Read,Edit,Write,Grep,Glob"` en el directorio del sandbox. `--agent-cmd "<cmd>"` lo
+--allowedTools "Bash,Read,Edit,Write,Grep,Glob,Skill,Agent"` en el directorio del sandbox. `--agent-cmd "<cmd>"` lo
 reemplaza: corre por shell en el sandbox con `BENCH_PROMPT`, `BENCH_PROMPT_FILE`, `BENCH_MAX_TURNS` y
 `BENCH_RUN_DIR`; si imprime un JSON con `result` y `usage`, se leen de ahí. Cada corrida guarda su salida, los
 tokens que reporta el ejecutor, la duración y la telemetría del guard de **esa** corrida

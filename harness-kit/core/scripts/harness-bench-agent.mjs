@@ -37,7 +37,7 @@ Comunes a scenario-run y task-run:
   --max-turns <n>                    Tope de turnos del agente
   --model <m>                        Modelo del ejecutor por defecto
   --permission-mode <modo>           acceptEdits por defecto
-  --allowed-tools <lista>            "Bash,Read,Edit,Write,Grep,Glob" por defecto
+  --allowed-tools <lista>            "Bash,Read,Edit,Write,Grep,Glob,Skill,Agent" por defecto
   --timeout-min <n>                  Plazo por corrida (30 por defecto)
   --min-pass-rate <0..1>             Umbral de \`passed\` (1 por defecto)
   --out-dir <dir>                    Resultados (por defecto .harness/bench/runs/<suite>-<fecha>)
