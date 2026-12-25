@@ -3,7 +3,7 @@
 // No flock: it is not portable across Git Bash, PowerShell and NTFS. A slot is `<dir>/gate-slot-<i>/` holding
 // `owner.json` (pid, host, heartbeat). A slot is reclaimed when its owner process is gone (same host) or its
 // heartbeat is older than STALE_MS, so a killed gate (agent timeout, closed terminal) never blocks the queue.
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -43,48 +43,99 @@ function pauseMs(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+const HEARTBEAT_FILE = "heartbeat";
+
 /**
- * Owner of a slot, or null when the slot has none. A file that exists but cannot be read or parsed is being
- * replaced right now (see writeOwner): look again a couple of times before calling the slot ownerless.
+ * State of a slot's owner.json (L-005):
+ *  - { state: "ok", owner }   readable.
+ *  - { state: "absent" }      no file (the gate died between mkdir and the first write, or it released).
+ *  - { state: "unreadable" }  the file exists but cannot be read or parsed after a couple of looks. NOT "free":
+ *                             the slot may belong to a live gate.
  */
-function readOwner(slotDir) {
+function readOwnerState(slotDir) {
   const file = path.join(slotDir, "owner.json");
+  let unreadable = false;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) pauseMs(3);
     let text = "";
     try {
       text = readFileSync(file, "utf8");
     } catch (err) {
-      if (err?.code === "ENOENT") return null;
+      if (err?.code === "ENOENT") return { state: "absent" };
+      unreadable = true;
       continue;
     }
     try {
-      return JSON.parse(text);
+      return { state: "ok", owner: JSON.parse(text) };
     } catch {
-      // half-written: retry
+      unreadable = true; // half-written or corrupt: look again
     }
   }
-  return null;
+  return unreadable ? { state: "unreadable" } : { state: "absent" };
+}
+
+/** Owner of a slot, or null when it has none or cannot be read (callers that need the difference use readOwnerState). */
+function readOwner(slotDir) {
+  const st = readOwnerState(slotDir);
+  return st.state === "ok" ? st.owner : null;
+}
+
+function mtimeOf(file) {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+/** Heartbeat beside owner.json: only its mtime counts, so beating never rewrites (or truncates) anything readable. */
+function touchHeartbeat(slotDir, ms) {
+  const file = path.join(slotDir, HEARTBEAT_FILE);
+  const when = new Date(ms);
+  try {
+    utimesSync(file, when, when);
+  } catch (err) {
+    if (err?.code !== "ENOENT") return;
+    try {
+      writeFileSync(file, "", "utf8");
+      utimesSync(file, when, when);
+    } catch {
+      // best-effort: owner.json still carries the beat
+    }
+  }
 }
 
 /**
  * @param {string} slotDir
  * @param {{ now?: number, host?: string, alive?: (pid: number) => boolean }} [options]
+ *
+ * Mixed versions: every branch runs its own copy of the harness, so an old gate (heartbeat only inside owner.json)
+ * and a new one (also a `heartbeat` file) share the same slots. The newest of the two beats counts.
  */
 export function slotIsStale(slotDir, options = {}) {
   const now = options.now ?? Date.now();
   const host = options.host ?? os.hostname();
   const alive = options.alive ?? pidAlive;
-  const owner = readOwner(slotDir);
-  if (!owner) {
-    try {
-      return now - statSync(slotDir).mtimeMs > ORPHAN_MS;
-    } catch {
-      return false; // gone meanwhile: the caller retries the mkdir
-    }
+  const st = readOwnerState(slotDir);
+  const hbFileMs = mtimeOf(path.join(slotDir, HEARTBEAT_FILE));
+  if (st.state === "ok") {
+    const owner = st.owner;
+    if (owner.host === host && !alive(Number(owner.pid))) return true;
+    const beat = Math.max(Number(owner.heartbeat || owner.started || 0), hbFileMs);
+    return now - beat > STALE_MS;
   }
-  if (owner.host === host && !alive(Number(owner.pid))) return true;
-  return now - Number(owner.heartbeat || owner.started || 0) > STALE_MS;
+  if (st.state === "unreadable") {
+    // The owner is unknown, not absent: busy while something still beats, reclaimable once nothing has for STALE_MS.
+    const beat = Math.max(hbFileMs, mtimeOf(path.join(slotDir, "owner.json")), mtimeOf(slotDir));
+    return now - beat > STALE_MS;
+  }
+  // Absent: abandoned between mkdir and the first write, only after ORPHAN_MS.
+  try {
+    const dirMs = statSync(slotDir).mtimeMs;
+    return now - Math.max(dirMs, hbFileMs) > ORPHAN_MS;
+  } catch {
+    return false; // gone meanwhile: the caller retries the mkdir
+  }
 }
 
 /** Same turn: same token (or, for owners without one, same pid and start); both null = the same orphan dir. */
@@ -95,25 +146,27 @@ function sameOwner(a, b) {
 }
 
 /**
- * Auditoría L-004: owner.json is replaced in one step (temp file + rename). A plain write truncates the file
- * first, and a gate that reads it in that instant sees a slot without owner: with a slot directory older than
- * ORPHAN_MS it would take the slot of a gate that is still running.
+ * Auditoría L-004 / L-005: owner.json is replaced in one step (temp file + rename) and NEVER truncated: a plain
+ * write empties the file first, and a reader in that instant sees a slot without owner. On Windows the rename
+ * fails while another process has owner.json open (measured: thousands of refusals with a reader looping); the
+ * beat is then skipped (`false`), because the `heartbeat` file already carries it. `strict` (first write) throws.
  */
-function writeOwner(slotDir, owner) {
+function writeOwner(slotDir, owner, { strict = false } = {}) {
   const file = path.join(slotDir, "owner.json");
   const temp = path.join(slotDir, `owner.${process.pid}.tmp`);
   const text = JSON.stringify(owner) + "\n";
   try {
     writeFileSync(temp, text, "utf8");
     renameSync(temp, file);
-  } catch {
-    // Windows can refuse the rename while another process has owner.json open: fall back to the plain write.
+    return true;
+  } catch (err) {
     try {
       rmSync(temp, { force: true });
     } catch {
       // nothing to clean
     }
-    writeFileSync(file, text, "utf8");
+    if (strict) throw err;
+    return false;
   }
 }
 
@@ -123,7 +176,13 @@ function tryAcquireOnce(dir, slots, owner, options) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         mkdirSync(slotDir);
-        writeOwner(slotDir, owner);
+        try {
+          touchHeartbeat(slotDir, Number(owner.heartbeat) || Date.now());
+          writeOwner(slotDir, owner, { strict: true });
+        } catch (writeErr) {
+          rmSync(slotDir, { recursive: true, force: true }); // ours, never published: do not leave an ownerless turn
+          throw writeErr;
+        }
         return { slot: i, slotDir };
       } catch (err) {
         if (err?.code !== "EEXIST" || attempt > 0) break;
@@ -169,8 +228,14 @@ export function describeHolders(holders, now = Date.now()) {
 export function slotHolders(dir, slots = DEFAULT_SLOTS) {
   const holders = [];
   for (let i = 0; i < slots; i++) {
-    const owner = readOwner(path.join(dir, `${SLOT_PREFIX}${i}`));
-    if (owner) holders.push({ slot: i, pid: owner.pid, branch: owner.branch || "", started: owner.started || 0 });
+    const st = readOwnerState(path.join(dir, `${SLOT_PREFIX}${i}`));
+    if (st.state === "ok") {
+      const owner = st.owner;
+      holders.push({ slot: i, pid: owner.pid, branch: owner.branch || "", started: owner.started || 0 });
+    } else if (st.state === "unreadable") {
+      // Unknown owner: the turn counts as taken (holders_at_start), with an unknown pid.
+      holders.push({ slot: i, pid: null, branch: "", started: 0 });
+    }
   }
   return holders;
 }
@@ -183,8 +248,10 @@ function runningGates(dir, slots, token, options) {
   let n = 0;
   for (let i = 0; i < slots; i++) {
     const slotDir = path.join(dir, `${SLOT_PREFIX}${i}`);
-    const owner = readOwner(slotDir);
-    if (owner && owner.token !== token && !slotIsStale(slotDir, options)) n += 1;
+    const st = readOwnerState(slotDir);
+    if (st.state === "absent") continue;
+    if (st.state === "ok" && st.owner.token === token) continue;
+    if (!slotIsStale(slotDir, options)) n += 1;
   }
   return n;
 }
@@ -304,7 +371,8 @@ export async function acquireGateSlot(options) {
       try {
         if (!mine()) return;
         owner.heartbeat = now();
-        writeOwner(got.slotDir, owner);
+        touchHeartbeat(got.slotDir, owner.heartbeat);
+        writeOwner(got.slotDir, owner); // may be skipped on Windows; never truncates
       } catch {
         // best-effort: a missed beat only matters after STALE_MS
       }
