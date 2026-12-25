@@ -13,6 +13,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ghSpawnOptions, resolveGhInvocation } from "../lib/gh-exec.mjs";
 
 const USAGE = "Uso: node harness-kit/core/scripts/harness-pr-checkout.mjs <n> [--remote origin]";
 
@@ -41,13 +42,15 @@ function firstLine(text) {
 function prTitle(pr, cwd, deps) {
   if (typeof deps.titleFn === "function") return deps.titleFn(pr);
   try {
-    const res = spawnSync("gh", ["api", `repos/{owner}/{repo}/pulls/${pr}`, "--jq", ".title"], {
+    // En Windows `gh` se resuelve a la ruta de gh.exe; el resolvedor es inyectable (deps.resolveGh) para los specs.
+    const inv = (deps.resolveGh ?? resolveGhInvocation)(["api", `repos/{owner}/{repo}/pulls/${pr}`, "--jq", ".title"]);
+    const res = spawnSync(inv.command, inv.args, ghSpawnOptions(inv, {
       cwd,
       encoding: "utf8",
       timeout: 15_000,
       windowsHide: true,
-      shell: process.platform === "win32",
-    });
+      shell: inv.shell === true,
+    }));
     return res.status === 0 ? String(res.stdout || "").trim().split(/\r?\n/)[0] : "";
   } catch {
     return "";

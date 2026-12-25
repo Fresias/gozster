@@ -81,32 +81,27 @@ describe("harness-pr-checkout: trae la PR a un HEAD separado", () => {
     expect(gitIn(repo, "rev-parse", "HEAD")).toBe(prSha);
   });
 
-  it("sin gh (o sin red) igual hace el checkout y omite el título", () => {
+  // gh falso: un script de node lanzado con el mismo node, sin depender de cómo el SO resuelve `gh` (en Windows, gh.exe).
+  function fakeGh(body: string) {
     const bin = path.join(work, "bin");
-    mkdirSync(bin);
-    writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho 'gh: not logged in' >&2\nexit 4\n");
-    chmodSync(path.join(bin, "gh"), 0o755);
-    const res = spawnSync(process.execPath, [script, "7"], {
-      cwd: repo,
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-    });
-    expect(res.status).toBe(0);
-    expect(res.stdout).toBe(`PR #7 @ ${prSha.slice(0, 8)} (HEAD separado)\n`);
+    mkdirSync(bin, { recursive: true });
+    const file = path.join(bin, "fake-gh.mjs");
+    writeFileSync(file, body);
+    return (args: string[]) => ({ command: process.execPath, args: [file, ...args], shell: false });
+  }
+
+  it("sin gh (o sin red) igual hace el checkout y omite el título", () => {
+    const resolveGh = fakeGh("process.stderr.write(\"gh: not logged in\\n\"); process.exit(4);\n");
+    const res = run(["7"], { titleFn: undefined, resolveGh });
+    expect(res.code).toBe(0);
+    expect(res.out).toBe(`PR #7 @ ${prSha.slice(0, 8)} (HEAD separado)\n`);
   });
 
   it("con gh disponible la CLI agrega el título", () => {
-    const bin = path.join(work, "bin");
-    mkdirSync(bin);
-    writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho 'feat: desde gh falso'\n");
-    chmodSync(path.join(bin, "gh"), 0o755);
-    const res = spawnSync(process.execPath, [script, "7"], {
-      cwd: repo,
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-    });
-    expect(res.status).toBe(0);
-    expect(res.stdout).toBe(`PR #7 @ ${prSha.slice(0, 8)} (HEAD separado): feat: desde gh falso\n`);
+    const resolveGh = fakeGh("console.log(\"feat: desde gh falso\");\n");
+    const res = run(["7"], { titleFn: undefined, resolveGh });
+    expect(res.code).toBe(0);
+    expect(res.out).toBe(`PR #7 @ ${prSha.slice(0, 8)} (HEAD separado): feat: desde gh falso\n`);
   });
 });
 

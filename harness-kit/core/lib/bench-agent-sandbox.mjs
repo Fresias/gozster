@@ -53,14 +53,15 @@ export function exportTree(repoDir, ref, destDir, paths = []) {
   mkdirSync(destDir, { recursive: true });
   const present = paths.filter((p) => existsInRef(repoDir, ref, p));
   if (paths.length && !present.length) return [];
-  const tarFile = path.join(makeTempDir("bench-tar-"), "tree.tar");
-  try {
-    git(repoDir, ["archive", "--format=tar", "-o", tarFile, ref, ...(present.length ? ["--", ...present] : [])]);
-    const res = spawnSync("tar", ["-xf", tarFile, "-C", destDir], { encoding: "utf8" });
-    if (res.status !== 0) throw new Error(`tar failed: ${res.stderr || res.error?.message || res.status}`);
-  } finally {
-    rmSync(path.dirname(tarFile), { recursive: true, force: true });
-  }
+  // Sin rutas de Windows en la línea de tar: el tar de Git Bash toma `C:\...` por un host remoto.
+  // El archivo viaja por la entrada estándar y tar extrae en su directorio de trabajo.
+  const archive = execFileSync(
+    "git",
+    ["-C", repoDir, "archive", "--format=tar", ref, ...(present.length ? ["--", ...present] : [])],
+    { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1024 * 1024 * 1024 },
+  );
+  const res = spawnSync("tar", ["-xf", "-"], { cwd: destDir, input: archive, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (res.status !== 0) throw new Error(`tar failed: ${res.stderr || res.error?.message || res.status}`);
   return present;
 }
 

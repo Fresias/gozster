@@ -310,7 +310,7 @@ describe("bench-agent: escenarios de punta a punta con ejecutor falso", () => {
       if (s.name !== "piso-de-contexto") expect(s.checks.length, s.name).toBeGreaterThan(0);
     }
     // Lo que nombra a la CLI del orquestador vive en su adaptador, no en el núcleo.
-    for (const s of scenarios.filter((x: any) => x.origin === "core")) expect(JSON.stringify(s)).not.toMatch(/multica/i);
+    for (const s of scenarios.filter((x: any) => x.origin === "core")) expect(JSON.stringify({ ...s, file: undefined }), s.name).not.toMatch(/multica/i); // `file` es la ruta absoluta del escenario: depende de dónde esté el checkout
   });
 });
 
