@@ -45,6 +45,8 @@ const shell = (i: number, cmd: string, rest: Call = {}): Call => ({
   ts: new Date(T0 + i * 1000).toISOString(), cwd: "<repo>", ...rest,
 });
 const POLLING = "while true; do gh pr checks 1; sleep 30; done";
+/** Polling que solo dispara shell.polling (a POLLING, desde L-005, también lo frena gh.prefer-pr-checks). */
+const POLLING_ONLY = "while true; do git status -s; sleep 30; done";
 const FORCE_PUSH = "git push --force origin main";
 
 function writeCorpus(file: string, calls: Call[]) {
@@ -187,7 +189,7 @@ describe("replay por el guard del árbol", () => {
 
   it("una regla que pasa a observe cambia la decisión: el diff contra el baseline lo lista", () => {
     const { repo, file } = sandbox();
-    const corpus = writeCorpus(file("corpus.jsonl"), [shell(0, "git status -s"), shell(1, POLLING), shell(2, POLLING, { agent: "qa-eng", session: "s2" }), shell(3, FORCE_PUSH)]);
+    const corpus = writeCorpus(file("corpus.jsonl"), [shell(0, "git status -s"), shell(1, POLLING_ONLY), shell(2, POLLING_ONLY, { agent: "qa-eng", session: "s2" }), shell(3, FORCE_PUSH)]);
     const overlay = file("overlay.json");
     writeFileSync(overlay, JSON.stringify([{ id: "shell.polling", mode: "observe" }]));
 
@@ -198,7 +200,7 @@ describe("replay por el guard del árbol", () => {
     const s = lost.report.summary;
     expect(s).toMatchObject({ against: "baseline", compared: 4, blocks: 1, observed: 2, agreement: 0.5, unmatched: { only_baseline: 0, only_current: 0 } });
     expect(s.changes.lost_blocks).toMatchObject({ count: 2, by_rule: { "shell.polling": 2 }, by_agent: { "fullstack-eng": 1, "qa-eng": 1 } });
-    expect(s.changes.lost_blocks.examples[0]).toMatchObject({ cmd: POLLING, before: { allowed: false, rule: "shell.polling" }, after: { allowed: true } });
+    expect(s.changes.lost_blocks.examples[0]).toMatchObject({ cmd: POLLING_ONLY, before: { allowed: false, rule: "shell.polling" }, after: { allowed: true } });
     expect(s.changes.new_blocks.count).toBe(0);
     expect(s.by_rule["shell.polling"]).toEqual({ blocks: 0, observed: 2, rewrites: 0 });
 
@@ -207,6 +209,15 @@ describe("replay por el guard del árbol", () => {
     expect(gained.report.summary.changes.new_blocks).toMatchObject({ count: 2, by_rule: { "shell.polling": 2 } });
     expect(gained.report.summary.changes.new_blocks.examples).toHaveLength(1);
     expect(gained.report.summary.out).toBeNull();
+
+    // Un comando que frenan dos reglas (L-005): con shell.polling en observe lo sigue bloqueando gh.prefer-pr-checks,
+    // y el diff lo lista como cambio de regla, no como bloqueo perdido.
+    const both = writeCorpus(file("both.jsonl"), [shell(0, POLLING)]);
+    bench(["replay", both, "--repo", repo, "--out", file("both-base.json")]);
+    const swapped = bench(["replay", both, "--repo", repo, "--rules-overlay", overlay, "--baseline", file("both-base.json"), "--no-write"]).report.summary;
+    expect(swapped).toMatchObject({ blocks: 1, observed: 1 });
+    expect(swapped.changes.lost_blocks.count).toBe(0);
+    expect(swapped.changes.rule_changes).toMatchObject({ count: 1, by_rule: { "shell.polling -> gh.prefer-pr-checks": 1 } });
   });
 
   it("clasifica cambio de regla y reescrituras nuevas o perdidas", () => {
