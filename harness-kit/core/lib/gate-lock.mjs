@@ -174,13 +174,11 @@ function tryAcquireOnce(dir, slots, owner, options) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         mkdirSync(slotDir);
-        try {
-          touchHeartbeat(slotDir, Number(owner.heartbeat) || Date.now());
-          writeOwner(slotDir, owner, { strict: true });
-        } catch (writeErr) {
-          rmSync(slotDir, { recursive: true, force: true }); // ours, never published: do not leave an ownerless turn
-          throw writeErr;
-        }
+        // If the first write fails the turn is NOT returned and nothing is removed by path: by then the directory may
+        // already be someone else's (a waiter can move it and publish its own). It stays ownerless and is reclaimable
+        // after ORPHAN_MS.
+        touchHeartbeat(slotDir, Number(owner.heartbeat) || Date.now());
+        writeOwner(slotDir, owner, { strict: true });
         return { slot: i, slotDir };
       } catch (err) {
         if (err?.code !== "EEXIST" || attempt > 0) break;
