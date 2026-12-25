@@ -7,8 +7,11 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, wri
 import os from "node:os";
 import path from "node:path";
 
-export const DEFAULT_SLOTS = 2;
-export const DEFAULT_WAIT_MS = 90_000;
+// L-005: one gate at a time. Two gates are 8 test workers on one machine, and more than 4 trips the worker RPC
+// timeout (22 % false reds with a second gate running against 4 % alone). HARNESS_GATE_SLOTS=2 goes back.
+export const DEFAULT_SLOTS = 1;
+// The wait covers most of a green gate, so the second gate normally gets its turn instead of leaving with 75.
+export const DEFAULT_WAIT_MS = 240_000;
 export const HEARTBEAT_MS = 10_000;
 export const STALE_MS = 60_000;
 /** A slot directory without owner.json older than this was abandoned between mkdir and the first write. */
@@ -148,6 +151,18 @@ function tryAcquireOnce(dir, slots, owner, options) {
     }
   }
   return null;
+}
+
+/**
+ * Who holds the turn, for the messages of the queue: `<branch> (pid <n>, hace <s> s)`.
+ * @param {Array<{ pid?: number, branch?: string, started?: number }>} holders
+ */
+export function describeHolders(holders, now = Date.now()) {
+  const list = (Array.isArray(holders) ? holders : []).map((h) => {
+    const age = Number(h?.started) > 0 ? `, hace ${Math.max(0, Math.round((now - Number(h.started)) / 1000))} s` : "";
+    return `${h?.branch || "rama desconocida"} (pid ${h?.pid ?? "?"}${age})`;
+  });
+  return list.join(", ") || "sin datos del dueño";
 }
 
 /** Owners of the busy slots, for the "queue full" message and the run record. */

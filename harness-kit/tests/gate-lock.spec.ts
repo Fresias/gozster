@@ -53,7 +53,7 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
     expect(slots(dir)).toEqual([]);
   });
 
-  it("GOZS-1624: GIVEN sin waitMs WHEN los turnos están tomados THEN espera como máximo 90 s y vuelve sin turno", async () => {
+  it("GOZS-1624: GIVEN sin waitMs WHEN los turnos están tomados THEN espera como máximo 240 s (L-005) y vuelve sin turno", async () => {
     const dir = lockDir();
     const clock = fakeClock();
     const alive = () => true;
@@ -65,10 +65,10 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
       a.heartbeat();
     };
     const c = await acquireGateSlot({ dir, slots: 1, pollMs: 1000, now: clock.now, sleep, alive });
-    expect(DEFAULT_WAIT_MS).toBe(90_000);
+    expect(DEFAULT_WAIT_MS).toBe(240_000);
     expect(c.acquired).toBe(false);
-    expect(c.waitedMs).toBeGreaterThanOrEqual(90_000);
-    expect(clock.now() - t0).toBeLessThan(91_000);
+    expect(c.waitedMs).toBeGreaterThanOrEqual(240_000);
+    expect(clock.now() - t0).toBeLessThan(241_000);
     a.release();
   });
 
