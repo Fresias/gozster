@@ -192,6 +192,8 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     const expectedScripts = [
       "harness-kit/core/scripts/harness-approve.mjs",
       "harness-kit/core/scripts/harness-base-wt.mjs",
+      "harness-kit/core/scripts/harness-bench-agent.mjs",
+      "harness-kit/core/scripts/harness-bench.mjs",
       "harness-kit/core/scripts/harness-checklist.mjs",
       "harness-kit/core/scripts/harness-claim-check.mjs",
       "harness-kit/core/scripts/harness-clean.mjs",
@@ -205,6 +207,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
       "harness-kit/core/scripts/harness-init.sh",
       "harness-kit/core/scripts/harness-learn.sh",
       "harness-kit/core/scripts/harness-merge-check.mjs",
+      "harness-kit/core/scripts/harness-pr-checkout.mjs",
       "harness-kit/core/scripts/harness-pr-status.mjs",
       "harness-kit/core/scripts/harness-probe.mjs",
       "harness-kit/core/scripts/harness-propose.mjs",
