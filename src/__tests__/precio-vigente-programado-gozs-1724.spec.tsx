@@ -41,9 +41,7 @@ function Pantalla() {
 }
 
 const celdaPrecio = (ui: ReturnType<typeof render>) =>
-  ui
-    .getByTestId(`plan-row-${PLAN_ID}`)
-    .querySelectorAll("td")
+  Array.from(ui.getByTestId(`plan-row-${PLAN_ID}`).querySelectorAll("td"))
     .find((td) => td.getAttribute("data-rot") === "Precio vigente")?.textContent;
 
 describe("GOZS-1724 B-1 · precio programado sin recargar", () => {

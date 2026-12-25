@@ -577,7 +577,10 @@ interface CobrosState {
     pagado?: boolean;
     medioPago?: "TRANSFERENCIA" | "EFECTIVO";
     diaVencimiento: number;
+    /** Vencimiento de la cuota (en el alta, el día del alta). */
     fechaVencimiento: string;
+    /** Fin de la vigencia de la contratación: lo que se muestra como vencimiento una vez pagada. */
+    vigenciaHasta?: string;
     esAdicional?: boolean;
     notas?: string | null;
     planId?: string;
@@ -1525,6 +1528,7 @@ export const useCobrosStore = create<CobrosState>()(
           medioPago = "TRANSFERENCIA",
           diaVencimiento,
           fechaVencimiento,
+          vigenciaHasta,
           esAdicional = true,
           notas,
           planId,
@@ -1550,6 +1554,7 @@ export const useCobrosStore = create<CobrosState>()(
           notaDescuento: notas ?? undefined,
           diaVencimiento,
           fechaVencimiento,
+          vigenciaHasta,
           estado: estaPagado ? "PAGADO" : "PENDIENTE",
           ultimoPago: estaPagado
             ? {
