@@ -3493,30 +3493,52 @@ function evaluateRedundantCd(call) {
   };
 }
 
-/** A raw clause that is exactly `gh pr checkout <n>`, after start / `&&` / `;` / newline and before end / `&&` / `||` / `;` / newline. */
-const PR_CHECKOUT_CLAUSE_RE = /(^|&&|;|\n)([ \t]*)gh[ \t]+pr[ \t]+checkout[ \t]+(\d+)([ \t]*)(?=$|&&|\|\||;|\n)/g;
+/**
+ * A raw clause that is `gh pr checkout <n>`, optionally followed by redirections to stdout / the null device
+ * (`2>&1`, `2>/dev/null`) and by ONE output filter (`| tail -2`, `| head -n 5`), after start / `&&` / `;` / newline
+ * and before end / `&&` / `||` / `;` / newline. Measured on the real L-004 commands: the bare form was 5 of ~60
+ * uses; the rest came as `gh pr checkout <n> 2>&1 | tail -2`.
+ */
+const PR_CHECKOUT_REDIR = String.raw`(?:[ \t]+(?:2>&1|[12]?>[ \t]*\/dev\/null))*`;
+const PR_CHECKOUT_FILTER = String.raw`(?:[ \t]*\|[ \t]*(?:tail|head)(?:[ \t]+-n?[ \t]*\d+)?)?`;
+const PR_CHECKOUT_CLAUSE_RE = new RegExp(
+  String.raw`(^|&&|;|\n)([ \t]*)gh[ \t]+pr[ \t]+checkout[ \t]+(\d+)(${PR_CHECKOUT_REDIR}${PR_CHECKOUT_FILTER})([ \t]*)(?=$|&&|\|\||;|\n)`,
+  "g",
+);
+const PR_CHECKOUT_REDIR_TOKEN_RE = /^(?:2>&1|[12]?>(?:\/dev\/null)?|\/dev\/null)$/;
 
 /**
  * `gh.pr-checkout-detach` (L-005, rewrite, 0 extra calls): `gh pr checkout <n>` fails when the PR branch is held
- * by another worktree (84 % of the attempts measured). Each clause that is exactly `gh pr checkout <number>` becomes
+ * by another worktree (84 % of the attempts measured). Each clause `gh pr checkout <number>` becomes
  * `git fetch origin pull/<n>/head && git checkout --detach FETCH_HEAD`; the rest of the command is untouched.
- * Fail-safe: no rewrite with flags, a non-number, a clause after `||` or a pipe, or when the raw matches differ
- * from the clauses in command position (quoted text, heredoc bodies).
+ * A trailing `2>&1` / `2>/dev/null` and one `| tail -N` / `| head -N` are kept, applied to both git commands.
+ * Fail-safe: no rewrite with flags, a non-number, a clause after `||`, any other pipe or redirection to a file,
+ * or when the raw matches differ from the clauses in command position (quoted text, heredoc bodies).
  */
 function evaluatePrCheckoutDetach(call, command = call.command) {
   if ((call.runtime !== "claude-code" && call.runtime !== "antigravity") || skipped("gh.pr-checkout-detach")) return null;
   const raw = String(command || "");
   if (!/\bcheckout\b/.test(raw)) return null;
   const exact = commandPositionClauses(raw).filter(
-    (t) => t.length === 4 && t[0] === "gh" && t[1] === "pr" && t[2] === "checkout" && /^\d+$/.test(t[3]),
+    (t) =>
+      t.length >= 4 &&
+      t[0] === "gh" &&
+      t[1] === "pr" &&
+      t[2] === "checkout" &&
+      /^\d+$/.test(t[3]) &&
+      t.slice(4).every((x) => PR_CHECKOUT_REDIR_TOKEN_RE.test(x)),
   );
   if (!exact.length) return null;
   const hits = [...raw.matchAll(PR_CHECKOUT_CLAUSE_RE)];
   if (hits.length !== exact.length || hits.some((m, i) => m[3] !== exact[i][3])) return null;
-  const rewritten = raw.replace(
-    PR_CHECKOUT_CLAUSE_RE,
-    (_m, sep, lead, n, trail) => `${sep}${lead}git fetch origin pull/${n}/head && git checkout --detach FETCH_HEAD${trail}`,
-  );
+  // With a redirection or a filter the two git commands go in a `{ …; }` group, so both feed it. That is POSIX
+  // shell syntax: in PowerShell braces are a script block, so there only the bare form is rewritten.
+  const grouped = hits.some((m) => m[4].trim() !== "");
+  if (grouped && /powershell|pwsh/i.test(String(call.tool || ""))) return null;
+  const rewritten = raw.replace(PR_CHECKOUT_CLAUSE_RE, (_m, sep, lead, n, tail, trail) => {
+    const detach = `git fetch origin pull/${n}/head && git checkout --detach FETCH_HEAD`;
+    return tail.trim() ? `${sep}${lead}{ ${detach}; }${tail}${trail}` : `${sep}${lead}${detach}${trail}`;
+  });
   const n = exact[0][3];
   return {
     allowed: true,

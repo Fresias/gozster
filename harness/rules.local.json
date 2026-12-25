@@ -20,5 +20,10 @@
     "id": "multica.prefer-ctx",
     "mode": "off",
     "description": "L-005: apagada (0 disparos en L-004: solo aplica a Antigravity). Para reactivarla: mode observe o enforce"
+  },
+  {
+    "id": "gh.prefer-pr-checks",
+    "mode": "off",
+    "description": "L-005: apagada. El replay sobre los comandos reales de L-004 dio 65 bloqueos por semana sin ahorro demostrado (gh pr checks es una llamada corta). Probarla con un escenario del benchmark antes de pasarla a enforce"
   }
 ]

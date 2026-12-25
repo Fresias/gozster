@@ -186,7 +186,8 @@ describe("GOZS-993 commit 4: gh.prefer-pr-status (posición de comando)", () => 
       ["gh -R Fresias/gozster pr checks 762", "762", "gh.prefer-pr-checks"],
       ["git fetch -q; gh pr view", "<n>", "gh.prefer-pr-status"],
     ] as const) {
-      const res = evaluateRules(shell(command), { repoRoot, rules });
+      // Cada fila con su regla en enforce: el modo del proyecto puede tener `gh.prefer-pr-checks` apagada (L-005).
+      const res = evaluateRules(shell(command), { repoRoot, rules: ruleId === "gh.prefer-pr-status" ? rules : enforce(ruleId) });
       expect(res, command).toMatchObject({ allowed: false, ruleId });
       expect(res.reason).toContain(`harness-pr-status.mjs ${n}`);
     }

@@ -303,6 +303,11 @@ describe("gh.pr-checkout-detach: reescritura de `gh pr checkout <n>`", () => {
       ["git status -s\ngh pr checkout 9\nnpx vitest run a.spec.ts", `git status -s\n${DETACH(9)}\nnpx vitest run a.spec.ts`],
       ["gh pr checkout 12 || echo 'no se pudo'", `${DETACH(12)} || echo 'no se pudo'`],
       ["gh pr checkout 1 && echo 'gh pr view 2'", `${DETACH(1)} && echo 'gh pr view 2'`],
+      // Formas reales de L-004 (la mayoría de los ~60 usos): con redirección y con un filtro de salida.
+      ["gh pr checkout 123 2>&1", `{ ${DETACH(123)}; } 2>&1`],
+      ["cd gozster && gh pr checkout 1152 2>&1 | tail -2 && git log --oneline -3", `cd gozster && { ${DETACH(1152)}; } 2>&1 | tail -2 && git log --oneline -3`],
+      ["cd gozster; gh pr checkout 1176 2>/dev/null; git log --oneline -15", `cd gozster; { ${DETACH(1176)}; } 2>/dev/null; git log --oneline -15`],
+      ["gh pr checkout 9 | head -n 5", `{ ${DETACH(9)}; } | head -n 5`],
     ] as const) {
       const res = run(command);
       expect(res, command).toMatchObject({ allowed: true, ruleId: "gh.pr-checkout-detach", rewrite: { command: rewritten } });
@@ -322,7 +327,8 @@ describe("gh.pr-checkout-detach: reescritura de `gh pr checkout <n>`", () => {
       "gh pr checkout",
       "gh pr checkout 123 456",
       "gh pr checkout 123 | tee salida.log",
-      "gh pr checkout 123 2>&1",
+      "gh pr checkout 123 2>&1 | awk '{print $1}'",
+      "gh pr checkout 123 > salida.log",
       "git checkout main || gh pr checkout 123",
       "GH_TOKEN=x gh pr checkout 123",
       "echo 'gh pr checkout 123'",
@@ -365,18 +371,27 @@ describe("gh.pr-checkout-detach: reescritura de `gh pr checkout <n>`", () => {
 
   it("una regla que bloquea en el mismo comando gana sobre la reescritura", () => {
     expect(run(`gh pr checkout 123 && ${FORCE_PUSH}`)).toMatchObject({ allowed: false, ruleId: "git.force-push" });
-    expect(run("gh pr checkout 123 && gh pr checks 123")).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-checks" });
+    expect(run("gh pr checkout 123 && gh pr checks 123", withModes({ "gh.prefer-pr-checks": "enforce" }))).toMatchObject({
+      allowed: false,
+      ruleId: "gh.prefer-pr-checks",
+    });
   });
 });
 
-describe("gh.prefer-pr-checks: `gh pr checks` en enforce; `gh pr view` sigue en observe", () => {
-  it("gh pr checks bloquea por defecto y apunta a harness-pr-status con --wait-checks", () => {
+describe("gh.prefer-pr-checks: regla propia para `gh pr checks`; `gh pr view` sigue en observe", () => {
+  it("el proyecto la tiene apagada en L-005 (el replay de L-004 dio 65 bloqueos por semana sin ahorro demostrado)", () => {
+    const res = run("gh pr checks 762");
+    expect(res.allowed).toBe(true);
+    expect(res.ruleId).toBeUndefined();
+  });
+
+  it("con la regla en enforce, gh pr checks bloquea y apunta a harness-pr-status con --wait-checks", () => {
     for (const [command, n] of [
       ["gh pr checks 762", "762"],
       ["gh -R Fresias/gozster pr checks 762", "762"],
       ["cd x && git fetch -q && gh pr checks", "<n>"],
     ] as const) {
-      const res = run(command);
+      const res = run(command, withModes({ "gh.prefer-pr-checks": "enforce" }));
       expect(res, command).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-checks" });
       expect(res.reason, command).toContain(`node harness-kit/core/scripts/harness-pr-status.mjs ${n} [--wait-checks]`);
     }
@@ -397,7 +412,7 @@ describe("gh.prefer-pr-checks: `gh pr checks` en enforce; `gh pr view` sigue en 
     const off = run("gh pr checks 1", withModes({ "gh.prefer-pr-checks": "off", "gh.prefer-pr-status": "enforce" }));
     expect(off.allowed).toBe(true);
     expect(off.ruleId).toBeUndefined();
-    const mixed = run("gh pr view 1 && gh pr checks 1", withModes({ "gh.prefer-pr-status": "off" }));
+    const mixed = run("gh pr view 1 && gh pr checks 1", withModes({ "gh.prefer-pr-status": "off", "gh.prefer-pr-checks": "enforce" }));
     expect(mixed).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-checks" });
   });
 
