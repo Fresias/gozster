@@ -18,6 +18,7 @@ function fakeEnv(
   over: Partial<{
     behind: number;
     gateFails: boolean;
+    preflightFails: string;
     prs: { number: number; url: string }[];
     dirty: string[];
     defaultBaseBranch: string;
@@ -85,6 +86,10 @@ function fakeEnv(
       if (args.includes("--pr-block")) {
         return ok(`<!-- harness-seal: {"head":"${st.sealHead}","fingerprint":"${fp()}"} -->\nHarness seal: \`${fp()}\` on \`${st.sealHead.slice(0, 7)}\` (gate)\n`);
       }
+      if (args.includes("--preflight")) {
+        if (!over.preflightFails) return ok("[harness-gate] Pre-flight OK");
+        return { status: 1, stdout: "detalle del chequeo", stderr: `[harness-gate] PRE-FLIGHT ${over.preflightFails} FALLÓ: es un chequeo previo` };
+      }
       if (st.gateFails) {
         const noise = Array.from({ length: 60 }, (_, i) => `linea ${i}`).join("\n");
         return { status: 1, stdout: `${noise}\nFAIL harness-kit/tests/x.spec.ts`, stderr: "" };
@@ -101,6 +106,7 @@ function fakeEnv(
         return ok("https://github.com/Fresias/gozster/pull/900\n");
       }
     }
+    if (script === "harness-gate-runner.mjs" && args.includes("--record-preflight")) return ok();
     throw new Error(`comando no simulado: ${line}`);
   };
   const out: string[] = [];

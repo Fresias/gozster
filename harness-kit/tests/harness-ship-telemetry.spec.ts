@@ -42,6 +42,7 @@ function fake(telemetryDir: string, over: Partial<{ gate: number; behind: number
     if (script === "harness-gate.sh") {
       if (args.includes("--verify")) return st.sealed ? ok() : { status: 1, stdout: "", stderr: "" };
       if (args.includes("--pr-block")) return ok('<!-- harness-seal: {"head":"a"} -->\nHarness seal: `f` on `a` (gate)\n');
+      if (args.includes("--preflight")) return ok("[harness-gate] Pre-flight OK");
       st.gateRuns += 1;
       const code = over.gate || 0;
       appendFileSync(
@@ -57,6 +58,7 @@ function fake(telemetryDir: string, over: Partial<{ gate: number; behind: number
       if (args[0] === "api") return ok();
       if (args[1] === "create") return ok("https://github.com/acme/app/pull/900\n");
     }
+    if (script === "harness-gate-runner.mjs" && args.includes("--record-preflight")) return ok();
     throw new Error(`comando no simulado: ${cmd} ${args.join(" ")}`);
   };
   const files = new Map<string, string>([[BODY, "## Resumen"]]);
@@ -139,20 +141,21 @@ describe("telemetría v5: ship-runs.jsonl, una fila por invocación de harness-s
   });
 
   it("cada corte del flujo tiene su outcome y conserva el código de salida de siempre", async () => {
-    const cases: [Parameters<typeof fake>[1], string, number, string][] = [
+    const cases: [Parameters<typeof fake>[1], string, number, string, (number | null)?][] = [
       [{ gate: 75 }, "no-slot", 75, "ran"],
       [{ gate: 124 }, "deadline", 124, "ran"],
-      [{ behind: 3 }, "behind-base", 1, "none"],
-      [{ dirty: [" M src/app.ts"] }, "dirty-tree", 1, "none"],
+      // L-005: rama atrasada y árbol sucio son pre-flight: no gastaron un gate, no cuentan como intento.
+      [{ behind: 3 }, "behind-base", 1, "none", null],
+      [{ dirty: [" M src/app.ts"] }, "dirty-tree", 1, "none", null],
       [{ otherPrs: [{ number: 5, headRefName: "feat/781-otra", url: "u", title: "x" }] }, "duplicate-pr", 3, "none"],
       [{ sealed: true, prs: [{ number: 12, url: "https://github.com/acme/app/pull/12" }] }, "pr-updated", 0, "seal-valid"],
     ];
-    for (const [over, outcome, code, gate] of cases) {
+    for (const [over, outcome, code, gate, attempt = 1] of cases) {
       const dir = telemetry();
       const res = await main(ARGS, fake(dir, over).deps);
       expect(res.exitCode, outcome).toBe(code);
       expect(rowsOf(dir), outcome).toHaveLength(1);
-      expect(rowsOf(dir)[0], outcome).toMatchObject({ outcome, exit_code: code, gate, attempt: 1 });
+      expect(rowsOf(dir)[0], outcome).toMatchObject({ outcome, exit_code: code, gate, attempt });
     }
   });
 
@@ -168,7 +171,8 @@ describe("telemetría v5: ship-runs.jsonl, una fila por invocación de harness-s
     const dir = telemetry();
     mkdirSync(path.join(dir, "ship-runs.jsonl")); // un directorio donde va el archivo: todo append falla
     expect(await main(["--help"], { telemetryDir: dir, log: () => {}, env: {} })).toEqual({ exitCode: 0 });
-    expect((await main(["--body-file", BODY], { telemetryDir: dir, err: () => {}, env: {} })).exitCode).toBe(2);
+    // L-005: sin --title el ship mira la rama y .harness/ship.json; el repo simulado evita leer los del repo real.
+    expect((await main(["--body-file", BODY], { telemetryDir: dir, repoRoot: "/repo-que-no-existe", err: () => {}, env: {} })).exitCode).toBe(2);
     expect(await main(ARGS, fake(dir).deps)).toMatchObject({ exitCode: 0, url: "https://github.com/acme/app/pull/900" });
     expect((await main(ARGS, fake(dir, { gate: 124 }).deps)).exitCode).toBe(124);
   });
