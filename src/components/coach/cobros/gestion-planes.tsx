@@ -130,12 +130,10 @@ export function GestionPlanes({
                               className="mt-1 flex flex-wrap items-center gap-2"
                               data-testid={`precio-programado-${p.id}`}
                             >
-                              {/* Recién programado, la fila ya muestra ese precio y su fecha: alcanza con el botón. */}
-                              {p.vigente_desde !== pr.vigente_desde && (
-                                <span>
-                                  Cambia a {formatearDinero(pr.precio)} el {fechaCorta(pr.vigente_desde)}
-                                </span>
-                              )}
+                              {/* GOZS-1724 B-1: «Precio vigente» es siempre el de hoy; el futuro se anuncia acá. */}
+                              <span>
+                                Cambia a {formatearDinero(pr.precio)} el {fechaCorta(pr.vigente_desde)}
+                              </span>
                               <StudioButton
                                 plano
                                 type="button"

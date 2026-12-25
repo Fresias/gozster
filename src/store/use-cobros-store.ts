@@ -1356,15 +1356,17 @@ export const useCobrosStore = create<CobrosState>()(
 
         const { actualizarPlanMembresia, nombrePlanConActividad } = await import("@/services/planes-membresia-service");
         const precioAnterior = planExistente.precio;
+        const cambiaPrecio = precio !== precioAnterior;
         const actividadPlan = planExistente.actividad_tipo ?? inferirActividadPlan(planExistente);
+        // GOZS-1724 B-1: la vigencia siempre es futura, así que el precio de hoy no cambia al guardar. El nuevo
+        // queda como programado; antes la fila pasaba al precio futuro hasta recargar.
         const planActualizado: PlanMembresiaConVigencia = {
           ...planExistente,
           nombre: nombre
             ? nombrePlanConActividad(nombre, actividadPlan, planExistente.cantidad_actividades)
             : planExistente.nombre,
-          precio,
-          vigente_desde: fechaVigencia,
-          precio_anterior: precioAnterior,
+          precio: precioAnterior,
+          precio_programado: cambiaPrecio ? { precio, vigente_desde: fechaVigencia } : planExistente.precio_programado,
           duracion_meses: duracionMeses ?? planExistente.duracion_meses,
           limite_semanal:
             planExistente.actividad_tipo === "RUTINAS"
@@ -1389,7 +1391,7 @@ export const useCobrosStore = create<CobrosState>()(
                 notas: planActualizado.notas,
                 updated_at: planActualizado.updated_at,
               },
-              precio !== precioAnterior ? { precio, vigente_desde: fechaVigencia } : null,
+              cambiaPrecio ? { precio, vigente_desde: fechaVigencia } : null,
             );
           } catch (e) {
             const errorMsg = mensajeDeError(e, "No pudimos guardar el plan.", "coach.cobros.guardar_plan");
@@ -1418,11 +1420,9 @@ export const useCobrosStore = create<CobrosState>()(
           }
         }
         set((state) => ({
-          // Si el plan quedó mostrando ese precio (se programó en esta sesión), vuelve al que rige hoy.
+          // Si ese precio se programó en esta sesión, el plan deja de tenerlo pendiente.
           planes: state.planes.map((p) =>
-            p.id === planId && p.vigente_desde === vigenteDesde && p.precio_anterior != null
-              ? { ...p, precio: p.precio_anterior, vigente_desde: undefined, precio_anterior: undefined }
-              : p,
+            p.id === planId && p.precio_programado?.vigente_desde === vigenteDesde ? { ...p, precio_programado: undefined } : p,
           ),
           aviso: `Cancelaste el cambio de precio del ${fechaCorta(vigenteDesde)}. El plan sigue con el precio de hoy.`,
           error: null,
