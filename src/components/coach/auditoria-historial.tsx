@@ -18,6 +18,7 @@ import {
 } from "@/services/auditoria-service";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useCobrosStore } from "@/store/use-cobros-store";
 import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import { claveAuditoria, useAuditoriaStore } from "@/store/use-auditoria-store";
 import { despuesDelPintado } from "@/lib/despues-del-pintado";
@@ -37,13 +38,15 @@ function useNombresCargados(): ReadonlyMap<string, string> {
   const ejercicios = useCoachStudioStore((s) => s.ejercicios);
   const equipo = useRestoDatasetStudio((s) => s.resto?.entrenadoresStaff);
   const equipoDeBaja = useChatStore((s) => s.staffBaja);
+  // GOZS-1724: los planes de membresía (cobros) también: `plan_membresia_id` salía como «Nombre no disponible».
+  const planesMembresia = useCobrosStore((s) => s.planes);
   return React.useMemo(() => {
     const nombres = new Map<string, string>();
     const sumar = (id: string, nombre: string | null | undefined) => nombre && nombres.set(id, nombre);
-    for (const x of [...(planes ?? []), ...(dias ?? []), ...(ejercicios ?? []), ...(equipoDeBaja ?? [])]) sumar(x.id, x.nombre);
+    for (const x of [...(planes ?? []), ...(planesMembresia ?? []), ...(dias ?? []), ...(ejercicios ?? []), ...(equipoDeBaja ?? [])]) sumar(x.id, x.nombre);
     for (const p of [...(alumnos ?? []), ...(equipo ?? [])]) sumar(p.id, p.nombre_completo);
     return nombres;
-  }, [alumnos, planes, dias, ejercicios, equipo, equipoDeBaja]);
+  }, [alumnos, planes, planesMembresia, dias, ejercicios, equipo, equipoDeBaja]);
 }
 
 /**

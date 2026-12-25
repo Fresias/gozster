@@ -172,7 +172,7 @@ describe("Historial de cambios · nombres en lugar de ids", () => {
 
   it("un cambio de precio del plan muestra el arancel y no el id del precio", () => {
     expect(resumirCambio({ precio_pactado: 25000 }, { precio_pactado: 27500, precio_id: ANA })).toEqual([
-      { campo: "precio_pactado", antes: "25000", despues: "27500" },
+      { campo: "precio_pactado", antes: "$25.000", despues: "$27.500" },
     ]);
   });
 });
