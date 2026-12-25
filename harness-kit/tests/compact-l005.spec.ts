@@ -289,7 +289,8 @@ describe("L-005 compact: SessionStart en el despachador de Claude Code", () => {
   });
 
   it("origen compact con el relevo apagado: el contexto de inicio, igual que antes", () => {
-    for (const env of [{ HARNESS_COMPACT_RELAY: "0" }, { HARNESS_COMPACT: "0" }]) {
+    const switches: Record<string, string>[] = [{ HARNESS_COMPACT_RELAY: "0" }, { HARNESS_COMPACT: "0" }];
+    for (const env of switches) {
       const dir = temp("compact-l005-tel-");
       const text = context(start("compact", { ...env, HARNESS_TELEMETRY_DIR: dir }));
       expect(text).toContain("== Rama ==");
