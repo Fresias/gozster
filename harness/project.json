@@ -12,6 +12,13 @@
   "e2e_paths": ["src/app/", "src/components/", "src/store/", "tests/e2e/"],
   "e2e_smoke_mode": "off",
   "required_env": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+  "clean": {
+    "repo": ["pack", ".harness-*.txt", ".harness-*.log", "pw.log", "tmp-*"],
+    "workdir": [
+      "att", "reply.md", "final.md", "relevo*.md", "pr-body.md", "pr-*.md", "ship*.log", "base*.log", "npmci.log",
+      "wk.md", "wake.md", "rl.md", "wi.md", "r.json"
+    ]
+  },
   "risk": {
     "ignore": ["^harness/experience/"],
     "low": ["\\.md$"],
