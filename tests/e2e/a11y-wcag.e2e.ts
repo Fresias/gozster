@@ -272,10 +272,12 @@ test.describe("GOZS-389: Auditoría de Accesibilidad WCAG 2.1 Nivel AA y Teclado
           return null;
         }
 
-        const style = window.getComputedStyle(el);
+        // Un campo de vidrio lleva el anillo en su cuerpo (`data-glass-host`), que es lo que se ve; el resto, en sí mismo.
+        const cuerpo = tag === "input" ? el.closest("[data-glass-host]") : null;
+        const style = window.getComputedStyle(cuerpo ?? el);
         const hasOutline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0;
         const hasBoxShadow = style.boxShadow !== "none" && style.boxShadow.length > 0;
-        const hasRingClass = Array.from(el.classList).some((c) => c.includes("ring"));
+        const hasRingClass = Array.from((cuerpo ?? el).classList).some((c) => c.includes("ring"));
 
         return {
           tagName: tag,

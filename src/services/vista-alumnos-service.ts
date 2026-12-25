@@ -47,6 +47,8 @@ export interface ConteoDirectorio {
   /** GOZS-1502 (opcionales: stubs y semillas previas no los traen). */
   debe?: number;
   inactivos?: number;
+  /** Membresía activa sin rutina activa (20261231241000); falta hasta que se aplica la migración. */
+  sin_rutina?: number;
 }
 
 export const VISTA_ALUMNOS_LIMITE = 50;
@@ -106,7 +108,7 @@ async function leerDirectorio<T>(
   esValida: (data: T) => boolean,
 ): Promise<T> {
   const { data, error } = await client.rpc(rpc, args);
-  if (error) throw new Error(error.message || "No se pudieron leer los alumnos.");
+  if (error) throw new Error(error.message || "No pudimos leer los alumnos.");
   if (!data || !esValida(data as unknown as T)) throw new Error(`Respuesta inválida de ${rpc}.`);
   return data as unknown as T;
 }

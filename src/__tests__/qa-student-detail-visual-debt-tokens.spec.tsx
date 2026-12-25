@@ -1,14 +1,14 @@
 import * as fs from "fs";
 import * as path from "path";
 import { describe, it, expect } from "vitest";
+import { fuenteFicha, rutasFicha } from "./helpers/fuente-ficha";
 
 describe("GOZS-504: Deuda visual en student-detail.tsx y sus islas (texto < 12px y colores hardcodeados)", () => {
   const baseDir = path.resolve(__dirname, "../components/coach");
-  const mainFile = path.join(baseDir, "student-detail.tsx");
   const islasDir = path.join(baseDir, "student-detail/islas");
 
   const filesToCheck = [
-    mainFile,
+    ...rutasFicha(),
     ...fs
       .readdirSync(islasDir)
       .filter((file) => file.endsWith(".tsx"))
@@ -69,8 +69,8 @@ describe("GOZS-504: Deuda visual en student-detail.tsx y sus islas (texto < 12px
   });
 
   it("GIVEN student-detail.tsx THEN utiliza tokens semánticos (success-soft, warning-soft, danger-soft, neutral-soft)", () => {
-    const content = fs.readFileSync(mainFile, "utf-8");
-    expect(content).toContain("bg-success-soft");
+    const content = fuenteFicha();
+    expect(content).toContain("<CuotaBadge");
     expect(content).toContain("bg-warning-soft");
     expect(content).toContain("bg-danger-soft");
     expect(content).toContain("text-success-soft-foreground");

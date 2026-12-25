@@ -125,7 +125,7 @@ describe("[GOZS-397]: Coach Studio: Ficha de Alumno - Islas de Sesiones, Activid
 
       // Título limpio shadcn sin jerga
       expect(html).toContain("Actividad");
-      expect(html).not.toContain("Bitácora Omnicanal (Feed)");
+      expect(html).not.toMatch(/Feed|Bitácora/);
     });
 
     it("soporta repliegue a riel lateral de 56px con persistencia visual", () => {
@@ -226,7 +226,7 @@ describe("[GOZS-397]: Coach Studio: Ficha de Alumno - Islas de Sesiones, Activid
         />
       );
 
-      expect(html).toContain("Vencido");
+      expect(html).toContain("Vencida");
       expect(html).toContain("Cuota vencida");
       expect(html).toContain("$20.000");
     });
@@ -243,8 +243,8 @@ describe("[GOZS-397]: Coach Studio: Ficha de Alumno - Islas de Sesiones, Activid
 
       expect(html).toContain("Cuota &amp; Historial");
       expect(html).toContain("Contratación &amp; Renovación");
-      expect(html).toContain("Staff &amp; Chat");
-      expect(html).toContain("Nivel de Vista &amp; Anamnesis");
+      expect(html).toContain("Equipo y chat");
+      expect(html).toContain("Nivel de vista y anamnesis");
       expect(html).toContain("Detalle Cuota");
     });
   });

@@ -1273,6 +1273,8 @@ http
           pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
           debe: financiero ? conPestana.filter((a) => cuotaDe(a) === "VENCIDA").length : 0,
           nuevos: conPestana.filter(nuevo).length,
+          // 20261231241000: membresía activa sin rutina activa.
+          sin_rutina: conPestana.filter((a) => (a.estado_membresia ?? "ACTIVA") === "ACTIVA" && !planes.some((p) => p.alumno_id === a.id)).length,
           // GOZS-1672: las pestañas cuentan el total, sin el chip de cuota.
           activos: base.filter((a) => !deBaja(a)).length,
           inactivos: base.filter(inactivo).length,
@@ -1462,7 +1464,9 @@ http
                 "ingresos_presencial", "ingresos_online", "cobranza_vencida_monto", "cobranza_por_vencer_monto",
               ]) if (k in fila) fila[k] = null;
             }
-            bloqueInicio("kpis_mes", { desde: `${hoyIso.slice(0, 7)}-01`, hasta: hoyIso, fila });
+            // Como la función: el rango que manda el cliente o, si falta, del día 1 a hoy.
+            const rango = vIn.kpis_rango ?? { desde: `${hoyIso.slice(0, 7)}-01`, hasta: hoyIso };
+            bloqueInicio("kpis_mes", { desde: rango.desde, hasta: rango.hasta, fila });
           }
           // Clases del día de Buenos Aires (como `private.studio_bloque_clases_hoy`), canceladas incluidas (GOZS-1703).
           const hoyClases = getHoyArgentinaIso();
@@ -1811,7 +1815,12 @@ http
         if (!(monto > 0)) {
           return send(400, { code: "22023", message: "El monto debe ser mayor a 0" });
         }
+        const fechaPago = body?.p_fecha_pago ?? null;
+        if (fechaPago && fechaPago > getHoyArgentinaIso()) {
+          return send(400, { code: "22023", message: "La fecha de cobro no puede ser futura" });
+        }
         const ahoraIso = new Date().toISOString();
+        const confirmadoAt = fechaPago && fechaPago !== getHoyArgentinaIso() ? `${fechaPago}T15:00:00.000Z` : ahoraIso;
         const nota = typeof body?.p_nota === "string" && body.p_nota.trim() ? body.p_nota.trim() : null;
         if (!Array.isArray(fixtures.cobros)) fixtures.cobros = [];
         const cobro = fixtures.cobros.find((c) => c.id === cobroId);
@@ -1834,7 +1843,7 @@ http
           medio_pago: metodo,
           estado: "CONFIRMADO",
           nota,
-          confirmado_at: ahoraIso,
+          confirmado_at: confirmadoAt,
           created_at: ahoraIso,
           updated_at: ahoraIso,
         });

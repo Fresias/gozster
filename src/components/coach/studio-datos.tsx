@@ -19,7 +19,7 @@ export interface DatosStudio {
   userRole: string;
   userId: string | null;
   dataset: LiveSupabaseDataset;
-  /** GOZS-1445: primera página del directorio de Alumnos y sus contadores (null si no se pudo leer). */
+  /** GOZS-1445: primera página del directorio de Alumnos y sus contadores (null si no pudimos leer). */
   semillaDirectorio?: SemillaDirectorio | null;
 }
 
@@ -236,10 +236,13 @@ function CargaLocalPendiente() {
 export function ConDatosStudio({
   respaldo,
   esperarDatos = true,
+  sinMarcador = false,
   children,
 }: {
   respaldo: React.ReactNode;
   esperarDatos?: boolean;
+  /** El esqueleto ya está a la vista (lo mandó el servidor): se sigue viendo, en vez del marcador vacío. */
+  sinMarcador?: boolean;
   children: React.ReactNode;
 }) {
   const valor = React.useContext(DatosStudioContext);
@@ -259,11 +262,11 @@ export function ConDatosStudio({
       // GOZS-1567: la página va dentro de `<Activity>` (`SeccionCliente`), que se hidrata en un paso
       // aparte, cuando el proveedor ya pudo resolver la lectura local. Al hidratar se pinta lo mismo
       // que el servidor (el marcador); los datos entran en el render siguiente.
-      if (hidratando) return <CargaLocalPendiente />;
-      if (valor.datos === null) {
+      if (hidratando && !sinMarcador) return <CargaLocalPendiente />;
+      if (hidratando || valor.datos === null) {
         // GOZS-1554: con snapshot, el directorio reemplaza a este marcador antes del primer cuadro;
         // el esqueleto queda para cuando ya se sabe que no hay copia local (primera visita).
-        if (valor.lecturaLocalResuelta === false) return <CargaLocalPendiente />;
+        if (!sinMarcador && valor.lecturaLocalResuelta === false) return <CargaLocalPendiente />;
         return <ViewTransition key="esqueleto" exit="s-vt-revela" default="none">{respaldo}</ViewTransition>;
       }
       // GOZS-1596: con otra `key`, sale el esqueleto y entra la sección. Sin ella React actualizaba el mismo
@@ -272,8 +275,8 @@ export function ConDatosStudio({
     }
     if (!conLimite) return <>{children}</>;
     return (
-      <React.Suspense fallback={<ViewTransition exit="s-vt-revela" default="none">{respaldo}</ViewTransition>}>
-        <ViewTransition enter="s-vt-revela" default="none">
+      <React.Suspense fallback={<ViewTransition exit={sinMarcador ? "none" : "s-vt-revela"} default="none">{respaldo}</ViewTransition>}>
+        <ViewTransition enter={sinMarcador ? "none" : "s-vt-revela"} default="none">
           {children}
         </ViewTransition>
       </React.Suspense>

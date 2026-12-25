@@ -12,7 +12,7 @@ import {
 } from "@/lib/athlete/registro-series-mapper";
 import { crearBackoff } from "@/lib/sync-backoff";
 import { reportarErrorAppDiferido as reportarErrorApp } from "@/lib/reportar-error-app-diferido";
-import { acotarDuracionParaPersistir } from "@/lib/athlete/sesion-vigencia";
+import { acotarDuracionParaPersistir } from "@/lib/athlete/sesion-duracion";
 import {
   claveSerieLote,
   clasificarRespuestaLote,

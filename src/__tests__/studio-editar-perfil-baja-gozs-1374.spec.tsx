@@ -307,7 +307,7 @@ describe("GOZS-1374 · Baja y reactivación", () => {
 
     const html = renderToStaticMarkup(<StudentDetail {...fichaProps(deBaja)} />);
     expect(html).toContain('data-testid="aviso-baja"');
-    expect(html).toMatch(/De baja desde \d{2}\/\d{2}/);
+    expect(html).toMatch(/De baja desde \d{1,2} [a-z]{3} \d{4}/);
     expect(html).toContain('data-testid="btn-reactivar"');
     expect(html).not.toContain('data-testid="student-menu-dar-de-baja"');
 
@@ -353,7 +353,7 @@ describe("GOZS-1374 · Baja y reactivación", () => {
     }
   });
 
-  it("Directorio: pestañas «Activos N · De baja N»; el alumno de baja sale de Activos", () => {
+  it("Directorio: el alumno de baja no está en Inicio ni en su cuenta; se ve en Alumnos, pestaña «Bajas»", () => {
     const otro = alumnoBase({ id: "alumno-1374-b", nombre_completo: "Ana Activa", email: "ana@ficticio.ar" });
     const deBaja = alumnoBase({ estado_cuenta: "BAJA_ADMINISTRATIVA", estado_membresia: "BAJA", fecha_baja: "2026-12-03T12:00:00Z" });
     const dataset = {
@@ -367,11 +367,13 @@ describe("GOZS-1374 · Baja y reactivación", () => {
     const html = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} coachName="Coach" />);
     const texto = (id: string) =>
       (html.match(new RegExp(`data-testid="${id}"[^>]*>([\\s\\S]*?)</button>`))?.[1] ?? "").replace(/<[^>]+>/g, "").trim();
-    expect(texto("tab-activos")).toBe("Activos1");
-    expect(texto("tab-de-baja")).toBe("De baja1");
+    expect(texto("chip-filtro-todos")).toBe("Todos 1");
     const cuerpo = html.slice(html.indexOf('id="directorio-alumnos-body"'));
     expect(cuerpo).toContain("Ana Activa");
     expect(cuerpo).not.toContain("Juan Pérez");
+    expect(cuerpo).toContain("Mostrando 1 de 1");
+    // La salida a Alumnos está a la vista (la lista de Bajas y su cuenta: gestion-alumnos-gozs-1502.spec.tsx).
+    expect(texto("directorio-ver-todos")).toBe("Ver todos los alumnos");
   });
 });
 

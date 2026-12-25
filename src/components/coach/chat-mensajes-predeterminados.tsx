@@ -5,6 +5,8 @@ import { ChipButton } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { AlertCircle, Check, Pencil, Trash2 } from "@/components/ui/icons";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { StudioButton } from "@/components/coach/glass";
 import {
   MAX_LARGO_MENSAJE_PREDETERMINADO,
@@ -42,6 +44,9 @@ export function ChatMensajesPredeterminados({ isLive, onEnviar }: ChatMensajesPr
   const [nuevo, setNuevo] = React.useState("");
   const [isSaving, setIsSaving] = React.useState(false);
   const guardandoRef = React.useRef(false);
+  /** Mensaje por borrar. El texto queda guardado para que no se vacíe durante la animación de salida. */
+  const [porBorrar, setPorBorrar] = React.useState<MensajePredeterminado | null>(null);
+  const [borrarAbierto, setBorrarAbierto] = React.useState(false);
 
   const cargar = React.useCallback(async () => {
     if (!isLive) return;
@@ -104,19 +109,17 @@ export function ChatMensajesPredeterminados({ isLive, onEnviar }: ChatMensajesPr
       if (isLive) await borrarMensajePredeterminado(id);
       setMensajes((prev) => prev.filter((m) => m.id !== id));
       setBorradores(({ [id]: _descartado, ...resto }) => resto);
+      setBorrarAbierto(false);
     }, "No pudimos borrar el mensaje.");
   };
 
   const errorMsg = error ? (
-    <p className="s-msj s-msj--error" role="alert" data-testid="chat-predeterminados-error">
-      <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
-      {error}
-      {mensajes.length === 0 && !editando && (
-        <StudioButton type="button" variant="link" size="sm" onClick={() => void cargar()}>
-          Reintentar
-        </StudioButton>
-      )}
-    </p>
+    <ErrorSeccion
+      titulo={error}
+      detalle={null}
+      onReintentar={mensajes.length === 0 && !editando ? () => void cargar() : undefined}
+      data-testid="chat-predeterminados-error"
+    />
   ) : null;
 
   if (editando) {
@@ -172,7 +175,11 @@ export function ChatMensajesPredeterminados({ isLive, onEnviar }: ChatMensajesPr
                 )}
                 <IconButton
                   aria-label={`Borrar «${m.texto}»`}
-                  onClick={() => borrar(m.id)}
+                  onClick={() => {
+                    setError(null);
+                    setPorBorrar(m);
+                    setBorrarAbierto(true);
+                  }}
                   disabled={isSaving}
                   data-testid="chat-predeterminado-borrar"
                 >
@@ -209,7 +216,20 @@ export function ChatMensajesPredeterminados({ isLive, onEnviar }: ChatMensajesPr
             Agregar
           </StudioButton>
         </div>
-        {errorMsg}
+        {borrarAbierto ? null : errorMsg}
+        <ConfirmacionStudio
+          open={borrarAbierto}
+          onOpenChange={setBorrarAbierto}
+          title="¿Borrar este mensaje?"
+          description={`«${porBorrar?.texto ?? ""}» deja de estar en tus mensajes predeterminados.`}
+          confirmLabel="Borrar mensaje"
+          busyLabel="Borrando…"
+          destructive
+          busy={isSaving}
+          error={error}
+          onConfirm={() => porBorrar && borrar(porBorrar.id)}
+          data-testid="chat-predeterminado-confirmar-borrado"
+        />
       </div>
     );
   }

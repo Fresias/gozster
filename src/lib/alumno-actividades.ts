@@ -177,7 +177,7 @@ export function derivarLabelsActividadAlumno(params: {
   const labels: LabelActividadItem[] = [];
   if (tieneBoxeo) labels.push({ codigo: "B", titulo: "Boxeo" });
   if (tieneFuncional) labels.push({ codigo: "F", titulo: "Funcional" });
-  if (tienePlan) labels.push({ codigo: "P", titulo: "Plan / Rutina asignada" });
+  if (tienePlan) labels.push({ codigo: "P", titulo: ETIQUETAS_ACTIVIDAD.RUTINAS });
   return labels;
 }
 
@@ -200,4 +200,12 @@ export function detalleFrecuenciaActividad(
   return a.sin_dias_fijos
     ? `${base} · ${cupoMensualPorFrecuencia(a.veces_por_semana)} clases por mes, sin días fijos`
     : base;
+}
+
+const CODIGO_DE: Record<ActividadAlumno, CodigoLabelActividad> = { BOXEO: "B", FUNCIONAL: "F", RUTINAS: "P" };
+
+/** Actividades que conoce la vista del servidor y que los labels todavía no muestran. */
+export function modalidadesSinLabel(labels: LabelActividadItem[], actividades: readonly ActividadAlumno[]): string[] {
+  const vistos = new Set(labels.map((l) => l.codigo));
+  return actividades.filter((a) => !vistos.has(CODIGO_DE[a])).map((a) => ETIQUETAS_ACTIVIDAD[a]);
 }

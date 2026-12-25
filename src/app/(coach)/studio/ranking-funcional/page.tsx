@@ -3,6 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { RANKING_PAGINA, rangoClasesRanking, type VistaRanking } from "@/lib/ranking-prs";
 import type { Clase } from "@/types/database.types";
 import { ConDatosServidor } from "@/components/coach/secciones/base";
+import { tituloSeccionStudio } from "@/lib/secciones-studio";
+
+export const metadata = { title: tituloSeccionStudio("/studio/ranking-funcional") };
 
 type Params = Promise<{ claseId?: string; ejercicioId?: string }> | undefined;
 
@@ -10,7 +13,7 @@ type Params = Promise<{ claseId?: string; ejercicioId?: string }> | undefined;
 // límite de carga en la primera carga (el esqueleto va en el armazón); al navegar se conserva la página.
 export default function StudioRankingFuncionalPage({ searchParams }: { searchParams?: Params }) {
   return (
-    <ConDatosServidor>
+    <ConDatosServidor titulo="Ranking" sinMarcador>
       <RankingConDatos searchParams={searchParams} />
     </ConDatosServidor>
   );
@@ -61,13 +64,15 @@ async function RankingConDatos({ searchParams }: { searchParams?: Params }) {
   const fallo = clasesRes.error ?? vistaRes?.error ?? null;
   const vista = vistaRes && !vistaRes.error ? (vistaRes.data as unknown as VistaRanking | null) : null;
 
+  if (fallo) console.error("vista_ranking (SSR):", fallo.message);
+
   return (
     <RankingFuncionalStudio
       initialClaseId={params?.claseId}
       initialEjercicioId={params?.ejercicioId}
       clases={clases}
       vistaInicial={vista ? { claseId, ejercicioId, vista } : null}
-      initialSyncError={fallo ? `No se pudo actualizar el ranking: ${fallo.message}.` : null}
+      initialSyncError={fallo ? "No pudimos actualizar el ranking." : null}
     />
   );
 }

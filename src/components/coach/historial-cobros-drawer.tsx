@@ -2,22 +2,24 @@
 
 import * as React from "react";
 import type { CobroItem } from "@/store/use-cobros-store";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangle, Check, CreditCard, Receipt, Tag, Timer } from "@/components/ui/icons";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { Timeline, TimelineItem } from "@/components/ui/timeline";
-import { StudioKpi } from "@/components/coach/glass";
+import { StudioButton, StudioKpi } from "@/components/coach/glass";
+import { fechaCorta } from "@/lib/fechas-ar";
+import { formatearDinero } from "@/lib/formato";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
+import { estadoDeCobro } from "@/lib/estado-cuota";
 
 export interface HistorialCobrosDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   alumnoId: string | null;
   cobros: CobroItem[];
-  onAbrirComprobante: (contratacionId: string) => void;
+  onAbrirComprobante: (cobroId: string) => void;
   onRegistrarPago?: (cobro: CobroItem) => void;
 }
 
@@ -43,17 +45,6 @@ export function HistorialCobrosDrawer({
   const alumnoEmail = currentAlumno?.alumnoEmail ?? "";
   const alumnoTelefono = currentAlumno?.alumnoTelefono ?? null;
 
-  const formatearDinero = (monto: number) =>
-    `$${monto.toLocaleString("es-AR")}`;
-
-  const formatearFecha = (fechaStr: string) => {
-    if (!fechaStr) return "—";
-    const parte = fechaStr.includes("T") ? fechaStr.split("T")[0]! : fechaStr;
-    const [anio, mes, dia] = parte.split("-");
-    if (!anio || !mes || !dia) return fechaStr;
-    return `${dia}/${mes}/${anio}`;
-  };
-
   const totalCobrado = studentCobros.reduce((acc, c) => {
     if (c.estado === "PAGADO" && c.ultimoPago) {
       return acc + c.ultimoPago.monto;
@@ -76,7 +67,7 @@ export function HistorialCobrosDrawer({
           <div className="flex items-center gap-2 min-w-0">
             <CreditCard className="s-ic s-ic-24 text-muted-foreground shrink-0" />
             <SheetTitle id="historial-cobros-drawer-title" className="truncate">
-              Historial de Cobros y Pagos
+              Historial de cobros y pagos
             </SheetTitle>
           </div>
           <p className="s-t-strong text-foreground">{alumnoNombre}</p>
@@ -129,7 +120,7 @@ export function HistorialCobrosDrawer({
                 <TimelineItem
                   key={item.id}
                   title={item.servicioNombre}
-                  when={`Vence ${formatearFecha(item.fechaVencimiento)} · Día ${item.diaVencimiento}`}
+                  when={`Vence ${fechaCorta(item.fechaVencimiento)} · Día ${item.diaVencimiento}`}
                   dateTime={item.fechaVencimiento}
                   tone={esPagado ? "success" : esVencido ? "error" : "warning"}
                   toneLabel={esPagado ? "Pagado:" : esVencido ? "Vencido:" : "Pendiente:"}
@@ -158,10 +149,9 @@ export function HistorialCobrosDrawer({
                         </span>
                       </div>
 
-                      <StatusBadge
-                        size="sm"
+                      <CuotaBadge
+                        estado={estadoDeCobro(esPagado, esVencido)}
                         className="shrink-0"
-                        variant={esPagado ? "success" : esVencido ? "destructive" : "warning"}
                         icon={
                           esPagado ? (
                             <Check className="s-ic s-ic-16" />
@@ -171,9 +161,7 @@ export function HistorialCobrosDrawer({
                             <Timer className="s-ic s-ic-16" />
                           )
                         }
-                      >
-                        {esPagado ? "Pagado" : esVencido ? "Vencido" : "Pendiente"}
-                      </StatusBadge>
+                      />
                     </div>
 
                     {/* Fila 2: Fechas y Cronología */}
@@ -181,7 +169,7 @@ export function HistorialCobrosDrawer({
                       <div>
                         <dt className="s-t-sec text-muted-foreground">Vencimiento:</dt>
                         <dd className="s-t-num text-foreground">
-                          {formatearFecha(item.fechaVencimiento)}
+                          {fechaCorta(item.fechaVencimiento)}
                         </dd>
                       </div>
 
@@ -189,7 +177,7 @@ export function HistorialCobrosDrawer({
                         <div>
                           <dt className="s-t-sec text-muted-foreground">Fecha de pago:</dt>
                           <dd className="s-t-num text-foreground">
-                            {formatearFecha(item.ultimoPago.fechaPago)} ({item.ultimoPago.medioPago})
+                            {fechaCorta(item.ultimoPago.fechaPago)} ({item.ultimoPago.medioPago})
                           </dd>
                         </div>
                       ) : (
@@ -251,24 +239,26 @@ export function HistorialCobrosDrawer({
                             REC-{item.ultimoPago?.id.slice(-6).toUpperCase() || "OK"}
                           </strong>
                         </span>
-                        <Button
+                        <StudioButton
+                          plano
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => onAbrirComprobante(item.contratacionId)}
+                          onClick={() => onAbrirComprobante(item.id)}
                           data-testid="ver-recibo-historial-btn"
                         >
                           <Receipt className="s-ic s-ic-16" />
                           Ver recibo
-                        </Button>
+                        </StudioButton>
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="s-t-sec text-subtle-foreground">
-                          Sin recibo emitido (pendiente)
+                          Sin recibo emitido
                         </span>
                         {onRegistrarPago && (
-                          <Button
+                          <StudioButton
+                            plano
                             type="button"
                             variant="default"
                             size="sm"
@@ -276,7 +266,7 @@ export function HistorialCobrosDrawer({
                             data-testid="btn-cobrar-historial"
                           >
                             Cobrar cuota
-                          </Button>
+                          </StudioButton>
                         )}
                       </div>
                     )}

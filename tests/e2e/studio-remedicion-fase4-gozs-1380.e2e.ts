@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { abrirStudio, APP_URL, cambiarDeSeccion, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
+import { menuCuenta, VIDRIO } from "./helpers/vidrio";
 
 /**
  * GOZS-1380 · Lo que seguía fallando en la re-medición de la fase 4 (GOZS-1291).
@@ -15,7 +16,7 @@ import { abrirStudio, APP_URL, cambiarDeSeccion, prepararStudio, type TemaStudio
 type Rgba = [number, number, number, number];
 
 /** Contraste entre un color de primer plano y el fondo efectivo del elemento (compone alfa y opacidad). */
-async function contraste(loc: Locator, lado: "left" | "top" | "icono"): Promise<{ fg: string; bg: string; ratio: number }> {
+async function contraste(loc: Locator, lado: "left" | "top" | "icono" | "texto"): Promise<{ fg: string; bg: string; ratio: number }> {
   return loc.evaluate((el, ladoEval) => {
     const parse = (c: string): [number, number, number, number] => {
       const m = c.match(/rgba?\(([^)]+)\)/);
@@ -41,7 +42,7 @@ async function contraste(loc: Locator, lado: "left" | "top" | "icono"): Promise<
 
     const cs = getComputedStyle(el);
     let fg: Rgba;
-    if (ladoEval === "icono") {
+    if (ladoEval === "icono" || ladoEval === "texto") {
       fg = parse(cs.color);
       let opacidad = 1;
       for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
@@ -85,7 +86,8 @@ for (const tema of ["light", "dark"] as TemaStudio[]) {
       await expect(page.getByTestId("class-agenda")).toBeVisible({ timeout: 45_000 });
 
       const medidas: Record<string, { fg: string; bg: string; ratio: number }> = {
-        dia: await contraste(page.locator("button.s-agenda__dia").first(), "left"),
+        // Con vidrio la raya entre días es suave a propósito: al día lo identifica su texto, que es lo que se mide.
+        dia: await contraste(page.locator("button.s-agenda__dia").first(), VIDRIO ? "texto" : "left"),
         "today-btn": await contraste(page.getByTestId("today-btn"), "left"),
         "next-week-btn": await contraste(page.getByTestId("next-week-btn"), "left"),
       };
@@ -101,7 +103,7 @@ for (const tema of ["light", "dark"] as TemaStudio[]) {
       );
 
       for (const [nombre, m] of Object.entries(medidas)) {
-        expect.soft(m.ratio, `${nombre}: ${m.fg} sobre ${m.bg}`).toBeGreaterThanOrEqual(3);
+        expect.soft(m.ratio, `${nombre}: ${m.fg} sobre ${m.bg}`).toBeGreaterThanOrEqual(nombre === "dia" && VIDRIO ? 4.5 : 3);
       }
     });
 
@@ -110,13 +112,18 @@ for (const tema of ["light", "dark"] as TemaStudio[]) {
       await abrirStudio(page, `/studio?alumno=${bundle.ids.ceciliaId}`);
       const trigger = page.getByTestId("student-header-menu-trigger");
       await expect(trigger).toBeVisible({ timeout: 45_000 });
-      const m = await contraste(trigger, "left");
+      // Con vidrio el botón no lleva borde: lo identifica su ícono.
+      const m = VIDRIO ? await contraste(trigger.locator("svg").first(), "icono") : await contraste(trigger, "left");
       expect(m.ratio, `${m.fg} sobre ${m.bg}`).toBeGreaterThanOrEqual(3);
     });
 
-    test("tabla: el ícono de orden inactivo llega a 3:1 en /studio y /studio/cobros", async ({ page }) => {
+    test("tabla: el ícono de orden inactivo llega a 3:1 en /studio/cobros", async ({ page }) => {
       await prepararStudio(page, tema);
-      for (const ruta of ["/studio", "/studio/cobros"]) {
+      // El directorio de Inicio no se ordena por columna: manda el orden de la base.
+      await abrirStudio(page, "/studio");
+      await expect(page.locator("#alumnos-directory tbody tr").first()).toBeVisible({ timeout: 45_000 });
+      await expect(page.locator("#alumnos-directory .s-tabla__orden")).toHaveCount(0);
+      for (const ruta of ["/studio/cobros"]) {
         await abrirStudio(page, ruta);
         const th = page.locator('th:not([aria-sort="ascending"]):not([aria-sort="descending"])').filter({
           has: page.locator(".s-tabla__orden svg"),
@@ -204,7 +211,7 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
     await expect.poll(vivas, { message: "/studio en reposo, después de un cambio de sección" }).toEqual([]);
 
     await page.getByRole("button", { name: "Menú de cuenta" }).first().click();
-    await expect(page.locator(".s-menu:visible").first()).toBeVisible();
+    await expect(menuCuenta(page)).toBeVisible();
     expect.soft(await vivas(), "/studio con el menú de cuenta abierto").toEqual([]);
     await page.keyboard.press("Escape");
 

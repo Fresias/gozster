@@ -13,15 +13,10 @@ import { leerCssStudioV3 } from "./helpers/studio-v3-css";
 const DIR_UI = path.join(process.cwd(), "src/components/ui");
 const CLASE = /(?<![\w-])s-[a-z0-9]+(?:(?:__|--|-)[a-z0-9]+)*/g;
 
-/**
- * Clases `s-*` definidas en las hojas (aparecen como selector `.s-…`). Un bloque cuyo nombre solo
- * agrupa a sus partes (`s-colapsa` para `s-colapsa__btn` y `s-colapsa__panel`) cuenta como definido.
- */
+/** Clases `s-*` definidas en las hojas (aparecen como selector `.s-…`). */
 function clasesDefinidas(): Set<string> {
   const css = leerCssStudioV3();
-  const clases = (css.match(/\.s-[a-z0-9]+(?:(?:__|--|-)[a-z0-9]+)*/g) ?? []).map((c) => c.slice(1));
-  const bloques = clases.filter((c) => c.includes("__")).map((c) => c.split("__")[0]!);
-  return new Set([...clases, ...bloques]);
+  return new Set((css.match(/\.s-[a-z0-9]+(?:(?:__|--|-)[a-z0-9]+)*/g) ?? []).map((c) => c.slice(1)));
 }
 
 /** Literales de texto de un fuente TSX (comillas dobles, simples y plantillas), sin comentarios. */
@@ -38,6 +33,10 @@ const archivos = fs
 /** Fase 2 (armazón, K59): los archivos de L01 que no están en `ui/` también escriben clases `s-*`. */
 const ARMAZON = [
   "src/components/coach/studio-shell.tsx",
+  "src/components/coach/armazon/barra-inferior.tsx",
+  "src/components/coach/armazon/barra-lateral.tsx",
+  "src/components/coach/armazon/cabecera-escritorio.tsx",
+  "src/components/coach/armazon/piezas.tsx",
   "src/app/(coach)/studio/cargando.tsx",
   "src/app/(coach)/studio/error.tsx",
 ];

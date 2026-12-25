@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
+import { VIDRIO } from "./helpers/vidrio";
 
 /**
  * GOZS-1378 (F3 de GOZS-1298, fila 16) · panel de detalle de la Agenda.
@@ -115,13 +116,21 @@ async function anchoDeLayout(page: Page, ancho: number, alto: number): Promise<v
 }
 
 /** Abre la Agenda en la vista pedida y devuelve el id de la clase del panel y una clase distinta (no cancelada) para elegir. */
-async function abrirAgenda(page: Page, vista: "semana" | "dia") {
+async function abrirAgenda(page: Page, vista: "semana" | "dia", panelAlLado = true) {
   await page.clock.setFixedTime(MARTES);
   await prepararStudio(page, "light");
   await abrirStudio(page, "/studio/agenda");
   await page.getByTestId(vista === "semana" ? "view-week-btn" : "view-day-btn").click();
   // El panel al lado de la grilla (fuera de la hoja): su texto identifica la clase que muestra.
   const panel = page.getByTestId("class-detail").first();
+  if (VIDRIO) {
+    // Con vidrio la Agenda arranca sin clase elegida, a propósito: el detalle se abre al elegir una.
+    const primera = page.getByTestId("class-block-card").filter({ hasNotText: "Cancelada" }).first();
+    await expect(primera).toBeVisible({ timeout: 45_000 });
+    await expect(panel).toHaveCount(0);
+    if (panelAlLado) await primera.click();
+    else return { panel, antes: "", otra: primera };
+  }
   await expect(panel).toBeVisible({ timeout: 45_000 });
   // Con la grilla ya cargada (la barra de desplazamiento aparece recién ahí).
   const { width, height } = page.viewportSize()!;
@@ -178,7 +187,7 @@ test.describe("GOZS-1378 · panel de detalle de la Agenda", () => {
 
   test("@safari-escritorio 1024×768 en semana: el panel queda debajo de la grilla, así que elegir una clase sigue abriendo la hoja (sin `panel`)", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    const { otra } = await abrirAgenda(page, "semana");
+    const { otra } = await abrirAgenda(page, "semana", false);
     const m = await medir(page, () => otra.click(), 1500);
     await expect(page.getByTestId("class-detail-sheet")).toBeVisible();
     expect(m.tipos).toEqual([]);

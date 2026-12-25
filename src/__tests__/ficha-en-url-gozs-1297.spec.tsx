@@ -153,7 +153,7 @@ describe("GOZS-1297 · armazón y vista leen la ficha de la URL", () => {
     expect(alumnos.every((a) => a.includes('aria-current="page"'))).toBe(true);
     expect(inicio.some((a) => a.includes("aria-current"))).toBe(false);
     const cab = html.slice(html.indexOf('class="s-cab__titulo"'));
-    expect(cab).toMatch(/aria-label="Breadcrumb"[\s\S]*Alumnos[\s\S]*Valentina Quiroga/);
+    expect(cab).toMatch(/aria-label="Ruta de navegación"[\s\S]*Alumnos[\s\S]*Valentina Quiroga/);
   });
 
   it("sin ficha en la URL, marca «Inicio» y el título es Inicio", () => {
@@ -168,7 +168,7 @@ describe("GOZS-1297 · armazón y vista leen la ficha de la URL", () => {
     url.params = new URLSearchParams(`alumno=${ALUMNO_ID}`);
     const html = renderToStaticMarkup(<StudioShell><div /></StudioShell>);
     expect(enlace(html, "Alumnos").some((a) => a.includes("aria-current"))).toBe(false);
-    expect(html).not.toContain('aria-label="Breadcrumb"');
+    expect(html).not.toContain('aria-label="Ruta de navegación"');
   });
 
   it("/studio?alumno=<id> cargado directo abre la ficha de ese alumno (no la lista)", () => {

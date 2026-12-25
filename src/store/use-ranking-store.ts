@@ -11,6 +11,7 @@ import type { Perfil, PrView, RankingPR, Reserva } from "@/types/database.types"
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { crearCacheFresca } from "@/lib/frescura";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface RankingCalculadoItem {
   alumno_id: string;
@@ -58,6 +59,37 @@ const hayRed = () => typeof navigator === "undefined" || navigator.onLine !== fa
 export const RANKING_ALUMNO_FRESCURA_MS = 60_000;
 let ultimaCargaRankingAlumno: { ms: number; fecha: string } | null = null;
 
+type MarcaLocal = Pick<RankingPR, "clase_id" | "alumno_id" | "ejercicio_id" | "peso_kg" | "reps" | "fecha">;
+
+/** Suma la marca a las de la pantalla; reemplaza la que ese alumno tenía en esa clase y ejercicio. */
+function conMarca(prs: RankingPR[], m: MarcaLocal): RankingPR[] {
+  const ahora = new Date().toISOString();
+  return [
+    ...prs.filter((p) => !(p.clase_id === m.clase_id && p.alumno_id === m.alumno_id && p.ejercicio_id === m.ejercicio_id)),
+    {
+      id: `pr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      clase_id: m.clase_id,
+      alumno_id: m.alumno_id,
+      ejercicio_id: m.ejercicio_id,
+      peso_kg: m.peso_kg,
+      reps: m.reps,
+      fecha: m.fecha,
+      registrado_por: "coach-actual",
+      created_at: ahora,
+      updated_at: ahora,
+    },
+  ];
+}
+
+/** El ranking general muestra la mejor de cada alumno: una marca más baja no lo cambia. */
+function conMejorMarcaGeneral(prs: RankingPR[], m: Omit<MarcaLocal, "clase_id">): RankingPR[] {
+  const previa = prs.find(
+    (p) => p.clase_id === RANKING_GENERAL_ID && p.alumno_id === m.alumno_id && p.ejercicio_id === m.ejercicio_id,
+  );
+  if (m.peso_kg <= 0 || (previa && previa.peso_kg > m.peso_kg)) return prs;
+  return conMarca(prs, { ...m, clase_id: RANKING_GENERAL_ID });
+}
+
 /** OPT-23 (23.5): grupos (alumno, ejercicio) de la cola que se envían a la vez. */
 const MARCAS_GRUPOS_EN_PARALELO = 4;
 
@@ -77,7 +109,7 @@ async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: st
         p_peso_corporal_kg: m.peso_corporal_kg,
         p_sexo: m.sexo,
       });
-      if (error) return { ok: false, error: error.message };
+      if (error) return { ok: false, error: mensajeDeError(error, "No pudimos guardar la marca.", "coach.ranking.registrar") };
       ultimaCargaRankingAlumno = null;
       return { ok: true, inscripto: Boolean((data as { inscripto?: boolean } | null)?.inscripto) };
     }
@@ -91,11 +123,11 @@ async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: st
       p_peso_corporal_kg: m.peso_corporal_kg,
       p_sexo: m.sexo,
     });
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: mensajeDeError(error, "No pudimos guardar la marca.", "coach.ranking.registrar") };
     ultimaCargaRankingAlumno = null;
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Error de red" };
+    return { ok: false, error: mensajeDeError(e, "No pudimos guardar la marca. Revisá tu conexión.", "coach.ranking.registrar") };
   }
 }
 
@@ -105,7 +137,7 @@ export type EstadoSincronizacionRanking =
   | { tipo: "error"; mensaje: string }
   | { tipo: "al-dia"; ultimaSincronizacionAt: string | null };
 
-export const RANKING_SYNC_ERROR_MSG = "No se pudo actualizar el ranking";
+export const RANKING_SYNC_ERROR_MSG = "No pudimos actualizar el ranking.";
 
 /**
  * GOZS-1408: «clase» virtual del ranking general. Cuando la clase elegida no tiene inscriptos, el
@@ -231,6 +263,9 @@ export interface RankingState {
     ejercicioId: string;
     alumnos: Perfil[];
     reservas?: Reserva[];
+    /** Marcas y perfiles de la pantalla. Van como dato: React Compiler no ve lo que se lee del store acá adentro. */
+    prs: RankingPR[];
+    perfiles: RankingState["perfilesActualizados"];
   }) => ResultadoRanking;
   limpiarAviso: () => void;
 }
@@ -352,7 +387,7 @@ export const useRankingStore = create<RankingState>()(
         if (r.ok) return null;
         set((state) => ({ pendientesMarcas: [...state.pendientesMarcas, m] }));
         return conRed
-          ? { error: `No se pudo guardar en el servidor: ${r.error ?? "error"}. Se reintenta al reconectar.` }
+          ? { error: `${(r.error ?? "No pudimos guardar la marca").replace(/\.$/, "")}. Se reintenta al reconectar.` }
           : { aviso: "Sin conexión: la marca se sincroniza al reconectar." };
       };
       return {
@@ -419,8 +454,8 @@ export const useRankingStore = create<RankingState>()(
           }));
         };
 
-        const fallar = (mensaje: string) =>
-          set({ cargando: false, syncError: `${RANKING_SYNC_ERROR_MSG}: ${mensaje}.` });
+        const fallar = (error: unknown) =>
+          set({ cargando: false, syncError: mensajeDeError(error, RANKING_SYNC_ERROR_MSG, "coach.ranking.leer") });
 
         const marcarFresca = (v: VistaRanking | null) => {
           vistasFrescas.guardar(clave, true);
@@ -444,7 +479,7 @@ export const useRankingStore = create<RankingState>()(
                 p_limite: RANKING_PAGINA,
               });
               if (error || !esVistaRanking(data)) {
-                fallar(error?.message ?? "respuesta inválida del servidor");
+                fallar(error ?? new Error("vista_ranking devolvió una respuesta inválida"));
                 return;
               }
               // Fresca antes de aplicar: aplicar re-renderiza y la pantalla pide enseguida la vista resuelta
@@ -455,7 +490,7 @@ export const useRankingStore = create<RankingState>()(
             }
             set({ cargando: false, ultimaSincronizacionAt: new Date().toISOString(), syncError: null });
           } catch (e) {
-            fallar(e instanceof Error ? e.message : "error de red");
+            fallar(e);
           }
         };
 
@@ -660,7 +695,7 @@ export const useRankingStore = create<RankingState>()(
         };
 
         set({
-          prs: [...prsActuales, nuevoPr],
+          prs: conMejorMarcaGeneral([...prsActuales, nuevoPr], nuevoPr),
           perfilesActualizados,
           guardandoPrId: null,
           aviso: "Registro guardado con éxito.",
@@ -703,29 +738,8 @@ export const useRankingStore = create<RankingState>()(
         // La marca entra al ranking general (la mejor de cada alumno) y, si va en una clase, a esa clase.
         const aplicarLocal = () =>
           set((state) => {
-            const ahora = new Date().toISOString();
-            let prs = state.prs;
-            for (const claseId of [RANKING_GENERAL_ID, ...(datos.clase_id ? [datos.clase_id] : [])]) {
-              const previa = prs.find(
-                (p) => p.clase_id === claseId && p.alumno_id === datos.alumno_id && p.ejercicio_id === datos.ejercicio_id,
-              );
-              if (claseId === RANKING_GENERAL_ID && previa && previa.peso_kg > datos.peso_kg) continue;
-              prs = [
-                ...prs.filter((p) => p !== previa),
-                {
-                  id: `pr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-                  clase_id: claseId,
-                  alumno_id: datos.alumno_id,
-                  ejercicio_id: datos.ejercicio_id,
-                  peso_kg: datos.peso_kg,
-                  reps: datos.reps,
-                  fecha,
-                  registrado_por: "coach-actual",
-                  created_at: ahora,
-                  updated_at: ahora,
-                },
-              ];
-            }
+            let prs = conMejorMarcaGeneral(state.prs, { ...datos, fecha });
+            if (datos.clase_id) prs = conMarca(prs, { ...datos, fecha, clase_id: datos.clase_id });
             const perfil = {
               ...state.perfilesActualizados[datos.alumno_id],
               ...(datos.peso_corporal_kg !== undefined ? { peso_corporal_kg: datos.peso_corporal_kg } : {}),
@@ -745,7 +759,7 @@ export const useRankingStore = create<RankingState>()(
         set({ guardandoPrId: datos.alumno_id, error: null });
         const r = await enviarMarca(m);
         if (!r.ok) {
-          const error = `No se pudo guardar el récord: ${r.error ?? "error"}.`;
+          const error = r.error ?? "No pudimos guardar el récord.";
           set({ guardandoPrId: null, error });
           return { ok: false, error };
         }
@@ -776,7 +790,7 @@ export const useRankingStore = create<RankingState>()(
       },
 
       calcularRanking: (params) => {
-        const perfiles = get().perfilesActualizados;
+        const { perfiles, prs } = params;
         const mapaExistentes = new Set(params.alumnos.map((a) => a.id));
         const alumnosCombinados: Perfil[] = params.alumnos.map((a) => {
           const override = perfiles[a.id];
@@ -816,7 +830,7 @@ export const useRankingStore = create<RankingState>()(
         }
 
         // Asegurar que alumnos con PR registrado tengan su perfil cargado desde perfilesActualizados
-        for (const p of get().prs) {
+        for (const p of prs) {
           if (!mapaExistentes.has(p.alumno_id)) {
             const override = perfiles[p.alumno_id];
             alumnosCombinados.push({
@@ -839,7 +853,7 @@ export const useRankingStore = create<RankingState>()(
         }
 
         return calcularRankingRelativo({
-          prs: get().prs,
+          prs,
           claseId: params.claseId,
           ejercicioId: params.ejercicioId,
           alumnos: alumnosCombinados,

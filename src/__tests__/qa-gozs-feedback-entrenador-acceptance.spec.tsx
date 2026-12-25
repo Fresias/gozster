@@ -208,7 +208,7 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
 
       // Verificación de CTA amplio accesible
       expect(html).toContain('data-testid="add-another-exercise-btn"');
-      expect(html).toContain("Añadir otro ejercicio");
+      expect(html).toContain("Agregar otro ejercicio");
       // Studio v3 (K1): contorno, a todo el ancho y alto lg por variante del componente
       expect(html).toMatch(/<button[^>]*class="[^"]*s-btn--contorno[^"]*s-btn--lg[^"]*s-btn--bloque[^"]*"[^>]*data-testid="add-another-exercise-btn"/);
       assertNoDemoLiteralsInLiveMode(html);
@@ -438,10 +438,10 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       );
 
       expect(html).toContain('data-testid="coach-chat-drawer"');
-      expect(html).toContain("Inbox de Chats");
+      expect(html).toContain("Mensajes");
       expect(html).toContain("Bandeja unificada de conversaciones activas");
       expect(html).toContain('data-testid="chat-inbox-search"');
-      expect(html).toContain('placeholder="Buscar conversación..."');
+      expect(html).toContain('placeholder="Buscar conversación…"');
       // Verificación de erradicación de alertas demo de molestia y filtro
       expect(html).not.toContain("DEMO_CRITICAL_ALERTS");
       expect(html).not.toContain("Bandeja de alertas críticas");
@@ -477,7 +477,7 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
 
       const html = container.innerHTML;
       expect(html).not.toContain("Biblioteca de Ejercicios");
-      expect(html).toContain("Rutinas y Plantillas");
+      expect(html).toContain("Rutinas y plantillas");
       assertNoDemoLiteralsInLiveMode(container);
     });
 
@@ -490,7 +490,7 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       );
 
       const html = container.innerHTML;
-      expect(html).toContain("Buscar por nombre, alias o código...");
+      expect(html).toContain("Buscar por nombre, alias o código…");
       expect(html).toContain("Todos");
       // Editar y Eliminar viven en el menú «⋯» de la tarjeta: se abre y ahí están las dos.
       expect(html).toContain('data-testid="btn-acciones-ejercicio-ej-bench"');

@@ -31,7 +31,7 @@ export const CopyField = React.forwardRef<HTMLDivElement, CopyFieldProps>(
       value,
       copyLabel = "Copiar",
       copiedLabel = "Copiado",
-      errorLabel = "No se pudo copiar. Seleccioná el texto y copialo.",
+      errorLabel = "No pudimos copiar. Seleccioná el texto y copialo.",
       resetMs = 1200,
       onCopied,
       className,

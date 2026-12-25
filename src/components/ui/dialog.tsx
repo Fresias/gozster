@@ -2,11 +2,20 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "./icons";
 import { usePresencia } from "./use-presencia";
+import {
+  useEnvioVentana,
+  useNombreVentana,
+  useRetornoFoco,
+  useTituloVentana,
+  VentanaContext,
+  type FormularioVentanaProps,
+} from "./use-ventana";
 import { EnDialogoContext } from "./en-dialogo";
 
 interface DialogContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
+  busy: boolean;
   triggerRef: React.MutableRefObject<HTMLElement | null>;
 }
 
@@ -23,10 +32,16 @@ export function useDialog() {
 export function Dialog({
   open: controlledOpen,
   onOpenChange,
+  busy = false,
   children,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Guardando: ni Escape, ni el velo, ni el botón de cierre cierran la ventana, y `DialogForm` no se
+   * envía otra vez. Quien la usa la cierra cuando la acción termina.
+   */
+  busy?: boolean;
   children: React.ReactNode;
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
@@ -37,6 +52,7 @@ export function Dialog({
 
   const setOpen = React.useCallback(
     (next: boolean) => {
+      if (!next && busy) return;
       if (!isControlled) {
         setUncontrolledOpen(next);
       }
@@ -45,11 +61,11 @@ export function Dialog({
         triggerRef.current.focus();
       }
     },
-    [isControlled, onOpenChange],
+    [isControlled, onOpenChange, busy],
   );
 
   return (
-    <DialogContext.Provider value={{ open, setOpen, triggerRef }}>
+    <DialogContext.Provider value={{ open, setOpen, busy, triggerRef }}>
       {children}
     </DialogContext.Provider>
   );
@@ -157,11 +173,12 @@ export const DialogContent = React.forwardRef<
   },
   ref,
 ) => {
-  const { open: abierto, setOpen, triggerRef } = useDialog();
+  const { open: abierto, setOpen, busy } = useDialog();
   const presencia = usePresencia(abierto ? true : null, SALIDA);
   /** Abierta o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
   const open = presencia.item !== null;
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
+  const { valor: ventana, tituloId } = useNombreVentana(busy, Boolean(ariaLabelledBy || ariaLabel));
 
   const handleDialogRef = (node: HTMLDialogElement | null) => {
     dialogRef.current = node;
@@ -169,8 +186,7 @@ export const DialogContent = React.forwardRef<
     else if (ref) (ref as React.MutableRefObject<HTMLDialogElement | null>).current = node;
   };
 
-  /** Lo que tenía el foco al abrir: vuelve ahí al cerrar aunque no se haya usado `DialogTrigger`. */
-  const focoPrevioRef = React.useRef<HTMLElement | null>(null);
+  useRetornoFoco(abierto, open, dialogRef);
 
   // Sync open state with HTML5 <dialog> showModal / close
   React.useEffect(() => {
@@ -178,11 +194,6 @@ export const DialogContent = React.forwardRef<
     if (!dialogEl) return;
 
     if (open) {
-      // Fuera del `if`: en StrictMode el efecto corre dos veces y la segunda ya lo encuentra abierto.
-      const previo = document.activeElement;
-      if (!focoPrevioRef.current && previo instanceof HTMLElement && !dialogEl.contains(previo) && previo !== document.body) {
-        focoPrevioRef.current = previo;
-      }
       if (!dialogEl.open) {
         const activo = document.activeElement;
         // Un control que ya tomó el foco al montar (autoFocus) lo conserva.
@@ -223,29 +234,6 @@ export const DialogContent = React.forwardRef<
       }
     }
   }, [open]);
-
-  // Al cerrar, el foco vuelve a lo que lo tenía al abrir (si sigue en la página y nadie lo movió).
-  // Va con `open` (no `abierto`): mientras sale, el <dialog> modal sigue abierto y lo de afuera es inerte.
-  React.useEffect(() => {
-    if (open) return;
-    const previo = focoPrevioRef.current;
-    focoPrevioRef.current = null;
-    if (!previo || !previo.isConnected) return;
-    const activo = document.activeElement;
-    if (!activo || activo === document.body || dialogRef.current?.contains(activo)) previo.focus();
-  }, [open]);
-
-  // Si quien lo usa lo desmonta estando abierto (`if (!isOpen) return null`), no hay salida: el foco vuelve igual.
-  React.useEffect(
-    () => () => {
-      // No se borra: en StrictMode esta limpieza corre con el diálogo aún montado y la referencia debe sobrevivir.
-      const previo = focoPrevioRef.current;
-      if (!previo || !previo.isConnected) return;
-      const activo = document.activeElement;
-      if (!activo || activo === document.body) previo.focus();
-    },
-    [],
-  );
 
   // Handle native cancel event (Escape) and keydown
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
@@ -305,7 +293,7 @@ export const DialogContent = React.forwardRef<
       ref={handleDialogRef}
       role={role}
       aria-modal="true"
-      aria-labelledby={ariaLabelledBy}
+      aria-labelledby={ariaLabelledBy ?? (ariaLabel ? undefined : tituloId)}
       aria-describedby={ariaDescribedBy}
       aria-label={ariaLabel}
       onCancel={handleCancel}
@@ -321,7 +309,7 @@ export const DialogContent = React.forwardRef<
       <div
         className={cn(
           "relative w-full max-w-lg rounded-xl border border-border bg-background text-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] duration-200 sm:my-8",
-          layout === "free" ? "max-h-[90vh] overflow-y-auto p-6" : "max-h-[90vh] flex flex-col overflow-hidden",
+          layout === "free" ? "max-h-[90dvh] overflow-y-auto p-6" : "max-h-[90dvh] flex flex-col overflow-hidden",
           "s-dialogo",
           layout === "free" && "s-dialogo--libre",
           v3DialogSize[size],
@@ -330,13 +318,16 @@ export const DialogContent = React.forwardRef<
         )}
         {...props}
       >
-        <EnDialogoContext.Provider value>
-          <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
-        </EnDialogoContext.Provider>
+        <VentanaContext.Provider value={ventana}>
+          <EnDialogoContext.Provider value>
+            <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
+          </EnDialogoContext.Provider>
+        </VentanaContext.Provider>
         {hideClose ? null : (
           <button
             type="button"
             onClick={() => setOpen(false)}
+            disabled={busy}
             aria-label={closeLabel}
             data-testid={closeTestId}
             className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-dialogo__cerrar"
@@ -350,6 +341,27 @@ export const DialogContent = React.forwardRef<
 });
 
 DialogContent.displayName = "DialogContent";
+
+/**
+ * Formulario de la ventana: va dentro de `DialogContent` y envuelve cabecera, cuerpo y pie. Conserva la
+ * columna para que el cuerpo se desplace y el pie quede fijo; con `busy` no se envía de nuevo.
+ */
+export const DialogForm = React.forwardRef<HTMLFormElement, FormularioVentanaProps>(
+  ({ className, onSubmit, ...props }, ref) => {
+    const { ocupado, enviar } = useEnvioVentana(onSubmit);
+    return (
+      <form
+        ref={ref}
+        aria-busy={ocupado || undefined}
+        onSubmit={enviar}
+        className={cn("flex min-h-0 flex-1 flex-col s-dialogo__form", className)}
+        {...props}
+      />
+    );
+  },
+);
+
+DialogForm.displayName = "DialogForm";
 
 export function DialogHeader({
   className,
@@ -404,13 +416,17 @@ DialogFooter.displayName = "DialogFooter";
 export const DialogTitle = React.forwardRef<
   HTMLHeadingElement,
   React.HTMLAttributes<HTMLHeadingElement>
->(({ className, ...props }, ref) => (
-  <h2
-    ref={ref}
-    className={cn("text-lg font-bold leading-none tracking-tight text-foreground", "s-dialogo__titulo", className)}
-    {...props}
-  />
-));
+>(({ className, id, ...props }, ref) => {
+  const tituloId = useTituloVentana(id);
+  return (
+    <h2
+      ref={ref}
+      id={tituloId}
+      className={cn("text-lg font-bold leading-none tracking-tight text-foreground", "s-dialogo__titulo", className)}
+      {...props}
+    />
+  );
+});
 
 DialogTitle.displayName = "DialogTitle";
 

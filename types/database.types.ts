@@ -1168,6 +1168,9 @@ isOneToOne: false
               "aviso": string,"requiere_confirmacion": boolean,"reserva_id": string,"sobrecupo": boolean,"tipo_aviso": string
             }[]
                            },
+"aplicar_precios_vigentes":
+{ Args: { "p_fecha"?: string }; Returns: Json
+                           },
 "asignar_clase_fija":
 { Args: { "p_alumno_id"?: string,"p_horario_id": string }; Returns: string
                            },
@@ -1231,6 +1234,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"cancelar_precio_programado":
+{ Args: { "p_precio_id": string }; Returns: undefined
+                           },
 "cancelar_reserva":
 { Args: { "p_reserva_id": string }; Returns: {
               "alumno_id": string,
@@ -1384,6 +1390,9 @@ isOneToOne: false
                            },
 "historial_sesiones_alumno":
 { Args: { "p_antes_fecha"?: string,"p_antes_id"?: string,"p_limite"?: number }; Returns: Json
+                           },
+"impacto_precio_plan":
+{ Args: { "p_desde": string,"p_plan_id": string,"p_precio": number }; Returns: Json
                            },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -1576,7 +1585,7 @@ isOneToOne: false
 { Args: { "p_dia_id"?: string,"p_ejercicio_en_rutina_id"?: string,"p_ejercicio_id": string,"p_eva": number,"p_id": string,"p_momento"?: string,"p_notas"?: string,"p_numero_serie"?: number,"p_sesion_id": string,"p_sintomas"?: (string)[],"p_zona": string }; Returns: string
                            },
 "registrar_pago":
-{ Args: { "p_cobro_id": string,"p_metodo": string,"p_monto": number,"p_nota": string }; Returns: {
+{ Args: { "p_cobro_id": string,"p_fecha_pago"?: string,"p_metodo": string,"p_monto": number,"p_nota": string }; Returns: {
               "alumno_id": string,
 "concepto": string | null,
 "contratacion_id": string,

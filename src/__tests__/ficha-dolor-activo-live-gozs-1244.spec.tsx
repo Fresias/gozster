@@ -5,7 +5,7 @@ import { StudentDetail, type StudentDetailProps } from "@/components/coach/stude
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
 import { IslaSaludAnamnesis } from "@/components/coach/student-detail/islas/isla-salud-anamnesis";
 import { IslaMetricas1RM } from "@/components/coach/student-detail/islas/isla-metricas-1rm";
-import { dolorActivoToCriticalAlert } from "@/components/coach/critical-alerts-data";
+import { dolorActivoToCriticalAlert } from "@/components/coach/alerta-desde-dolor";
 import * as dolorModule from "@/lib/dolor";
 import { seleccionarDolorActivoAlumno, type DolorActivo } from "@/lib/dolor";
 import { useCoachStudioStore } from "@/store/use-coach-studio";

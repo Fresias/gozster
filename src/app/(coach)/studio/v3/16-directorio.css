@@ -1,0 +1,49 @@
+/* Studio v3 · 16 · Inicio y directorio de alumnos: «Para revisar hoy», «Clases de hoy» y barra de la tabla.
+   Solo tokens de 01. */
+
+/* Encabezado de tarjeta en dos renglones: título arriba, filtros abajo */
+.theme-studio[data-v3] .s-card__cab--pila { display: grid; justify-content: stretch; gap: 10px; }
+
+/* Fila de «Para revisar hoy»: persona y motivo abren la ficha; la acción va aparte */
+.theme-studio[data-v3] .s-revisar { padding: 0 16px 0 0; }
+.theme-studio[data-v3] .s-fila.s-revisar__persona { flex: 1 1 auto; width: auto; min-width: 0; min-height: 56px; padding: 8px 0 8px 16px; border-radius: 0; }
+.theme-studio[data-v3] .s-revisar__persona::after { display: none; }
+.theme-studio[data-v3] .s-revisar__accion { display: flex; justify-content: flex-end; flex: none; min-width: 92px; }
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-revisar { transition: background-color var(--s-mo-efecto-rapido); }
+  .theme-studio[data-v3] .s-revisar:hover { background: color-mix(in srgb, var(--s-fg) 4%, transparent); }
+}
+/* Sin lugar para todo en un renglón: el motivo baja debajo del nombre, alineado con el texto */
+@media (max-width: 639px) {
+  .theme-studio[data-v3] .s-fila.s-revisar__persona { flex-wrap: wrap; gap: 4px 12px; padding-block: 12px; }
+  .theme-studio[data-v3] .s-revisar__persona > .s-fila__txt { flex: 1 0 100%; max-width: 100%; }
+  .theme-studio[data-v3] .s-revisar__motivo { margin-left: 44px; }
+  .theme-studio[data-v3] .s-revisar__accion { min-width: 0; }
+}
+
+.theme-studio[data-v3] .s-clase-hoy { min-height: 46px; padding: 8px 16px; }
+.theme-studio[data-v3] .s-clase-hoy__barra { flex: none; width: 72px; }
+@media (min-width: 1024px) {
+  .theme-studio[data-v3] .s-revisar { padding-right: 20px; }
+  .theme-studio[data-v3] .s-fila.s-revisar__persona { padding-left: 20px; }
+  .theme-studio[data-v3] .s-clase-hoy { padding-inline: 20px; }
+}
+
+/* Barra del directorio: rótulo de grupo de filtros con la misma letra que los encabezados de la tabla */
+.theme-studio[data-v3] .s-filtros-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.theme-studio[data-v3] .s-filtros-grupo__rotulo {
+  font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace;
+  font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--s-fg-2);
+}
+.theme-studio[data-v3] .s-dir-barra { padding: 12px 16px; }
+.theme-studio[data-v3] .s-dir-barra__buscar { flex: 0 1 300px; min-width: 200px; }
+@media (min-width: 1024px) { .theme-studio[data-v3] .s-dir-barra { padding-inline: 20px; } }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-dir-barra__buscar { flex: 1 0 100%; order: 2; } .theme-studio[data-v3] .s-dir-barra > .s-barra__filtros { order: 3; } }
+.theme-studio[data-v3] .s-dir-filtros { gap: 12px 24px; padding-top: 0; }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-dir-filtros { flex-direction: column; align-items: flex-start; } }
+
+/* Persona dentro de la tabla: la celda ya da el aire; el dato va en peso normal */
+.theme-studio[data-v3] .s-fila.s-dir-persona { min-height: 44px; padding: 0; }
+.theme-studio[data-v3] :is(.s-dir-persona, .s-revisar__persona) .s-persona__txt > .block { font-weight: 400; }
+.theme-studio[data-v3] .s-revisar__motivo .s-ic { display: block; width: 14px; height: 14px; }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-barra:has(+ .s-dir-filtros) > .s-barra__fin { margin-left: 0; } }

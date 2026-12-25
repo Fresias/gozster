@@ -9,6 +9,9 @@
 // de Studio que no sea vidrio (v3 y v4 comparten nombres de clase con valores distintos).
 // `:where()` no suma especificidad: dentro del vidrio la cascada es la de la librería.
 //
+// Y se NEUTRALIZA: los colores fijos de la librería (foco azul, paleta neutra, rojos) pasan a los tokens
+// de Studio, que ya cambian con el tema (ver `tokenDe`).
+//
 // La hoja se guarda como un módulo de TypeScript (un texto), no como un .css: así viaja dentro del
 // trozo diferido del vidrio y sale en el HTML del servidor como <style> (igual que la hoja propia de
 // la librería). Con el vidrio apagado no se descarga; prendido, está antes de la primera pintura. Y no
@@ -56,6 +59,59 @@ export function acotarSelector(selector) {
   return `${cuerpo ? `:is(${cuerpo})` : ""}${DENTRO}${pseudo}`;
 }
 
+/** Un color fijo de la librería: una variable de su paleta o un hexadecimal. */
+const PALETA = /var\(--color-(?:black|white|(?:neutral|red|blue|sky)-\d+)\)|#[0-9a-fA-F]{3,8}\b/g;
+
+/** Tailwind repite el valor de la variable como respaldo para navegadores sin `color-mix` en oklab. */
+const LITERALES = { "#fff": "white", "#fafafa": "white", "#000": "black", "#09090b": "neutral-900" };
+
+/**
+ * El token de Studio que reemplaza a un color fijo de la librería, según qué pinta y en qué tema.
+ *
+ * La librería escribe cada color dos veces: negro o gris oscuro de día y su par `dark:` de noche. Los
+ * tokens de Studio ya cambian con el tema, así que los dos van al mismo (tinta, superficie, línea).
+ * Devuelve null si el color se queda como está.
+ */
+export function tokenDe(selector, propiedad, color) {
+  // Texto que sigue el tono de lo que hay DEBAJO del vidrio, no el tema: sus colores son fijos a propósito
+  // y se declaran en vidrio.entrada.css con los valores de Studio.
+  if (/glass-tone/.test(selector)) return null;
+  const noche = selector.includes(":where(.dark, .dark *)");
+  const nombre = (/^var\(--color-(.+)\)$/.exec(color)?.[1] ?? color).toLowerCase();
+  const c = LITERALES[nombre] ?? nombre;
+  if (c === "#3291ff") return "var(--s-fg)"; // foco
+  if (["#ce2c3c1f", "#ff5c6c29"].includes(c)) return "var(--s-error-bg)";
+  if (["#a12d39", "#ffa3ac"].includes(c) || c.startsWith("red-")) return "var(--s-error-fg)";
+  const blanco = c === "white";
+  const negro = c === "black";
+  if (propiedad === "color") {
+    if (blanco) return "var(--s-fg)";
+    if (c === "neutral-900" || negro) return "var(--s-fg)";
+    return c === "neutral-600" || c === "neutral-300" ? "var(--s-fg-2)" : "var(--s-fg-3)";
+  }
+  if (propiedad === "background-color") {
+    if (c === "neutral-700") return "var(--s-lens)";
+    if (c === "#282828" || c.startsWith("neutral-")) return "var(--s-surface)";
+    // De día el blanco es la superficie; de noche, un velo claro. El negro, al revés.
+    if (blanco) return noche ? "var(--s-fg)" : "var(--s-surface)";
+    if (negro) return noche ? "var(--s-surface)" : "var(--s-fg)";
+  }
+  // Bordes y anillos: negro de día, blanco de noche.
+  if (blanco || negro) return "var(--s-fg)";
+  return null;
+}
+
+/** Pasa los colores fijos de la librería a los tokens de Studio (`tokenDe`). La copia no se edita: se traduce su hoja. */
+export function neutralizar(raiz) {
+  raiz.walkRules((regla) => {
+    if (!regla.selector.includes(AMBITO_VIDRIO) || regla.selector === `:where(${AMBITO_VIDRIO})`) return;
+    regla.walkDecls((decl) => {
+      if (!/^(?:color|background-color|border(?:-\w+)?-color|outline-color|--tw-ring-color)$/.test(decl.prop)) return;
+      decl.value = decl.value.replace(PALETA, (color) => tokenDe(regla.selector, decl.prop, color) ?? color);
+    });
+  });
+}
+
 /** Acota el CSS que emite Tailwind v4. Las `@property`, `@keyframes` y la capa `properties` no se tocan. */
 export function acotar(css) {
   const raiz = postcss.parse(css);
@@ -73,6 +129,7 @@ export function acotar(css) {
     }
     regla.selectors = regla.selectors.map(acotarSelector);
   });
+  neutralizar(raiz);
   return raiz.toString().replace(/\r\n/g, "\n").trimEnd() + "\n";
 }
 
@@ -126,6 +183,8 @@ export function clasesDePantallas() {
     const src = fs.readFileSync(archivo, "utf8");
     for (const m of src.matchAll(/<Studio[A-Z]\w*/g)) {
       const etiqueta = src.slice(m.index, finDeEtiqueta(src, m.index + m[0].length));
+      // `plano`: ese control nunca es de vidrio, así que sus clases no van en la hoja del vidrio.
+      if (/\splano(?=[\s/]|$)/.test(etiqueta)) continue;
       for (const c of etiqueta.matchAll(/\bclassName=/g)) {
         const ini = c.index + c[0].length;
         let valor = "";

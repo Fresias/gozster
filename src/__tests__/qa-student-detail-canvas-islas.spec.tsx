@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +15,7 @@ import {
   IslaCardShell,
 } from "@/components/coach/student-detail/islas";
 import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import type { Perfil } from "@/types/database.types";
 
 describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con Islas Arrastrables y Colapsables", () => {
@@ -83,7 +85,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       const html = renderToStaticMarkup(
         <StudentDetail
           alumno={alumnoLucas}
-          activeTab="rutina_actual"
+          activeTab="registros_sesiones"
           onTabChange={vi.fn()}
           onBack={vi.fn()}
           rutinaActiva={null}
@@ -101,9 +103,9 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       // Canvas contenedor presente
       expect(html).toContain('data-testid="student-detail-modular-canvas"');
       expect(html).toContain('data-testid="btn-modo-canvas"');
-      expect(html).toContain('aria-label="Personalizar el orden de las islas"');
+      expect(html).toContain('aria-label="Personalizar el orden de los paneles"');
 
-      // Upper Timeline Ribbon presente con sus nodos cronológicos
+      // «Últimas sesiones» vive en la pestaña Registros, con sus nodos cronológicos
       expect(html).toContain('data-testid="isla-timeline-ribbon"');
       expect(html).toContain('data-testid="ribbon-node"');
       expect(html).toContain("Últimas sesiones");
@@ -125,7 +127,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       const html = renderToStaticMarkup(
         <StudentDetail
           alumno={alumnoLucas}
-          activeTab="rutina_actual"
+          activeTab="registros_sesiones"
           onTabChange={vi.fn()}
           onBack={vi.fn()}
           rutinaActiva={null}
@@ -168,13 +170,14 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
           isCollapsed={false}
           onToggleCollapse={vi.fn()}
           isRailCollapsed={false}
+          isCanvasMode
           onToggleRail={vi.fn()}
           items={[{ id: "e1", tipo: "sesion", titulo: "Sesión registrada", detalle: "Sentadilla 120 kg × 3", fechaGrupo: "HOY", horaOFecha: "Hoy 10:30" }]}
         />
       );
       expect(htmlExpanded).toContain('data-testid="isla-activity-feed"');
       expect(htmlExpanded).toContain('data-testid="toggle-collapse-feed"');
-      expect(htmlExpanded).toContain("Colapsar Feed");
+      expect(htmlExpanded).toContain("Colapsar");
       expect(htmlExpanded).toContain('data-testid="activity-feed-date-group"');
 
       // Estado colapsado a riel
@@ -286,15 +289,12 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
 
   describe("Criterio 7: Persistencia Local y Reordenamiento Drag & Drop", () => {
     it("student-detail.tsx implementa persistencia en localStorage bajo gozster_canvas_layout_${coachId}", () => {
-      const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/student-detail.tsx"),
-        "utf-8"
-      );
+      const source = fuenteFicha();
 
       expect(source).toContain("gozster_canvas_layout_");
       expect(source).toContain("localStorage.setItem");
       expect(source).toContain("localStorage.getItem");
-      expect(source).toContain("islandOrder");
+      expect(source).toContain("layoutColumns");
       expect(source).toContain("collapsedIslands");
       expect(source).toContain("handleDrop");
       expect(source).toContain("data-testid=\"student-detail-modular-canvas\"");
@@ -381,7 +381,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       const html = renderToStaticMarkup(
         <StudentDetail
           alumno={alumnoLucas}
-          activeTab="rutina_actual"
+          activeTab="registros_sesiones"
           onTabChange={vi.fn()}
           onBack={vi.fn()}
           rutinaActiva={null}
@@ -398,18 +398,15 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       );
 
       expect(html).toContain('data-testid="btn-configurar-islas"');
-      expect(html).toContain("Configurar islas");
+      expect(html).toContain("Personalizar paneles");
       expect(html).toContain('data-testid="collapse-btn-timeline"');
-      expect(html).toContain('aria-label="Colapsar isla Últimas sesiones"');
+      expect(html).toContain('aria-label="Colapsar panel Últimas sesiones"');
     });
   });
 
   describe("Criterio 12: Sidebar Colapsable a la Izquierda sin Desbordamiento ni Superposición", () => {
     it("studio-shell.tsx oculta etiquetas de texto y aplica overflow-x-hidden cuando isSidebarCollapsed es true", () => {
-      const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/studio-shell.tsx"),
-        "utf-8"
-      );
+      const source = fuentePantalla("studio-shell.tsx");
 
       // Verificación de overflow-x-hidden en el aside
       expect(source).toContain("overflow-x-hidden");
@@ -417,24 +414,16 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(source).toContain("data-testid=\"sidebar-toggle-btn\"");
 
       // Verificación de que los textos están condicionados a !isSidebarCollapsed
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Métricas</span>}');
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Alumnos</span>}');
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Rutinas</span>}');
-      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">Agenda</span>}');
+      expect(source).toContain('{!isSidebarCollapsed && <span className="hidden lg:inline">{s.rotulo}</span>}');
       expect(source).toContain('isSidebarCollapsed ? "justify-center px-0"');
     });
   });
 
   describe("Criterio 13: Canvas por Filas con Ancho 100% por Defecto, Split 50/50 y Resize Horizontal", () => {
-    it("student-detail.tsx implementa canvasRows con soporte de filas independientes y resize adaptable", () => {
-      const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/student-detail.tsx"),
-        "utf-8"
-      );
+    it("la ficha implementa dos columnas con paneles que cambian de columna y de ancho", () => {
+      const source = fuenteFicha();
 
-      // Verificación del modelo de filas CanvasRow
-      expect(source).toContain("DEFAULT_CANVAS_ROWS");
-      expect(source).toContain("canvasRows");
+      expect(source).toContain("DEFAULT_LAYOUT_COLUMNS_V2");
       expect(source).toContain("resizeIslandWidth");
       expect(source).toContain("separateIslandToOwnRow");
       expect(source).toContain("moveIslandLeft");
@@ -474,7 +463,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(html).toContain('data-testid="resize-dec-test-shared"');
       expect(html).toContain('data-testid="resize-inc-test-shared"');
       expect(html).toContain('data-testid="separate-row-test-shared"');
-      expect(html).toContain("60%");
+      expect(html).toContain("60 %");
 
       // Asa grip-vertical en Personalizar sin flechas visibles
       expect(html).toContain('data-testid="drag-handle-test-shared"');

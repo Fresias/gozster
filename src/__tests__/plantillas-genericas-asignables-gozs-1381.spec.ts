@@ -196,7 +196,7 @@ describe("GOZS-1381 · modal: no ofrece plantillas que no se pueden asignar", ()
     expect(html).not.toContain('data-testid="opcion-plantilla-');
     expect(html).not.toContain('data-testid="preview-rutina-generica"');
     expect(html).toContain('data-testid="plantillas-genericas-vacio"');
-    expect(html).toContain("Mis Plantillas");
+    expect(html).toContain("Mis plantillas");
     expect(continuarDeshabilitado(html)).toBe(true);
   });
 

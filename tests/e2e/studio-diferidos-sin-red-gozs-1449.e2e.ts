@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
+import { aviso } from "./helpers/vidrio";
 
 /**
  * GOZS-1449 (T-25) · Un módulo diferido cuyo chunk no baja (sin red) deja un estado claro y se recupera
@@ -58,17 +59,18 @@ test.describe("GOZS-1449 · módulos diferidos sin red", () => {
     const barra = page.getByTestId("studio-mobile-bottom-nav");
     await barra.getByRole("button", { name: "Más" }).click();
 
-    await expect(page.getByTestId("studio-mas-error")).toContainText("Sin conexión");
+    const sinConexion = aviso(page, "studio-mas-error", "no pudimos abrir el menú");
+    await expect(sinConexion).toContainText("Sin conexión");
     expect(estado.cortados).toBeGreaterThan(0);
     // El armazón y la sección siguen: el error no reemplazó Studio.
     await expect(barra).toBeVisible();
     await expect(page.locator("main.s-pagina")).toBeVisible();
 
     estado.sinRed = false;
-    await page.getByTestId("studio-mas-reintentar").click();
+    await sinConexion.getByRole("button", { name: "Reintentar" }).click();
 
     const hoja = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Menú de Coach Studio" }) });
     await expect(hoja).toBeVisible();
-    await expect(page.getByTestId("studio-mas-error")).toHaveCount(0);
+    await expect(sinConexion).toHaveCount(0);
   });
 });

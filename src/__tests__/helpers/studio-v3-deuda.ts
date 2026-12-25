@@ -41,6 +41,29 @@ export const METRICAS = {
   sombraFueraDeEscala: /\bshadow-(?:sm|md|lg|xl|2xl|inner|\[)/g,
 } as const satisfies Record<string, RegExp>;
 
+/**
+ * F · radio fuera de la escala de Studio (docs/DESIGN_SYSTEM.md, «Radios de Studio»): `rounded`, `-sm`, `-lg`,
+ * `-2xl`, `-3xl` y los arbitrarios. Va aparte de METRICAS porque los lotes ya listos todavía los usan: tiene
+ * su propia base y sus propios lotes en cero hasta que el barrido de pantallas la termine.
+ */
+export const RADIO_FUERA_DE_ESCALA =
+  /(?<![\w-])rounded(?:-(?:[trblse]|tl|tr|bl|br|ss|se|es|ee))?(?:-(?:sm|lg|2xl|3xl)|-\[[^\]]+\])?(?![\w-])/g;
+export const RUTA_BASE_RADIOS = "src/__tests__/fixtures/studio-v3-radios-base.json";
+/** Lotes que ya respetan la escala de radios: en 0. */
+export const LOTES_RADIOS_LISTOS: ReadonlySet<string> = new Set<string>(["L11"]);
+
+/** Radios fuera de escala por archivo de Studio, sin `ui/` (sus utilidades también visten a athlete). */
+export function medirRadios(root = process.cwd()): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of archivosStudio(root)) {
+    if (a.startsWith("src/components/ui/")) continue;
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    const n = src.match(RADIO_FUERA_DE_ESCALA)?.length ?? 0;
+    if (n > 0) out[a] = n;
+  }
+  return out;
+}
+
 export type Metrica = keyof typeof METRICAS;
 export const NOMBRES_METRICAS = Object.keys(METRICAS) as Metrica[];
 
@@ -57,7 +80,10 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L01 · armazón y componentes compartidos (fases 1 y 2)
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
+  "src/components/coach/armazon/*": "L01",
   "src/components/coach/studio-shell-mas.tsx": "L01",
+  // Buscador de alumnos del celular (hoja inferior del armazón).
+  "src/components/coach/studio-shell-buscar.tsx": "L01",
   // GOZS-1530: ficha «También entrena», se abre desde el menú de cuenta del armazón.
   "src/components/coach/tambien-entrena-dialog.tsx": "L01",
   // GOZS-1699: ícono de novedades del encabezado del armazón.
@@ -68,23 +94,32 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/studio-local-first-provider.tsx": "L01",
   "src/components/coach/studio-sw-shell.tsx": "L01",
   "src/components/coach/studio-datos.tsx": "L01",
-  "src/components/coach/studio-secciones.tsx": "L01",
   "src/components/coach/secciones/*": "L01",
+  // Etapa 2 de consolidación: error de sección y final de lista, compartidos.
+  "src/components/coach/error-seccion.tsx": "L01",
+  "src/components/coach/cargar-mas.tsx": "L01",
   "src/app/(coach)/studio/error.tsx": "L01",
+  // Etapa 3: estado de cuota y fila de persona, compartidos por todas las pantallas.
+  "src/components/coach/cuota-badge.tsx": "L01",
+  "src/components/coach/persona-fila.tsx": "L01",
   // L02 · Inicio y directorio
   "src/app/(coach)/studio/page.tsx": "L02",
   // GOZS-1502: Gestión de alumnos (botón «Alumnos»), mismo lote que el directorio.
   "src/app/(coach)/studio/alumnos/page.tsx": "L02",
   "src/components/coach/gestion-alumnos.tsx": "L02",
+  "src/components/coach/directorio/*": "L02",
   "src/components/coach/coach-studio-view.tsx": "L02",
+  "src/components/coach/inicio/*": "L02",
   "src/components/coach/business-kpi-strip.tsx": "L02",
   // GOZS-1412: *** de los montos sin permiso financiero (Inicio, Cobros, Ingresos y ficha).
   "src/components/coach/monto-oculto.tsx": "L02",
   "src/components/coach/para-revisar-hoy.tsx": "L02",
   "src/components/coach/clases-hoy-atajos-chat.tsx": "L02",
   "src/components/coach/adherencia-card.tsx": "L02",
-  "src/components/coach/student-card.tsx": "L02",
-  "src/components/coach/critical-alerts-inbox.tsx": "L02",
+  // Etapa 4: confirmaciones y descarte comunes a todas las ventanas de Studio.
+  "src/components/coach/confirmaciones.tsx": "L01",
+  // Etapa 4: el canal único de avisos pasajeros.
+  "src/components/coach/avisos-studio.tsx": "L01",
   "src/components/coach/retention-kpi-cards.tsx": "L02",
   // L03 · ficha (cuerpo)
   "src/components/coach/student-detail.tsx": "L03",
@@ -98,7 +133,10 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/cobros/page.tsx": "L05",
   "src/app/(coach)/studio/ingresos/page.tsx": "L05",
   "src/components/coach/cobros-panel.tsx": "L05",
+  "src/components/coach/cobros/*": "L05",
   "src/components/coach/historial-cobros-drawer.tsx": "L05",
+  // Etapa 4: «Registrar pago», la misma hoja en Cobros y en la ficha.
+  "src/components/coach/registrar-pago-hoja.tsx": "L05",
   "src/components/coach/modal-asignar-plan.tsx": "L05",
   // GOZS-1586: «Agregar actividad» de la ficha (una suscripción por actividad), junto a Asignar plan.
   "src/components/coach/agregar-actividad-modal.tsx": "L05",
@@ -106,13 +144,17 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L06 · Agenda
   "src/app/(coach)/studio/agenda/page.tsx": "L06",
   "src/components/coach/class-agenda.tsx": "L06",
+  // Etapa 6: piezas de la Agenda (vistas, detalle de clase y diálogos).
+  "src/components/coach/agenda/*": "L06",
   "src/components/coach/clases-fijas-panel.tsx": "L06",
   "src/components/coach/sparring-alumno-panel.tsx": "L06",
   "src/components/coach/activity-labels.tsx": "L06",
   // L07 · Rutinas y ejercicios
   "src/app/(coach)/studio/rutinas/page.tsx": "L07",
   "src/components/coach/rutinas-library.tsx": "L07",
+  "src/components/coach/biblioteca-rutinas/*": "L07",
   "src/components/coach/ejercicios-library-tab.tsx": "L07",
+  "src/components/coach/biblioteca-ejercicios/*": "L07",
   "src/app/(coach)/studio/ejercicios/page.tsx": "L07",
   "src/components/coach/filtros-principales-ejercicios.tsx": "L07",
   "src/components/coach/assign-routine-preview-modal.tsx": "L07",
@@ -121,8 +163,26 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/routine-builder/catalogo-ejercicios-lista.tsx": "L07",
   "src/components/coach/routine-builder/sustituir-ejercicio-modal.tsx": "L07",
   // L08 · Constructor
+  // Confirmación de borrar día, compartida por la vista diaria y el tablero.
+  "src/components/coach/routine-builder/confirmar-borrar-dia.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
+  // Etapa 6: piezas en que se partieron la vista clásica y el tablero.
+  "src/components/coach/routine-builder/chip-ejercicio-propio.tsx": "L08",
+  "src/components/coach/routine-builder/constructor-comunes.tsx": "L08",
+  "src/components/coach/routine-builder/cabecera-constructor.tsx": "L08",
+  "src/components/coach/routine-builder/vista-diaria.tsx": "L08",
+  "src/components/coach/routine-builder/tarjeta-ejercicio.tsx": "L08",
+  "src/components/coach/routine-builder/detalles-rutina.tsx": "L08",
+  "src/components/coach/routine-builder/pie-constructor.tsx": "L08",
+  "src/components/coach/routine-builder/ventanas-constructor.tsx": "L08",
+  "src/components/coach/routine-builder/catalogo-dialog.tsx": "L08",
+  "src/components/coach/routine-builder/copiar-dia-dialog.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-cabecera.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-dias.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-ejercicios.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-tarjeta-ejercicio.tsx": "L08",
+  "src/components/coach/routine-builder/tablero-biblioteca.tsx": "L08",
   // L09 · Ranking, métricas, ingresos, documentación, auditoría
   "src/app/(coach)/studio/ranking-funcional/page.tsx": "L09",
   "src/app/(coach)/studio/dashboard/page.tsx": "L09",
@@ -130,17 +190,20 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/documentacion/page.tsx": "L09",
   "src/app/(coach)/studio/auditoria/page.tsx": "L09",
   "src/components/coach/ranking-funcional.tsx": "L09",
+  "src/components/coach/ranking/*": "L09",
   // GOZS-1588: Ranking en el celular, mismo lote que la web.
   "src/components/coach/ranking-movil.tsx": "L09",
   "src/components/coach/coach-dashboard-view.tsx": "L09",
   "src/components/coach/progressive-overload-feed.tsx": "L09",
-  "src/components/coach/studio-sankey-view.tsx": "L09",
-  "src/components/coach/studio-sankey-modal.tsx": "L09",
+  // Etapa 2: Ingresos es una vista de Cobros.
+  "src/components/coach/ingresos-panel.tsx": "L09",
+  "src/components/coach/cobros-vistas.tsx": "L09",
   "src/components/coach/documentacion/documentacion-view.tsx": "L09",
   "src/components/coach/auditoria-cambios-panel.tsx": "L09",
   "src/components/coach/auditoria-historial.tsx": "L09",
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
+  "src/components/coach/alta-alumno/*": "L10",
   // GOZS-1586: tarjetas de actividad del alta, compartidas con «Agregar actividad».
   "src/components/coach/actividades-frecuencia-selector.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
@@ -150,7 +213,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // «Vista del alumno» (K57) queda fuera de fase (L10 §9): sigue con su deuda hasta que se decida.
   "src/components/coach/athlete-preview-modal.tsx": "L10-VISTA-ALUMNO",
   // L11 · vidrio (Liquid Glass): los envoltorios de Studio. La librería (src/components/liquid-glass) queda
-  // fuera de estas raíces: es una copia sin cambios y no se edita.
+  // fuera de estas raíces: es una copia podada, sin cambios en lo que quedó, y no se edita.
   "src/components/coach/glass/*": "L11",
   "src/components/coach/glass/vidrio/*": "L11",
 };
@@ -187,10 +250,13 @@ export function archivosStudio(root = process.cwd()): string[] {
   return out.sort();
 }
 
-/** Quita comentarios de bloque, de JSX y de línea para no contar ejemplos ni notas. */
+/**
+ * Quita comentarios de bloque, de JSX y de línea para no contar ejemplos ni notas. El de JSX termina en su propio
+ * cierre: si no, `{ /** nota` de una interfaz se comía todo el código hasta el próximo comentario de JSX.
+ */
 export function sinComentarios(src: string): string {
   return src
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\{\s*\/\*(?:(?!\*\/)[\s\S])*\*\/\s*\}/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[\s;{}(),])\/\/[^\n]*/g, "$1");
 }
@@ -233,6 +299,192 @@ export function totales(base: BaseDeuda, filtro: (archivo: string) => boolean = 
   for (const [a, c] of Object.entries(base)) {
     if (!filtro(a)) continue;
     for (const m of NOMBRES_METRICAS) if (c[m]) out[m] = (out[m] ?? 0) + c[m]!;
+  }
+  return out;
+}
+
+/**
+ * Etapa 3 de consolidación · vocabulario y formato únicos (docs/GLOSSARY.md §6). Van aparte de METRICAS porque
+ * nacen en cero: no llevan base y cualquier aparición hace fallar la prueba.
+ */
+export const REGLAS_DE_TEXTO = {
+  /** Cifras y fechas salen de `@/lib/formato` y `@/lib/fechas-ar`. */
+  formatoLocal: /\bIntl\.|\.toLocale(?:Date|Time)?String\(/g,
+  /** «…» es un solo carácter. Los `...` del código (propagación) no van detrás de una letra. */
+  tresPuntos: /(?<=[\p{L}\d)])\.\.\.(?=["'`<\s]|$)/gmu,
+  /** Voseo: ni tuteo ni «aquí» ni «añadir». */
+  tuteo:
+    /(?<![\p{L}_$.-])(?:[Hh]az|Selecciona|[Ii]ntenta|Pasa el|Crea un[ao]?|Elige|Ingresa|Escribe|Revisa|Presiona|Recarga|Evalúa|Describe|Agrega|[Aa]ñad\p{L}+|[Pp]uedes|[Tt]ienes|[Dd]ebes|[Nn]ecesitas|[Qq]uieres|contigo|[Aa]quí)(?![\p{L}_$(])/gu,
+  /** La persona es «Alumno». Los ids en minúscula (`"atleta"`) no son texto. */
+  atleta: /(?<![\p{L}_$])Atletas?(?![\p{L}_$])|(?<=[\s>])atletas?(?=[\s.,;<])/gu,
+  /** Los errores se escriben «No pudimos…». */
+  noSePudo: /\b[Nn]o se pud(?:o|ieron)\b/g,
+  /** «80,4 %» lleva espacio: sale de `formatearPorcentaje`. Las medidas de CSS y los `stop` del SVG no cuentan. */
+  porcentajePegado: /(?<=>|> )\d+% |>\{[^{}\n]*\}%(?=<|\s)|^\s*\{[^{}\n]*\}%\s*$/gmu,
+  /** El estado de la cuota se escribe con `CUOTA` (`@/lib/estado-cuota`). */
+  cuotaConOtroNombre: /["'`>](?:Vencido|Vencidos|Debe|Pagado|Pagados|Liquidado)["'`<]/g,
+} as const satisfies Record<string, RegExp>;
+
+function caminarTs(dir: string, out: string[]): void {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = path.posix.join(dir, e.name);
+    if (e.isDirectory()) caminarTs(rel, out);
+    else if (/(?<!\.d)\.ts$/.test(e.name) && !/\.(spec|test)\.ts$/.test(e.name)) out.push(rel);
+  }
+}
+
+/**
+ * Stores que no son de Studio: los del alumno (`/athlete`) escriben con su propio vocabulario. El resto de
+ * `src/store/` sí llega a las pantallas del coach (avisos, nombres de respaldo del chat) y entra al contrato.
+ */
+const STORE_DE_ATHLETE = /^src\/store\/(?:athlete\/|use-athlete-)/;
+
+/** Lo que un store compartido con `/athlete` escribe para el alumno: se permite solo esa regla, con su motivo. */
+export const TEXTO_DE_STORE_PERMITIDO: Readonly<Record<string, string>> = {
+  "src/store/use-chat-store.ts · formatoLocal": "`formatHora` da la hora de los mensajes también en el chat de /athlete",
+  "src/store/use-ranking-store.ts · noSePudo": "RANKING_ALUMNO_ERROR_MSG se muestra solo en el ranking de /athlete",
+};
+
+/** Apariciones de cada regla de texto («archivo · regla · lo que encontró») en todo Studio, `.ts` y stores incluidos. */
+export function medirTexto(root = process.cwd()): string[] {
+  const ts: string[] = [];
+  const previo = process.cwd();
+  process.chdir(root);
+  try {
+    caminarTs("src/components/coach", ts);
+    const stores: string[] = [];
+    caminarTs("src/store", stores);
+    ts.push(...stores.filter((a) => !STORE_DE_ATHLETE.test(a)));
+  } finally {
+    process.chdir(previo);
+  }
+  const out: string[] = [];
+  for (const a of [...archivosStudio(root), ...ts].sort()) {
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    for (const [regla, re] of Object.entries(REGLAS_DE_TEXTO)) {
+      if (`${a} · ${regla}` in TEXTO_DE_STORE_PERMITIDO) continue;
+      for (const m of src.match(re) ?? []) out.push(`${a} · ${regla} · ${m}`);
+    }
+  }
+  return out;
+}
+
+/** Clases `s-t-*` usadas en Studio que ninguna hoja de estilos define: no pintan nada. */
+export function clasesDeTextoInexistentes(css: string, root = process.cwd()): string[] {
+  const definidas = new Set([...css.matchAll(/\.(s-t-[a-z0-9-]+)/g)].map((m) => m[1]!));
+  const out: string[] = [];
+  for (const a of archivosStudio(root)) {
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    for (const c of new Set(src.match(/(?<![\w-])s-t-[a-z0-9-]+/g) ?? [])) if (!definidas.has(c)) out.push(`${a} · ${c}`);
+  }
+  return out;
+}
+
+/**
+ * Etapa 7 · ninguna clase `s-*` sin regla ni regla sin uso. Cuenta como uso cualquier literal de `src/` (la galería
+ * incluida, las pruebas no) y las clases que una hoja pone con `view-transition-class`. Un selector (`.s-…` en un
+ * `querySelector` o en la hoja del vidrio) no es un uso.
+ */
+export const CLASE_SIN_REGLA_PERMITIDA: Readonly<Record<string, string>> = {
+  "s-vt-agenda-panel": "es el `name` de una `ViewTransition` (class-agenda.tsx), no una clase",
+};
+
+/** Prefijos que se completan con `${…}`: no se pueden comprobar, así que cada uno lleva su motivo. */
+export const CLASE_ARMADA_PERMITIDA: Readonly<Record<string, string>> = {
+  "s-vt-ficha-": "arma el `view-transition-name` de cada bloque de la ficha (student-detail.tsx), no una clase",
+};
+
+export interface UsoDeClases {
+  /** Clase usada en el código que ninguna hoja define, con los archivos que la usan. */
+  sinRegla: Record<string, string[]>;
+  /** Clase definida en las hojas de `v3/` que nadie usa. */
+  sinUso: string[];
+  /** Prefijos completados con una plantilla (`s-btn--${x}`) que no son una clase entera. */
+  armadas: Record<string, string[]>;
+}
+
+/**
+ * Cruza las clases `s-*` de un juego de hojas con las que escribe un juego de fuentes (`archivo → texto`).
+ * Una fracción pegada (`s-bloque.5`, resto de un `py-2.5`) es parte del nombre: el navegador busca esa clase y no existe.
+ */
+export function cruzarClases(css: string, fuentes: ReadonlyMap<string, string>): UsoDeClases {
+  const hojas = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const definidas = new Set([...hojas.matchAll(/\.(s-[\w-]+)/g)].map((m) => m[1]!));
+  const usadas = new Set([...hojas.matchAll(/view-transition-class:([^;}]+)/g)].flatMap((m) => m[1]!.match(/s-[\w-]+/g) ?? []));
+  const sinRegla: Record<string, string[]> = {};
+  const armadas: Record<string, string[]> = {};
+  for (const [archivo, src] of fuentes) {
+    for (const [, clase, plantilla] of sinComentarios(src).matchAll(/(?<![\w.-])(s-[a-z0-9][\w-]*(?:\.\d+)?)(\$\{)?/g)) {
+      usadas.add(clase!);
+      if (definidas.has(clase!)) continue;
+      const donde = ((plantilla ? armadas : sinRegla)[clase!] ??= []);
+      if (!donde.includes(archivo)) donde.push(archivo);
+    }
+  }
+  return { sinRegla, sinUso: [...definidas].filter((c) => !usadas.has(c)).sort(), armadas };
+}
+
+/** Fuentes de `src/` que pueden escribir una clase: todo `.ts` y `.tsx` menos las pruebas. */
+export function fuentesConClases(root = process.cwd()): Map<string, string> {
+  const out = new Map<string, string>();
+  const entrar = (dir: string): void => {
+    for (const e of fs.readdirSync(path.resolve(root, dir), { withFileTypes: true })) {
+      const rel = path.posix.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== "__tests__" && e.name !== "test-utils") entrar(rel);
+      } else if (/\.tsx?$/.test(e.name) && !/\.(?:spec|test|d)\.tsx?$/.test(e.name)) {
+        out.set(rel, fs.readFileSync(path.resolve(root, rel), "utf8"));
+      }
+    }
+  };
+  entrar("src");
+  return out;
+}
+
+/**
+ * Etapa 5b · los controles de Studio salen de `@/components/coach/glass`, que resuelve los dos modos del vidrio:
+ * ninguna pantalla importa directo el botón, las pestañas ni el menú de `ui/`. Lo que se repite por fila o
+ * tarjeta usa el mismo envoltorio con `plano`.
+ */
+export const CONTROL_DIRECTO =
+  /(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\(\s*)["'](?:@\/components|(?:\.\.?\/)+(?:components\/)?)\/?ui\/(button|tabs|dropdown-menu)["']/g;
+
+/** Dónde se permite, con el motivo. La lista solo puede achicarse: un permiso que ya no se usa hace fallar la prueba. */
+export const CONTROL_DIRECTO_PERMITIDO: Readonly<Record<string, readonly string[]>> = {
+  // Fijo: el menú de cuenta de la barra lateral de siempre, que solo existe con el vidrio apagado (el riel trae el suyo).
+  "src/components/coach/armazon/barra-lateral.tsx": ["dropdown-menu"],
+};
+
+/** Capa escrita con número en una pantalla: `z-20`, `z-[5]`, `zIndex: 3`. La que lee un token no cuenta. */
+export const CAPA_LITERAL = /(?<![\w-])-?z-(?:\[-?\d+\]|\d+)(?![\w-])|\bzIndex:\s*["']?-?\d+/g;
+
+/** Las que quedan, por archivo: apilan piezas dentro de la Agenda y del constructor. Solo puede bajar. */
+export const CAPA_LITERAL_PERMITIDA: Readonly<Record<string, number>> = {
+  "src/components/coach/agenda/bloque-clase.tsx": 2,
+  "src/components/coach/agenda/linea-ahora.tsx": 1,
+  "src/components/coach/routine-builder/tablero-biblioteca.tsx": 1,
+  "src/components/coach/routine-builder/vista-diaria.tsx": 1,
+};
+
+/** Cuántas capas con número tiene cada archivo de las pantallas. */
+export function medirCapasLiterales(root = process.cwd()): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of archivosStudio(root)) {
+    if (!a.startsWith("src/components/coach/")) continue;
+    const n = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8")).match(CAPA_LITERAL)?.length ?? 0;
+    if (n > 0) out[a] = n;
+  }
+  return out;
+}
+
+/** Controles de `ui/` importados directo por cada archivo de las pantallas, sin la carpeta de los envoltorios. */
+export function medirControlDirecto(root = process.cwd()): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const a of archivosStudio(root)) {
+    if (!a.startsWith("src/components/coach/") || a.startsWith("src/components/coach/glass/")) continue;
+    const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));
+    const usa = [...new Set([...src.matchAll(CONTROL_DIRECTO)].map((m) => m[1]!))].sort();
+    if (usa.length > 0) out[a] = usa;
   }
   return out;
 }

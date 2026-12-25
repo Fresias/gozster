@@ -2,11 +2,24 @@ import * as React from "react";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible } from "@/components/ui/collapsible";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CreditCard, ClipboardList, MessageSquare, Settings } from "@/components/ui/icons";
-import { StudioButton } from "@/components/coach/glass";
+import { CreditCard, ClipboardList, MessageSquare, Plus, Settings } from "@/components/ui/icons";
+import { StudioButton, type StudioTabsSeccionOption } from "@/components/coach/glass";
+import { StudioTabsRaiz, StudioTabsSeccion } from "@/components/coach/glass/studio-tabs-seccion";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { MontoOculto } from "@/components/coach/monto-oculto";
+import { formatearDinero } from "@/lib/formato";
+import { CUOTA, type EstadoCuota } from "@/lib/estado-cuota";
+import { CuotaBadge } from "@/components/coach/cuota-badge";
+
+type PestanaGestion = "pagos" | "contratacion" | "atencion" | "config";
+
+/** Pestañas de «Más gestión». Las de `finanzas` no existen para quien no ve montos. */
+const PESTANAS_GESTION: readonly (StudioTabsSeccionOption<PestanaGestion> & { finanzas?: boolean })[] = [
+  { value: "pagos", finanzas: true, label: <><CreditCard className="s-ic s-ic-16" aria-hidden="true" /> Cuota &amp; Historial</> },
+  { value: "contratacion", finanzas: true, label: <><ClipboardList className="s-ic s-ic-16" aria-hidden="true" /> Contratación &amp; Renovación</> },
+  { value: "atencion", label: <><MessageSquare className="s-ic s-ic-16" aria-hidden="true" /> Equipo y chat</> },
+  { value: "config", label: <><Settings className="s-ic s-ic-16" aria-hidden="true" /> Nivel de vista y anamnesis</> },
+];
 
 /** GOZS-1586: una fila por actividad contratada (una suscripción por actividad, sin combos). */
 export interface ActividadMembresia {
@@ -35,6 +48,10 @@ export interface IslaAdministrativaProps {
   clasesFijasNode?: React.ReactNode;
   chatResponsableNode?: React.ReactNode;
   entrenadorApoyoNode?: React.ReactNode;
+  /** Quién apoya hoy, a la derecha de la fila plegada. */
+  apoyoResumen?: string;
+  /** Permiso para ver montos: solo aparece cuando la ficha es de alguien del equipo. */
+  permisoMontosNode?: React.ReactNode;
   nivelVistaNode?: React.ReactNode;
   cuestionarioNode?: React.ReactNode;
   accesoNode?: React.ReactNode;
@@ -84,6 +101,8 @@ export function IslaAdministrativa({
   clasesFijasNode,
   chatResponsableNode,
   entrenadorApoyoNode,
+  apoyoResumen = "Sin apoyo",
+  permisoMontosNode,
   nivelVistaNode,
   cuestionarioNode,
   accesoNode,
@@ -113,7 +132,7 @@ export function IslaAdministrativa({
   canMoveLeft,
   canMoveRight,
 }: IslaAdministrativaProps) {
-  const [activeTab, setActiveTab] = React.useState<"pagos" | "contratacion" | "atencion" | "config">(
+  const [activeTab, setActiveTab] = React.useState<PestanaGestion>(
     ocultarFinanzas ? "atencion" : "pagos",
   );
 
@@ -127,6 +146,14 @@ export function IslaAdministrativa({
   // pestaña queda a la vista (gestión desplegada y pestaña activa) y después queda montado.
   const [gestionAbierta, setGestionAbierta] = React.useState(false);
   const [clasesFijasVistas, setClasesFijasVistas] = React.useState(false);
+  const gestionRef = React.useRef<HTMLDivElement>(null);
+  const verHistorial = () => {
+    onVerHistorialPagos?.();
+    setActiveTab("pagos");
+    setGestionAbierta(true);
+    // Con el panel ya abierto en el DOM: en celular queda debajo del pliegue.
+    requestAnimationFrame(() => gestionRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
+  };
   const pestanaClasesFijas = ocultarFinanzas ? "config" : "contratacion";
   React.useEffect(() => {
     if (gestionAbierta && activeTab === pestanaClasesFijas) setClasesFijasVistas(true);
@@ -138,7 +165,7 @@ export function IslaAdministrativa({
 
   const displayMonto = React.useMemo(() => {
     if (typeof monto === "number") {
-      return `$${monto.toLocaleString("es-AR")}`;
+      return formatearDinero(monto);
     }
     if (monto && monto.trim().length > 0) {
       return monto;
@@ -162,41 +189,18 @@ export function IslaAdministrativa({
       return vencStr ? `Cuota vencida · venció ${vencStr}` : "Cuota vencida";
     }
     if (esPendiente) {
-      return vencStr ? `Pendiente de cobro · vence ${vencStr}` : "Pendiente de cobro";
+      return vencStr ? `Por vencer · vence ${vencStr}` : "Por vencer";
     }
-    return vencStr ? `Pagado · vence ${vencStr}` : "Cuota al día";
+    return vencStr ? `Pagada · vence ${vencStr}` : "Cuota al día";
   }, [detalleCobro, fechaVencimiento, esSinPlan, esVencido, esPendiente]);
 
-  const estadoBadge = React.useMemo(() => {
-    if (esSinPlan) {
-      return {
-        texto: "Sin plan",
-        variant: "neutral" as const,
-      };
-    }
-    if (esVencido) {
-      return {
-        texto: "Vencido",
-        variant: "destructive" as const,
-      };
-    }
-    if (esPendiente) {
-      return {
-        texto: "Pendiente",
-        variant: "warning" as const,
-      };
-    }
-    return {
-      texto: "Al día",
-      variant: "success" as const,
-    };
-  }, [esSinPlan, esVencido, esPendiente]);
+  const estadoCuota: EstadoCuota = esSinPlan ? "SIN_PLAN" : esVencido ? "VENCIDA" : esPendiente ? "POR_VENCER" : "AL_DIA";
 
   return (
     <IslaCardShell
       id="administracion"
       dataTestId="isla-administrativa"
-      title={ocultarFinanzas ? "Gestión y Staff" : "Membresía"}
+      title={ocultarFinanzas ? "Gestión y equipo" : "Membresía"}
       badge={
         ocultarFinanzas ? (
           <Badge
@@ -208,13 +212,9 @@ export function IslaAdministrativa({
         ) : (
           /* GOZS-1586: los badges de cada actividad van a la derecha de la píldora de estado. */
           <div className="flex flex-wrap items-center justify-end gap-1.5" data-testid="membresia-encabezado-badges">
-            <Badge
-              variant={estadoBadge.variant}
-              data-testid="badge-estado-cobro"
-            >
-              {estadoBadge.texto}
-            </Badge>
-            {actividadesMembresia.map((a) => (
+            <CuotaBadge estado={estadoCuota} data-testid="badge-estado-cobro" />
+            {/* Con una sola, la modalidad ya está en el encabezado de la ficha. */}
+            {actividadesMembresia.length > 1 && actividadesMembresia.map((a) => (
               <Badge key={a.id} variant="outline" data-testid={`badge-actividad-${a.actividad}`}>
                 {a.nombre}
               </Badge>
@@ -251,16 +251,16 @@ export function IslaAdministrativa({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate">{displayPlanActivo} · {estadoBadge.texto}</span>
+            <span className="truncate">{displayPlanActivo} · {CUOTA[estadoCuota].rotulo}</span>
             <span className="s-t-num shrink-0 text-foreground">{displayMonto}</span>
           </div>
         )
       }
     >
-      <div className="p-4 space-y-4">
+      <div className="s-isla-cuerpo">
         {ocultarFinanzas && (
           /* GOZS-1412: sin permiso financiero la base no devuelve cuotas, pagos ni membresías. */
-          <div data-testid="isla-membresia-oculta" className="flex items-start justify-between gap-2">
+          <div data-testid="isla-membresia-oculta" className="flex items-start justify-between gap-2 pb-4">
             <div className="space-y-1">
               <p className="s-t-strong m-0 text-foreground">Cuota y pagos</p>
               <p className="s-t-sec m-0 text-muted-foreground">
@@ -272,9 +272,9 @@ export function IslaAdministrativa({
         )}
         {!ocultarFinanzas && (
         /* Resumen de membresía (objetivo Ficha.html): plan y monto, detalle del último pago, acciones */
-        <div data-testid="isla-membresia-resumen" className="space-y-3">
+        <div data-testid="isla-membresia-resumen" className="space-y-3 pb-4">
           <div className="flex items-start justify-between gap-2">
-            <div className="space-y-1">
+            <div className="min-w-0">
               <p
                 className="s-t-strong m-0 text-foreground"
                 data-testid="membresia-plan-activo"
@@ -298,7 +298,7 @@ export function IslaAdministrativa({
             )}
           </div>
 
-          {actividadesMembresia.length > 0 && (
+          {actividadesMembresia.length > 1 && (
             <ul className="m-0 grid list-none gap-1.5 p-0" data-testid="membresia-actividades">
               {actividadesMembresia.map((a) => (
                 <li
@@ -315,20 +315,7 @@ export function IslaAdministrativa({
             </ul>
           )}
 
-          {onAgregarActividad && (
-            <StudioButton
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full"
-              onClick={onAgregarActividad}
-              data-testid="btn-agregar-actividad"
-            >
-              Agregar actividad
-            </StudioButton>
-          )}
-
-          <div className="grid grid-cols-2 items-center gap-2">
+          <div className="s-membresia-acciones">
             {esSinPlan && onAsignarPlan ? (
               <StudioButton
                 type="button"
@@ -351,47 +338,68 @@ export function IslaAdministrativa({
               </StudioButton>
             )}
             <StudioButton
-              variant="link"
-              onClick={() => {
-                if (onVerHistorialPagos) onVerHistorialPagos();
-                setActiveTab("pagos");
-              }}
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={verHistorial}
               data-testid="btn-historial-pagos"
             >
               Historial
             </StudioButton>
+            {onAgregarActividad && (
+              <StudioButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onAgregarActividad}
+                aria-label="Agregar actividad"
+                className="gap-1.5"
+                data-testid="btn-agregar-actividad"
+              >
+                <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                Actividad
+              </StudioButton>
+            )}
           </div>
         </div>
         )}
 
-        {entrenadorApoyoNode}
+        {permisoMontosNode && <div className="pb-4">{permisoMontosNode}</div>}
+
+        {entrenadorApoyoNode && (
+          <Collapsible
+            className="s-colapsa--fila"
+            data-testid="membresia-fila-apoyo"
+            title={
+              <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                <span>Entrenador de apoyo</span>
+                <span className="s-t-sec truncate text-muted-foreground">{apoyoResumen}</span>
+              </span>
+            }
+          >
+            <div className="pb-4">{entrenadorApoyoNode}</div>
+          </Collapsible>
+        )}
 
         {/* Gestión ampliada (contratación, staff y nivel de vista) fuera de la vista principal */}
         <Collapsible
-          title={ocultarFinanzas ? "Más gestión de staff y seguimiento" : "Más gestión de la membresía"}
-          className="border-t border-border pt-3"
+          ref={gestionRef}
+          title={<span>{ocultarFinanzas ? "Más gestión del equipo y seguimiento" : "Más gestión de la membresía"}</span>}
+          className="s-colapsa--fila -mb-3"
+          open={gestionAbierta}
           onOpenChange={setGestionAbierta}
         >
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mt-3">
-          <TabsList className="flex-wrap border-b border-border pb-2">
-            {!ocultarFinanzas && (
-              <>
-                <TabsTrigger value="pagos">
-                  <CreditCard className="s-ic s-ic-16" aria-hidden="true" /> Cuota &amp; Historial
-                </TabsTrigger>
-                <TabsTrigger value="contratacion">
-                  <ClipboardList className="s-ic s-ic-16" aria-hidden="true" /> Contratación &amp; Renovación
-                </TabsTrigger>
-              </>
-            )}
-            <TabsTrigger value="atencion">
-              <MessageSquare className="s-ic s-ic-16" aria-hidden="true" /> Staff &amp; Chat
-            </TabsTrigger>
-            <TabsTrigger value="config">
-              <Settings className="s-ic s-ic-16" aria-hidden="true" /> Nivel de Vista &amp; Anamnesis
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <StudioTabsRaiz value={activeTab} onValueChange={(v) => setActiveTab(v as PestanaGestion)} className="mb-4">
+          {/* Cuatro rótulos largos en una columna: pasan de renglón, y las de vidrio no pueden. */}
+          <StudioTabsSeccion
+            plano
+            aria-label="Gestión de la membresía"
+            className="flex-wrap border-b border-border pb-2"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={PESTANAS_GESTION.filter((p) => !ocultarFinanzas || !p.finanzas)}
+          />
+        </StudioTabsRaiz>
 
         {/* Tab 1: Pagos y Suscripción */}
         {!ocultarFinanzas && (
@@ -421,6 +429,7 @@ export function IslaAdministrativa({
           {cuestionarioNode}
           {accesoNode}
         </div>
+        <div className="h-4" aria-hidden="true" />
         </Collapsible>
       </div>
     </IslaCardShell>

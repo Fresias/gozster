@@ -72,37 +72,37 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
     expect(cortados, "nombres truncados con la columna Rutina sobrada").toEqual([]);
   });
 
-  test("Inicio: los avatares apilados muestran las iniciales enteras", async ({ page }) => {
+  test("Inicio: los avatares de «Sin entrenar» muestran las iniciales enteras", async ({ page }) => {
     await abrirInicio(page);
-    const pila = page.getByTestId("seccion-sin-entrenar").locator(".s-avatares");
-    await expect(pila).toBeVisible();
-    const tapadas = await pila.evaluate((el) => {
-      const avatares = Array.from(el.children) as HTMLElement[];
-      const problemas: string[] = [];
-      avatares.forEach((av, i) => {
-        const siguiente = avatares[i + 1];
-        if (!siguiente) return;
+    await page.getByTestId("revisar-filtro-sin_entrenar").click();
+    // Ya no van apilados: uno por fila de «Para revisar hoy».
+    const filas = page.getByTestId("para-revisar-hoy-list").getByTestId("revisar-item-sin-entrenar");
+    await expect(filas.first()).toBeVisible();
+    const avatares = filas.locator(".s-avatar");
+    await expect(avatares).toHaveCount(await filas.count());
+    const tapadas = await avatares.evaluateAll((els) =>
+      els.flatMap((av) => {
         const rango = document.createRange();
-        rango.selectNodeContents(av);
+        // El texto, no la caja de `AvatarFallback`, que ocupa todo el círculo.
+        rango.selectNodeContents(document.createTreeWalker(av, NodeFilter.SHOW_TEXT).nextNode()!);
         const letras = rango.getBoundingClientRect();
-        // El de la derecha pinta encima: su anillo (box-shadow) ocupa 2 px por fuera de su caja.
-        const anillo = parseFloat(getComputedStyle(siguiente).boxShadow.match(/(\d+(?:\.\d+)?)px\s*$/)?.[1] ?? "0");
-        const borde = siguiente.getBoundingClientRect().left - anillo;
-        if (letras.right > borde) problemas.push(`${av.textContent}: ${letras.right.toFixed(1)} > ${borde.toFixed(1)}`);
-      });
-      return problemas;
-    });
+        const caja = av.getBoundingClientRect();
+        const nombre = av.parentElement!.querySelector(".s-persona__nombre")!.getBoundingClientRect();
+        const entra = letras.left >= caja.left && letras.right <= caja.right && caja.right <= nombre.left;
+        return entra ? [] : [`${av.textContent}: ${letras.left.toFixed(1)}–${letras.right.toFixed(1)} en ${caja.left.toFixed(1)}–${caja.right.toFixed(1)}`];
+      }),
+    );
     expect(tapadas).toEqual([]);
   });
 
-  test("Inicio: las letras B/F/P tienen leyenda visible", async ({ page }) => {
+  test("Inicio: la modalidad va escrita, sin letras sueltas ni leyenda", async ({ page }) => {
     await abrirInicio(page);
-    await expect(page.getByTestId("activity-label-P").first()).toBeVisible();
-    const leyenda = page.getByTestId("activity-labels-leyenda");
-    await expect(leyenda).toBeVisible();
-    await expect(leyenda).toHaveText(/B\s*Boxeo/);
-    await expect(leyenda).toHaveText(/F\s*Funcional/);
-    await expect(leyenda).toHaveText(/P\s*Rutina asignada/);
+    const directorio = page.locator("#directorio-alumnos-body");
+    for (const modalidad of ["Funcional", "Boxeo", "Rutina online"]) {
+      await expect(directorio.getByText(modalidad).first()).toBeVisible();
+    }
+    await expect(directorio.getByText(/^[FBP]$/)).toHaveCount(0);
+    await expect(page.getByTestId("activity-labels-leyenda")).toHaveCount(0);
   });
 
   test("Rutinas: todas las pestañas de filtro entran sin cortarse", async ({ page }) => {
@@ -118,20 +118,20 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
     expect(await textoRecortado(page.getByTestId("tab-archivadas"))).toBe(false);
   });
 
-  test("Ingresos: «Detalle contable» se ve completo y la cabecera sigue el patrón de Studio", async ({ page }) => {
+  test("Ingresos: «Detalle» se ve completo y la cabecera sigue el patrón de Studio", async ({ page }) => {
     await prepararStudio(page, "light");
     await abrirStudio(page, "/studio/ingresos");
-    const columna = page.getByRole("columnheader", { name: "Detalle Contable" });
-    await expect(columna).toBeVisible();
-    expect(await textoRecortado(columna)).toBe(false);
-    const celdas = page.getByTestId("sankey-accessible-table").locator("tbody tr td:last-child");
-    for (const celda of await celdas.all()) {
+    const detalle = page.getByTestId("ingresos-detalle");
+    await expect(detalle).toBeVisible();
+    const celdas = await detalle.locator("thead th, tbody td, tfoot td").all();
+    expect(celdas.length).toBeGreaterThan(0);
+    for (const celda of celdas) {
       expect(await textoRecortado(celda), (await celda.textContent()) ?? "").toBe(false);
     }
     // Barra superior con el nombre de la sección y una sola miga (ninguna dentro de la página).
-    await expect(page.locator("header.s-cab--escritorio .s-cab__titulo")).toHaveText("Ingresos");
-    await expect(page.locator("main nav[aria-label='Breadcrumb']")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1, name: "Flujo de facturación y cobranza" })).toBeVisible();
+    await expect(page.locator("header.s-cab--escritorio .s-cab__titulo")).toHaveText("Cobros");
+    await expect(page.locator("main nav[aria-label='Ruta de navegación']")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Cobros" })).toBeVisible();
   });
 });
 

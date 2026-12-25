@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { useModuloVidrio } from "./contexto";
+import { ProveedorVidrio, useModuloVidrio } from "./contexto";
 import type {
   StudioMenuCheckboxItemProps,
   StudioMenuContentProps,
@@ -25,9 +25,17 @@ import type {
 /**
  * Menú de Studio, con las mismas partes que `DropdownMenu`. Con el vidrio prendido es `GlassMenu`:
  * el botón crece hasta ser el menú. Los ítems avisan con `onSelect` (no reciben el evento).
+ * Con `plano` (uno por tarjeta o por fila) el menú entero queda en `DropdownMenu`.
  */
-export function StudioMenu(props: StudioMenuProps) {
+export function StudioMenu({ plano = false, ...props }: StudioMenuProps) {
   const vidrio = useModuloVidrio();
+  if (plano) {
+    return (
+      <ProveedorVidrio activo={false}>
+        <DropdownMenu {...props} />
+      </ProveedorVidrio>
+    );
+  }
   if (!vidrio) return <DropdownMenu {...props} />;
   return <vidrio.MenuVidrio {...props} />;
 }

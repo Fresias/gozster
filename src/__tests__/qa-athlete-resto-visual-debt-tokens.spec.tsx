@@ -21,7 +21,6 @@ describe("GOZS-505: Deuda visual en componentes de Athlete (Lote 1: texto < 12px
     "membership-paywall.tsx",
     "exercise-notes-modal.tsx",
     "exercise-video-modal.tsx",
-    "pain-banner.tsx",
     "tooltip-1rm.tsx",
     "mi-progreso.tsx",
   ].map((name) => path.join(baseDir, name));

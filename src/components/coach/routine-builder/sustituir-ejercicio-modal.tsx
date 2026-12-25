@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import type { Ejercicio } from "@/types/database.types";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -18,7 +17,6 @@ import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
 import { StudioButton } from "@/components/coach/glass";
 import { afinidadSustituto, sugerirSustitutos } from "@/lib/sugerir-sustitutos";
-import { useVolverFoco } from "../use-volver-foco";
 
 const MAX_RESULTADOS = 30;
 const ETIQUETA_AFINIDAD = ["Mismo patrón y enfoque", "Mismo patrón", "Mismo grupo muscular", null] as const;
@@ -43,7 +41,6 @@ export function SustituirEjercicioModal({
   onSustituir,
 }: SustituirEjercicioModalProps) {
   const [busqueda, setBusqueda] = React.useState("");
-  useVolverFoco(isOpen);
 
   React.useEffect(() => {
     if (isOpen) setBusqueda("");
@@ -111,7 +108,8 @@ export function SustituirEjercicioModal({
                         title={ej.codigo ? `${ej.codigo} · ${ej.nombre}` : ej.nombre}
                         detail={[afinidad, ej.patron_movimiento, ej.enfoque].filter(Boolean).join(" · ")}
                         trailing={
-                          <Button
+                          <StudioButton
+                            plano
                             variant="secondary"
                             size="sm"
                             onClick={() => onSustituir(ej)}
@@ -119,7 +117,7 @@ export function SustituirEjercicioModal({
                             data-testid={`sustituir-ejercicio-opcion-${ej.id}`}
                           >
                             Elegir
-                          </Button>
+                          </StudioButton>
                         }
                       />
                     </li>
@@ -131,7 +129,7 @@ export function SustituirEjercicioModal({
         </DialogBody>
 
         <DialogFooter>
-          <StudioButton variant="secondary" onClick={onClose}>
+          <StudioButton variant="outline" onClick={onClose}>
             Cancelar
           </StudioButton>
         </DialogFooter>

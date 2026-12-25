@@ -6,6 +6,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
 import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
@@ -83,7 +84,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
       );
     });
 
-    it("contiene los 4 checkboxes explícitos de Síntomas de Alarma (Red Flags)", () => {
+    it("contiene los 4 checkboxes explícitos de Síntomas de alarma (Red Flags)", () => {
       const redFlags = [
         "Dolor punzante/súbito",
         "Irradiación/adormecimiento",
@@ -224,29 +225,27 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
     });
   });
 
-  describe("4. Coach Studio: CriticalAlertsInbox y Ciclo de Vida de Alertas", () => {
-    const alertsInboxContent = readSource("../components/coach/critical-alerts-inbox.tsx");
-
-    it("soporta los 3 estados del ciclo de vida (PENDIENTE, ATENDIDO, CERRADO)", () => {
-      expect(alertsInboxContent).toContain('"PENDIENTE"');
-      expect(alertsInboxContent).toContain('"ATENDIDO"');
-      expect(alertsInboxContent).toContain('"CERRADO"');
-    });
-
-    it("la bandeja lista solo alertas pendientes sin pestañas de filtrado", () => {
-      expect(alertsInboxContent).not.toContain("filter-tab-pendientes");
-      expect(alertsInboxContent).toContain('return estado === "PENDIENTE" && a.type === "DOLOR";');
-    });
-
+  describe("4. Coach Studio: «Para revisar hoy», ficha y ciclo de vida de alertas", () => {
+    const bandeja = readSource("../components/coach/para-revisar-hoy.tsx");
     const painSection = readSource("../components/coach/student-pain-alerts.tsx");
 
-    it("la ficha del alumno muestra Síntomas de Alarma en las alertas con red flag", () => {
-      expect(painSection).toContain("Síntomas de Alarma");
+    it("soporta los 3 estados del ciclo de vida (PENDIENTE, ATENDIDO, CERRADO)", () => {
+      expect(painSection).toContain('"PENDIENTE"');
+      expect(painSection).toContain('"ATENDIDO"');
+      expect(painSection).toContain('"CERRADO"');
+    });
+
+    it("la bandeja lista solo alertas pendientes", () => {
+      expect(bandeja).toContain('a.type === "DOLOR" && (demoEstados[a.id] || a.estado || "PENDIENTE") === "PENDIENTE"');
+    });
+
+    it("la ficha del alumno muestra Síntomas de alarma en las alertas con red flag", () => {
+      expect(painSection).toContain("Síntomas de alarma");
     });
 
     it("la ficha ofrece botón para abrir Quick Swap directamente desde la alerta", () => {
       expect(painSection).toContain("data-testid={`student-quick-swap-btn-${alert.id}`}");
-      expect(painSection).toContain("Sustituir Ejercicio");
+      expect(painSection).toContain("Sustituir ejercicio");
     });
 
     it("la ficha ofrece botones para cambiar el estado a Atendido o Cerrado", () => {
@@ -278,7 +277,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
 
     it("permite ingresar motivo con chips predefinidos rápidos", () => {
       expect(quickSwapModalContent).toContain('data-testid="swap-motive-input"');
-      expect(quickSwapModalContent).toContain("Molestia articular informada por atleta");
+      expect(quickSwapModalContent).toContain("Molestia articular informada por el alumno");
     });
 
     it("permite confirmar la sustitución en 1 toque por el Coach", () => {
@@ -330,24 +329,24 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
   });
 
   describe("7. Coach Studio: Visualización en Ficha del Alumno (StudentDetail)", () => {
-    const studentDetailContent = readSource("../components/coach/student-detail.tsx");
+    const studentDetailContent = fuenteFicha();
 
     it("renderiza la sección de Historial de Sustituciones en la pestaña de historial", () => {
       expect(studentDetailContent).toContain('data-testid="routine-substitutions-history-section"');
-      expect(studentDetailContent).toContain("Registro de Sustituciones Trazables");
+      expect(studentDetailContent).toContain("Sustituciones de ejercicios");
       expect(studentDetailContent).toContain('data-testid={`substitution-record-${sust.id}`}');
     });
 
     it("muestra el ejercicio original, sustituto, fecha, motivo y profesor responsable", () => {
       expect(studentDetailContent).toContain("Motivo:");
-      expect(studentDetailContent).toContain("Profesor Responsable:");
-      expect(studentDetailContent).toContain("Toda la Rutina Vigente");
+      expect(studentDetailContent).toContain("Profesor responsable:");
+      expect(studentDetailContent).toContain("Toda la rutina vigente");
     });
 
     it("muestra aviso explícito de inmutabilidad estricta de sesiones finalizadas", () => {
       expect(studentDetailContent).toContain('data-testid="aviso-inmutabilidad-sustituciones"');
       expect(studentDetailContent).toContain(
-        "Sesiones y series completadas previamente permanecen 100% inmutables.",
+        "Las sesiones y series ya completadas no cambian.",
       );
     });
   });

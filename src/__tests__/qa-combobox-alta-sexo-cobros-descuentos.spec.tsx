@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -27,7 +28,7 @@ const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf
 
 describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobros con Descuentos", () => {
   describe("1. Combobox Desplegable de Ejercicio de Prueba (ranking-funcional.tsx)", () => {
-    const rankingSrc = read("../components/coach/ranking-funcional.tsx");
+    const rankingSrc = fuentePantalla("ranking-funcional.tsx");
 
     it("GIVEN el componente RankingFuncional THEN contiene el combobox unificado con data-testid='ejercicio-select'", () => {
       expect(rankingSrc).toContain('data-testid="ejercicio-select"');
@@ -70,13 +71,13 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
   });
 
   describe("2. Captura y Persistencia de Sexo Biológico y Peso (invite-student-modal.tsx)", () => {
-    const modalSrc = read("../components/coach/invite-student-modal.tsx");
+    const modalSrc = fuentePantalla("invite-student-modal.tsx");
 
     it("GIVEN invite-student-modal.tsx THEN contiene los campos de sexo biológico y peso corporal con sus testids", () => {
       expect(modalSrc).toContain('data-testid="alta-sexo"');
       expect(modalSrc).toContain('data-testid="alta-peso"');
       expect(modalSrc).toContain("Sexo biológico");
-      expect(modalSrc).toContain("Peso Corporal Aproximado (kg)");
+      expect(modalSrc).toContain("Peso corporal aproximado (kg)");
     });
 
     it("GIVEN el selector de sexo biológico THEN ofrece 'F' (Femenino) y 'M' (Masculino) y es obligatorio", () => {

@@ -16,7 +16,7 @@ export const claveKpisNegocio = (userId: string | null, rol: string, periodo: st
 export const periodoKpis = (desde: string, hasta: string) => `${desde}..${hasta}`;
 
 /**
- * GOZS-1560: Inicio, Dashboard e Ingresos piden el mismo rango (del día 1 del mes a hoy, hora de
+ * GOZS-1560: Inicio, Dashboard e Ingresos piden el mismo rango (el mes en curso entero, hora de
  * Argentina) y comparten la entrada. Un rango distinto nunca choca con este.
  */
 export function claveKpisMesEnCurso(userId: string | null, rol: string, ahora: Date = new Date()): string {

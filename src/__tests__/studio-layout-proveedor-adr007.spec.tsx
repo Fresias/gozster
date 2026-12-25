@@ -8,6 +8,7 @@
  * con un armazón mínimo que conserva solo ese `key`; el real necesita `window` y no corre en este entorno.
  */
 
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
@@ -70,7 +71,7 @@ describe("ADR-007 T06b (GOZS-1554) · Layout de /studio: el proveedor sobrevive 
   it("TRAMPA · GIVEN el armazón remonta la sección por pathname WHEN se cambia de pestaña THEN el proveedor conserva los datos y no vuelve a pedir sync_studio", async () => {
     // El armazón real sigue poniendo `key={pathname}` sobre la sección fuera de las secciones cliente
     // (GOZS-1567: entre ellas la key es fija); si se quita, este escenario no aplica.
-    const shell = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-shell.tsx"), "utf8");
+    const shell = fuentePantalla("studio-shell.tsx");
     expect(shell).toMatch(/<ViewTransition\s+key=\{esRutaSeccionCliente\(pathname\) \? "secciones-cliente" : pathname\}/);
 
     const vista = render(<CoachStudioLayout><Seccion nombre="cobros" /></CoachStudioLayout>);

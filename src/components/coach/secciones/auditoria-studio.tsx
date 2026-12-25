@@ -7,7 +7,8 @@ import { supabase } from "@/lib/supabase/client";
 import { normalizarFiltroAuditoria, pedirPaginaAuditoria, type PaginaAuditoria } from "@/services/auditoria-service";
 import { ArmazonCargando } from "./armazon-cargando";
 import { ConDatos, useDatos } from "./base";
-import { useSeccionCacheada } from "./use-seccion-cacheada";
+import { useSeccionCacheada, vencerSeccionCacheada } from "./use-seccion-cacheada";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 interface DatosAuditoria {
   pagina: PaginaAuditoria;
@@ -28,22 +29,37 @@ const AuditoriaFiltrada = React.memo(function AuditoriaFiltrada({ entidad, accio
   const filtro = React.useMemo(() => normalizarFiltroAuditoria({ entidad, accion }), [entidad, accion]);
 
   // La RLS `auditoria_cambios_select_staff` acota qué filas ve cada rol, igual que desde el servidor.
+  const [intento, setIntento] = React.useState(0);
   const cargar = React.useCallback(async (): Promise<DatosAuditoria> => {
     try {
       return { pagina: await pedirPaginaAuditoria(supabase, filtro), error: null };
     } catch (e) {
       return {
         pagina: { filas: [], siguiente: null },
-        error: e instanceof Error ? e.message : "No pudimos cargar el historial de cambios.",
+        error: mensajeDeError(e, "No pudimos cargar el historial de cambios.", "coach.auditoria.leer"),
       };
     }
-  }, [filtro]);
-  const datos = useSeccionCacheada(`auditoria:${filtro.entidad ?? ""}:${filtro.accion ?? ""}`, userId, cargar);
+    // `intento`: «Reintentar» vence la lectura guardada y vuelve a pedirla.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtro, intento]);
+  const clave = `auditoria:${filtro.entidad ?? ""}:${filtro.accion ?? ""}`;
+  const datos = useSeccionCacheada(clave, userId, cargar);
 
   // Primera visita de la sesión con este filtro: el armazón de la sección (h1 y lista, GOZS-1567).
   // Al volver, la página anterior.
   if (!datos) return <ArmazonCargando titulo="Historial de cambios" />;
-  return <AuditoriaCambiosPanel userId={userId ?? ""} pagina={datos.pagina} filtro={filtro} error={datos.error} />;
+  return (
+    <AuditoriaCambiosPanel
+      userId={userId ?? ""}
+      pagina={datos.pagina}
+      filtro={filtro}
+      error={datos.error}
+      onReintentar={() => {
+        vencerSeccionCacheada(clave);
+        setIntento((n) => n + 1);
+      }}
+    />
+  );
 });
 
 /**
@@ -53,7 +69,7 @@ const AuditoriaFiltrada = React.memo(function AuditoriaFiltrada({ entidad, accio
  */
 export function AuditoriaStudio() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Historial de cambios">
       <AuditoriaCliente />
     </ConDatos>
   );

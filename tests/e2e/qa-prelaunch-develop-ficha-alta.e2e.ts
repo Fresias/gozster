@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 // GOZS-936 · Suite pre-corte sobre `develop`: Alta directa (F-1), Ficha sin datos demo (G5),
 // Reset de contraseña (F-7 / S-5) y Clases fijas con errores reales visibles (G12).
@@ -144,11 +145,11 @@ async function abrirFicha(page: Page) {
   await expect(page.getByTestId("alta-alumno-success")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Listo", exact: true }).click();
 
-  const buscador = page.getByTestId("studio-quick-search-input");
+  const buscador = buscadorEncabezado(page);
   await expect(buscador).toBeVisible({ timeout: 45_000 });
   await buscador.click();
   await buscador.fill("Sintética");
-  await page.getByTestId(`search-result-${ALUMNO_ID}`).first().click();
+  await resultadoBuscador(page, { id: ALUMNO_ID, nombre: ALUMNO_NOMBRE }).click();
   await expect(page.getByTestId("student-detail-header")).toContainText(ALUMNO_NOMBRE, { timeout: 15_000 });
 }
 
@@ -241,7 +242,7 @@ test.describe("GOZS-936 · Coach Studio pre-corte (develop): Alta, Ficha, Reset 
       );
 
       await abrirFicha(page);
-      await abrirPestanaGestion(page, /Nivel de Vista/);
+      await abrirPestanaGestion(page, /Nivel de vista/);
       const panel = page.getByTestId("reset-password-alumno");
       await panel.scrollIntoViewIfNeeded();
       await expect(panel).toBeVisible();
@@ -271,7 +272,7 @@ test.describe("GOZS-936 · Coach Studio pre-corte (develop): Alta, Ficha, Reset 
       await expect(page.getByTestId("student-detail-header")).toContainText(ALUMNO_NOMBRE);
       await expect(page.locator("body")).not.toContainText(/\bdemo\b/i);
 
-      await abrirPestanaGestion(page, /Nivel de Vista/);
+      await abrirPestanaGestion(page, /Nivel de vista/);
       await page.getByTestId("reset-password-alumno").scrollIntoViewIfNeeded();
       await page.getByTestId("btn-resetear-password").click();
       await page.getByTestId("reset-password-confirmar").click();

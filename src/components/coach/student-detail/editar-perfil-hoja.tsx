@@ -1,7 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetForm,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Alert } from "@/components/ui/alert";
+import { ConfirmarDescarte } from "@/components/coach/confirmaciones";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -20,7 +30,7 @@ type ConfigActividad = { habilitada: boolean; veces_por_semana: number; pase_lib
 const ACTIVIDADES = [
   { tipo: "FUNCIONAL", nombre: "Funcional", Icono: Dumbbell, maxVeces: 6, defecto: 3 },
   { tipo: "BOXEO", nombre: "Boxeo", Icono: Flame, maxVeces: 5, defecto: 2 },
-  { tipo: "RUTINAS", nombre: "Rutinas Online", Icono: Smartphone, maxVeces: 7, defecto: 3 },
+  { tipo: "RUTINAS", nombre: "Rutina online", Icono: Smartphone, maxVeces: 7, defecto: 3 },
 ] as const;
 
 const MENSAJE_ERROR: Record<Exclude<ResultadoMutacionAlumno, { ok: true }>["error"], string> = {
@@ -157,7 +167,7 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
     if (JSON.stringify(form.actividades) !== JSON.stringify(inicial.actividades)) {
       cambios.actividades = ACTIVIDADES.filter((d) => form.actividades[d.tipo].habilitada).map((d) => {
         const cfg = form.actividades[d.tipo];
-        // Rutinas online: precio fijo mensual, sin cantidad de días (GOZS-1494).
+        // Rutina online: precio fijo mensual, sin cantidad de días (GOZS-1494).
         if (d.tipo === "RUTINAS") {
           return { actividad: d.tipo, veces_por_semana: null, pase_libre: false, sin_dias_fijos: false };
         }
@@ -202,7 +212,8 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
   };
 
   return (
-    <Sheet open={open} onOpenChange={pedirCierre}>
+    <>
+    <Sheet open={open} onOpenChange={pedirCierre} busy={isSaving}>
       <SheetContent
         side="right"
         layout="sections"
@@ -211,26 +222,17 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
         closeTestId="editar-perfil-cerrar"
         data-testid="editar-perfil-hoja"
       >
-        <form onSubmit={handleSubmit} noValidate className="flex h-full min-h-0 flex-col">
-          <div className="shrink-0 border-b border-border px-5 py-4 pr-12">
-            <h2 id="editar-perfil-titulo" className="text-lg font-bold text-foreground">
-              Editar perfil
-            </h2>
-            <p className="text-sm text-muted-foreground">{alumno.nombre_completo}</p>
-          </div>
+        <SheetForm onSubmit={handleSubmit} noValidate>
+          <SheetHeader>
+            <SheetTitle id="editar-perfil-titulo">Editar perfil</SheetTitle>
+            <SheetDescription>{alumno.nombre_completo}</SheetDescription>
+          </SheetHeader>
 
-          <fieldset
-            disabled={isSaving}
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4"
-          >
+          <fieldset disabled={isSaving} className="min-h-0 s-dialogo__cuerpo">
             {errorGuardado && (
-              <div
-                role="alert"
-                data-testid="editar-perfil-error"
-                className="rounded-xl border border-danger-soft-border bg-danger-soft px-3 py-2 text-sm text-danger-soft-foreground"
-              >
+              <Alert variant="destructive" data-testid="editar-perfil-error">
                 {errorGuardado}
-              </div>
+              </Alert>
             )}
 
             <div className="grid gap-1.5">
@@ -249,7 +251,7 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
                   aria-readonly="true"
                   aria-describedby="editar-email-ayuda"
                   value={alumno.email ?? ""}
-                  className="truncate bg-muted pl-10"
+                  className="truncate bg-muted !pl-10"
                 />
               </div>
               <p id="editar-email-ayuda" className="text-xs text-muted-foreground">
@@ -313,7 +315,7 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
                   inputMode="decimal"
                   value={form.peso}
                   onChange={(e) => set("peso", e.target.value)}
-                  placeholder="Ej. 65"
+                  placeholder="Ej.: 65"
                 />
               </Field>
             </div>
@@ -403,57 +405,40 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
             )}
           </fieldset>
 
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            {confirmarDescarte ? (
-              <>
-                <span className="mr-auto text-sm text-foreground" role="status">
-                  ¿Descartar los cambios?
-                </span>
-                <StudioButton type="button" variant="outline" size="sm" onClick={() => setConfirmarDescarte(false)}>
-                  Seguir editando
-                </StudioButton>
-                <StudioButton
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  data-testid="editar-perfil-descartar"
-                  onClick={() => onOpenChange(false)}
-                >
-                  Descartar
-                </StudioButton>
-              </>
-            ) : (
-              <>
-                <StudioButton
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isSaving}
-                  onClick={() => pedirCierre(false)}
-                  data-testid="editar-perfil-cancelar"
-                >
-                  Cancelar
-                </StudioButton>
-                <StudioButton
-                  type="submit"
-                  size="sm"
-                  disabled={isSaving || !dirty}
-                  data-testid="editar-perfil-guardar"
-                >
-                  {isSaving ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      Guardando…
-                    </>
-                  ) : (
-                    "Guardar"
-                  )}
-                </StudioButton>
-              </>
-            )}
-          </div>
-        </form>
+          <SheetFooter>
+            <StudioButton
+              type="button"
+              variant="outline"
+              disabled={isSaving}
+              onClick={() => pedirCierre(false)}
+              data-testid="editar-perfil-cancelar"
+            >
+              Cancelar
+            </StudioButton>
+            <StudioButton type="submit" disabled={isSaving || !dirty} data-testid="editar-perfil-guardar">
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Guardando…
+                </>
+              ) : (
+                "Guardar cambios"
+              )}
+            </StudioButton>
+          </SheetFooter>
+        </SheetForm>
       </SheetContent>
     </Sheet>
+    <ConfirmarDescarte
+      open={open && confirmarDescarte}
+      onSeguir={() => setConfirmarDescarte(false)}
+      onDescartar={() => {
+        setConfirmarDescarte(false);
+        onOpenChange(false);
+      }}
+      testIds={{ confirm: "editar-perfil-descartar" }}
+      data-testid="editar-perfil-confirmar-descarte"
+    />
+    </>
   );
 }

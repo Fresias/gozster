@@ -6,6 +6,7 @@
 // - THEN el alumno queda creado con acceso inmediato y vinculado a sus clases
 // ============================================================================
 
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import fs from "node:fs";
@@ -23,7 +24,7 @@ const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf
 describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (invite-student-modal.tsx)", () => {
   // GOZS-1586: las tarjetas de actividad del alta viven en el selector compartido con la ficha.
   const content =
-    read("../components/coach/invite-student-modal.tsx") + read("../components/coach/actividades-frecuencia-selector.tsx");
+    fuentePantalla("invite-student-modal.tsx") + read("../components/coach/actividades-frecuencia-selector.tsx");
 
   describe("1. Estructura y campos del formulario de alta", () => {
     it("incluye selección de actividades FUNCIONAL, BOXEO y RUTINAS", () => {
@@ -93,7 +94,7 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
       expect(msg).toContain("TempPass#2026");
       expect(msg).toContain("Tus actividades:");
       expect(msg).toContain("• Funcional: 2x por semana");
-      expect(msg).toContain("• Rutinas online: Precio fijo mensual");
+      expect(msg).toContain("• Rutina online: Precio fijo mensual");
       expect(msg).toContain("Tus clases fijas semanales:");
       expect(msg).toContain("• Lunes 18:00 hs (Funcional)");
       expect(msg).toContain("• Miércoles 18:00 hs (Funcional)");

@@ -2,10 +2,13 @@ import type { Perfil } from "@/types/database.types";
 
 /**
  * Estado de cuota que muestra el directorio de Alumnos (antes `resolverEstadoCuota` dentro de
- * `coach-studio-view.tsx`). GOZS-1445: `private.estado_cuota_directorio` repite este predicado en
- * la base para filtrar y contar; `vista-alumnos-db.spec.ts` fija la paridad entre los dos.
+ * `coach-studio-view.tsx`). La base lo calcula en `private.datos_directorio` para filtrar y contar;
+ * `vista-alumnos-filtros-db.spec.ts` compara los dos.
  */
 export type EstadoCuotaDirectorio = "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN";
+
+/** «Por vencer» son 5 días antes del vencimiento (docs/GLOSSARY.md §1), también en el respaldo por la fecha del perfil. */
+export const DIAS_POR_VENCER = 5;
 
 export type EstadoCobroAlumno = "VENCIDO" | "PENDIENTE" | "PAGADO";
 
@@ -53,7 +56,7 @@ export function resolverEstadoCuotaDirectorio(
   if (alumno.fecha_vencimiento_cuota) {
     const vencimiento = new Date(alumno.fecha_vencimiento_cuota);
     const diffDays = Math.ceil((vencimiento.getTime() - ahora) / (1000 * 60 * 60 * 24));
-    if (diffDays > 3) return "AL_DIA";
+    if (diffDays > DIAS_POR_VENCER) return "AL_DIA";
     if (diffDays >= 0) return "PENDIENTE";
     return "VENCIDA";
   }

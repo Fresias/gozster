@@ -38,13 +38,6 @@
 }
 .theme-studio[data-v3] .s-card--accion:active { transform: scale(0.99); transition-duration: var(--s-d-presion); }
 .theme-studio[data-v3] .s-card--sel { border-color: var(--s-fg); box-shadow: inset 0 0 0 1px var(--s-fg), var(--s-elev-1); }
-/* Destacada (GOZS-1492): lo primero que mira el coach en el Inicio. Borde fuerte (≥ 3:1 en los dos temas),
-   filete de tinta arriba y una elevación más que el resto. */
-.theme-studio[data-v3] .s-card--destacada {
-  border-color: var(--s-line-strong);
-  border-top: 3px solid var(--s-fg);
-  box-shadow: var(--s-elev-2);
-}
 /* Tarjeta con controles adentro (rutina, GOZS-1492): cambia al pasar el mouse y cuando el teclado enfoca uno de sus controles. */
 .theme-studio[data-v3] .s-card--reactiva {
   transition: box-shadow var(--s-mo-efecto), border-color var(--s-mo-efecto-rapido);
@@ -71,10 +64,12 @@
 .theme-studio[data-v3] .s-kpi__rotulo { font-size: 0.875rem; font-weight: 500; color: var(--s-fg-2); }
 .theme-studio[data-v3] .s-kpi__periodo { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-kpi__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
-.theme-studio[data-v3] .s-kpi--error .s-t-metric { color: var(--s-error-fg); }
-.theme-studio[data-v3] .s-kpi__delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.theme-studio[data-v3] .s-kpi__delta--sube { color: var(--s-ok-fg); }
-.theme-studio[data-v3] .s-kpi__delta--baja { color: var(--s-error-fg); }
+/* Indicador ancho, solo en su fila: lo que lleva debajo de la cifra pasa a la derecha desde 640 px.
+   Vale igual para el plano y el de vidrio: la clase la pone la pantalla en `StudioKpi`. */
+@media (min-width: 640px) {
+  .theme-studio[data-v3] :is(.s-kpi, .s-vidrio-kpi).s-kpi--ancho { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+  .theme-studio[data-v3] .s-kpi--ancho > .s-kpi__lado { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+}
 
 /* ───────── K6 Tabla ───────── */
 .theme-studio[data-v3] .s-tabla-marco { overflow-x: auto; }
@@ -129,15 +124,6 @@
 .theme-studio[data-v3] .s-persona { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .theme-studio[data-v3] .s-persona__txt { display: grid; min-width: 0; }
 .theme-studio[data-v3] .s-persona__nombre { font-weight: 600; color: var(--s-fg); }
-.theme-studio[data-v3] .s-persona__dato { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
-/* Lista en celular (R2): cada fila pasa a renglón apilado */
-.theme-studio[data-v3] .s-lista { display: grid; }
-.theme-studio[data-v3] .s-lista__fila {
-  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px;
-  min-height: 64px; padding: 12px 16px;
-  border-bottom: 1px solid var(--s-line-soft);
-}
-.theme-studio[data-v3] .s-lista__fila:last-child { border-bottom: 0; }
 
 /* Tabla que se apila bajo 768 (R2) cuando no se usa DataTable.
    Celdas: .s-tabla__principal (queda), .s-tabla__accion (arriba a la derecha),
@@ -171,10 +157,6 @@
 .theme-studio[data-v3] .s-avatar--sm { width: 24px; height: 24px; font-size: 0.75rem; letter-spacing: -0.02em; }
 .theme-studio[data-v3] .s-avatar--lg { width: 48px; height: 48px; font-size: 1rem; }
 .theme-studio[data-v3] .s-avatar--xl { width: 72px; height: 72px; font-size: 1.5rem; }
-.theme-studio[data-v3] .s-avatares { display: inline-flex; }
-/* Solape de 2 px: con el anillo de 2 px la segunda inicial queda entera (GOZS-1282). */
-.theme-studio[data-v3] .s-avatares > .s-avatar { box-shadow: 0 0 0 2px var(--s-surface); margin-left: -2px; }
-.theme-studio[data-v3] .s-avatares > .s-avatar:first-child { margin-left: 0; }
 
 /* ───────── K12 Aviso en línea y banda de página ───────── */
 .theme-studio[data-v3] .s-aviso {
@@ -190,11 +172,15 @@
 .theme-studio[data-v3] .s-aviso__titulo { font-weight: 600; color: inherit; }
 /* Sobre `Alert` (ui/alert.tsx): título y descripción apilados, con el color del rol */
 .theme-studio[data-v3] .s-aviso--bloque { display: block; }
+/* El ícono de `Alert` es absoluto: el hueco va en el aviso y no en sus hijos, que así alcanza también al
+   texto suelto (antes el ícono quedaba encima). `:where` deja que un botón de adentro conserve su relleno. */
+.theme-studio[data-v3] .s-aviso--bloque:has(> svg) { padding-inline-start: 38px; }
+.theme-studio[data-v3] .s-aviso--bloque > svg { left: 12px; top: 10px; color: inherit; }
+.theme-studio[data-v3] :where(.s-aviso--bloque > svg ~ *) { padding-inline-start: 0; transform: none; }
 .theme-studio[data-v3] .s-aviso__desc { color: inherit; font-size: 0.875rem; line-height: 1.25rem; }
 .theme-studio[data-v3] .s-aviso--ok { background: var(--s-ok-bg); color: var(--s-ok-fg); border-color: var(--s-ok); }
 .theme-studio[data-v3] .s-aviso--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); border-color: var(--s-aviso); }
 .theme-studio[data-v3] .s-aviso--error { background: var(--s-error-bg); color: var(--s-error-fg); border-color: var(--s-error); }
-.theme-studio[data-v3] .s-aviso__acciones { margin-left: auto; display: flex; gap: 8px; flex: none; }
 
 /* ───────── K15 Esqueleto (M8) ───────── */
 .theme-studio[data-v3] .s-esq {
@@ -235,25 +221,21 @@
 .theme-studio[data-v3] .s-migas { display: flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--s-fg-2); min-width: 0; }
 .theme-studio[data-v3] .s-migas a { color: inherit; text-decoration: none; border-radius: var(--s-r-xs); }
 .theme-studio[data-v3] .s-migas [aria-current="page"] { color: var(--s-fg); font-weight: 600; }
-.theme-studio[data-v3] .s-seccion { display: grid; gap: 12px; }
-.theme-studio[data-v3] .s-seccion__cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* Grillas de página */
 .theme-studio[data-v3] .s-grilla-kpi { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.theme-studio[data-v3] .s-grilla-2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-.theme-studio[data-v3] .s-grilla-mitades { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1023px) {
   .theme-studio[data-v3] .s-grilla-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .theme-studio[data-v3] .s-grilla-2, .theme-studio[data-v3] .s-grilla-mitades { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ───────── K19 Barra de filtros y acciones masivas ───────── */
 .theme-studio[data-v3] .s-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
 .theme-studio[data-v3] .s-barra__busqueda { flex: 1 1 220px; max-width: 320px; }
-.theme-studio[data-v3] .s-barra__filtros { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.theme-studio[data-v3] .s-barra__filtros { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.theme-studio[data-v3] .s-barra__filtros > * { flex: none; }
 .theme-studio[data-v3] .s-barra__fin { margin-left: auto; display: flex; gap: 8px; }
 .theme-studio[data-v3] .s-masiva {
-  position: sticky; bottom: 16px; z-index: 5;
+  position: sticky; bottom: 16px; z-index: var(--s-z-pegado);
   display: flex; align-items: center; gap: 12px;
   width: fit-content; max-width: 100%; margin: 0 auto; overflow-x: auto; scrollbar-width: none;
   padding: 8px 8px 8px 16px;
@@ -303,6 +285,3 @@
 .theme-studio[data-v3] .s-tiempo__marca--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
 .theme-studio[data-v3] .s-tiempo__marca--error { background: var(--s-error-bg); color: var(--s-error-fg); }
 .theme-studio[data-v3] .s-tiempo__cuando { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); font-variant-numeric: tabular-nums; }
-
-/* Separador */
-.theme-studio[data-v3] .s-sep { height: 1px; border: 0; margin: 0; background: var(--s-line-soft); }

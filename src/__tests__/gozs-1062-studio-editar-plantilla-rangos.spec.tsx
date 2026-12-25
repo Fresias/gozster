@@ -28,6 +28,7 @@ vi.mock("@/services/rutinas-service", async (importOriginal) => {
   return { ...actual, guardarRutinaComoPlantilla: mocks.guardarRutinaComoPlantilla };
 });
 
+import { toastStore } from "@/components/ui/toast";
 import { RutinasLibrary } from "@/components/coach/rutinas-library";
 import {
   RoutineBuilderModal,
@@ -134,7 +135,9 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
 
       fireEvent.click(getByTestId(`menu-guardar-plantilla-${PLAN_ALUMNA.id}`));
       // Espera el flush real (guardar → recarga liviana → aviso), sin timers arbitrarios
-      await vi.waitFor(() => expect(container.textContent).toContain("La rutina del alumno no cambió"));
+      // Etapa 4: el aviso sale por el canal único de avisos (`toast`), no dentro de la biblioteca.
+      const avisos = () => toastStore.getSnapshot().map((a) => String(a.message)).join(" ");
+      await vi.waitFor(() => expect(avisos()).toContain("La rutina del alumno no cambió"));
 
       expect(mocks.guardarRutinaComoPlantilla).toHaveBeenCalledWith(PLAN_ALUMNA.id, "Hipertrofia Sofía (copia)");
       expect(mocks.fetchPlanesYArbolAfectado).toHaveBeenCalledWith(
@@ -142,8 +145,7 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
         { planIdsAfectados: ["plantilla-nueva"] },
       );
       expect(mocks.fetchLiveDatasetFromSupabase).not.toHaveBeenCalled();
-      expect(container.textContent).toContain("Mis plantillas");
-      expect(container.textContent).toContain("La rutina del alumno no cambió");
+      expect(avisos()).toContain("Mis plantillas");
       expect(queryByTestId(`menu-editar-${PLAN_ALUMNA.id}`)).toBeNull(); // menú cerrado tras la acción
     });
   });
@@ -201,7 +203,7 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
     it("Clásico: indicador de alcance al alumno + botón 'Guardar como plantilla'", () => {
       const html = renderToStaticMarkup(<RoutineBuilderModal {...base} initialMode="modal" />);
       expect(html).toContain('data-testid="builder-scope-alumno"');
-      expect(html).toContain("los cambios aplican solo a este plan asignado");
+      expect(html).toContain("los cambios se aplican solo a esta rutina asignada");
       expect(html).toContain('data-testid="save-routine-as-template-btn"');
       expect(html).toContain("Guardar como plantilla");
     });
@@ -211,7 +213,7 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
         <RoutineBuilderWeeklyBoard isOpen catalogoEjercicios={CATALOGO} alumnoNombre={ALUMNA.nombre_completo} planInicial={PLAN_ALUMNA} />,
       );
       expect(html).toContain('data-testid="board-scope-alumno"');
-      expect(html).toContain("los cambios aplican solo a este plan asignado");
+      expect(html).toContain("los cambios se aplican solo a esta rutina asignada");
       expect(html).toContain('data-testid="board-save-as-template-btn"');
     });
 

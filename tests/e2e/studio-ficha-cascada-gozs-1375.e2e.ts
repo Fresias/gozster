@@ -42,7 +42,7 @@ const TIPOS = ["ficha-entra", "ficha-sale", "revela"];
 /** Bloques de la ficha con el layout por defecto y su retardo de entrada (ficha 17). */
 const CASCADA: Array<[string, number]> = [
   ["s-vt-ficha-cabecera", 130],
-  ["s-vt-ficha-timeline", 170],
+  ["s-vt-ficha-resumen", 170],
   ["s-vt-ficha-routine_workbench", 210],
   ["s-vt-ficha-salud_anamnesis", 250],
   ["s-vt-ficha-metricas_1rm", 290],
@@ -221,7 +221,7 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     );
 
     const m = await medir(page, () =>
-      page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click(),
+      page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click(),
     );
     await expect(page.getByTestId("alumnos-directory")).toBeVisible();
     expect(m.tipos).toEqual(["ficha-sale"]);
@@ -231,10 +231,10 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
   test("@safari-escritorio la adherencia en esqueleto se revela con una transición `revela` cuando llega el dato, sin animar la página", async ({ page, browserName }) => {
     await abrirDirectorio(page);
 
-    // Se retiene la lectura de la adherencia (registro_sesiones con select=fecha) hasta que se pide.
+    // Se retiene la lectura de la adherencia (bloque `adherencia` de `ficha_alumno`, GOZS-1654) hasta que se pide.
     const retenidas: Route[] = [];
     let soltar = false;
-    await page.route(/\/rest\/v1\/registro_sesiones\?.*select=fecha/, (route) => {
+    await page.route("**/rest/v1/rpc/ficha_alumno", (route) => {
       if (soltar) return route.continue();
       retenidas.push(route);
     });
@@ -287,8 +287,10 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     // (fuera de `::view-transition` y `group(root)`, que pone el navegador en 0 ms). Sin `revela: "none"` en
     // studio-shell.tsx el <main> toma nombre y este bloque falla.
     expect(m.nombres.pagina, "el límite de la página no participa").toEqual([]);
+    // Con la ficha en un solo pedido (GOZS-1654) el mismo cambio toca la cabecera: React descarta la captura del
+    // nombre con una animación sin nombre de 0 ms. No se ve; cualquier otra pieza, con nombre o duración, falla.
     const ajenas = m.piezas.filter(
-      (p) => !p.pseudo.endsWith(`(${tarjeta})`) && p.pseudo !== "::view-transition" && p.pseudo !== "::view-transition-group(root)",
+      (p) => !(p.nombre === "" && p.duracion === 0) && !p.pseudo.endsWith(`(${tarjeta})`) && p.pseudo !== "::view-transition" && p.pseudo !== "::view-transition-group(root)",
     );
     expect(ajenas.map((p) => `${p.pseudo}|${p.nombre}`)).toEqual([]);
   });
@@ -299,7 +301,7 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
 
     const retenidas: Route[] = [];
     let soltar = false;
-    await page.route(/\/rest\/v1\/registro_sesiones\?.*select=fecha/, (route) => {
+    await page.route("**/rest/v1/rpc/ficha_alumno", (route) => {
       if (soltar) return route.continue();
       retenidas.push(route);
     });

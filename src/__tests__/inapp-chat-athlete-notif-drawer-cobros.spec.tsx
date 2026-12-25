@@ -1,4 +1,7 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
+import { menuDeFila } from "@/__tests__/helpers/menu-fila";
+import { fireEvent } from "@/test-utils/no-demo-literals";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,11 +70,7 @@ import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en Atleta y Drawer Historial en Cobros", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
+  const viewContent = fuenteInicio();
 
   beforeEach(() => {
     mockPush.mockClear();
@@ -86,10 +85,13 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
 
   describe("1. En /studio, el botón de la fila del alumno abre ChatFab in-app (Criterio Gherkin 1)", () => {
     it("GIVEN la tabla de alumnos en /studio WHEN el coach visualiza la fila de un atleta THEN expone el botón de mensaje in-app con touch target ergonómico", () => {
-      expect(viewContent).toContain("btn-enviar-mensaje-${alumno.id}");
-      expect(viewContent).toContain('title="Enviar mensaje"');
-      expect(viewContent).toContain("aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}");
-      expect(viewContent).toContain("openChatForAlumno(alumno.id)");
+      const abrirChat = vi.fn();
+      const opcion = menuDeFila({ id: "a1", nombre_completo: "Ana Prueba" } as any, { abrirChat }).getByTestId("btn-enviar-mensaje-a1");
+      expect(opcion.getAttribute("title")).toBe("Enviar mensaje");
+      expect(opcion.getAttribute("aria-label")).toBe("Enviar mensaje a Ana Prueba");
+      fireEvent.click(opcion);
+      expect(abrirChat).toHaveBeenCalledWith("a1");
+      expect(viewContent).toContain("abrirChat: openChatForAlumno");
     });
 
     it("WHEN el coach toca el botón de mensaje en la fila de un atleta THEN se abre de inmediato el drawer de chat vinculado a ese alumno", () => {
@@ -292,7 +294,7 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
 
       // Estructura de diálogo modal lateral
       expect(html).toContain('data-testid="historial-cobros-drawer"');
-      expect(html).toContain("Historial de Cobros y Pagos");
+      expect(html).toContain("Historial de cobros y pagos");
       expect(html).toContain("Sofía Rossi");
       expect(html).toContain("sofia.rossi@ejemplo.com");
       expect(html).toContain("+54 9 11 5566-7788");

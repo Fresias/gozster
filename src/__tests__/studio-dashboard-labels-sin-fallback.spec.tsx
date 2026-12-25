@@ -16,6 +16,7 @@ import {
   derivarLabelsActividadAlumno,
   obtenerActividadesAlumno,
 } from "@/lib/alumno-actividades";
+import { filtroDirectorioDeGestion } from "@/lib/gestion-alumnos";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { render, fireEvent } from "@/test-utils/no-demo-literals";
@@ -177,11 +178,8 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
     expect(html).toContain('data-testid="activity-label-B"');
     expect(html).toContain('data-testid="activity-label-P"');
     expect(html).not.toContain('data-testid="activity-label-F"');
-    expect(html).toContain("border-border bg-transparent");
-    expect(html).toContain('title="Boxeo"');
-    expect(html).toContain('aria-label="Boxeo"');
-    expect(html).toContain('title="Plan / Rutina asignada"');
-    expect(html).toContain('aria-label="Plan / Rutina asignada"');
+    expect(html).toContain(">Boxeo</span>");
+    expect(html).toContain(">Rutina online</span>");
     unmount();
   });
 
@@ -228,56 +226,43 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
       />,
     );
 
-    expect(dashboard.getByTestId("filtro-actividad-todas").textContent).toContain("Todas (2)");
-    expect(dashboard.getByTestId("filtro-actividad-boxeo").textContent).toContain("Boxeo (1)");
-    expect(dashboard.getByTestId("filtro-actividad-rutinas").textContent).toContain("Rutina online (1)");
+    expect(dashboard.getByTestId("filtro-actividad-todas").textContent).toContain("Todas 2");
+    expect(dashboard.getByTestId("filtro-actividad-boxeo").textContent).toContain("Boxeo 1");
+    expect(dashboard.getByTestId("filtro-actividad-rutinas").textContent).toContain("Rutina online 1");
     expect(dashboard.container.innerHTML).not.toContain('data-testid="activity-label-');
     dashboard.unmount();
 
-    // En /studio, filtrar por Boxeo muestra a Gabriel y oculta a Pedro; filtrar por Rutina online oculta a Pedro
-    useCoachStudioStore.setState({ filtroActividad: "BOXEO" });
-    const studioBoxeo = render(
-      <CoachStudioView
-        initialAlumnosExpanded={true}
-        initialDataset={{
-          alumnos: [gabriel, inactivo],
-          planes: [],
-          dias: [],
-          ejerciciosEnRutina: [],
-          ejercicios: [],
-          alumnoActividades: acts,
-          contrataciones: [],
-          planesMembresia: [],
-          cobros: [],
-        }}
-      />,
-    );
-    expect(studioBoxeo.container.innerHTML).toContain('aria-label="Ver ficha de Gabriel Sanchez"');
-    expect(studioBoxeo.container.innerHTML).not.toContain('aria-label="Ver ficha de Pedro Inactivo"');
-    expect(studioBoxeo.container.textContent).toContain("Mostrando 1 de 1");
-    studioBoxeo.unmount();
+    // En /studio la modalidad se filtra en Alumnos (contra la base: gestion-alumnos-gozs-1502.spec.tsx). Inicio
+    // muestra a los dos aunque Métricas tenga un filtro puesto, cada uno solo con las modalidades que tiene.
+    for (const filtroActividad of ["BOXEO", "RUTINAS"] as const) {
+      useCoachStudioStore.setState({ filtroActividad });
+      const studio = render(
+        <CoachStudioView
+          initialDataset={{
+            alumnos: [gabriel, inactivo],
+            planes: [],
+            dias: [],
+            ejerciciosEnRutina: [],
+            ejercicios: [],
+            alumnoActividades: acts,
+            contrataciones: [],
+            planesMembresia: [],
+            cobros: [],
+          }}
+        />,
+      );
+      const fila = (nombre: string) => Array.from(studio.container.querySelectorAll("tbody tr")).find((tr) => tr.textContent?.includes(nombre))!.textContent;
+      expect(fila("Gabriel Sanchez")).toContain("Boxeo");
+      expect(fila("Gabriel Sanchez")).toContain("Rutina online");
+      expect(fila("Pedro Inactivo")).not.toMatch(/Funcional|Boxeo|Rutina online/);
+      expect(studio.container.textContent).toContain("Mostrando 2 de 2");
+      studio.unmount();
 
-    useCoachStudioStore.setState({ filtroActividad: "RUTINAS" });
-    const studioRutinas = render(
-      <CoachStudioView
-        initialAlumnosExpanded={true}
-        initialDataset={{
-          alumnos: [gabriel, inactivo],
-          planes: [],
-          dias: [],
-          ejerciciosEnRutina: [],
-          ejercicios: [],
-          alumnoActividades: acts,
-          contrataciones: [],
-          planesMembresia: [],
-          cobros: [],
-        }}
-      />,
-    );
-    expect(studioRutinas.container.innerHTML).toContain('aria-label="Ver ficha de Gabriel Sanchez"');
-    expect(studioRutinas.container.innerHTML).not.toContain('aria-label="Ver ficha de Pedro Inactivo"');
-    expect(studioRutinas.container.textContent).toContain("Mostrando 1 de 1");
-    studioRutinas.unmount();
+      const cumple = (alumno: Perfil) =>
+        alumnoTieneActividad({ alumnoId: alumno.id, actividad: filtroActividad, alumnoActividades: acts, contrataciones: [], planes: [], alumno });
+      expect([cumple(gabriel), cumple(inactivo)]).toEqual([true, false]);
+      expect(filtroDirectorioDeGestion({ estado: "activos", pago: null, modalidad: filtroActividad, q: "" }).actividad).toBe(filtroActividad);
+    }
   });
 
   it("GIVEN useCobrosStore.planes se hidrata después del primer render WHEN cambia THEN los labels en /studio/dashboard y /studio se recalculan", async () => {
@@ -351,7 +336,6 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
 
     const studio = render(
       <CoachStudioView
-        initialAlumnosExpanded={true}
         initialDataset={{
           alumnos: [alumnoLibre],
           planes: [],
@@ -415,10 +399,10 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
       />,
     );
 
-    const assignBtn = view.getByLabelText("Asignar rutina a alumnos sin plan");
+    const assignBtn = view.getByLabelText("Asignar rutina a alumnos sin rutina");
     fireEvent.click(assignBtn);
 
-    expect(view.container.innerHTML).toContain("Asignación Urgente de Rutina");
+    expect(view.container.innerHTML).toContain("Asignación urgente de rutina");
     expect(view.container.innerHTML).toContain('data-testid="activity-label-B"');
     view.unmount();
   });

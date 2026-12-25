@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
@@ -45,9 +44,9 @@ const TEMPLATES: {
   Icon: (props: IconProps) => React.JSX.Element;
   badge: string;
 }[] = [
-  { type: "cuota", label: "Aviso de Cuota por Vencer", Icon: CreditCard, badge: "Cuota" },
-  { type: "inactividad", label: "Reactivación por Inactividad", Icon: Timer, badge: "Inactividad" },
-  { type: "record", label: "Felicitación por Récord de Fuerza (PR)", Icon: Trophy, badge: "Récord" },
+  { type: "cuota", label: "Aviso de cuota por vencer", Icon: CreditCard, badge: "Cuota" },
+  { type: "inactividad", label: "Reactivación por inactividad", Icon: Timer, badge: "Inactividad" },
+  { type: "record", label: "Felicitación por récord de fuerza (PR)", Icon: Trophy, badge: "Récord" },
 ];
 
 const SEND_TEST_ID: Record<WhatsAppTemplateType, string> = {
@@ -121,7 +120,7 @@ export function WhatsAppTemplateModal({
             <MessageSquare className="s-ic s-ic-24 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0">
               <DialogTitle id="whatsapp-template-title">
-                Templates WhatsApp (Coach Argentino)
+                Mensajes de WhatsApp
               </DialogTitle>
               <DialogDescription className="s-t-sec">
                 Para: <strong className="text-foreground">{alumnoNombre}</strong>
@@ -158,7 +157,8 @@ export function WhatsAppTemplateModal({
                   {/* Acciones: enviar por wa.me + copiar */}
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
-                      <Button
+                      <StudioButton
+                        plano
                         type="button"
                         variant="outline"
                         block
@@ -167,7 +167,7 @@ export function WhatsAppTemplateModal({
                       >
                         <WhatsApp className="s-ic s-ic-16" aria-hidden="true" />
                         <span>Enviar por WhatsApp</span>
-                      </Button>
+                      </StudioButton>
                     </div>
 
                     <IconButton

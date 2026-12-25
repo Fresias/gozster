@@ -74,7 +74,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--s-z-fondo);
   border-radius: inherit;
   background: currentColor;
   opacity: 0;
@@ -299,6 +299,18 @@
 .theme-studio[data-v3] .s-switch:active:not(:disabled)::after { width: 19px; }
 .theme-studio[data-v3] .s-switch:checked:active:not(:disabled)::after { transform: translateX(12px); }
 .theme-studio[data-v3] .s-switch:disabled { opacity: var(--s-deshabilitado); cursor: not-allowed; }
+/* Con el dedo, como la casilla: 44 × 44 de área tocable y el mismo dibujo de 40 × 24, sin mover el layout. */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-switch,
+  .theme-studio[data-v3] .s-switch:checked { width: 44px; height: 44px; margin: -10px -2px; border: 0; background: transparent; }
+  .theme-studio[data-v3] .s-switch::before {
+    content: ""; position: absolute; inset: 10px 2px; box-sizing: border-box;
+    border: 1.5px solid var(--s-line-control); border-radius: inherit; background: var(--s-surface-2);
+    transition: background-color var(--s-mo-efecto), border-color var(--s-mo-efecto);
+  }
+  .theme-studio[data-v3] .s-switch:checked::before { background: var(--s-primary); border-color: var(--s-primary); }
+  .theme-studio[data-v3] .s-switch::after { top: 14.5px; left: 6.5px; }
+}
 
 /* ───────── K7 Ficha, estado, chip ───────── */
 .theme-studio[data-v3] .s-chip {
@@ -372,7 +384,7 @@
 }
 .theme-studio[data-v3] .s-seg__op::before {
   content: "";
-  position: absolute; inset: 0; z-index: -1;
+  position: absolute; inset: 0; z-index: var(--s-z-fondo);
   border-radius: inherit;
   background: var(--s-surface);
   box-shadow: var(--s-elev-1);
@@ -387,7 +399,7 @@
 /* GOZS-1376: en <Segmented> y <Tabs> la pastilla y la tinta son un elemento real (no ::before/::after),
    para que viajen con view-transition-name al cambiar de opción. */
 .theme-studio[data-v3] .s-seg__pastilla {
-  position: absolute; inset: 0; z-index: -1;
+  position: absolute; inset: 0; z-index: var(--s-z-fondo);
   border-radius: inherit;
   background: var(--s-surface);
   box-shadow: var(--s-elev-1);

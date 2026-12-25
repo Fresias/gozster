@@ -198,6 +198,7 @@ import {
   useClasesStore,
 } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { recargarRutinasAfectadas } from "@/store/acciones-rutina-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
@@ -771,7 +772,7 @@ describe("GOZS-1403 · Bloque 4: Recarga liviana de rutinas y userId síncrono e
 
     // Ahora vía acción del store: preserva el árbol de PLAN_B mientras actualiza PLAN_A
     mocks.queries.length = 0;
-    await useCoachStudioStore.getState().recargarRutinasAfectadas([PLAN_A_ID]);
+    await recargarRutinasAfectadas([PLAN_A_ID]);
     const st = useCoachStudioStore.getState();
     expect(st.planes.find((p) => p.id === PLAN_A_ID)?.nombre).toBe("Plan Base A v2");
     expect(st.dias.map((d) => d.id).sort()).toEqual(["dia-a-nuevo", "dia-b-1"]);

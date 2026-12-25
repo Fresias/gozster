@@ -31,7 +31,6 @@ import {
 } from "@/lib/catalogo-ejercicios-v12";
 import { getYouTubeEmbedUrl, getYouTubeSearchUrl, getYouTubeThumbnailUrl } from "@/lib/youtube";
 import type { Ejercicio } from "@/types/database.types";
-import { useVolverFoco } from "../use-volver-foco";
 
 export interface ExercisePreviewData {
   id?: string;
@@ -79,7 +78,6 @@ export function ExercisePreviewModal({
   onQuickSwap,
 }: ExercisePreviewModalProps) {
   const abierto = isOpen && exercise !== null;
-  useVolverFoco(abierto);
 
   // Pila interna de navegación por regresiones/progresiones
   const [navStack, setNavStack] = React.useState<ExercisePreviewData[]>([]);
@@ -191,7 +189,7 @@ export function ExercisePreviewModal({
               </StudioButton>
             )}
             <Chip icon={<Clapperboard className="s-ic s-ic-16" aria-hidden="true" />}>
-              Guía Técnica
+              Guía técnica
             </Chip>
             {ej.codigo && (
               <Chip variant="outline" className="font-mono" data-testid="exercise-preview-codigo">
@@ -230,7 +228,7 @@ export function ExercisePreviewModal({
             <div
               className="flex flex-wrap items-center gap-1.5"
               role="group"
-              aria-label="Seleccionar video demostrativo"
+              aria-label="Elegir video demostrativo"
               data-testid="exercise-preview-video-switcher"
             >
               <ChipButton
@@ -400,7 +398,7 @@ export function ExercisePreviewModal({
 
         <DialogFooter>
           <StudioButton
-            variant="secondary"
+            variant="outline"
             onClick={onClose}
             data-testid="close-exercise-preview-btn"
           >
@@ -429,7 +427,7 @@ export function ExercisePreviewModal({
               data-testid="exercise-preview-add-btn"
             >
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
-              Añadir a la Rutina
+              Agregar a la rutina
             </StudioButton>
           )}
         </DialogFooter>

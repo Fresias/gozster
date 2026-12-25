@@ -21,7 +21,8 @@ import {
   type BloqueSesionesSync,
   type BloqueSync,
 } from "@/lib/athlete/sync-alumno";
-import { fetchPlanAlumno, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+import { fetchPlanAlumno } from "@/services/plan-alumno-service";
 import {
   elegirSesionEnCursoVigente,
   fetchSesionEnCursoAlumno,

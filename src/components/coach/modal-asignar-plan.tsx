@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -19,6 +20,8 @@ import { Select } from "@/components/ui/select";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { type PlanMembresiaConVigencia } from "@/lib/planes";
 import type { ActividadAlumno } from "@/types/database.types";
+import { formatearDinero } from "@/lib/formato";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export const ACTIVIDAD_DIRECTA_ID = "__actividad_directa__";
 
@@ -163,7 +166,7 @@ export function ModalAsignarPlan({
         ? "Boxeo"
         : actividadDirecta === "FUNCIONAL"
         ? "Funcional"
-        : "Rutinas Online";
+        : "Rutina online";
     const concepto = esDirecta
       ? esAdicional
         ? `${etiquetaAct} (adicional)`
@@ -187,11 +190,7 @@ export function ModalAsignarPlan({
       });
       onCerrar();
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Error al asignar el plan.");
-      }
+      setError(mensajeDeError(err, "No pudimos asignar el plan.", "coach.cobros.asignar_plan"));
     } finally {
       submittingRef.current = false;
       setGuardando(false);
@@ -202,9 +201,9 @@ export function ModalAsignarPlan({
 
   const etiquetaActividadPlan = (act: string | null | undefined) =>
     act === "RUTINAS"
-      ? "Rutinas Online (Asesoría)"
+      ? "Rutina online (Asesoría)"
       : act === "FUNCIONAL_BOXEO"
-      ? "Pase Libre (Funcional + Boxeo)"
+      ? "Pase libre (Funcional + Boxeo)"
       : act ?? "General";
 
   return (
@@ -218,16 +217,16 @@ export function ModalAsignarPlan({
         closeLabel="Cerrar modal"
       >
         <DialogHeader>
-          <DialogTitle id="modal-asignar-plan-titulo">Asignar Plan o Actividad</DialogTitle>
+          <DialogTitle id="modal-asignar-plan-titulo">Asignar plan o actividad</DialogTitle>
           <DialogDescription className="s-t-sec">
             Alumno: <strong className="s-t-strong text-foreground">{alumnoNombre}</strong>
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="contents">
+        <DialogForm onSubmit={handleSubmit}>
           <DialogBody className="space-y-4">
             {/* Selector de Plan o Actividad adicional */}
-            <Field label="Seleccionar Plan o Actividad">
+            <Field label="Elegir plan o actividad">
               <Select
                 value={planSeleccionadoId}
                 onChange={(e) => handleSeleccionPlan(e.target.value)}
@@ -237,7 +236,7 @@ export function ModalAsignarPlan({
                   ...planesActivos.map((plan) => ({
                     value: plan.id,
                     label: `${plan.nombre} — ${
-                      plan.precio === 0 ? "CORPO $0" : `$${plan.precio.toLocaleString("es-AR")}`
+                      plan.precio === 0 ? "Convenio $0" : formatearDinero(plan.precio)
                     } (${plan.actividad_tipo ?? "General"})`,
                   })),
                   {
@@ -274,7 +273,7 @@ export function ModalAsignarPlan({
                   <Badge variant={planSeleccionado.precio === 0 ? "default" : "outline"}>
                     {planSeleccionado.precio === 0
                       ? "Convenio $0"
-                      : `$${planSeleccionado.precio.toLocaleString("es-AR")}/mes`}
+                      : `${formatearDinero(planSeleccionado.precio)}/mes`}
                   </Badge>
                 </div>
                 <dl className="grid grid-cols-2 gap-2">
@@ -290,8 +289,8 @@ export function ModalAsignarPlan({
                       {planSeleccionado.actividad_tipo === "RUTINAS"
                         ? "No aplica (Online)"
                         : planSeleccionado.limite_semanal
-                        ? `${planSeleccionado.limite_semanal} clases/sem`
-                        : "Pase Libre"}
+                        ? `${planSeleccionado.limite_semanal} clases por semana`
+                        : "Pase libre"}
                     </dd>
                   </div>
                 </dl>
@@ -304,7 +303,7 @@ export function ModalAsignarPlan({
                 label="Monto a cobrar ($)"
                 help={
                   precioEstandar !== null
-                    ? `(estándar: $${precioEstandar.toLocaleString("es-AR")})`
+                    ? `(estándar: ${formatearDinero(precioEstandar)})`
                     : undefined
                 }
               >
@@ -332,7 +331,7 @@ export function ModalAsignarPlan({
                     data-testid="toggle-asignar-pendiente"
                     pressed={!pagado}
                   >
-                    Pendiente de cobro
+                    Por cobrar
                   </ChipButton>
                   <ChipButton
                     onClick={() => setPagado(true)}
@@ -363,7 +362,7 @@ export function ModalAsignarPlan({
             {tienePlanesActivos && (
               <div className="space-y-2" data-testid="seccion-modo-asignacion">
                 <span className="s-t-label text-muted-foreground block" id="modal-asignar-plan-modo">
-                  Tipo de Asignación (Multiactividad)
+                  Tipo de asignación
                 </span>
                 <OptionCardGroup aria-labelledby="modal-asignar-plan-modo">
                   <OptionCard
@@ -371,7 +370,7 @@ export function ModalAsignarPlan({
                     checked={esAdicional}
                     onChange={() => setEsAdicional(true)}
                     data-testid="radio-plan-adicional"
-                    title="Vincular como plan adicional (Multiactividad)"
+                    title="Sumar como plan adicional"
                     description="Mantiene activos sus planes actuales y suma este cobro adicional (ej. sumar Boxeo a Funcional)."
                   />
                   <OptionCard
@@ -380,19 +379,19 @@ export function ModalAsignarPlan({
                     onChange={() => setEsAdicional(false)}
                     data-testid="radio-plan-reemplazar"
                     title="Reemplazar plan principal existente"
-                    description="Actualiza la membresía principal del atleta hacia el nuevo plan seleccionado."
+                    description="Reemplaza la membresía principal del alumno por el plan elegido."
                   />
                 </OptionCardGroup>
               </div>
             )}
 
             {/* Notas / Observaciones opcionales */}
-            <Field label="Notas / Observaciones de la Asignación">
+            <Field label="Notas de la asignación">
               <Input
                 type="text"
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
-                placeholder="Ej: Mitad de mes, diferencia por sumar Boxeo, convenio $0"
+                placeholder="Ej.: Mitad de mes, diferencia por sumar Boxeo, convenio $0"
                 data-testid="input-asignar-notas"
               />
             </Field>
@@ -425,10 +424,10 @@ export function ModalAsignarPlan({
               disabled={guardando || !montoValido}
               data-testid="btn-confirmar-asignar-plan"
             >
-              {guardando ? "Vinculando..." : esAdicional ? "Vincular Plan Adicional" : "Guardar Cambio de Plan"}
+              {guardando ? "Vinculando…" : esAdicional ? "Sumar plan" : "Guardar plan"}
             </StudioButton>
           </DialogFooter>
-        </form>
+        </DialogForm>
       </DialogContent>
     </Dialog>
   );

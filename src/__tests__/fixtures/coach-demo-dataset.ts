@@ -1,6 +1,6 @@
 import type { ActividadClase, AlumnoActividad, Clase, Contratacion, EstadoReserva, Perfil, PlanEntrenamiento, PlanMembresia, Reserva } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
-import type { CriticalAlert } from "@/components/coach/critical-alerts-inbox";
+import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
 import { getReactiveAlertsForStudent } from "@/components/coach/critical-alerts-store";
 import { diasDeLaSemana } from "@/lib/clases";
 import { derivarKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";

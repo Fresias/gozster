@@ -3,7 +3,6 @@
 import * as React from "react";
 import type { Ejercicio } from "@/types/database.types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import {
   Dialog,
@@ -31,10 +30,9 @@ import type {
   AvisoBloqueCatalogo,
   ReglaSustitutoMolestia,
 } from "@/lib/sustitutos-molestia-v12";
-import { fetchSustitutosYAvisosMolestia } from "@/services/alumnos-service";
+import { fetchSustitutosYAvisosMolestia } from "@/services/sustitutos-molestia-service";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
-import { useVolverFoco } from "./use-volver-foco";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
 import { crearCacheFresca } from "@/lib/frescura";
 import { getStorageUser } from "@/lib/user-storage";
@@ -90,7 +88,7 @@ export interface BiomechanicalAlternative {
 }
 
 const PRESET_MOTIVOS = [
-  "Molestia articular informada por atleta",
+  "Molestia articular informada por el alumno",
   "Compresión subacromial en hombro",
   "Cizalla patelofemoral en rodilla",
   "Sobrecarga lumbar en carga axial",
@@ -239,7 +237,7 @@ export function QuickSwapModal({
   // ADR-007 T07 (GOZS-1545): el catálogo de ejercicios se pide al abrir esto, no en el arranque.
   useCatalogoBajoDemanda();
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [motivo, setMotivo] = React.useState("Molestia articular informada por atleta");
+  const [motivo, setMotivo] = React.useState("Molestia articular informada por el alumno");
   const [zonaSeleccionada, setZonaSeleccionada] = React.useState<string>(
     () => normalizarZonaMolestia(zona, dolorDetalle) ?? "",
   );
@@ -274,7 +272,6 @@ export function QuickSwapModal({
     };
   }, [isOpen, propReglas]);
 
-  useVolverFoco(isOpen);
 
   const ejActualObj = React.useMemo(
     () =>
@@ -321,7 +318,7 @@ export function QuickSwapModal({
         ? ej.grupo_muscular_macro
         : ej.musculos_principales
       ).join(", "),
-      patron_movimiento: ej.patron_movimiento || ej.bloque || "Biblioteca Oficial",
+      patron_movimiento: ej.patron_movimiento || ej.bloque || "biblioteca oficial",
       equipamiento:
         (ej.equipamiento_tags && ej.equipamiento_tags.length > 0
           ? ej.equipamiento_tags.join(", ")
@@ -332,8 +329,8 @@ export function QuickSwapModal({
         ej.que_cambia ||
         ej.comentario ||
         (zonaEtiqueta
-          ? `Alternativa sugerida de la Biblioteca Oficial GOZS ante molestia en ${zonaEtiqueta}.`
-          : "Alternativa sugerida de la Biblioteca Oficial GOZS."),
+          ? `Alternativa sugerida de la biblioteca oficial GOZS ante molestia en ${zonaEtiqueta}.`
+          : "Alternativa sugerida de la biblioteca oficial GOZS."),
       descripcion: ej.familia || ej.bloque || "",
       explicacion_tecnica:
         ej.comentario ||
@@ -429,11 +426,11 @@ export function QuickSwapModal({
         <DialogHeader>
           <DialogTitle id="quick-swap-title" className="flex flex-wrap items-center gap-2">
             <AlertTriangle className="s-ic s-ic-24 s-c-error" aria-hidden="true" />
-            <span>Sustituir Ejercicio por Molestia Articular (Exclusivo Coach)</span>
-            <Chip variant="warning">Registro Inmutable</Chip>
+            <span>Sustituir ejercicio por molestia articular</span>
+            <Chip variant="warning">Queda en el historial</Chip>
           </DialogTitle>
           <DialogDescription>
-            Atleta: <strong className="s-t-strong text-foreground">{alumnoNombre}</strong> · Reemplazo para{" "}
+            Alumno: <strong className="s-t-strong text-foreground">{alumnoNombre}</strong> · Reemplazo para{" "}
             <strong className="s-t-strong">toda la rutina vigente</strong>
           </DialogDescription>
         </DialogHeader>
@@ -448,7 +445,7 @@ export function QuickSwapModal({
           {/* Tarjeta del Ejercicio con Reporte de Dolor */}
           <div className="s-bloque space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="s-t-label s-c-error">Movimiento Lesivo Reportado</span>
+              <span className="s-t-label s-c-error">Ejercicio con molestia</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {ejActualObj?.bloque && <Chip variant="outline">{ejActualObj.bloque}</Chip>}
                 {(zonaSeleccionada || zona) && (
@@ -503,13 +500,13 @@ export function QuickSwapModal({
             icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
             data-testid="biomechanical-safety-notice"
           >
-            <AlertTitle>Aviso de Seguridad Biomecánica para el Entrenador</AlertTitle>
+            <AlertTitle>Antes de confirmar</AlertTitle>
             <AlertDescription>
               <p className="s-t-strong">
                 La similitud biomecánica no garantiza seguridad automática ante una lesión.
               </p>
               <p>
-                Evalúa la respuesta individual del atleta, historial de dolor y restricciones articulares
+                Evaluá la respuesta del alumno, su historial de dolor y restricciones articulares
                 antes de prescribir la alternativa.
               </p>
               {resultadoOficial.avisoBloque && (
@@ -523,13 +520,13 @@ export function QuickSwapModal({
 
           {/* Motivo de la Sustitución (Trazabilidad obligatoria) */}
           <div className="space-y-2">
-            <Field label="Motivo de la Sustitución (Registro en Ficha Histórica):" htmlFor="swap-motive-input">
+            <Field label="Motivo de la sustitución (queda en la ficha)" htmlFor="swap-motive-input">
               <Input
                 id="swap-motive-input"
                 type="text"
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
-                placeholder="Describe el motivo clínico/biomecánico del reemplazo..."
+                placeholder="Describí el motivo clínico/biomecánico del reemplazo…"
                 data-testid="swap-motive-input"
               />
             </Field>
@@ -544,14 +541,14 @@ export function QuickSwapModal({
           </div>
 
           {/* Buscador de Alternativas */}
-          <Field label="Biblioteca Biomecánica de Alternativas Clasificadas:" htmlFor="quick-swap-search">
+          <Field label="Alternativas de la biblioteca" htmlFor="quick-swap-search">
             <SearchInput
               id="quick-swap-search"
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onClear={() => setSearchQuery("")}
-              placeholder="Buscar por patrón, equipamiento, músculo, alias o código..."
+              placeholder="Buscar por patrón, equipamiento, músculo, alias o código…"
               data-testid="quick-swap-search-input"
             />
           </Field>
@@ -603,7 +600,8 @@ export function QuickSwapModal({
                 </div>
 
                 {/* Botón de Sustitución en 1-Toque (K1 lg: 40 px con mouse, 48 con dedo) */}
-                <Button
+                <StudioButton
+                  plano
                   size="lg"
                   loading={isSubmitting}
                   onClick={() => handleConfirmSwap(alt)}
@@ -611,14 +609,14 @@ export function QuickSwapModal({
                   data-testid={`confirm-swap-btn-${alt.nombre.toLowerCase().replace(/\s+/g, "-")}`}
                 >
                   {isSubmitting ? (
-                    "Sustituyendo..."
+                    "Sustituyendo…"
                   ) : (
                     <>
                       <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
                       Sustituir en 1-Toque
                     </>
                   )}
-                </Button>
+                </StudioButton>
               </div>
             ))}
 
@@ -636,7 +634,8 @@ export function QuickSwapModal({
                     title={cat.codigo ? `${cat.codigo} · ${cat.nombre}` : cat.nombre}
                     detail={cat.bloque || cat.musculos_principales.join(", ")}
                     trailing={
-                      <Button
+                      <StudioButton
+                        plano
                         variant="secondary"
                         size="sm"
                         disabled={isSubmitting}
@@ -646,7 +645,7 @@ export function QuickSwapModal({
                             codigo: cat.codigo,
                             nombre: cat.nombre,
                             musculos: cat.musculos_principales.join(", "),
-                            patron_movimiento: cat.patron_movimiento || "Catálogo General",
+                            patron_movimiento: cat.patron_movimiento || "Catálogo general",
                             equipamiento:
                               cat.equipamiento_tags?.join(", ") || cat.material || "Gimnasio",
                             nivel_exigencia: mapearNivelExigencia(cat.nivel),
@@ -658,7 +657,7 @@ export function QuickSwapModal({
                         }
                       >
                         Elegir
-                      </Button>
+                      </StudioButton>
                     }
                   />
                 ))}
@@ -672,11 +671,11 @@ export function QuickSwapModal({
           <p className="s-t-sec inline-flex items-center gap-1.5 text-muted-foreground">
             <Lock className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
             <span>
-              <strong className="text-foreground">Inmutabilidad garantizada:</strong> Las sesiones y series finalizadas
+              <strong className="text-foreground">El historial no cambia:</strong> Las sesiones y series finalizadas
               previamente no serán alteradas.
             </span>
           </p>
-          <StudioButton variant="secondary" onClick={onClose}>
+          <StudioButton variant="outline" onClick={onClose}>
             Cancelar
           </StudioButton>
         </DialogFooter>

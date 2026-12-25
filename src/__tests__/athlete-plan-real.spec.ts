@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
-import { fetchPlanAlumno } from "@/services/alumnos-service";
+import { fetchPlanAlumno } from "@/services/plan-alumno-service";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { clientePlanFalso } from "./helpers/plan-alumno-postgrest-falso";
 import { sembrarPlanAlumno } from "./helpers/plan-alumno-seed";
