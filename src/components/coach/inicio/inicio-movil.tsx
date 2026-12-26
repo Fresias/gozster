@@ -244,6 +244,7 @@ export function InicioMovil(props: InicioMovilProps) {
               className="s-inicio-ficha"
               aria-pressed={presionada}
               data-testid={`inicio-ficha-${f}`}
+              data-conteo={fichas.conteo[f]}
               aria-label={`${ROTULO_FICHA[f]}: ${valor}${presionada ? ". Tocá para quitar el filtro" : ""}`}
               onClick={() => {
                 setActiva(presionada ? null : f);

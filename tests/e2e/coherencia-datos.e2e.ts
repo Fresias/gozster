@@ -718,6 +718,9 @@ async function irACobrosEsperandoHidratacion(page: Page, esperado: { pendientes:
   await expect(page.getByTestId("filtro-vencidos-btn")).toHaveText(new RegExp(`Vencidas\\s*${esperado.vencidos}$`));
 }
 
+/** Debajo de 768 px Inicio es la variante móvil G1 (GOZS-1742). */
+const esCelular = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
+
 async function verificarC1CobradoYMutacion(page: Page) {
   const estado = await prepararCoherencia(page);
   const iniciales = derivarMetricas(estado);
@@ -725,7 +728,10 @@ async function verificarC1CobradoYMutacion(page: Page) {
   // 1. Leer Cobrado en Inicio (/studio)
   await page.goto("/studio");
   await esperarSeccionRevelada(page);
-  const kpiCobradoInicioLoc = page.getByTestId("kpi-cobrado").or(page.getByTestId("kpi-ingresos-total")).first();
+  // GOZS-1742: en el celular el cobrado del mes es el título de la cabecera (exacto hasta 6 cifras).
+  const kpiCobradoInicioLoc = esCelular(page)
+    ? page.getByTestId("studio-mobile-header-titulo").locator(".s-cab__nombre")
+    : page.getByTestId("kpi-cobrado").or(page.getByTestId("kpi-ingresos-total")).first();
   await expect(kpiCobradoInicioLoc).toBeVisible({ timeout: 60_000 });
   await expect(kpiCobradoInicioLoc).toContainText(iniciales.cobrado.toLocaleString("es-AR"));
   const cobradoInicio = parsearMontoArs(await kpiCobradoInicioLoc.innerText());
@@ -781,10 +787,20 @@ async function verificarC2AlumnosAlDia(page: Page) {
   // 1. Inicio (/studio): KPI de alumnos al día
   await page.goto("/studio");
   await esperarSeccionRevelada(page);
-  const kpiActivosLoc = page.getByTestId("kpi-alumnos-al-dia");
-  await expect(kpiActivosLoc).toBeVisible({ timeout: 60_000 });
-  await expect(kpiActivosLoc).toContainText(String(esperado.alumnosAlDia));
-  const alDiaInicio = Number((await kpiActivosLoc.innerText()).match(/\b(\d+)\b/)?.[1] ?? "NaN");
+  // GOZS-1742: en el celular la ficha «Al día» muestra el porcentaje; el conteo va en `data-conteo`.
+  let alDiaInicio: number;
+  if (esCelular(page)) {
+    const fichaAlDia = page.getByTestId("inicio-ficha-al_dia");
+    await expect(fichaAlDia).toBeVisible({ timeout: 60_000 });
+    await expect(fichaAlDia).toHaveAttribute("data-conteo", String(esperado.alumnosAlDia));
+    await expect(fichaAlDia).toContainText(/\d+%/);
+    alDiaInicio = Number(await fichaAlDia.getAttribute("data-conteo"));
+  } else {
+    const kpiActivosLoc = page.getByTestId("kpi-alumnos-al-dia");
+    await expect(kpiActivosLoc).toBeVisible({ timeout: 60_000 });
+    await expect(kpiActivosLoc).toContainText(String(esperado.alumnosAlDia));
+    alDiaInicio = Number((await kpiActivosLoc.innerText()).match(/\b(\d+)\b/)?.[1] ?? "NaN");
+  }
 
   // 2. Directorio (/studio): contador del chip "Al día N"
   await esperarDirectorio(page);

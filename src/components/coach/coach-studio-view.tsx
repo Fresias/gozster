@@ -37,7 +37,7 @@ import { useIndicadoresInicio } from "@/components/coach/inicio/use-indicadores-
 import { useDirectorioInicio } from "@/components/coach/inicio/use-directorio-inicio";
 import { ResumenInicio } from "@/components/coach/inicio/resumen-inicio";
 import { InicioMovilConectado } from "@/components/coach/inicio/inicio-movil-conectado";
-import { useEsCelular } from "@/lib/use-es-celular";
+import { useEsMovil } from "@/components/coach/glass/studio-button";
 import { DirectorioInicio } from "@/components/coach/inicio/directorio-inicio";
 import { ModalesInicio } from "@/components/coach/inicio/modales-inicio";
 
@@ -210,7 +210,7 @@ function CoachStudioViewContenido({
 
   const { isOnline, pendingEvents } = useOfflineQueueStore();
   // GOZS-1742: en el celular, Inicio G1 («los números son el filtro»); en escritorio, sin cambios.
-  const esCelular = useEsCelular();
+  const esCelular = useEsMovil();
   // P16: «Más herramientas del directorio» (K11, controlado para cerrar con Escape y devolver el foco).
   const [herramientasOpen, setHerramientasOpen] = React.useState(false);
   React.useEffect(() => {
