@@ -3,9 +3,12 @@ import * as React from "react";
 /** Mismo corte que el armazón del Studio: la cabecera y la barra de celular van por debajo de 768. */
 export const CONSULTA_CELULAR = "(max-width: 767px)";
 
+/** `matchMedia` del navegador; en Node (tests de arranque) no hay y se toma escritorio. */
+const consultar = (): MediaQueryList | null => globalThis.matchMedia?.(CONSULTA_CELULAR) ?? null;
+
 function suscribir(avisar: () => void) {
-  if (!window.matchMedia) return () => {};
-  const consulta = window.matchMedia(CONSULTA_CELULAR);
+  const consulta = consultar();
+  if (!consulta) return () => {};
   consulta.addEventListener?.("change", avisar);
   return () => consulta.removeEventListener?.("change", avisar);
 }
@@ -17,7 +20,7 @@ function suscribir(avisar: () => void) {
 export function useEsCelular(): boolean {
   return React.useSyncExternalStore(
     suscribir,
-    () => Boolean(window.matchMedia?.(CONSULTA_CELULAR).matches),
+    () => Boolean(consultar()?.matches),
     () => false,
   );
 }
