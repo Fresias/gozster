@@ -328,7 +328,7 @@ export function LineaTiempoDia({ agenda, cargando, reservas, profesoresPorClase,
         ) : delDia.length === 0 ? (
           <div className="s-agenda-linea__vacio" data-testid="agenda-linea-vacia">
             <span className="s-agenda-linea__vacio-ic" aria-hidden="true">
-              <Calendar className="s-ic s-ic-32" />
+              <Calendar className="s-ic s-ic-24" />
             </span>
             <p className="s-agenda-linea__vacio-tit">Sin clases este día</p>
             <p className="s-agenda-linea__vacio-txt">Agendá una clase o mirá otro día de la semana.</p>

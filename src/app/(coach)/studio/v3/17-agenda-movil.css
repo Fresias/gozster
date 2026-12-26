@@ -189,6 +189,7 @@
 .theme-studio[data-v3] .s-hoja-dia__cupos-txt { font-weight: 600; }
 .theme-studio[data-v3] .s-hoja-dia__libres { color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-hoja-dia__lista { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 16px; }
+.theme-studio[data-v3] .s-hoja-dia__seccion { display: block; }
 .theme-studio[data-v3] .s-hoja-dia__seccion-tit {
   display: flex; justify-content: space-between; margin: 12px 0 4px;
   font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--s-fg-3);
@@ -218,5 +219,4 @@
   .theme-studio[data-v3] .s-hoja-dia,
   .theme-studio[data-v3] .s-hoja-dia__velo { animation: none; transition: none; }
   .theme-studio[data-v3] .s-agenda-linea__bloque { transition: none; }
-  .theme-studio[data-v3] .s-agenda-linea__bloque:active { transform: none; }
 }

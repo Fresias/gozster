@@ -145,13 +145,16 @@ function ContenidoHoja({ clase, agenda, detalle, cerrar }: ContenidoHojaProps) {
       if ((e.target as HTMLElement)?.closest?.("button:not([data-agarre])")) return;
       inicioArrastre.current = { y: e.clientY, t: e.timeStamp };
       arrastro.current = false;
-      e.currentTarget.setPointerCapture?.(e.pointerId);
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const ini = inicioArrastre.current;
       if (!ini) return;
       const dy = e.clientY - ini.y;
-      if (Math.abs(dy) > 6) arrastro.current = true;
+      // Se captura el puntero recién al arrastrar: capturarlo al apoyar desvía el `click` del agarre.
+      if (Math.abs(dy) > 6 && !arrastro.current) {
+        arrastro.current = true;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }
       setArrastre(Math.max(0, dy));
     },
     onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
