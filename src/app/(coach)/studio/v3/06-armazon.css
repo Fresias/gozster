@@ -117,19 +117,60 @@
 @media (max-width: 767px) {
   .theme-studio[data-v3] .s-cab { padding: 0 16px; }
   .theme-studio[data-v3] .s-cab__busca { display: none; }
-  /* GOZS-1689: el encabezado móvil crece con la zona segura; su fondo cubre la barra de estado */
-  .theme-studio[data-v3] .s-cab--movil { height: calc(56px + var(--s-safe-top)); padding-top: var(--s-safe-top); }
+  /* GOZS-1689: el encabezado móvil crece con la zona segura; su fondo cubre la barra de estado.
+     GOZS-1740: 48 pt de barra (antes 56); el título lleva el resumen de la sección debajo. */
+  .theme-studio[data-v3] .s-cab--movil { height: calc(48px + var(--s-safe-top)); padding-top: var(--s-safe-top); gap: 8px; }
+  .theme-studio[data-v3] .s-cab--movil .s-cab__fin { gap: 4px; }
+  .theme-studio[data-v3] .s-cab--movil .s-cab__fin :is(button, a) { min-width: 44px; min-height: 44px; }
+  .theme-studio[data-v3] .s-cab--movil .s-cab__hueco { width: 44px; height: 44px; }
+  .theme-studio[data-v3] .s-cab__textos { display: grid; min-width: 0; line-height: 1.15; }
+  .theme-studio[data-v3] .s-cab__nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .theme-studio[data-v3] .s-cab__resumen {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); font-variant-numeric: tabular-nums;
+  }
+  /* El H1 y el subtítulo de la página repetían lo que ya dice la cabecera: quedan para lectores de
+     pantalla, fuera de la vista. Solo en las secciones que publican su resumen (`s-pag-cab--compacta`). */
+  .theme-studio[data-v3] .s-pag-cab--compacta > .s-pag-cab__txt {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+  .theme-studio[data-v3] .s-pag-cab--compacta > .s-pag-cab__acciones { flex: 1 1 100%; flex-wrap: nowrap; }
+}
+
+/* GOZS-1740 · acción principal de la vista (Alta de alumno, Nueva clase). En escritorio queda donde
+   estaba; en el celular es una pastilla flotante de 52 pt abajo a la derecha, encima de la barra
+   inferior y fuera del flujo (no ocupa alto de contenido). */
+.theme-studio[data-v3] .s-accion-flotante { display: contents; }
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-accion-flotante {
+    display: block; position: fixed; z-index: var(--s-z-acciones);
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--s-abajo-alto) + 16px);
+  }
+  .theme-studio[data-v3] .s-accion-flotante button {
+    --s-vidrio-alto: 52px;
+    height: 52px; min-height: 52px; padding: 0 22px; gap: 8px;
+    border-radius: var(--s-r-full);
+    font-size: 1rem; font-weight: 600;
+    box-shadow: var(--s-elev-3);
+    touch-action: manipulation;
+  }
 }
 
 /* ───────── Contenido ───────── */
 .theme-studio[data-v3] .s-main { min-width: 0; display: flex; flex-direction: column; }
-@media (max-width: 767px) { .theme-studio[data-v3] .s-main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
+/* GOZS-1740: la barra inferior mide 52 + 20 de zona segura = 72 pt. En el iPhone (34 pt de zona segura) el
+   indicador de inicio queda libre en los 20 de abajo; con más zona segura, la barra crece con ella. */
+.theme-studio[data-v3] { --s-abajo-alto: calc(52px + max(20px, env(safe-area-inset-bottom, 0px) - 14px)); }
+/* Sobre el pie de la página queda lugar para la acción flotante (52 + 16 de aire). */
+@media (max-width: 767px) { .theme-studio[data-v3] .s-main { padding-bottom: calc(var(--s-abajo-alto) + 84px); } }
 
 /* ───────── Barra inferior (< 768) ───────── */
 .theme-studio[data-v3] .s-abajo {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--s-z-nav);
   display: none; grid-auto-flow: column; grid-auto-columns: 1fr;
-  height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+  height: var(--s-abajo-alto); padding-bottom: calc(var(--s-abajo-alto) - 52px);
   border-top: 1px solid var(--s-line-soft);
   background: var(--s-surface);
   animation: s-nav-entra var(--s-mo-espacial) backwards;

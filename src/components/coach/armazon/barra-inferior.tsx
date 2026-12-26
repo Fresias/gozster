@@ -37,7 +37,7 @@ export function BarraInferior({
       data-testid="studio-mobile-bottom-nav"
       className="s-abajo md:hidden"
     >
-      <div className="grid h-16 grid-cols-5">
+      <div className="grid h-[52px] grid-cols-5">
         {SECCIONES_STUDIO.filter((s) => s.enBarraInferior).map((s) => (
           <ConFichaUrl key={s.id} enStudio={dependeDeFicha(s)}>
             {(idAlumnoUrl) => (

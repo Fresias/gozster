@@ -71,7 +71,10 @@ async function contraste(loc: Locator, lado: "left" | "top" | "icono" | "texto")
 /** Lleva la semana visible hasta una que tenga un hueco «+ N h» (como en la re-medición: «Semana anterior»). */
 async function semanaConHueco(page: Page): Promise<Locator> {
   const hueco = page.locator("button.s-agenda__hueco").first();
-  for (let i = 0; i < 4 && (await hueco.count()) === 0; i++) {
+  // GOZS-1740: bajo 768 px la Semana es una lista por día (sin grilla): el hueco se mide en la vista Día.
+  const celular = (page.viewportSize()?.width ?? 1024) < 768;
+  if (celular) await page.getByTestId("view-day-btn").click();
+  for (let i = 0; i < (celular ? 14 : 4) && (await hueco.count()) === 0; i++) {
     await page.getByTestId("prev-week-btn").click();
   }
   await expect(hueco).toBeVisible();

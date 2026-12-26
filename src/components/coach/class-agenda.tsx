@@ -4,6 +4,7 @@ import * as React from "react";
 import { CloudOff } from "@/components/ui/icons";
 import { Alert } from "@/components/ui/alert";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { useEsMovil } from "@/components/coach/glass/studio-button";
 import type { ProfesorClaseInfo, ReservaAgenda } from "@/store/use-clases-store";
 import type { Clase, Perfil } from "@/types/database.types";
 import { CabeceraAgenda } from "./agenda/cabecera-agenda";
@@ -13,6 +14,7 @@ import { DialogoCancelarClase } from "./agenda/dialogo-cancelar-clase";
 import { DialogoCrearClase } from "./agenda/dialogo-crear-clase";
 import { DialogoEditarClase } from "./agenda/dialogo-editar-clase";
 import { HojaDetalleClase } from "./agenda/hoja-detalle-clase";
+import { ListaSemanaMovil } from "./agenda/lista-semana-movil";
 import { useAgenda } from "./agenda/use-agenda";
 import { useAlumnosAgenda } from "./agenda/use-alumnos-agenda";
 import { useAnotarAlumno } from "./agenda/use-anotar-alumno";
@@ -78,6 +80,8 @@ export function ClassAgenda({
   const agenda = useAgenda(datos, { testAhora: testAhoraProp, initialClaseId, initialSheetOpen });
   const { vista, isOnline, anotados, inscriptosClase, seleccionada, sheetDetalleAbierto } = agenda;
   const grilla = useGrillaHoraria(agenda);
+  // GOZS-1740: en el celular la Semana es una lista agrupada por día (opción C), no la grilla de 7 columnas.
+  const esMovil = useEsMovil();
 
   const crear = useCrearClase(store, agenda);
   useCrearClasePedida(agenda, crear);
@@ -117,7 +121,7 @@ export function ClassAgenda({
 
   return (
     <section className="space-y-6" aria-labelledby="agenda-seccion agenda-titulo" data-testid="class-agenda" suppressHydrationWarning>
-      <CabeceraAgenda agenda={agenda} abrirCrearClase={crear.abrirCrearClase} />
+      <CabeceraAgenda agenda={agenda} abrirCrearClase={crear.abrirCrearClase} esMovil={esMovil} />
 
       {!isOnline && (
         <Alert
@@ -144,7 +148,8 @@ export function ClassAgenda({
       )}
 
       {vista === "mes" && <VistaMes agenda={agenda} />}
-      {vista === "semana" && (
+      {vista === "semana" && esMovil && <ListaSemanaMovil agenda={agenda} cargando={cargando} />}
+      {vista === "semana" && !esMovil && (
         <VistaSemana agenda={agenda} grilla={grilla} detalle={detalle} abrirDialogoEditar={editar.abrirDialogoEditar} />
       )}
       {vista === "dia" && (
