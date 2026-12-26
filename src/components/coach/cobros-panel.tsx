@@ -33,6 +33,7 @@ import { mensajeDeError } from "@/lib/mensaje-error";
 import { PageHeader } from "@/components/ui/page-header";
 import { useAlCambiarVisibilidad, useEstaVisible } from "@/lib/seccion-visible";
 import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registrar-pago-hoja";
+import { cuotasImpagas } from "@/lib/cuota-a-pagar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
@@ -364,6 +365,7 @@ export function CobrosPanel({
   });
 
   const cobrosConDescuento = React.useMemo(() => cobros.filter(tieneDescuentoCobro), [cobros]);
+  const cuotaParaCabecera = React.useMemo(() => cuotasImpagas(cobros)[0] ?? null, [cobros]);
 
   const abrirModalPago = (item: CobroItem, triggerEl?: HTMLElement | null) => {
     if (triggerEl) {
@@ -546,11 +548,11 @@ export function CobrosPanel({
             {!ocultarMontos && (
               <StudioButton
                 type="button"
-                onClick={() => {
-                  // Registrar pago: se elige el alumno desde la tabla (vencidos primero)
-                  setFiltroEstado("VENCIDOS");
-                  cobrosSearchRef.current?.focus();
-                }}
+                // GOZS-1724 C-2: abre la hoja con la cuota impaga más vieja (la misma regla que la ficha); la hoja
+                // dice de quién es. Antes solo filtraba «Vencidas» y, sin vencidas, no pasaba nada visible.
+                onClick={(e) => cuotaParaCabecera && abrirModalPago(cuotaParaCabecera, e.currentTarget)}
+                disabled={!cuotaParaCabecera}
+                title={cuotaParaCabecera ? undefined : "No hay cuotas por cobrar"}
                 data-testid="btn-registrar-pago-cabecera"
               >
                 Registrar pago

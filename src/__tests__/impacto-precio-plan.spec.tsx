@@ -85,6 +85,26 @@ describe("impacto de cambiar el precio de un plan", () => {
     expect(deshabilitado(ui)).toBe(false);
   });
 
+  it("GOZS-1724 C-3 · TRAMPA: un plan con alumnos que pagan no anuncia el impacto de pasar a $0; muestra el motivo y no deja guardar", async () => {
+    leer.mockResolvedValue({ cambian: 1, de_otros: 0, especiales_de_otros: 0, inactivos: 0, especiales: [] });
+    const ui = render(<Dialogo f={form(0)} />);
+    await esperar(ui, "impacto-precio-cero-rechazo");
+    expect(ui.queryByTestId("impacto-precio")).toBeNull();
+    const texto = ui.getByTestId("impacto-precio-cero-rechazo").textContent ?? "";
+    expect(texto).toContain("Este plan no puede pasar a $0");
+    expect(texto).toContain("Este plan tiene alumnos que pagan");
+    expect(texto).not.toContain("Reintentar");
+    expect(deshabilitado(ui)).toBe(true);
+  });
+
+  it("GOZS-1724 C-3 · un plan sin alumnos que pagan (solo becas de $0) sí puede pasar a $0", async () => {
+    leer.mockResolvedValue({ cambian: 0, de_otros: 0, especiales_de_otros: 0, inactivos: 0, especiales: [{ alumno: "Persona Beca", arancel: 0, nuevo: 0, calculado: true, cuenta: [] }] });
+    const ui = render(<Dialogo f={form(0)} />);
+    await esperar(ui, "impacto-precio");
+    expect(ui.queryByTestId("impacto-precio-cero-rechazo")).toBeNull();
+    expect(deshabilitado(ui)).toBe(false);
+  });
+
   it("crear un plan, o editar otra cosa que el precio, no pregunta nada", () => {
     expect(deshabilitado(render(<Dialogo f={form(25000)} />))).toBe(false);
     expect(deshabilitado(render(<Dialogo f={form(30000, null)} />))).toBe(false);

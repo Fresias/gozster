@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { sumarUnDiaIso } from "@/components/coach/cobros/fecha-vigencia";
-import { AvisoImpactoPrecio, useImpactoPrecioPlan } from "@/components/coach/cobros/impacto-precio-plan";
+import { AvisoImpactoPrecio, rechazaPrecioCero, useImpactoPrecioPlan } from "@/components/coach/cobros/impacto-precio-plan";
 import type { DuracionPlan, FormularioPlan } from "@/components/coach/cobros/use-formulario-plan";
 import { StudioButton } from "@/components/coach/glass";
 import { fechaCorta } from "@/lib/fechas-ar";
@@ -43,7 +43,8 @@ export function PlanFormDialog({ formulario, hoyIso }: PlanFormDialogProps): Rea
     guardar,
   } = formulario;
   const impacto = useImpactoPrecioPlan(planEnEdicion, valores.precio, valores.fechaVigencia, abierto);
-  const faltaImpacto = impacto.tipo === "cargando" || impacto.tipo === "error";
+  const faltaImpacto =
+    impacto.tipo === "cargando" || impacto.tipo === "error" || rechazaPrecioCero(impacto, valores.precio);
   const fechaMinimaManana = React.useMemo(() => sumarUnDiaIso(hoyIso), [hoyIso]);
 
   return (
