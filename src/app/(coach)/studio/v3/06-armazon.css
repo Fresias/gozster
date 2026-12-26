@@ -121,7 +121,8 @@
      GOZS-1740: 48 pt de barra (antes 56); el título lleva el resumen de la sección debajo. */
   .theme-studio[data-v3] .s-cab--movil { height: calc(48px + var(--s-safe-top)); padding-top: var(--s-safe-top); gap: 8px; }
   .theme-studio[data-v3] .s-cab--movil .s-cab__fin { gap: 4px; }
-  .theme-studio[data-v3] .s-cab--movil .s-cab__fin :is(button, a) { min-width: 44px; min-height: 44px; }
+  /* Controles de 44 × 44: entran en la barra de 48 sin asomar a la zona segura (con dedo, el sistema los subía a 48). */
+  .theme-studio[data-v3] .s-cab--movil .s-cab__fin :is(button, a) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .theme-studio[data-v3] .s-cab--movil .s-cab__hueco { width: 44px; height: 44px; }
   .theme-studio[data-v3] .s-cab__textos { display: grid; min-width: 0; line-height: 1.15; }
   .theme-studio[data-v3] .s-cab__nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
