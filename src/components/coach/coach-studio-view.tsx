@@ -729,10 +729,13 @@ function CoachStudioViewContenido({
               </span>
             }
             actions={
+              // GOZS-1746: en el celular el alta vive solo en la pestaña Alumnos (sin botón flotante en Inicio).
+              esCelular ? (
+                isLoading ? <Chip>Sincronizando…</Chip> : undefined
+              ) : (
               <>
                 {isLoading ? <Chip>Sincronizando…</Chip> : null}
                 {/* Alta de alumno (P02). El período pasó a Cobros (GOZS-1496). */}
-                {/* GOZS-1740: en el celular, pastilla flotante abajo a la derecha. */}
                 <div className="s-accion-flotante">
                   <StudioButton
                     variant="default"
@@ -745,6 +748,7 @@ function CoachStudioViewContenido({
                   </StudioButton>
                 </div>
               </>
+              )
             }
           />
 
@@ -802,7 +806,8 @@ function CoachStudioViewContenido({
             />
           )}
 
-          {/* Directorio de Atletas */}
+          {/* Directorio de Atletas · GOZS-1746: en el celular la lista de alumnos vive solo en Alumnos. */}
+          {!esCelular && (
           <div className="w-full">
           <DirectorioInicio
             conteosChips={conteosChips}
@@ -836,6 +841,7 @@ function CoachStudioViewContenido({
             rutaTodosLosAlumnos={rutaTodosLosAlumnos}
           />
           </div>
+          )}
         </div>
         </ViewTransition>
       ) : (

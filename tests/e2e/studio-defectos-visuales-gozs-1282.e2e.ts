@@ -136,9 +136,13 @@ test.describe("GOZS-1282 · Studio a 1440", () => {
 });
 
 test.describe("GOZS-1282 · Studio a 390 @mobile", () => {
-  test("Inicio: «Alta de alumno» se ve y se puede tocar", async ({ page }) => {
+  // GOZS-1746: en el celular el alta vive solo en la pestaña Alumnos; Inicio no la muestra.
+  test("Alumnos: «Alta de alumno» se ve y se puede tocar (y no está en Inicio)", async ({ page }) => {
     await abrirInicio(page);
-    const alta = page.getByTestId("open-invite-student-btn");
+    await expect(page.getByTestId("inicio-movil")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("open-invite-student-btn")).toHaveCount(0);
+    await abrirStudio(page, "/studio/alumnos");
+    const alta = page.getByTestId("gestion-alta-alumno");
     await expect(alta).toBeVisible();
     await expect(alta).toBeInViewport();
     const caja = (await alta.boundingBox())!;

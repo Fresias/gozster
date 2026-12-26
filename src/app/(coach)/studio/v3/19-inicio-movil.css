@@ -1,7 +1,8 @@
-/* Studio v3 · 19 · Inicio en el celular (GOZS-1742, G1 «los números son el filtro»)
-   Diseño de GOZS-1739: `inicio4-G1`/`G1a` y estados `inicio3-FE/FL/FO/FC`. Cuatro fichas de 64 pt en una
-   fila (la activa en blanco con ✕), lista de 4 filas + «Ver todos» y el cobrado del mes como título de la
-   cabecera con una barra fina de avance. Mismos tokens del Studio, sin lenguaje nuevo. */
+/* Studio v3 · 19 · Inicio en el celular (GOZS-1746, B1 «lo pendiente primero»)
+   Diseño de GOZS-1744: `lamina4` (normal y límites), `lamina5` (estados) y `lamina6` (dos motivos, «Al día»
+   activo, tope). Una tarjeta con el héroe y 3 fichas-filtro, la píldora «Al día» aparte y «Qué hacer»: la
+   fila más urgente con botón de ancho completo y hasta 3 compactas. El cobrado del mes sigue siendo el
+   título de la cabecera (24 px) con una barra fina de avance. Mismos tokens del Studio. */
 
 /* Cabecera: el título es un botón (abre la hoja de Cobrado) y lleva la barra de avance abajo. */
 .theme-studio[data-v3] .s-cab__textos--boton {
@@ -9,7 +10,7 @@
   font: inherit; text-align: left; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-.theme-studio[data-v3] .s-cab__nombre--cifra { font-size: 1.375rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-cab__nombre--cifra { font-size: 1.5rem; line-height: 25px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .theme-studio[data-v3] .s-cab__avance {
   position: absolute; left: 16px; right: 16px; bottom: 0;
   height: 3px; border-radius: var(--s-r-full); background: var(--s-line); overflow: hidden;
@@ -17,92 +18,162 @@
 .theme-studio[data-v3] .s-cab__avance > span { display: block; height: 100%; border-radius: inherit; background: var(--s-fg); }
 .theme-studio[data-v3] .s-cab__avance--hoja { position: static; display: block; height: 6px; margin: 8px 0 16px; }
 
-.theme-studio[data-v3] .s-inicio-movil { display: grid; gap: 12px; }
+.theme-studio[data-v3] .s-inicio-movil { display: grid; gap: 14px; }
 
-/* Aviso sin conexión (FO): dorado, con la hora de los datos. */
+/* Aviso sin conexión: dorado, 48 pt, con la hora de los datos, sobre la tarjeta héroe. */
 .theme-studio[data-v3] .s-inicio-offline {
   display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 16px;
-  border-radius: var(--s-r-lg); background: var(--s-aviso-bg); color: var(--s-aviso-fg);
+  border-radius: var(--s-r-full); background: var(--s-aviso-bg); color: var(--s-aviso-fg);
   font-weight: 600; font-variant-numeric: tabular-nums;
 }
 
-/* Fichas: 4 en una fila, 64 pt de alto, ≥ 44 pt de toque. */
+/* Tarjeta héroe: número + texto, 3 fichas y «Al día». */
+.theme-studio[data-v3] .s-inicio-heroe {
+  display: grid; gap: 10px; padding: 14px 14px 10px; border-radius: 24px; background: var(--s-surface);
+}
+.dark .theme-studio[data-v3] .s-inicio-heroe { background: linear-gradient(160deg, #26262B, #18181B); }
+.theme-studio[data-v3] .s-inicio-heroe__fila { display: flex; align-items: center; gap: 14px; margin: 0; min-width: 0; }
+.theme-studio[data-v3] .s-inicio-heroe__cifra {
+  flex: none; font-family: var(--s-f-display), "Archivo", system-ui, sans-serif; font-size: 4rem; line-height: 58px; font-weight: 800;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-inicio-heroe__texto { max-width: 200px; font-size: 1.125rem; line-height: 22px; font-weight: 600; }
+
+/* Fichas-filtro: 3 columnas, 56 pt de alto, punto de color arriba a la derecha. */
 .theme-studio[data-v3] .s-inicio-fichas { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
 .theme-studio[data-v3] .s-inicio-ficha {
   position: relative; display: grid; place-content: center; justify-items: center; gap: 2px;
-  min-width: 0; height: 64px; padding: 4px; border: 1px solid var(--s-line); border-radius: var(--s-r-lg);
-  background: var(--s-surface); color: var(--s-fg); font: inherit; cursor: pointer;
+  min-width: 0; height: 56px; padding: 4px; border: 0; border-radius: 18px;
+  background: var(--s-surface-2); color: var(--s-fg); font: inherit; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
   transition: background-color var(--s-mo-efecto-rapido), color var(--s-mo-efecto-rapido);
 }
-.theme-studio[data-v3] .s-inicio-ficha[aria-pressed="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
-.theme-studio[data-v3] .s-inicio-ficha__valor { font-size: 1.375rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-inicio-ficha__valor { font-family: var(--s-f-display), "Archivo", system-ui, sans-serif; font-size: 1.375rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-inicio-ficha[data-cero] .s-inicio-ficha__valor { color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-inicio-ficha__rotulo {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 0.75rem; font-weight: 500; color: var(--s-fg-2);
+  font-size: 0.78125rem; font-weight: 500; color: var(--s-fg-2);
 }
-.theme-studio[data-v3] .s-inicio-ficha[aria-pressed="true"] .s-inicio-ficha__rotulo { color: inherit; }
-.theme-studio[data-v3] .s-inicio-ficha__quitar { position: absolute; top: 6px; right: 6px; }
+.theme-studio[data-v3] .s-inicio-ficha__punto {
+  position: absolute; top: 9px; right: 11px; width: 7px; height: 7px; border-radius: var(--s-r-full); background: var(--s-fg-3);
+}
+.theme-studio[data-v3] .s-inicio-ficha[data-tono="cuota"] .s-inicio-ficha__punto { background: var(--s-error-fg); }
+.theme-studio[data-v3] .s-inicio-ficha[data-tono="sin_rutina"] .s-inicio-ficha__punto { background: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-inicio-ficha[aria-pressed="true"] { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-inicio-ficha[aria-pressed="true"] :is(.s-inicio-ficha__rotulo, .s-inicio-ficha__valor) { color: inherit; }
+
+/* ✕ de la ficha activa (22) y de «Al día» activa (24): todo el control desactiva el filtro. */
+.theme-studio[data-v3] .s-inicio-quitar {
+  position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 22px; height: 22px;
+  border-radius: var(--s-r-full); background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.theme-studio[data-v3] .s-inicio-quitar > .s-ic { width: 14px; height: 14px; }
+.theme-studio[data-v3] .s-inicio-quitar--24 { position: static; width: 24px; height: 24px; margin-left: 4px; }
+
+/* «Al día»: píldora de 44 pt, siempre en %, mismo gesto que las fichas (sin flecha). */
+.theme-studio[data-v3] .s-inicio-aldia {
+  justify-self: start; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--s-r-full);
+  background: var(--s-surface-2); color: var(--s-fg-2); font: inherit; font-size: 0.9375rem; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.theme-studio[data-v3] .s-inicio-aldia > strong { color: var(--s-fg); font-weight: 700; }
+.theme-studio[data-v3] .s-inicio-aldia__punto { width: 7px; height: 7px; border-radius: var(--s-r-full); background: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-inicio-aldia[aria-pressed="true"] { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-inicio-aldia[aria-pressed="true"] > strong { color: inherit; }
+
+/* «Qué hacer» (o el nombre del filtro activo). */
+.theme-studio[data-v3] .s-inicio-titulo { margin: 2px 0 -6px; font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
 
 /* Lista: tarjeta con filas separadas por línea. */
 .theme-studio[data-v3] .s-inicio-lista {
-  margin: 0; padding: 0; list-style: none; overflow: hidden;
-  border: 1px solid var(--s-line-soft); border-radius: var(--s-r-lg); background: var(--s-surface);
+  margin: 0; padding: 0; list-style: none; overflow: hidden; border-radius: 24px; background: var(--s-surface);
 }
 .theme-studio[data-v3] .s-inicio-lista > li + li { border-top: 1px solid var(--s-line-soft); }
 .theme-studio[data-v3] .s-inicio-fila {
-  display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 16px;
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 8px 8px 16px;
 }
 .theme-studio[data-v3] .s-inicio-fila__persona {
   display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 44px;
   padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-.theme-studio[data-v3] .s-inicio-fila__avatar,
-.theme-studio[data-v3] .s-inicio-fila__icono {
+.theme-studio[data-v3] .s-inicio-fila__avatar {
   flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--s-r-full);
   background: var(--s-surface-2); color: var(--s-fg-2); font-weight: 700;
 }
-.theme-studio[data-v3] .s-inicio-fila__textos { display: grid; justify-items: start; gap: 4px; flex: 1; min-width: 0; }
-.theme-studio[data-v3] .s-inicio-fila__nombre { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-studio[data-v3] .s-inicio-fila__textos { display: grid; justify-items: start; gap: 2px; flex: 1; min-width: 0; }
+.theme-studio[data-v3] .s-inicio-fila__nombre {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 600;
+}
 .theme-studio[data-v3] .s-inicio-fila__detalle { font-size: 0.875rem; color: var(--s-fg-3); font-variant-numeric: tabular-nums; }
-.theme-studio[data-v3] .s-inicio-fila__accion { flex: none; min-height: 44px; border-radius: var(--s-r-full); touch-action: manipulation; }
+.theme-studio[data-v3] .s-inicio-fila__motivos { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.theme-studio[data-v3] .s-inicio-fila__motivo {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.8125rem; font-weight: 600; color: var(--s-fg-3); font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-inicio-fila__motivo:is([data-tipo="cuota"], [data-tono="danger"]) { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-inicio-fila__motivo[data-tipo="sin_rutina"] { color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-inicio-fila__motivo[data-tipo="al_dia"] { color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-inicio-mas {
+  flex: none; padding: 1px 7px; border-radius: var(--s-r-full); background: var(--s-surface-2);
+  color: var(--s-fg-2); font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-inicio-fila__accion {
+  flex: none; min-width: 84px; min-height: 44px; border-radius: var(--s-r-full); touch-action: manipulation;
+}
 .theme-studio[data-v3] .s-inicio-fila__accion:disabled { opacity: 0.38; pointer-events: none; }
+
+/* Fila principal: la más urgente, avatar 48, nombre 19/700 y botón de ancho completo de 48 pt. */
+.theme-studio[data-v3] .s-inicio-fila--principal { flex-wrap: wrap; gap: 12px; padding: 14px 16px 16px; }
+.theme-studio[data-v3] .s-inicio-fila--principal .s-inicio-fila__avatar { width: 48px; height: 48px; }
+.theme-studio[data-v3] .s-inicio-fila--principal[data-testid="inicio-fila-cuota"] .s-inicio-fila__avatar { background: var(--s-error-bg); color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-inicio-fila--principal .s-inicio-fila__nombre { font-size: 1.1875rem; font-weight: 700; }
+.theme-studio[data-v3] .s-inicio-fila__accion--principal { flex: 1 1 100%; min-height: 48px; font-size: 1.0625rem; font-weight: 700; }
+
 .theme-studio[data-v3] .s-inicio-fila--mas {
   justify-content: space-between; width: 100%; min-height: 52px; border: 0; background: transparent;
-  color: var(--s-fg-2); font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+  color: var(--s-fg); font: inherit; font-weight: 600; text-align: left; cursor: pointer;
 }
 .theme-studio[data-v3] .s-inicio-fila--nada { color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-inicio-cierre { margin: 0; padding: 0 4px; color: var(--s-fg-3); font-size: 0.9375rem; }
 
 .theme-studio[data-v3] .s-inicio-insignia {
   display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--s-r-full);
   font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums;
   background: var(--s-surface-2); color: var(--s-fg-2);
 }
-.theme-studio[data-v3] .s-inicio-insignia[data-tono="danger"] { background: var(--s-error-bg); color: var(--s-error-fg); }
-.theme-studio[data-v3] .s-inicio-insignia[data-tono="warning"],
-.theme-studio[data-v3] .s-inicio-insignia[data-tono="neutral"] { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
-.theme-studio[data-v3] .s-inicio-insignia[data-tono="ok"] { background: var(--s-ok-bg); color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-inicio-insignia:is([data-tipo="cuota"], [data-tono="danger"]) { background: var(--s-error-bg); color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-inicio-insignia[data-tipo="sin_rutina"] { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-inicio-insignia[data-tono="warning"] { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
 
-/* Vacío (FE): «Todo al día», sin botón flotante que compita. */
-.theme-studio[data-v3] .s-inicio-vacio { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; }
+/* Vacío: ✓ de 68, «Todo al día» y «Ver alumnos» en lugar del héroe; sin fichas ni lista. */
+.theme-studio[data-v3] .s-inicio-vacio { justify-items: center; gap: 8px; padding: 24px 16px; text-align: center; }
 .theme-studio[data-v3] .s-inicio-vacio p { margin: 0; }
 .theme-studio[data-v3] .s-inicio-vacio__icono {
-  display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--s-r-full);
+  display: grid; place-items: center; width: 68px; height: 68px; border-radius: var(--s-r-full);
   background: var(--s-ok-bg); color: var(--s-ok-fg);
 }
-.theme-studio[data-v3] .s-inicio-vacio__texto { color: var(--s-fg-3); }
-@media (max-width: 767px) {
-  .theme-studio[data-v3] .s-pagina:has([data-inicio-vacio]) .s-accion-flotante { display: none; }
-}
+.theme-studio[data-v3] .s-inicio-vacio__icono > .s-ic { width: 32px; height: 32px; }
+.theme-studio[data-v3] .s-inicio-vacio__titulo { margin: 8px 0 0; font-family: var(--s-f-display), "Archivo", system-ui, sans-serif; font-size: 1.75rem; font-weight: 800; }
+.theme-studio[data-v3] .s-inicio-vacio__texto { max-width: 260px; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-inicio-vacio__boton { min-height: 48px; margin-top: 8px; padding: 0 20px; border-radius: var(--s-r-full); }
 
-/* Carga (FL): esqueleto con la forma del contenido; solo un pulso de opacidad. */
+/* Carga: esqueleto con la forma final (héroe, fichas, título, lista); solo un pulso de opacidad. */
 .theme-studio[data-v3] .s-inicio-esqueleto { background: var(--s-surface-2); animation: s-inicio-pulso var(--s-d-brillo) ease-in-out infinite; }
 .theme-studio[data-v3] .s-inicio-ficha.s-inicio-esqueleto { cursor: default; }
 .theme-studio[data-v3] .s-inicio-fila--esqueleto { pointer-events: none; }
+.theme-studio[data-v3] .s-inicio-esqueleto--heroe { display: block; width: 64px; height: 58px; border-radius: var(--s-r-lg); }
+.theme-studio[data-v3] .s-inicio-esqueleto--aldia { display: block; width: 120px; height: 44px; border-radius: var(--s-r-full); }
+.theme-studio[data-v3] .s-inicio-esqueleto--titulo { display: block; width: 110px; height: 22px; border-radius: var(--s-r-sm); }
 .theme-studio[data-v3] .s-inicio-esqueleto--linea { display: block; width: 60%; height: 14px; border-radius: var(--s-r-sm); }
 .theme-studio[data-v3] .s-inicio-esqueleto--corta { display: block; width: 36%; height: 12px; border-radius: var(--s-r-sm); }
 @keyframes s-inicio-pulso { 50% { opacity: 0.5; } }
+
+/* Los controles responden al puntero fino solamente (sin hover pegado en el celular). */
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] :is(.s-inicio-ficha, .s-inicio-aldia):not([aria-pressed="true"]):hover { background: var(--s-line); }
+}
 
 /* Hoja de Cobrado (FC). */
 .theme-studio[data-v3] .s-inicio-hoja { display: grid; }
@@ -117,13 +188,15 @@
 .theme-studio[data-v3] .s-inicio-hoja__monto { flex: none; font-weight: 700; }
 .theme-studio[data-v3] .s-inicio-hoja__nada { margin: 4px 0; color: var(--s-fg-3); }
 
-/* Los tocables son StudioButton (K): fichas, persona, «Ver todos» y el título de la cabecera tienen su
-   propia forma; acá se deja sin efecto la medida de pastilla de `.s-btn`. */
-.theme-studio[data-v3] .s-btn:is(.s-inicio-ficha, .s-inicio-fila__persona, .s-inicio-fila--mas, .s-cab__textos--boton) {
+/* Los tocables son StudioButton (K): fichas, «Al día», persona, «Ver todos» y el título de la cabecera
+   tienen su propia forma; acá se deja sin efecto la medida de pastilla de `.s-btn`. */
+.theme-studio[data-v3] .s-btn:is(.s-inicio-ficha, .s-inicio-aldia, .s-inicio-fila__persona, .s-inicio-fila--mas, .s-cab__textos--boton) {
   overflow: visible; min-width: 0; height: auto; gap: 0;
 }
-.theme-studio[data-v3] .s-btn.s-inicio-ficha { height: 64px; padding: 4px; border-radius: var(--s-r-lg); border-color: var(--s-line); background: var(--s-surface); }
-.theme-studio[data-v3] .s-btn.s-inicio-ficha[aria-pressed="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-btn.s-inicio-ficha { height: 56px; padding: 4px; border: 0; border-radius: 18px; background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-btn.s-inicio-ficha[aria-pressed="true"] { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-btn.s-inicio-aldia { gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--s-r-full); background: var(--s-surface-2); font-weight: 400; }
+.theme-studio[data-v3] .s-btn.s-inicio-aldia[aria-pressed="true"] { background: var(--s-primary); color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-btn.s-inicio-fila__persona { justify-content: flex-start; gap: 12px; padding: 0; border-radius: var(--s-r-sm); font-weight: inherit; }
 .theme-studio[data-v3] .s-btn.s-inicio-fila--mas { justify-content: space-between; min-height: 52px; padding: 10px 16px; border-radius: 0; }
 .theme-studio[data-v3] .s-btn.s-cab__textos--boton { justify-content: flex-start; padding: 0; border-radius: var(--s-r-sm); font-weight: inherit; }
