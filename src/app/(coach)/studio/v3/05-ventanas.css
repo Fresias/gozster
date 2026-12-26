@@ -238,7 +238,7 @@
   pointer-events: none;
 }
 @media (max-width: 767px) {
-  .theme-studio[data-v3] .s-toasts { left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); justify-items: stretch; }
+  .theme-studio[data-v3] .s-toasts { left: 16px; right: 16px; bottom: calc(var(--s-abajo-alto) + 8px); justify-items: stretch; }
 }
 .theme-studio[data-v3] .s-toast {
   pointer-events: auto;

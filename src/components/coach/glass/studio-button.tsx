@@ -12,7 +12,7 @@ const SIN_VIDRIO: ReadonlySet<StudioButtonProps["variant"]> = new Set(["ghost", 
 const CONSULTA_MOVIL = "(max-width: 767px)";
 
 /** true solo bajo 768 px. En el servidor (y al hidratar) devuelve false: se conserva el HTML de siempre. */
-function useEsMovil(): boolean {
+export function useEsMovil(): boolean {
   return React.useSyncExternalStore(
     (onChange) => {
       if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};

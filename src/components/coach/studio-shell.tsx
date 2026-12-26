@@ -17,6 +17,7 @@ import {
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
+import { useResumenSeccion } from "@/lib/resumen-cabecera-movil";
 import {
   GRUPOS_STUDIO,
   SECCIONES_STUDIO,
@@ -133,6 +134,7 @@ export function StudioShell({
   }, []);
 
   const seccionActual = seccionDeRuta(pathname)?.id;
+  const resumenSeccion = useResumenSeccion(seccionActual);
   const isStudioActive = seccionActual === "inicio";
   /** Con la ficha de un alumno abierta (`/studio?alumno=`), el destino activo es Alumnos y no Inicio. */
   const esActiva = (id: IdSeccionStudio, idAlumnoUrl: string | null) =>
@@ -692,15 +694,26 @@ export function StudioShell({
           Novedades={Novedades}
         />
 
-        {/* Encabezado de celular (< 768) */}
+        {/* Encabezado de celular (< 768). GOZS-1740: 48 pt más la zona segura; el título lleva debajo el
+            resumen de una línea que publica la sección, en lugar del H1 y el subtítulo de la página. */}
         <header
-          className="s-cab s-cab--movil sticky top-0 md:hidden flex h-14 items-center justify-between"
+          className="s-cab s-cab--movil sticky top-0 md:hidden flex items-center justify-between"
           data-scroll={conScroll ? "true" : undefined}
+          data-testid="studio-mobile-header"
         >
           <div className="s-cab__titulo">
             <span className="s-lado__logo">G</span>
             <ConFichaUrl enStudio={isStudioActive}>
-              {(idAlumnoUrl) => <span className="s-t-strong">{idAlumnoUrl ? "Alumnos" : sectionTitle}</span>}
+              {(idAlumnoUrl) => (
+                <span className="s-cab__textos">
+                  <span className="s-t-strong s-cab__nombre">{idAlumnoUrl ? "Alumnos" : sectionTitle}</span>
+                  {!idAlumnoUrl && resumenSeccion ? (
+                    <span className="s-cab__resumen" data-testid="studio-mobile-header-resumen">
+                      {resumenSeccion}
+                    </span>
+                  ) : null}
+                </span>
+              )}
             </ConFichaUrl>
           </div>
 

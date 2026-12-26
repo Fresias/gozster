@@ -65,7 +65,8 @@ test.describe("@mobile GOZS-1689 · Studio respeta la zona segura superior", () 
       // S1 · encabezado móvil: crece con el inset y nada interactivo queda dentro de la barra
       const cab = page.locator("header.s-cab--movil");
       const caja = await cab.boundingBox();
-      expect(caja!.height).toBeCloseTo(56 + inset, 0);
+      // GOZS-1740: el encabezado móvil mide 48 (antes 56) + la zona segura.
+      expect(caja!.height).toBeCloseTo(48 + inset, 0);
       await page.mouse.wheel(0, 600);
       expect(await arriba(page, "header.s-cab--movil")).toBeCloseTo(0, 0);
       for (const c of await controlesArriba(page, "header.s-cab--movil")) {
@@ -101,7 +102,7 @@ test.describe("@mobile GOZS-1689 · Studio respeta la zona segura superior", () 
       );
       expect(cabPanel).toBeGreaterThanOrEqual(inset);
 
-      // S6 · el índice de anclas se pega debajo del encabezado (56 + inset), no debajo de 56
+      // S6 · el índice de anclas se pega debajo del encabezado (48 + inset desde GOZS-1740), no debajo de 48
       const top = await page.evaluate(() => {
         const el = document.createElement("nav");
         el.className = "s-indice";
@@ -110,7 +111,7 @@ test.describe("@mobile GOZS-1689 · Studio respeta la zona segura superior", () 
         el.remove();
         return v;
       });
-      expect(top).toBe(`${56 + inset}px`);
+      expect(top).toBe(`${48 + inset}px`);
     });
   }
 
@@ -119,7 +120,7 @@ test.describe("@mobile GOZS-1689 · Studio respeta la zona segura superior", () 
     await fijarZonaSegura(page, 0);
     await prepararStudio(page);
     await abrirStudio(page, "/studio/cobros");
-    expect((await page.locator("header.s-cab--movil").boundingBox())!.height).toBe(56);
+    expect((await page.locator("header.s-cab--movil").boundingBox())!.height).toBe(48);
     await page.getByTestId("btn-gestionar-planes").click();
     await expect(page.getByTestId("gestion-planes-dialog")).toBeVisible();
     const padTop = await page.getByTestId("gestion-planes-dialog").evaluate((el) => getComputedStyle(el).paddingTop);

@@ -11,6 +11,7 @@ import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass"
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA, tomarScrollAlumnos } from "@/lib/ficha-en-url";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
+import { usePublicarResumenSeccion } from "@/lib/resumen-cabecera-movil";
 import {
   cuentaPorVencer,
   filasPorVencer,
@@ -192,35 +193,45 @@ export function GestionAlumnos({
     />
   );
 
+  const resumenCuentas = conteo
+    ? [
+        contar(conteo.activos, "activo", "activos"),
+        conteo.inactivos === undefined ? null : contar(conteo.inactivos, "inactivo", "inactivos"),
+        contar(conteo.baja, "baja", "bajas"),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+  // GOZS-1740: en el celular el resumen va debajo del título de la cabecera, no como subtítulo aparte.
+  usePublicarResumenSeccion("alumnos", resumenCuentas);
+
   return (
     <section className="space-y-6" data-testid="gestion-alumnos">
       <PageHeader
         title="Alumnos"
+        className="s-pag-cab--compacta"
         description={
-          conteo ? (
+          resumenCuentas ? (
             <span className="tabular-nums" data-testid="gestion-cuentas">
-              {[
-                contar(conteo.activos, "activo", "activos"),
-                conteo.inactivos === undefined ? null : contar(conteo.inactivos, "inactivo", "inactivos"),
-                contar(conteo.baja, "baja", "bajas"),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              {resumenCuentas}
             </span>
           ) : (
             DESCRIPCION_ALUMNOS
           )
         }
         actions={
-          <StudioButton
-            variant="default"
-            onClick={() => setAltaAbierta(true)}
-            title="Dar de alta a un nuevo alumno al instante"
-            data-testid="gestion-alta-alumno"
-          >
-            <Plus className="s-ic s-ic-16" aria-hidden="true" />
-            Alta de alumno
-          </StudioButton>
+          // GOZS-1740: en el celular, pastilla flotante abajo a la derecha.
+          <div className="s-accion-flotante">
+            <StudioButton
+              variant="default"
+              onClick={() => setAltaAbierta(true)}
+              title="Dar de alta a un nuevo alumno al instante"
+              data-testid="gestion-alta-alumno"
+            >
+              <Plus className="s-ic s-ic-16" aria-hidden="true" />
+              Alta de alumno
+            </StudioButton>
+          </div>
         }
       />
     <Card className="min-w-0 p-0">

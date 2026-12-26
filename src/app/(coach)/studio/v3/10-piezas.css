@@ -219,7 +219,8 @@
 /* ───────── K54 Índice de anclas ───────── */
 .theme-studio[data-v3] .s-indice { position: sticky; top: 56px; z-index: var(--s-z-pegado); display: flex; gap: 8px; padding: 8px 0; background: var(--s-bg); overflow-x: auto; scrollbar-width: none; }
 /* GOZS-1689: bajo 768 el encabezado mide 56 px + zona segura */
-@media (max-width: 767px) { .theme-studio[data-v3] .s-indice { top: calc(56px + var(--s-safe-top)); } }
+/* GOZS-1740: en el celular el encabezado mide 48 + zona segura. */
+@media (max-width: 767px) { .theme-studio[data-v3] .s-indice { top: calc(48px + var(--s-safe-top)); } }
 
 /* ───────── Series de estado dentro de un SVG ───────── */
 .theme-studio[data-v3] .s-serie-ok { fill: var(--s-ok); stroke: var(--s-ok); } .theme-studio[data-v3] .s-serie-aviso { fill: var(--s-aviso); stroke: var(--s-aviso); } .theme-studio[data-v3] .s-serie-error { fill: var(--s-error); stroke: var(--s-error); }

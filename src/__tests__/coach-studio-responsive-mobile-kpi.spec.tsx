@@ -127,11 +127,12 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
   });
 
   describe("3. Barra inferior mobile en studio-shell.tsx", () => {
-    it("GIVEN studio-shell THEN barra inferior ocupa h-16 con 5 ítems que llenan la celda (h-full)", () => {
+    // GOZS-1740: la barra mide 52 + 20 de zona segura (72 pt); la fila de ítems, 52.
+    it("GIVEN studio-shell THEN barra inferior ocupa 52 px con 5 ítems que llenan la celda (h-full)", () => {
       const shellSource = fuentePantalla("studio-shell.tsx");
 
       expect(shellSource).toContain('data-testid="studio-mobile-bottom-nav"');
-      expect(shellSource).toContain('<div className="grid h-16 grid-cols-5">');
+      expect(shellSource).toContain('<div className="grid h-[52px] grid-cols-5">');
       expect(shellSource).toContain("relative flex h-full flex-col items-center justify-center");
       expect(shellSource).toContain("size-5");
       // Studio v3 (M7, L01 §6): el indicador del activo es la pastilla de tinta de 56 × 32 detrás del
