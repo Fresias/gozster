@@ -119,6 +119,17 @@
   .theme-studio[data-v3] .s-cab__busca { display: none; }
   /* GOZS-1689: el encabezado móvil crece con la zona segura; su fondo cubre la barra de estado */
   .theme-studio[data-v3] .s-cab--movil { height: calc(56px + var(--s-safe-top)); padding-top: var(--s-safe-top); }
+  /* GOZS-1738: con `black-translucent` iOS dibuja la barra de estado encima de la página. El encabezado
+     móvil va opaco (el 92 % dejaba ver lo que pasa por detrás) y una tapa fija cubre la zona segura
+     aunque el encabezado no esté arriba: con el constructor abierto se va con el scroll (`relative`)
+     y en el rebote de iOS se corre. Por debajo del riel, la barra inferior y las capas. */
+  .theme-studio[data-v3] .s-cab--movil { background: var(--s-bg); }
+  .theme-studio[data-v3] .s-app::before {
+    content: ""; position: fixed; top: 0; left: 0; right: 0; z-index: var(--s-z-lado);
+    height: var(--s-safe-top); background: var(--s-bg); pointer-events: none;
+    transition: background-color var(--s-mo-efecto);
+  }
+  .theme-studio[data-v3] .s-app:has(.s-cab--movil[data-scroll="true"])::before { background: var(--s-surface); }
 }
 
 /* ───────── Contenido ───────── */
