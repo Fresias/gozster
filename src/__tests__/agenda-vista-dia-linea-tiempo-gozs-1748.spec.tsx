@@ -109,8 +109,6 @@ function arrastrar(el: Element, dy: number, ms = 400) {
   props(el).onPointerUp?.({ ...base, clientY: 100 + dy, timeStamp: 1000 + ms });
   refrescar(el);
 }
-/** Deja correr los `setTimeout(0)` (el fin del arrastre). */
-const esperar = () => new Promise((r) => setTimeout(r, 0));
 
 const texto = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const estilo = (el: Element, k: "top" | "height") =>
@@ -237,7 +235,9 @@ describe("GOZS-1748 · Vista Día en el celular", () => {
     expect(texto(getByTestId("class-sheet-roll-call-btn"))).toBe("Pasar lista");
   });
 
-  it("GIVEN la hoja WHEN arrastro hacia abajo THEN de expandida pasa a asomada y de asomada se cierra; el velo y ✕ también cierran", async () => {
+  it("GIVEN la hoja WHEN arrastro hacia abajo THEN de expandida pasa a asomada y de asomada se cierra; el velo y ✕ también cierran", () => {
+    // El fin del arrastre se limpia en un `setTimeout(0)`: se corre a mano con relojes falsos.
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
     const { getAllByTestId, getByTestId, queryByTestId, container } = renderDia([clase("c1", "2026-12-26T18:00:00-03:00")]);
     const agarre = () => container.querySelector(".s-hoja-dia__agarre")!;
     fireEvent.click(getAllByTestId("class-block-card")[0]!);
@@ -248,7 +248,8 @@ describe("GOZS-1748 · Vista Día en el celular", () => {
     expect(getByTestId("class-detail-sheet").getAttribute("data-snap")).toBe("peek");
     arrastrar(agarre(), 80);
     expect(queryByTestId("class-detail-sheet")).toBeNull();
-    await esperar();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
 
     fireEvent.click(getAllByTestId("class-block-card")[0]!);
     fireEvent.click(getByTestId("class-sheet-handle"));
