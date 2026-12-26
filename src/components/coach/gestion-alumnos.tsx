@@ -5,9 +5,11 @@ import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { Plus } from "@/components/ui/icons-iniciales";
+import { BaseIcon, Plus, type IconProps } from "@/components/ui/icons-iniciales";
+import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { FilterBar, Toolbar } from "@/components/ui/toolbar";
-import { StudioButton, StudioInput, StudioTabs } from "@/components/coach/glass";
+import { StudioButton, StudioIconButton, StudioInput, StudioTabs } from "@/components/coach/glass";
+import { useEsMovil } from "@/components/coach/glass/studio-button";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA, tomarScrollAlumnos } from "@/lib/ficha-en-url";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
@@ -29,6 +31,7 @@ import { CUOTA } from "@/lib/estado-cuota";
 import { molestiasActivasCache, type DolorActivo } from "@/lib/dolor";
 import { cuotaDeServidor, type ContextoColumnasAlumnos } from "@/components/coach/directorio/columnas-alumnos";
 import { TablaAlumnos } from "@/components/coach/directorio/tabla-alumnos";
+import { ListaAlumnosMovil } from "@/components/coach/directorio/lista-alumnos-movil";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import type { Perfil } from "@/types/database.types";
@@ -122,6 +125,9 @@ export function GestionAlumnos({
   }, [userId, filtroRpc]);
 
   const [altaAbierta, setAltaAbierta] = React.useState(false);
+  // GOZS-1741: en el celular la modalidad y la cuota viven en una hoja inferior, no encima de la lista.
+  const esMovil = useEsMovil();
+  const [filtrosAbiertos, setFiltrosAbiertos] = React.useState(false);
 
   const abrirFicha = (alumno: Perfil) => {
     anotarOrigenFicha();
@@ -180,6 +186,7 @@ export function GestionAlumnos({
   };
   const total = filtro.pago ? cuentasPago[filtro.pago] : conteo?.todos;
   const hayFiltros = Boolean(filtro.q || filtro.pago || filtro.modalidad);
+  const filtrosEnHoja = (filtro.modalidad ? 1 : 0) + (filtro.pago ? 1 : 0);
 
   const errorCarga = (
     <ErrorSeccion
@@ -192,6 +199,80 @@ export function GestionAlumnos({
       testIdReintentar="btn-reintentar-gestion"
     />
   );
+
+  // Lo mismo en escritorio y en el celular; cambia solo dónde va (GOZS-1741).
+  const buscador = (
+    <StudioInput
+      busqueda
+      value={busqueda}
+      onValueChange={setBusqueda}
+      placeholder="Buscar por nombre, correo o rutina"
+      aria-label="Buscar alumnos"
+      className="w-full"
+      data-testid="gestion-buscar"
+    />
+  );
+  const pestanasEstado = (
+    <StudioTabs<EstadoGestion>
+      value={filtro.estado}
+      onChange={(estado) => aplicar({ estado })}
+      aria-label="Estado de los alumnos"
+      data-testid="gestion-pestanas-estado"
+      size={esMovil ? undefined : "sm"}
+      options={[
+        { value: "activos", label: "Activos", testId: "gestion-tab-activos", badge: <Cuenta n={conteo?.activos} /> },
+        { value: "inactivos", label: "Inactivos", testId: "gestion-tab-inactivos", badge: <Cuenta n={conteo?.inactivos} /> },
+        { value: "bajas", label: "Bajas", testId: "gestion-tab-bajas", badge: <Cuenta n={conteo?.baja} /> },
+      ]}
+    />
+  );
+  const gruposFiltro = (
+    <>
+      <GrupoFiltro
+        rotulo="Modalidad"
+        etiqueta="Filtrar por modalidad"
+        testId="gestion-modalidad"
+        opciones={MODALIDADES}
+        valor={filtro.modalidad}
+        onCambio={(modalidad) => aplicar({ modalidad })}
+      />
+      {veFinanzas && (
+        <GrupoFiltro
+          rotulo="Cuota"
+          etiqueta="Filtrar por estado de pago"
+          testId="gestion-pago"
+          opciones={PAGOS}
+          cuentas={cuentasPago}
+          valor={filtro.pago}
+          onCambio={(pago) => aplicar({ pago })}
+        />
+      )}
+    </>
+  );
+  const notaInactivos =
+    filtro.estado === "inactivos" ? (
+      <p className="text-xs text-muted-foreground">Sin entrenar hace 7 días o más, o sin membresía activa.</p>
+    ) : null;
+  const tituloVacio = hayFiltros ? "Sin alumnos con estos filtros" : vacio(filtro.estado);
+  const descripcionVacio = hayFiltros ? "Probá quitando algún filtro." : undefined;
+  const accionVacio = hayFiltros ? (
+    <StudioButton variant="outline" size="sm" onClick={() => aplicar({ q: "", pago: null, modalidad: null })}>
+      Quitar filtros
+    </StudioButton>
+  ) : undefined;
+  const verMasBoton =
+    hayMas && !lista?.error ? (
+      <StudioButton
+        variant="outline"
+        size="sm"
+        onClick={verMas}
+        disabled={Boolean(lista?.cargandoMas)}
+        aria-busy={lista?.cargandoMas || undefined}
+        data-testid="gestion-cargar-mas"
+      >
+        {lista?.cargandoMas ? "Cargando alumnos…" : "Ver más alumnos"}
+      </StudioButton>
+    ) : undefined;
 
   const resumenCuentas = conteo
     ? [
@@ -234,57 +315,77 @@ export function GestionAlumnos({
           </div>
         }
       />
+    {esMovil ? (
+      <Card className="min-w-0 p-0" data-testid="gestion-movil">
+        <div className="s-alumnos-barra">
+          <div className="s-alumnos-barra__buscar">
+            {buscador}
+            <span className="s-alumnos-barra__filtros">
+              <StudioIconButton
+                variant="outline"
+                aria-label={filtrosEnHoja > 0 ? `Filtros, ${contar(filtrosEnHoja, "activo", "activos")}` : "Filtros"}
+                aria-haspopup="dialog"
+                aria-expanded={filtrosAbiertos}
+                onClick={() => setFiltrosAbiertos(true)}
+                data-testid="gestion-filtros-abrir"
+              >
+                <IconoFiltros className="s-ic s-ic-20" aria-hidden="true" />
+              </StudioIconButton>
+              {filtrosEnHoja > 0 && (
+                <span className="s-alumnos-barra__cuenta tabular-nums" aria-hidden="true" data-testid="gestion-filtros-activos">
+                  {filtrosEnHoja}
+                </span>
+              )}
+            </span>
+          </div>
+          {pestanasEstado}
+          {notaInactivos}
+        </div>
+        <ListaAlumnosMovil
+          filas={filas}
+          tramo={tramo}
+          total={total}
+          cargando={cargando}
+          error={lista?.error && filas.length === 0 ? errorCarga : undefined}
+          emptyTitle={tituloVacio}
+          emptyDescription={descripcionVacio}
+          emptyAction={accionVacio}
+          accion={verMasBoton}
+          abrirFicha={abrirFicha}
+          adelantarFicha={contexto.adelantarFicha}
+        />
+        {lista?.error && filas.length > 0 && errorCarga}
+        <Sheet open={filtrosAbiertos} onOpenChange={setFiltrosAbiertos}>
+          <SheetContent side="right" layout="sections" className="s-alumnos-hoja-panel" aria-labelledby="gestion-filtros-titulo" data-testid="gestion-filtros-hoja">
+            <SheetHeader>
+              <SheetTitle id="gestion-filtros-titulo">Filtros</SheetTitle>
+            </SheetHeader>
+            <SheetBody className="s-alumnos-hoja">{gruposFiltro}</SheetBody>
+            <SheetFooter>
+              <StudioButton
+                variant="outline"
+                onClick={() => aplicar({ pago: null, modalidad: null })}
+                disabled={filtrosEnHoja === 0}
+                data-testid="gestion-filtros-limpiar"
+              >
+                Limpiar
+              </StudioButton>
+              <StudioButton onClick={() => setFiltrosAbiertos(false)} data-testid="gestion-filtros-ver">
+                {total === undefined ? "Ver alumnos" : `Ver ${contar(total, "alumno", "alumnos")}`}
+              </StudioButton>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
+      </Card>
+    ) : (
     <Card className="min-w-0 p-0">
       <Toolbar
-        search={
-          <StudioInput
-            busqueda
-            value={busqueda}
-            onValueChange={setBusqueda}
-            placeholder="Buscar por nombre, correo o rutina"
-            aria-label="Buscar alumnos"
-            className="w-full"
-            data-testid="gestion-buscar"
-          />
-        }
-        end={
-          <StudioTabs<EstadoGestion>
-            value={filtro.estado}
-            onChange={(estado) => aplicar({ estado })}
-            aria-label="Estado de los alumnos"
-            data-testid="gestion-pestanas-estado"
-            size="sm"
-            options={[
-              { value: "activos", label: "Activos", testId: "gestion-tab-activos", badge: <Cuenta n={conteo?.activos} /> },
-              { value: "inactivos", label: "Inactivos", testId: "gestion-tab-inactivos", badge: <Cuenta n={conteo?.inactivos} /> },
-              { value: "bajas", label: "Bajas", testId: "gestion-tab-bajas", badge: <Cuenta n={conteo?.baja} /> },
-            ]}
-          />
-        }
+        search={buscador}
+        end={pestanasEstado}
       />
       <Toolbar className="s-dir-filtros border-b border-border pt-0">
-        <GrupoFiltro
-          rotulo="Modalidad"
-          etiqueta="Filtrar por modalidad"
-          testId="gestion-modalidad"
-          opciones={MODALIDADES}
-          valor={filtro.modalidad}
-          onCambio={(modalidad) => aplicar({ modalidad })}
-        />
-        {veFinanzas && (
-          <GrupoFiltro
-            rotulo="Cuota"
-            etiqueta="Filtrar por estado de pago"
-            testId="gestion-pago"
-            opciones={PAGOS}
-            cuentas={cuentasPago}
-            valor={filtro.pago}
-            onCambio={(pago) => aplicar({ pago })}
-          />
-        )}
-        {filtro.estado === "inactivos" && (
-          <p className="text-xs text-muted-foreground">Sin entrenar hace 7 días o más, o sin membresía activa.</p>
-        )}
+        {gruposFiltro}
+        {notaInactivos}
       </Toolbar>
 
       <div className="w-full min-w-0 max-w-full overflow-x-auto">
@@ -297,33 +398,15 @@ export function GestionAlumnos({
           tableTestId="gestion-tabla"
           cargando={cargando}
           error={lista?.error && filas.length === 0 ? errorCarga : undefined}
-          emptyTitle={hayFiltros ? "Sin alumnos con estos filtros" : vacio(filtro.estado)}
-          emptyDescription={hayFiltros ? "Probá quitando algún filtro." : undefined}
-          emptyAction={
-            hayFiltros ? (
-              <StudioButton variant="outline" size="sm" onClick={() => aplicar({ q: "", pago: null, modalidad: null })}>
-                Quitar filtros
-              </StudioButton>
-            ) : undefined
-          }
-          accion={
-            hayMas && !lista?.error ? (
-              <StudioButton
-                variant="outline"
-                size="sm"
-                onClick={verMas}
-                disabled={Boolean(lista?.cargandoMas)}
-                aria-busy={lista?.cargandoMas || undefined}
-                data-testid="gestion-cargar-mas"
-              >
-                {lista?.cargandoMas ? "Cargando alumnos…" : "Ver más alumnos"}
-              </StudioButton>
-            ) : undefined
-          }
+          emptyTitle={tituloVacio}
+          emptyDescription={descripcionVacio}
+          emptyAction={accionVacio}
+          accion={verMasBoton}
         />
         {lista?.error && filas.length > 0 && errorCarga}
       </div>
     </Card>
+    )}
       {altaAbierta && (
         <InviteStudentModal
           isOpen
@@ -377,6 +460,15 @@ function vacio(estado: EstadoGestion): string {
   if (estado === "bajas") return "Nadie de baja";
   if (estado === "inactivos") return "Nadie inactivo";
   return "No tenés alumnos activos";
+}
+
+/** Deslizadores: el ícono de filtros de la maqueta `alumnos-B`. */
+function IconoFiltros(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4" />
+    </BaseIcon>
+  );
 }
 
 function Cuenta({ n }: { n: number | undefined }) {
