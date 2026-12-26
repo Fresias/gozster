@@ -35,6 +35,44 @@ export function useResumenSeccion(seccion: IdSeccionStudio | undefined): string 
   );
 }
 
+/**
+ * GOZS-1742: una sección puede reemplazar el título de la cabecera móvil (Inicio pone el dinero cobrado
+ * del mes en lugar de «Inicio»), con una barra fina de avance (0–1) y una acción al tocarlo.
+ */
+export interface TituloCabeceraMovil {
+  titulo: string;
+  /** Nombre accesible del botón del título («Cobrado en diciembre: $3,4 M. Ver detalle»). */
+  etiqueta: string;
+  avance?: number | null;
+  onTocar?: () => void;
+}
+
+const titulos = new Map<IdSeccionStudio, TituloCabeceraMovil>();
+
+export function publicarTituloSeccion(seccion: IdSeccionStudio, titulo: TituloCabeceraMovil | null) {
+  if ((titulos.get(seccion) ?? null) === titulo) return;
+  if (titulo) titulos.set(seccion, titulo);
+  else titulos.delete(seccion);
+  avisar();
+}
+
+/** Título publicado por la sección (o `null`: va el nombre de la sección). */
+export function useTituloSeccion(seccion: IdSeccionStudio | undefined): TituloCabeceraMovil | null {
+  return React.useSyncExternalStore(
+    suscribir,
+    () => (seccion ? (titulos.get(seccion) ?? null) : null),
+    () => null,
+  );
+}
+
+/** Publica el título mientras la sección está montada; `titulo` debe ser estable (memo). */
+export function usePublicarTituloSeccion(seccion: IdSeccionStudio, titulo: TituloCabeceraMovil | null) {
+  React.useEffect(() => {
+    publicarTituloSeccion(seccion, titulo);
+  }, [seccion, titulo]);
+  React.useEffect(() => () => publicarTituloSeccion(seccion, null), [seccion]);
+}
+
 /** Publica el resumen mientras la sección está montada y lo retira al desmontarse. */
 export function usePublicarResumenSeccion(seccion: IdSeccionStudio, texto: string | null) {
   React.useEffect(() => {

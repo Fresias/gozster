@@ -16,6 +16,7 @@ import { StudioButton } from "@/components/coach/glass";
 import { PersonaFila } from "@/components/coach/persona-fila";
 import {
   armarPendientes,
+  molestiasPendientes,
   ROTULO_PENDIENTE,
   TIPOS_PENDIENTE,
   type AlumnoPendiente,
@@ -104,20 +105,7 @@ export function ParaRevisarHoy({
   const demoEstados = useDemoAlertEstados((s) => s.estados);
 
   const molestias = React.useMemo<MolestiaPendiente[]>(() => {
-    if (molestiasProp !== undefined) {
-      return molestiasProp
-        .filter((m) => !m.estado || String(m.estado).toUpperCase() === "PENDIENTE")
-        .map((m) => ({
-          id: m.id,
-          // Sin alumno, cada reporte cuenta por separado.
-          alumnoId: m.alumno_id || m.id,
-          alumnoNombre: m.alumno_nombre || "Alumno",
-          zona: m.zona_articular || "Articular",
-          eva: typeof m.eva === "number" ? m.eva : 5,
-          esAlarma: Boolean((m as { es_sintoma_alarma?: boolean }).es_sintoma_alarma || m.severidad === "CRITICA"),
-          fecha: m.fecha_reporte ?? undefined,
-        }));
-    }
+    if (molestiasProp !== undefined) return molestiasPendientes(molestiasProp);
     if (isLiveMode) return [];
     // Sin modo real: las alertas de ejemplo.
     return getDemoCriticalAlerts()

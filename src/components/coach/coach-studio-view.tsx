@@ -36,6 +36,8 @@ import { useCuotaInicio } from "@/components/coach/inicio/use-cuota-inicio";
 import { useIndicadoresInicio } from "@/components/coach/inicio/use-indicadores-inicio";
 import { useDirectorioInicio } from "@/components/coach/inicio/use-directorio-inicio";
 import { ResumenInicio } from "@/components/coach/inicio/resumen-inicio";
+import { InicioMovilConectado } from "@/components/coach/inicio/inicio-movil-conectado";
+import { useEsCelular } from "@/lib/use-es-celular";
 import { DirectorioInicio } from "@/components/coach/inicio/directorio-inicio";
 import { ModalesInicio } from "@/components/coach/inicio/modales-inicio";
 
@@ -207,6 +209,8 @@ function CoachStudioViewContenido({
   }, []);
 
   const { isOnline, pendingEvents } = useOfflineQueueStore();
+  // GOZS-1742: en el celular, Inicio G1 («los números son el filtro»); en escritorio, sin cambios.
+  const esCelular = useEsCelular();
   // P16: «Más herramientas del directorio» (K11, controlado para cerrar con Escape y devolver el foco).
   const [herramientasOpen, setHerramientasOpen] = React.useState(false);
   React.useEffect(() => {
@@ -681,7 +685,7 @@ function CoachStudioViewContenido({
   return (
     <div className="relative w-full max-w-full overflow-x-hidden pb-28 sm:pb-32 lg:pb-12">
       {/* Offline Status Warning Bar */}
-      {!isOnline && (
+      {!isOnline && !esCelular && (
         <div
           role="alert"
           className="s-aviso s-aviso--aviso mb-4 flex items-center justify-between rounded-2xl border border-warning-soft-border bg-warning-soft p-3 text-sm text-warning-soft-foreground"
@@ -712,6 +716,7 @@ function CoachStudioViewContenido({
         <div className="w-full max-w-[1280px] mx-auto space-y-6">
           {/* Header de Coach Studio (08 §4.1, 09 P02): Saludo H1 + Segmented + Alta de Alumno */}
           <PageHeader
+            className={esCelular ? "s-pag-cab--compacta" : undefined}
             title={coachFirstName ? `Hola, ${coachFirstName}` : "Hola"}
             description={
               <span className="tabular-nums">
@@ -743,36 +748,59 @@ function CoachStudioViewContenido({
             }
           />
 
-          <ResumenInicio
-            kpis={kpis}
-            isLiveInicio={isLiveInicio}
-            kpisError={kpisError}
-            actualizarKpis={actualizarKpis}
-            activeRole={activeRole}
-            accesoFinanciero={accesoFinanciero}
-            veFinanzas={veFinanzas}
-            tipoPeriodo={tipoPeriodo}
-            faltanAlumnos={faltanAlumnos}
-            conteoInicial={conteoInicial}
-            personas={personas}
-            esCuotaAlDia={esCuotaAlDia}
-            sinEntrenarInicio={sinEntrenarInicio}
-            alumnosSinPlan={alumnosSinPlan}
-            cuotasEnMoraInicio={cuotasEnMoraInicio}
-            setIsAssignModalOpen={setIsAssignModalOpen}
-            navegar={navegar}
-            setSinEntrenarFilter={setSinEntrenarFilter}
-            setCurrentPage={setCurrentPage}
-            molestiasActivas={molestiasActivas}
-            cuotasParaRevisar={cuotasParaRevisar}
-            listaInicial={listaInicial}
-            revisandoTodos={revisandoTodos}
-            revisarTodos={revisarTodos}
-            setAssignRoutineTarget={setAssignRoutineTarget}
-            openChatForAlumno={openChatForAlumno}
-            setTotalParaRevisar={setTotalParaRevisar}
-            setConteoClasesHoy={setConteoClasesHoy}
-          />
+          {esCelular ? (
+            <InicioMovilConectado
+              kpis={kpis}
+              isLiveInicio={isLiveInicio}
+              isOnline={isOnline}
+              activeRole={activeRole}
+              accesoFinanciero={accesoFinanciero}
+              veFinanzas={veFinanzas}
+              faltanAlumnos={faltanAlumnos}
+              conteoInicial={conteoInicial}
+              personas={personas}
+              esCuotaAlDia={esCuotaAlDia}
+              sinEntrenarInicio={sinEntrenarInicio}
+              alumnosSinPlan={alumnosSinPlan}
+              molestiasActivas={molestiasActivas}
+              cuotasParaRevisar={cuotasParaRevisar}
+              cobrosInicio={cobrosInicio}
+              navegar={navegar}
+              setAssignRoutineTarget={setAssignRoutineTarget}
+              openChatForAlumno={openChatForAlumno}
+            />
+          ) : (
+            <ResumenInicio
+              kpis={kpis}
+              isLiveInicio={isLiveInicio}
+              kpisError={kpisError}
+              actualizarKpis={actualizarKpis}
+              activeRole={activeRole}
+              accesoFinanciero={accesoFinanciero}
+              veFinanzas={veFinanzas}
+              tipoPeriodo={tipoPeriodo}
+              faltanAlumnos={faltanAlumnos}
+              conteoInicial={conteoInicial}
+              personas={personas}
+              esCuotaAlDia={esCuotaAlDia}
+              sinEntrenarInicio={sinEntrenarInicio}
+              alumnosSinPlan={alumnosSinPlan}
+              cuotasEnMoraInicio={cuotasEnMoraInicio}
+              setIsAssignModalOpen={setIsAssignModalOpen}
+              navegar={navegar}
+              setSinEntrenarFilter={setSinEntrenarFilter}
+              setCurrentPage={setCurrentPage}
+              molestiasActivas={molestiasActivas}
+              cuotasParaRevisar={cuotasParaRevisar}
+              listaInicial={listaInicial}
+              revisandoTodos={revisandoTodos}
+              revisarTodos={revisarTodos}
+              setAssignRoutineTarget={setAssignRoutineTarget}
+              openChatForAlumno={openChatForAlumno}
+              setTotalParaRevisar={setTotalParaRevisar}
+              setConteoClasesHoy={setConteoClasesHoy}
+            />
+          )}
 
           {/* Directorio de Atletas */}
           <div className="w-full">
