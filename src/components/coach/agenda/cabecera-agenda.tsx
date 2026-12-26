@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, CloudOff, Plus } from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight, CloudOff, Lock, Plus } from "@/components/ui/icons";
 import { Chip } from "@/components/ui/chip";
 import { PageHeader } from "@/components/ui/page-header";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
@@ -57,7 +57,12 @@ export function resumenAgenda(agenda: Pick<Agenda, "vista" | "fechaBase" | "dia"
 
 /** Cabecera del calendario (Sección 4): período a la vista, vistas y «Nueva clase». */
 export function CabeceraAgenda({ agenda, abrirCrearClase, esMovil = false }: CabeceraAgendaProps) {
-  const { vista, setVista, fechaBase, dia, diasSemana, isOnline, navegarFecha } = agenda;
+  const { vista, setVista, fechaBase, dia, diasSemana, isOnline, navegarFecha, delDia, sheetDetalleAbierto } = agenda;
+  // GOZS-1748 (spec GOZS-1750): en el Día del celular, Día/Semana/Mes va en la franja fija de la vista; la acción
+  // flotante se oculta con la hoja abierta o el día vacío (el vacío trae su botón) y sin conexión se bloquea.
+  const diaMovil = esMovil && vista === "dia";
+  const ocultarAccion = diaMovil && (sheetDetalleAbierto || delDia.length === 0);
+  const bloquearAccion = diaMovil && !isOnline;
   usePublicarResumenSeccion("agenda", resumenAgenda(agenda));
   const segmentado = (
     <StudioTabs<VistaAgenda>
@@ -142,22 +147,29 @@ export function CabeceraAgenda({ agenda, abrirCrearClase, esMovil = false }: Cab
               <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
             </StudioIconButton>
           </div>
-        ) : (
+        ) : diaMovil ? null : (
           segmentado
         )}
 
         {/* CTA Crear Clase. GOZS-1740: en el celular, pastilla flotante abajo a la derecha. */}
+        {!ocultarAccion && (
         <div className="s-accion-flotante">
           <StudioButton
             type="button"
             onClick={() => abrirCrearClase(dia)}
+            disabled={bloquearAccion}
             data-testid="create-class-btn"
           >
-            <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            {bloquearAccion ? (
+              <Lock className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            )}
             Nueva clase
           </StudioButton>
         </div>
-        {!isOnline && (
+        )}
+        {!isOnline && !diaMovil && (
           <Chip variant="warning" icon={<CloudOff className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}>
             Sin conexión · agenda guardada
           </Chip>
