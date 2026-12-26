@@ -141,8 +141,8 @@ export function DiagnosticoZonaSegura({ appEnv = process.env.NEXT_PUBLIC_APP_ENV
       data-testid="diagnostico-zona-segura"
       role="status"
       style={{
-        position: "fixed", left: 8, right: 8, top: "40%", zIndex: 2147483647,
-        padding: "8px 10px", borderRadius: 8, background: "rgba(0,0,0,0.88)", color: "#fff",
+        position: "fixed", left: 8, right: 8, top: "40%", zIndex: "var(--s-z-avisos)",
+        padding: "8px 10px", borderRadius: 8, background: "var(--s-fg)", color: "var(--s-bg)",
         font: "11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace", pointerEvents: "none",
       }}
     >
