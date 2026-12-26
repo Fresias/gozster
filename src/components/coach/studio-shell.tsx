@@ -80,6 +80,7 @@ import {
 import { MenuCuenta, BarraLateral } from "@/components/coach/armazon/barra-lateral";
 import { CabeceraEscritorio } from "@/components/coach/armazon/cabecera-escritorio";
 import { BarraInferior } from "@/components/coach/armazon/barra-inferior";
+import { DiagnosticoZonaSegura } from "@/components/coach/armazon/diagnostico-zona-segura";
 
 export { StudioNavLinkIcon } from "@/components/coach/armazon/piezas";
 
@@ -768,6 +769,8 @@ export function StudioShell({
             </span>
           ) : null}
         </header>
+        {/* GOZS-1745: diagnóstico temporal de la zona segura (solo dev, con ?debug=zona-segura). */}
+        <DiagnosticoZonaSegura />
 
         {/* M5 · cambio de página: `key` remonta el contenido y sus bloques entran con `s-sube` en cascada (M6) */}
         {/* GOZS-1567: entre secciones cliente la `key` no cambia: `SeccionCliente` las mantiene montadas
