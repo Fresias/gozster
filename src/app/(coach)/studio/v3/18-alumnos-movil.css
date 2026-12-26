@@ -1,0 +1,47 @@
+/* Studio v3 · 18 · Alumnos en el celular (GOZS-1741, opción B)
+   Buscador con el botón de filtros al lado, pestañas de estado y una línea por alumno (inicial · nombre ·
+   estado ›). Modalidad y Cuota van en una hoja inferior. Solo se dibuja bajo 768 px (`useEsMovil`);
+   mismos tokens que el resto del Studio. Todo lo tocable mide 44 o más. */
+
+.theme-studio[data-v3] .s-alumnos-barra { display: grid; gap: 4px; padding: 12px 16px 0; border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-alumnos-barra__buscar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.theme-studio[data-v3] .s-alumnos-barra__buscar > :first-child { flex: 1 1 auto; min-width: 0; }
+.theme-studio[data-v3] .s-alumnos-barra__buscar input { min-height: 44px; font-size: 1rem; }
+.theme-studio[data-v3] .s-alumnos-barra__filtros { position: relative; flex: none; }
+.theme-studio[data-v3] .s-alumnos-barra__filtros > button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: var(--s-r-full); touch-action: manipulation; }
+/* Indicador de filtros activos: cuántos hay en la hoja (modalidad y cuota). */
+.theme-studio[data-v3] .s-alumnos-barra__cuenta {
+  position: absolute; top: -4px; right: -4px; pointer-events: none;
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--s-r-full); background: var(--s-primary); color: var(--s-on-primary);
+  font-size: 0.6875rem; font-weight: 700; line-height: 1;
+}
+/* Pestañas sin caja: una línea con subrayado, como en la maqueta. */
+.theme-studio[data-v3] .s-alumnos-barra > [data-testid="gestion-pestanas-estado"] { margin: 0 -4px; }
+.theme-studio[data-v3] .s-alumnos-barra [role="tab"] { min-height: 44px; }
+.theme-studio[data-v3] .s-alumnos-barra > p { padding-bottom: 8px; }
+
+/* La fila es K29 (`s-fila`): 56 de alto, el nombre en una línea y el estado a la derecha. */
+.theme-studio[data-v3] .s-alumnos-linea { margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-alumnos-linea > li + li { border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-fila.s-alumnos-linea__fila {
+  gap: 12px; min-height: 56px; padding: 8px 12px 8px 16px; border-radius: 0;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.theme-studio[data-v3] .s-alumnos-linea__fila .s-fila__tit { font-size: 1rem; line-height: 1.375rem; }
+.theme-studio[data-v3] .s-alumnos-linea__fila > .s-ic { flex: none; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-alumnos-linea__esq { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; }
+
+/* Hoja de filtros: hoja inferior a la medida de su contenido (la maqueta `alumnos-A2`), no la pantalla
+   entera que usa el panel con secciones; conserva el agarre. Grupos apilados y fichas de 44. */
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-panel--secciones.s-alumnos-hoja-panel {
+    height: auto; max-height: 92dvh; padding-top: 0; border-radius: var(--s-r-lg) var(--s-r-lg) 0 0;
+  }
+  .theme-studio[data-v3] .s-panel--secciones.s-alumnos-hoja-panel::before { display: block; }
+}
+.theme-studio[data-v3] .s-alumnos-hoja { display: grid; gap: 20px; }
+.theme-studio[data-v3] .s-alumnos-hoja .s-filtros-grupo { display: grid; gap: 10px; }
+.theme-studio[data-v3] .s-alumnos-hoja [role="group"],
+.theme-studio[data-v3] .s-alumnos-hoja .s-barra__filtros { flex-wrap: wrap; gap: 8px; overflow: visible; }
+.theme-studio[data-v3] .s-alumnos-hoja button { min-height: 44px; padding-inline: 16px; font-size: 0.9375rem; touch-action: manipulation; }
