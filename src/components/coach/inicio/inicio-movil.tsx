@@ -4,6 +4,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { CloudOff, Check, ChevronRight, X } from "@/components/ui/icons-iniciales";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { StudioButton } from "@/components/coach/glass";
 import { horaLocal } from "@/lib/clases";
 import { mesAnio, mesCortoAr } from "@/lib/fechas-ar";
 import { iniciales } from "@/lib/formato";
@@ -238,9 +239,9 @@ export function InicioMovil(props: InicioMovilProps) {
           const presionada = activa === f;
           const valor = f === "al_dia" ? formatearAlDia(fichas.conteo.al_dia, activos) : formatearConteoFicha(fichas.conteo[f], activos);
           return (
-            <button
+            <StudioButton
               key={f}
-              type="button"
+              variant="ghost"
               className="s-inicio-ficha"
               aria-pressed={presionada}
               data-testid={`inicio-ficha-${f}`}
@@ -254,7 +255,7 @@ export function InicioMovil(props: InicioMovilProps) {
               {presionada ? <X className="s-inicio-ficha__quitar s-ic s-ic-16" aria-hidden="true" /> : null}
               <span className="s-inicio-ficha__valor s-t-num">{valor}</span>
               <span className="s-inicio-ficha__rotulo">{ROTULO_FICHA[f]}</span>
-            </button>
+            </StudioButton>
           );
         })}
       </div>
@@ -266,9 +267,9 @@ export function InicioMovil(props: InicioMovilProps) {
           </span>
           <p className="s-t-title">Todo al día</p>
           <p className="s-inicio-vacio__texto">No hay nada para revisar hoy.</p>
-          <button type="button" className="s-btn s-btn--secundario s-inicio-fila__accion" onClick={onVerAlumnos}>
+          <StudioButton variant="secondary" className="s-inicio-fila__accion" onClick={onVerAlumnos}>
             Ver alumnos
-          </button>
+          </StudioButton>
         </section>
       ) : (
         <ul
@@ -281,13 +282,13 @@ export function InicioMovil(props: InicioMovilProps) {
             if (fila.tipo === "al_dia") {
               return (
                 <li key={`al_dia-${fila.alumnoId}`} className="s-inicio-fila" data-testid="inicio-fila-al_dia">
-                  <button type="button" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
+                  <StudioButton variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
                     <Avatar nombre={fila.alumnoNombre} />
                     <span className="s-inicio-fila__textos">
                       <span className="s-t-strong s-inicio-fila__nombre">{fila.alumnoNombre}</span>
                       <span className="s-inicio-insignia" data-tono="ok">Al día</span>
                     </span>
-                  </button>
+                  </StudioButton>
                 </li>
               );
             }
@@ -295,24 +296,24 @@ export function InicioMovil(props: InicioMovilProps) {
             const inerte = !enLinea && ESCRIBE[fila.tipo];
             return (
               <li key={fila.clave} className="s-inicio-fila" data-testid={`inicio-fila-${fila.tipo}`}>
-                <button type="button" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
+                <StudioButton variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
                   <Avatar nombre={fila.alumnoNombre} />
                   <span className="s-inicio-fila__textos">
                     <span className="s-t-strong s-inicio-fila__nombre">{fila.alumnoNombre}</span>
                     <span className="s-inicio-insignia" data-tono={fila.tono}>{insignia(fila)}</span>
                   </span>
-                </button>
+                </StudioButton>
                 {accion ? (
-                  <button
-                    type="button"
-                    className="s-btn s-btn--secundario s-inicio-fila__accion"
+                  <StudioButton
+                    variant="secondary"
+                    className="s-inicio-fila__accion"
                     disabled={inerte}
                     data-testid={`inicio-accion-${fila.tipo}`}
                     aria-label={`${accion}: ${fila.alumnoNombre}`}
                     onClick={() => alTocar[fila.tipo](fila.alumnoId)}
                   >
                     {accion}
-                  </button>
+                  </StudioButton>
                 ) : null}
               </li>
             );
@@ -324,8 +325,8 @@ export function InicioMovil(props: InicioMovilProps) {
           ) : null}
           {hayMas ? (
             <li>
-              <button
-                type="button"
+              <StudioButton
+                variant="ghost"
                 className="s-inicio-fila s-inicio-fila--mas"
                 data-testid="inicio-ver-mas"
                 aria-expanded={abierta}
@@ -333,7 +334,7 @@ export function InicioMovil(props: InicioMovilProps) {
               >
                 <span>{abierta ? "Ver menos" : VER_MAS_FICHA[activa ?? "todo"]}</span>
                 <ChevronRight className={cn("s-ic s-ic-20", abierta && "rotate-90")} aria-hidden="true" />
-              </button>
+              </StudioButton>
             </li>
           ) : null}
         </ul>
@@ -404,15 +405,15 @@ export function HojaCobrado({
                     {c.vencida ? <span className="s-inicio-insignia" data-tono="danger">Vencida</span> : null}
                   </span>
                   <span className="s-t-num s-inicio-hoja__monto">{formatearDineroInicio(c.monto)}</span>
-                  <button
-                    type="button"
-                    className="s-btn s-btn--secundario s-inicio-fila__accion"
+                  <StudioButton
+                    variant="secondary"
+                    className="s-inicio-fila__accion"
                     disabled={!enLinea}
                     aria-label={`Renovar: ${c.alumnoNombre}`}
                     onClick={() => onRenovar(c.alumnoId)}
                   >
                     Renovar
-                  </button>
+                  </StudioButton>
                 </li>
               ))}
             </ul>

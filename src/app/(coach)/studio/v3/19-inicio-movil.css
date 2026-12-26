@@ -97,13 +97,15 @@
 }
 
 /* Carga (FL): esqueleto con la forma del contenido; solo un pulso de opacidad. */
-.theme-studio[data-v3] .s-inicio-esqueleto { background: var(--s-surface-2); animation: s-inicio-pulso 1.4s ease-in-out infinite; }
+.theme-studio[data-v3] .s-inicio-esqueleto { background: var(--s-surface-2); animation: s-inicio-pulso var(--s-d-brillo) ease-in-out infinite; }
 .theme-studio[data-v3] .s-inicio-ficha.s-inicio-esqueleto { cursor: default; }
+.theme-studio[data-v3] .s-inicio-fila--esqueleto { pointer-events: none; }
 .theme-studio[data-v3] .s-inicio-esqueleto--linea { display: block; width: 60%; height: 14px; border-radius: var(--s-r-sm); }
 .theme-studio[data-v3] .s-inicio-esqueleto--corta { display: block; width: 36%; height: 12px; border-radius: var(--s-r-sm); }
 @keyframes s-inicio-pulso { 50% { opacity: 0.5; } }
 
 /* Hoja de Cobrado (FC). */
+.theme-studio[data-v3] .s-inicio-hoja { display: grid; }
 .theme-studio[data-v3] .s-inicio-hoja__total { display: flex; align-items: baseline; justify-content: space-between; margin: 0; }
 .theme-studio[data-v3] .s-inicio-hoja__total > .s-t-num { font-size: 2rem; font-weight: 800; }
 .theme-studio[data-v3] .s-inicio-hoja__de { color: var(--s-fg-3); font-variant-numeric: tabular-nums; }
@@ -114,3 +116,14 @@
 .theme-studio[data-v3] .s-inicio-hoja__lista .s-inicio-fila { padding-inline: 0; }
 .theme-studio[data-v3] .s-inicio-hoja__monto { flex: none; font-weight: 700; }
 .theme-studio[data-v3] .s-inicio-hoja__nada { margin: 4px 0; color: var(--s-fg-3); }
+
+/* Los tocables son StudioButton (K): fichas, persona, «Ver todos» y el título de la cabecera tienen su
+   propia forma; acá se deja sin efecto la medida de pastilla de `.s-btn`. */
+.theme-studio[data-v3] .s-btn:is(.s-inicio-ficha, .s-inicio-fila__persona, .s-inicio-fila--mas, .s-cab__textos--boton) {
+  overflow: visible; min-width: 0; height: auto; gap: 0;
+}
+.theme-studio[data-v3] .s-btn.s-inicio-ficha { height: 64px; padding: 4px; border-radius: var(--s-r-lg); border-color: var(--s-line); background: var(--s-surface); }
+.theme-studio[data-v3] .s-btn.s-inicio-ficha[aria-pressed="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-btn.s-inicio-fila__persona { justify-content: flex-start; gap: 12px; padding: 0; border-radius: var(--s-r-sm); font-weight: inherit; }
+.theme-studio[data-v3] .s-btn.s-inicio-fila--mas { justify-content: space-between; min-height: 52px; padding: 10px 16px; border-radius: 0; }
+.theme-studio[data-v3] .s-btn.s-cab__textos--boton { justify-content: flex-start; padding: 0; border-radius: var(--s-r-sm); font-weight: inherit; }

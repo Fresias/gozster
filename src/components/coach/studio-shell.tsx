@@ -37,6 +37,7 @@ import {
 } from "@/lib/navegacion-studio";
 import { useRutaStudio } from "@/components/coach/secciones/use-ruta-studio";
 import {
+  StudioButton,
   StudioIconButton,
   StudioRail,
   type StudioRailGrupo,
@@ -708,8 +709,8 @@ export function StudioShell({
               {(idAlumnoUrl) =>
                 !idAlumnoUrl && tituloSeccion ? (
                   // GOZS-1742: la sección pone su título (Inicio: el dinero cobrado) y se toca.
-                  <button
-                    type="button"
+                  <StudioButton
+                    variant="ghost"
                     className="s-cab__textos s-cab__textos--boton"
                     onClick={tituloSeccion.onTocar}
                     aria-label={tituloSeccion.etiqueta}
@@ -721,7 +722,7 @@ export function StudioShell({
                         {resumenSeccion}
                       </span>
                     ) : null}
-                  </button>
+                  </StudioButton>
                 ) : (
                   <span className="s-cab__textos">
                     <span className="s-t-strong s-cab__nombre">{idAlumnoUrl ? "Alumnos" : sectionTitle}</span>
