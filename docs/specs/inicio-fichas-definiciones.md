@@ -59,8 +59,8 @@ Disposición de la imagen de Gabriel (GOZS-1744, `lamina7` y `lamina8`), de arri
    cobrado / (cobrado + por cobrar) y «60% del mes · faltan $…» (`a_cobrar`; sin nada por cobrar, «nada por
    cobrar»). Al tocarlo se abre la hoja de Cobrado: por cobrar (vencidas primero, con «Renovar») y cobrado
    este mes. Sin permiso de montos no se muestra. Sin conexión, el aviso dorado va arriba del dinero.
-3. **Una sola barra con las 4 fichas:** Vencida, Sin rutina, Sin entrenar y Al día (siempre en %). La ficha
-   activa solo se ilumina (sin ✕, `aria-pressed`); tocarla otra vez quita el filtro.
+3. **Una sola barra con las 4 fichas:** Vencida, Sin rutina, Sin entrenar y Al día (siempre en %), sin
+   punto de color (GOZS-1747): el número y el rótulo bastan. La ficha activa solo se ilumina (sin ✕, `aria-pressed`); tocarla otra vez quita el filtro.
 4. **«Para hoy · N alumnos»:** alumnos **distintos** con algo pendiente (`contarAlumnosPendientes`): un
    alumno en dos fichas cuenta una vez, así que las fichas pueden sumar más (sin nota). Desde 1.000 el
    conteo no lleva cifra. Con una ficha activa, el título es el nombre de la ficha con su conteo. Hasta 4
