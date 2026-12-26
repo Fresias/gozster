@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, CloudOff, Plus } from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight, CloudOff, Lock, Plus } from "@/components/ui/icons";
 import { Chip } from "@/components/ui/chip";
 import { PageHeader } from "@/components/ui/page-header";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
@@ -28,6 +28,12 @@ interface CabeceraAgendaProps {
 const mesCorto = (m: number) => (MESES[m] ?? "").slice(0, 3).toLowerCase();
 const contarClases = (n: number) => `${n} ${n === 1 ? "clase" : "clases"}`;
 
+/** «Sáb 26 dic» (GOZS-1748: nunca la fecha ISO). */
+export function rotuloDiaMes(dia: string, diasSemana: Agenda["diasSemana"]): string {
+  const d = diasSemana.find((x) => x.clave === dia);
+  return `${d ? rotuloDia(d) : dia} ${mesCorto(Number(dia.slice(5, 7)) - 1)}`;
+}
+
 /** Resumen de una línea para la cabecera móvil: «21–27 dic · 6 clases». */
 export function resumenAgenda(agenda: Pick<Agenda, "vista" | "fechaBase" | "dia" | "diasSemana" | "clasesSemana" | "clasesMes" | "delDia">): string {
   const { vista, fechaBase, dia, diasSemana, clasesSemana, clasesMes, delDia } = agenda;
@@ -35,9 +41,7 @@ export function resumenAgenda(agenda: Pick<Agenda, "vista" | "fechaBase" | "dia"
     return `${(MESES[fechaBase.getMonth()] ?? "").toLowerCase()} · ${contarClases(clasesMes.length)}`;
   }
   if (vista === "dia") {
-    const d = diasSemana.find((x) => x.clave === dia);
-    const mes = Number(dia.slice(5, 7)) - 1;
-    return `${d ? rotuloDia(d) : dia} ${mesCorto(mes)} · ${contarClases(delDia.length)}`;
+    return `${rotuloDiaMes(dia, diasSemana)} · ${contarClases(delDia.length)}`;
   }
   const lunes = diasSemana[0];
   const domingo = diasSemana[6];
@@ -53,7 +57,12 @@ export function resumenAgenda(agenda: Pick<Agenda, "vista" | "fechaBase" | "dia"
 
 /** Cabecera del calendario (Sección 4): período a la vista, vistas y «Nueva clase». */
 export function CabeceraAgenda({ agenda, abrirCrearClase, esMovil = false }: CabeceraAgendaProps) {
-  const { vista, setVista, fechaBase, dia, diasSemana, isOnline, navegarFecha } = agenda;
+  const { vista, setVista, fechaBase, dia, diasSemana, isOnline, navegarFecha, delDia, sheetDetalleAbierto } = agenda;
+  // GOZS-1748 (spec GOZS-1750): en el Día del celular, Día/Semana/Mes va en la franja fija de la vista; la acción
+  // flotante se oculta con la hoja abierta o el día vacío (el vacío trae su botón) y sin conexión se bloquea.
+  const diaMovil = esMovil && vista === "dia";
+  const ocultarAccion = diaMovil && (sheetDetalleAbierto || delDia.length === 0);
+  const bloquearAccion = diaMovil && !isOnline;
   usePublicarResumenSeccion("agenda", resumenAgenda(agenda));
   const segmentado = (
     <StudioTabs<VistaAgenda>
@@ -138,22 +147,29 @@ export function CabeceraAgenda({ agenda, abrirCrearClase, esMovil = false }: Cab
               <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
             </StudioIconButton>
           </div>
-        ) : (
+        ) : diaMovil ? null : (
           segmentado
         )}
 
         {/* CTA Crear Clase. GOZS-1740: en el celular, pastilla flotante abajo a la derecha. */}
+        {!ocultarAccion && (
         <div className="s-accion-flotante">
           <StudioButton
             type="button"
             onClick={() => abrirCrearClase(dia)}
+            disabled={bloquearAccion}
             data-testid="create-class-btn"
           >
-            <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            {bloquearAccion ? (
+              <Lock className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            )}
             Nueva clase
           </StudioButton>
         </div>
-        {!isOnline && (
+        )}
+        {!isOnline && !diaMovil && (
           <Chip variant="warning" icon={<CloudOff className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}>
             Sin conexión · agenda guardada
           </Chip>

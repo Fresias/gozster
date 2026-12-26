@@ -15,24 +15,36 @@ import { DetalleClase, type AccionesDetalleClase } from "./detalle-clase";
 import type { Agenda } from "./use-agenda";
 import type { AlumnosAgenda } from "./use-alumnos-agenda";
 import type { CancelarClase } from "./use-cancelar-clase";
+import { useDeslizar } from "./use-deslizar";
 
 interface HojaDetalleClaseProps {
   agenda: Agenda;
   detalle: AccionesDetalleClase;
   alumnos: AlumnosAgenda;
   cancelacion: CancelarClase;
+  /** GOZS-1748: celular (< 768 px). La hoja sale de abajo y se cierra deslizando hacia abajo. */
+  esMovil?: boolean;
 }
 
-/** Hoja lateral con el detalle de la clase (GOZS-399). */
-export function HojaDetalleClase({ agenda, detalle, alumnos, cancelacion }: HojaDetalleClaseProps) {
-  const { seleccionada, sheetDetalleAbierto, setSheetDetalleAbierto } = agenda;
+/** Hoja lateral con el detalle de la clase (GOZS-399). En el celular es una hoja inferior. */
+export function HojaDetalleClase({ agenda, detalle, alumnos, cancelacion, esMovil = false }: HojaDetalleClaseProps) {
+  const { seleccionada, sheetDetalleAbierto, setSheetDetalleAbierto, vista } = agenda;
+  const deslizar = useDeslizar(
+    (direccion) => {
+      if (direccion === "abajo") setSheetDetalleAbierto(false);
+    },
+    { soloDesdeArriba: true },
+  );
+  // GOZS-1748: en el Día del celular una clase programada se abre en `HojaClaseDia`; acá quedan las canceladas.
+  const deOtraHoja = esMovil && vista === "dia" && seleccionada?.estado === "PROGRAMADA";
 
   return (
-    <Sheet open={sheetDetalleAbierto} onOpenChange={setSheetDetalleAbierto}>
+    <Sheet open={sheetDetalleAbierto && !deOtraHoja} onOpenChange={setSheetDetalleAbierto}>
       <SheetContent
         side="right"
         data-testid="class-detail-sheet"
         aria-labelledby="sheet-detalle-clase-titulo"
+        {...(esMovil ? deslizar : {})}
       >
         {seleccionada && (
           <div className="space-y-4">
@@ -44,11 +56,7 @@ export function HojaDetalleClase({ agenda, detalle, alumnos, cancelacion }: Hoja
                 Entrenador a cargo: {detalle.entrenadorNombre} · {seleccionada.duracion_minutos} min · {fechaLarga(seleccionada.inicio)}
               </SheetDescription>
             </SheetHeader>
-            <DetalleClase
-              seleccionada={seleccionada}
-              {...detalle}
-              plano
-            />
+            <DetalleClase seleccionada={seleccionada} {...detalle} plano />
             {seleccionada.estado === "CANCELADA" && (
               <AvisoCancelacion
                 seleccionada={seleccionada}

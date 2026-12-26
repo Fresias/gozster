@@ -13,7 +13,9 @@ import { DialogoAnotarAlumno } from "./agenda/dialogo-anotar-alumno";
 import { DialogoCancelarClase } from "./agenda/dialogo-cancelar-clase";
 import { DialogoCrearClase } from "./agenda/dialogo-crear-clase";
 import { DialogoEditarClase } from "./agenda/dialogo-editar-clase";
+import { HojaClaseDia } from "./agenda/hoja-clase-dia";
 import { HojaDetalleClase } from "./agenda/hoja-detalle-clase";
+import { LineaTiempoDia } from "./agenda/linea-tiempo-dia";
 import { ListaSemanaMovil } from "./agenda/lista-semana-movil";
 import { useAgenda } from "./agenda/use-agenda";
 import { useAlumnosAgenda } from "./agenda/use-alumnos-agenda";
@@ -123,7 +125,7 @@ export function ClassAgenda({
     <section className="space-y-6" aria-labelledby="agenda-seccion agenda-titulo" data-testid="class-agenda" suppressHydrationWarning>
       <CabeceraAgenda agenda={agenda} abrirCrearClase={crear.abrirCrearClase} esMovil={esMovil} />
 
-      {!isOnline && (
+      {!isOnline && !(esMovil && vista === "dia") && (
         <Alert
           role="status"
           variant="warning"
@@ -152,7 +154,17 @@ export function ClassAgenda({
       {vista === "semana" && !esMovil && (
         <VistaSemana agenda={agenda} grilla={grilla} detalle={detalle} abrirDialogoEditar={editar.abrirDialogoEditar} />
       )}
-      {vista === "dia" && (
+      {/* GOZS-1748: en el celular el Día es una línea de tiempo y la clase se abre en la hoja inferior. */}
+      {vista === "dia" && esMovil && (
+        <LineaTiempoDia
+          agenda={agenda}
+          cargando={cargando}
+          reservas={datos.agendaReservas}
+          profesoresPorClase={profesoresPorClase}
+          abrirCrearClase={crear.abrirCrearClase}
+        />
+      )}
+      {vista === "dia" && !esMovil && (
         <VistaDia
           agenda={agenda}
           grilla={grilla}
@@ -169,7 +181,9 @@ export function ClassAgenda({
         detalle={detalle}
         alumnos={alumnos}
         cancelacion={cancelacion}
+        esMovil={esMovil}
       />
+      {esMovil && vista === "dia" && <HojaClaseDia agenda={agenda} detalle={detalle} />}
       <DialogoCancelarClase cancelacion={cancelacion} inscriptosClase={inscriptosClase} />
       <DialogoEditarClase form={editar} />
     </section>

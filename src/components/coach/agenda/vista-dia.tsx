@@ -11,6 +11,7 @@ import { StudioButton, useVidrio } from "@/components/coach/glass";
 import { detectarSolapes } from "@/lib/clases";
 import type { Clase } from "@/types/database.types";
 import { ClaseBlock } from "./bloque-clase";
+import { rotuloDiaMes } from "./cabecera-agenda";
 import { DetalleClase, type AccionesDetalleClase } from "./detalle-clase";
 import { parseHoraMinutoLocal } from "./fechas-agenda";
 import { HuecoAgenda } from "./hueco-agenda";
@@ -88,11 +89,10 @@ export function VistaDia({ agenda, grilla, detalle, abrirDialogoEditar, abrirCre
           <div className="grid grid-cols-[56px_1fr] border-b border-border bg-muted">
             <div className="h-12 border-r border-border" aria-hidden="true" />
             <div className="flex h-12 items-center justify-between px-4">
-              <span className="s-t-label text-subtle-foreground">
-                {diasSemana.find((d) => d.clave === dia)?.etiqueta} {dia}
-              </span>
+              {/* GOZS-1748: «Sáb 26 dic · 1 clase», sin fecha ISO ni «1 clases». */}
+              <span className="s-t-label text-subtle-foreground">{rotuloDiaMes(dia, diasSemana)}</span>
               <span className="s-t-sec text-subtle-foreground tabular-nums">
-                {delDia.length} clases
+                {delDia.length} {delDia.length === 1 ? "clase" : "clases"}
               </span>
             </div>
           </div>
