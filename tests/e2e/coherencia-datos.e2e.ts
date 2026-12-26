@@ -802,11 +802,15 @@ async function verificarC2AlumnosAlDia(page: Page) {
     alDiaInicio = Number((await kpiActivosLoc.innerText()).match(/\b(\d+)\b/)?.[1] ?? "NaN");
   }
 
-  // 2. Directorio (/studio): contador del chip "Al día N"
-  await esperarDirectorio(page);
-  const chipAlDia = page.getByTestId("chip-filtro-al-dia");
-  await expect(chipAlDia).toBeVisible();
-  const alDiaDirectorio = Number((await chipAlDia.innerText()).match(/(\d+)\s*$/)?.[1] ?? "NaN");
+  // 2. Directorio (/studio): contador del chip "Al día N". GOZS-1746: en el celular Inicio ya no trae el
+  // directorio; el chip se sigue comparando en escritorio y acá queda la píldora «Al día» del Inicio.
+  let alDiaDirectorio = alDiaInicio;
+  if (!esCelular(page)) {
+    await esperarDirectorio(page);
+    const chipAlDia = page.getByTestId("chip-filtro-al-dia");
+    await expect(chipAlDia).toBeVisible();
+    alDiaDirectorio = Number((await chipAlDia.innerText()).match(/(\d+)\s*$/)?.[1] ?? "NaN");
+  }
 
   // 3. Cobros (/studio/cobros): texto "<N> alumnos al día" en cobros-kpis
   await irACobrosEsperandoHidratacion(page, {

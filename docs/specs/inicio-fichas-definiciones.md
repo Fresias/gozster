@@ -37,13 +37,14 @@ Sin permiso financiero, las fichas «Vencida» y «Al día» no se muestran y la
 | Valor | Se muestra | Ejemplo |
 |---|---|---|
 | Conteo de 0 a 999 | Exacto | `9`, `120` |
-| Conteo desde 1.000 | Porcentaje sobre alumnos activos | `12%` |
+| Conteo desde 1.000 | Porcentaje sobre alumnos activos, **por número** (cada ficha por separado) | `12%` |
 | «Al día» | **Siempre** porcentaje sobre alumnos activos (Gabriel, 2026-12-26) | `68%`, `80%` |
 | Dinero hasta 6 cifras | Exacto | `$75.000` |
 | Dinero desde 7 cifras | Compacto, un decimal truncado | `$3,4 M` |
 
 Alumnos activos = `alumnos_activos` de `obtener_kpis_negocio`; si falta, los perfiles con membresía `ACTIVA`.
-Sin alumnos activos, el porcentaje es `0%`.
+Sin alumnos activos, el porcentaje es `0%`. El porcentaje redondea al entero más cercano; el empate exacto
+(x,5) va al par (GOZS-1746: 1.250 de 2.000 → `62%`).
 
 Implementación: `formatearConteoFicha`, `formatearAlDia` y `formatearDineroInicio` en
 `src/lib/inicio-fichas.ts`.
@@ -53,3 +54,18 @@ Implementación: `formatearConteoFicha`, `formatearAlDia` y `formatearDineroInic
 El título de la cabecera móvil es el dinero cobrado en el mes (`ingresos_mes`), con
 «<mes> · faltan $…» debajo (`a_cobrar`) y una barra fina con cobrado / (cobrado + por cobrar). Al tocarlo
 se abre la hoja de Cobrado: por cobrar (vencidas primero, con «Renovar») y cobrado este mes.
+
+## Héroe y «Qué hacer» (GOZS-1746, B1)
+
+- **Héroe:** alumnos **distintos** con algo pendiente (`contarAlumnosPendientes`). Un alumno en dos fichas
+  cuenta una vez, así que las fichas pueden sumar más que el héroe (sin nota). Mismo tope: exacto hasta 999 y
+  desde 1.000 «62% de tus alumnos necesitan algo». Con una ficha activa, el héroe es el conteo de esa ficha
+  («1 alumno con cuota vencida»); con «Al día», siempre el porcentaje («29% de tus alumnos al día»).
+- **«Al día»** no es una ficha de pendientes: va aparte, siempre en %, y no suma al héroe.
+- **Lista:** 4 filas (la primera, la más urgente, con botón de ancho completo); si hay más, «Ver todos (N)»,
+  y desde 1.000, «Ver todos». Una fila con varios motivos muestra el más grave y «+N»
+  (Vencida > Sin rutina > Sin entrenar).
+- En el celular, Inicio no muestra la lista de alumnos ni el alta: viven en la pestaña Alumnos.
+
+Implementación: `armarHeroeInicio`, `contarAlumnosPendientes`, `textoVerTodos` y `motivosPorAlumno` en
+`src/lib/inicio-fichas.ts`.
