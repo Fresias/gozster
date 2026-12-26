@@ -28,6 +28,12 @@ interface CabeceraAgendaProps {
 const mesCorto = (m: number) => (MESES[m] ?? "").slice(0, 3).toLowerCase();
 const contarClases = (n: number) => `${n} ${n === 1 ? "clase" : "clases"}`;
 
+/** «Sáb 26 dic» (GOZS-1748: nunca la fecha ISO). */
+export function rotuloDiaMes(dia: string, diasSemana: Agenda["diasSemana"]): string {
+  const d = diasSemana.find((x) => x.clave === dia);
+  return `${d ? rotuloDia(d) : dia} ${mesCorto(Number(dia.slice(5, 7)) - 1)}`;
+}
+
 /** Resumen de una línea para la cabecera móvil: «21–27 dic · 6 clases». */
 export function resumenAgenda(agenda: Pick<Agenda, "vista" | "fechaBase" | "dia" | "diasSemana" | "clasesSemana" | "clasesMes" | "delDia">): string {
   const { vista, fechaBase, dia, diasSemana, clasesSemana, clasesMes, delDia } = agenda;
@@ -35,9 +41,7 @@ export function resumenAgenda(agenda: Pick<Agenda, "vista" | "fechaBase" | "dia"
     return `${(MESES[fechaBase.getMonth()] ?? "").toLowerCase()} · ${contarClases(clasesMes.length)}`;
   }
   if (vista === "dia") {
-    const d = diasSemana.find((x) => x.clave === dia);
-    const mes = Number(dia.slice(5, 7)) - 1;
-    return `${d ? rotuloDia(d) : dia} ${mesCorto(mes)} · ${contarClases(delDia.length)}`;
+    return `${rotuloDiaMes(dia, diasSemana)} · ${contarClases(delDia.length)}`;
   }
   const lunes = diasSemana[0];
   const domingo = diasSemana[6];

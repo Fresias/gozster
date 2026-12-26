@@ -83,6 +83,16 @@ export function useAgenda(
     setDia(claveDia(instante));
   }, [ahoraFijoMs, vidrio]);
 
+  /** GOZS-1748: va al día `clave` (deslizar en la vista Día del celular); la semana a la vista lo sigue. */
+  const irADia = React.useCallback(
+    (clave: string) => {
+      if (vidrio) setClaseId(null);
+      setFechaBase(new Date(`${clave}T12:00:00-03:00`));
+      setDia(clave);
+    },
+    [vidrio]
+  );
+
   // Clases relevantes para la semana y para el día
   const setClavesSemana = React.useMemo(
     () => new Set(diasSemana.map((d) => d.clave)),
@@ -160,6 +170,7 @@ export function useAgenda(
     feriados,
     navegarFecha,
     irAHoy,
+    irADia,
     clasesMes,
     clasesSemana,
     delDia,

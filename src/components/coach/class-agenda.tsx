@@ -14,6 +14,7 @@ import { DialogoCancelarClase } from "./agenda/dialogo-cancelar-clase";
 import { DialogoCrearClase } from "./agenda/dialogo-crear-clase";
 import { DialogoEditarClase } from "./agenda/dialogo-editar-clase";
 import { HojaDetalleClase } from "./agenda/hoja-detalle-clase";
+import { LineaTiempoDia } from "./agenda/linea-tiempo-dia";
 import { ListaSemanaMovil } from "./agenda/lista-semana-movil";
 import { useAgenda } from "./agenda/use-agenda";
 import { useAlumnosAgenda } from "./agenda/use-alumnos-agenda";
@@ -152,7 +153,9 @@ export function ClassAgenda({
       {vista === "semana" && !esMovil && (
         <VistaSemana agenda={agenda} grilla={grilla} detalle={detalle} abrirDialogoEditar={editar.abrirDialogoEditar} />
       )}
-      {vista === "dia" && (
+      {/* GOZS-1748: en el celular el Día es una línea de tiempo y la clase se abre en la hoja inferior. */}
+      {vista === "dia" && esMovil && <LineaTiempoDia agenda={agenda} cargando={cargando} />}
+      {vista === "dia" && !esMovil && (
         <VistaDia
           agenda={agenda}
           grilla={grilla}
@@ -169,6 +172,7 @@ export function ClassAgenda({
         detalle={detalle}
         alumnos={alumnos}
         cancelacion={cancelacion}
+        esMovil={esMovil}
       />
       <DialogoCancelarClase cancelacion={cancelacion} inscriptosClase={inscriptosClase} />
       <DialogoEditarClase form={editar} />
