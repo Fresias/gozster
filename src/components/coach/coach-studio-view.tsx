@@ -727,15 +727,18 @@ function CoachStudioViewContenido({
               <>
                 {isLoading ? <Chip>Sincronizando…</Chip> : null}
                 {/* Alta de alumno (P02). El período pasó a Cobros (GOZS-1496). */}
-                <StudioButton
-                  variant="default"
-                  onClick={() => setIsInviteModalOpen(true)}
-                  data-testid="open-invite-student-btn"
-                  title="Dar de alta a un nuevo alumno al instante"
-                >
-                  <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                  <span>Alta de alumno</span>
-                </StudioButton>
+                {/* GOZS-1740: en el celular, pastilla flotante abajo a la derecha. */}
+                <div className="s-accion-flotante">
+                  <StudioButton
+                    variant="default"
+                    onClick={() => setIsInviteModalOpen(true)}
+                    data-testid="open-invite-student-btn"
+                    title="Dar de alta a un nuevo alumno al instante"
+                  >
+                    <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                    <span>Alta de alumno</span>
+                  </StudioButton>
+                </div>
               </>
             }
           />
