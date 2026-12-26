@@ -97,3 +97,11 @@ export const FilaProximaClase = dynamic(
   () => import("@/components/coach/clases-hoy-atajos-chat").then((m) => m.FilaProximaClase),
   { loading: () => null },
 );
+
+// GOZS-1743: Inicio en el celular (G1, sus hojas, Cobrado y los estados vacío y sin conexión) baja en
+// su propio chunk: el shell prerenderizado es el de escritorio y el JS inicial de /studio no lo carga
+// (ADR-007 T03). Mientras baja queda un esqueleto con el alto de las fichas.
+export const InicioMovilConectado = dynamic(
+  () => import("@/components/coach/inicio/inicio-movil-conectado").then((m) => m.InicioMovilConectado),
+  { loading: () => <Skeleton className="h-64 w-full" /> },
+);

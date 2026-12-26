@@ -36,7 +36,7 @@ import { useCuotaInicio } from "@/components/coach/inicio/use-cuota-inicio";
 import { useIndicadoresInicio } from "@/components/coach/inicio/use-indicadores-inicio";
 import { useDirectorioInicio } from "@/components/coach/inicio/use-directorio-inicio";
 import { ResumenInicio } from "@/components/coach/inicio/resumen-inicio";
-import { InicioMovilConectado } from "@/components/coach/inicio/inicio-movil-conectado";
+import { InicioMovilConectado } from "@/components/coach/inicio/diferidos";
 import { useEsMovil } from "@/components/coach/glass/studio-button";
 import { DirectorioInicio } from "@/components/coach/inicio/directorio-inicio";
 import { ModalesInicio } from "@/components/coach/inicio/modales-inicio";
