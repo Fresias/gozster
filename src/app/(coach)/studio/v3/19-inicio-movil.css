@@ -37,7 +37,7 @@
   font-size: 0.9375rem; color: var(--s-fg-3); font-variant-numeric: tabular-nums;
 }
 
-/* Las 4 fichas en una sola barra: valor arriba, rótulo abajo, punto de color y separador fino. */
+/* Las 4 fichas en una sola barra: valor arriba, rótulo abajo y separador fino, sin punto de color (GOZS-1747). */
 .theme-studio[data-v3] .s-inicio-fichas {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   padding: 6px; border-radius: 24px; background: var(--s-surface);
@@ -61,12 +61,6 @@
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 0.78125rem; font-weight: 500; color: var(--s-fg-2);
 }
-.theme-studio[data-v3] .s-inicio-ficha__punto {
-  position: absolute; top: 10px; right: 12px; width: 7px; height: 7px; border-radius: var(--s-r-full); background: var(--s-fg-3);
-}
-.theme-studio[data-v3] .s-inicio-ficha[data-tono="cuota"] .s-inicio-ficha__punto { background: var(--s-error-fg); }
-.theme-studio[data-v3] .s-inicio-ficha[data-tono="sin_rutina"] .s-inicio-ficha__punto { background: var(--s-aviso-fg); }
-.theme-studio[data-v3] .s-inicio-ficha[data-tono="al_dia"] .s-inicio-ficha__punto { background: var(--s-ok-fg); }
 /* Activa: solo se ilumina (sin ✕); tocarla otra vez quita el filtro. */
 .theme-studio[data-v3] .s-inicio-ficha[aria-pressed="true"] { background: var(--s-primary); color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-inicio-ficha[aria-pressed="true"] .s-inicio-ficha__rotulo { color: inherit; }

@@ -293,7 +293,6 @@ export function InicioMovil(props: InicioMovilProps) {
               aria-label={`${ROTULO_FICHA[f]}: ${valor}${presionada ? ". Tocá de nuevo para quitar el filtro" : ""}`}
               onClick={() => elegir(f)}
             >
-              <span className="s-inicio-ficha__punto" aria-hidden="true" />
               <span className="s-inicio-ficha__valor s-t-num">{valor}</span>
               <span className="s-inicio-ficha__rotulo">{ROTULO_FICHA[f]}</span>
             </StudioButton>
