@@ -9,12 +9,12 @@ import { abrirStudio, controlesBajoMinimo, prepararStudio } from "./helpers/stud
 test.describe("@multi-viewport Studio · alta de alumno táctil", () => {
   test("ningún control del alta baja de 44 px y la etiqueta alterna el check", async ({ page, hasTouch }) => {
     await prepararStudio(page, "light");
-    await abrirStudio(page, "/studio");
+    // GOZS-1746: el alta vive en la pestaña Alumnos (en el celular, Inicio ya no la muestra).
+    await abrirStudio(page, "/studio/alumnos");
     const grueso = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
     // El mínimo de 44 px aplica a puntero grueso; el proyecto tablet de Playwright no lo emula.
     test.skip(!hasTouch || !grueso, "Sin puntero grueso no hay mínimo táctil que medir"); // harness-allow: con mouse manda la densidad del Studio
-    // El alta está en la cabecera del Inicio en todos los tamaños; llega con los datos, después del título.
-    await page.getByTestId("open-invite-student-btn").tap();
+    await page.getByTestId("gestion-alta-alumno").tap();
     await expect(page.getByRole("dialog", { name: "Alta de alumno" })).toBeVisible();
     await expect(page.locator('dialog[data-saliendo="true"]')).toHaveCount(0);
     // La apertura escala el diálogo: se mide recién cuando terminó de animar.

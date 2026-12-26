@@ -361,10 +361,13 @@ test.describe("GOZS-390: Auditoría E2E Mobile (390px) @mobile", () => {
     await verificarSinScrollHorizontal(page);
     await verificarSinRuidoTecnico(page);
 
-    // D. Directorio accesible en mobile y apertura de ficha
-    const directorio = page.getByTestId("alumnos-directory");
-    await expect(directorio).toBeVisible();
-    const primerAlumnoBtn = directorio.locator("tbody tr button, ul li button").first();
+    // D. Directorio accesible en mobile y apertura de ficha. GOZS-1746: en el celular la lista de
+    // alumnos vive solo en la pestaña Alumnos (Inicio muestra «Qué hacer»).
+    await expect(page.getByTestId("alumnos-directory")).toHaveCount(0);
+    await bottomNav.getByRole("link", { name: "Alumnos" }).click();
+    const directorio = page.getByTestId("gestion-movil");
+    await expect(directorio).toBeVisible({ timeout: 45_000 });
+    const primerAlumnoBtn = directorio.getByRole("button", { name: /^Ver ficha de / }).first();
     await primerAlumnoBtn.click();
 
     // Ficha cargada en móvil sin desborde

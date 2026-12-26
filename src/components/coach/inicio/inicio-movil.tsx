@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@/lib/utils";
-import { CloudOff, Check, ChevronRight, X } from "@/components/ui/icons-iniciales";
+import { CloudOff, Check, ChevronRight } from "@/components/ui/icons-iniciales";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { StudioButton } from "@/components/coach/glass";
 import { horaLocal } from "@/lib/clases";
@@ -18,18 +17,21 @@ import {
 } from "@/lib/pendientes-hoy";
 import {
   armarFichasInicio,
+  avanceCobroMes,
+  contarAlumnosPendientes,
   FICHAS_INICIO,
   formatearAlDia,
   formatearConteoFicha,
   formatearDineroInicio,
+  motivosPorAlumno,
   ROTULO_FICHA,
-  VER_MAS_FICHA,
+  textoConteoLista,
+  textoVerTodos,
   type AlumnoFicha,
   type FichaInicio,
 } from "@/lib/inicio-fichas";
-import { usePublicarResumenSeccion, usePublicarTituloSeccion } from "@/lib/resumen-cabecera-movil";
 
-/** Filas a la vista: la próxima clase cuenta como una (G1: 4 filas y «Ver todos»). */
+/** Filas a la vista antes de «Ver todos». */
 const FILAS = 4;
 
 export interface CobroHojaInicio {
@@ -56,15 +58,11 @@ export interface InicioMovilProps {
   /** Cuenta del servidor cuando el directorio no terminó de leerse. */
   totalesServidor?: Partial<Record<FichaInicio, number>>;
   veCuotas: boolean;
-  /** null: sin permiso de montos (la cabecera queda con el nombre de la sección). */
+  /** null: sin permiso de montos (no hay bloque de dinero). */
   cobrado: number | null;
   porCobrar: number | null;
   cobrosPorCobrar: CobroHojaInicio[];
   cobrosCobrados: CobroHojaInicio[];
-  /** Primera fila de la lista (la próxima clase); va solo sin ficha activa. */
-  filaClase?: React.ReactNode;
-  /** La fila de la clase está dibujada (ocupa uno de los 4 lugares). */
-  conClase?: boolean;
   onSelectAlumno: (alumnoId: string) => void;
   onRenovar: (alumnoId: string) => void;
   onAsignarRutina: (alumnoId: string) => void;
@@ -72,7 +70,7 @@ export interface InicioMovilProps {
   onVerAlumnos: () => void;
 }
 
-const ACCION: Partial<Record<TipoPendiente, string>> = {
+const ACCION: Readonly<Record<TipoPendiente, string>> = {
   dolor: "Ver ficha",
   cuota: "Renovar",
   sin_rutina: "Asignar",
@@ -87,16 +85,41 @@ const ESCRIBE: Readonly<Record<TipoPendiente, boolean>> = {
   sin_entrenar: true,
 };
 
-function insignia(p: Pendiente): string {
-  if (p.tipo === "cuota") return typeof p.dias === "number" ? `Vencida ${p.dias} d` : "Vencida";
-  if (p.tipo === "sin_entrenar") return typeof p.dias === "number" ? `Sin entrenar ${p.dias} d` : "Nunca entrenó";
+/** Motivo de la fila («Vencida», «Sin entrenar · 9 días»). */
+function motivo(p: Pendiente): string {
+  if (p.tipo === "cuota") return "Vencida";
+  if (p.tipo === "sin_rutina") return "Sin rutina";
+  if (p.tipo === "sin_entrenar")
+    return typeof p.dias === "number" ? `Sin entrenar · ${p.dias} ${p.dias === 1 ? "día" : "días"}` : "Nunca entrenó";
   return p.insignia;
+}
+
+/** «+1» junto al motivo más grave cuando el alumno tiene otros; para el lector, «y un motivo más». */
+function OtrosMotivos({ cantidad }: { cantidad: number }) {
+  if (cantidad <= 0) return null;
+  return (
+    <>
+      <span className="s-inicio-mas" aria-hidden="true" data-testid="inicio-fila-mas">
+        +{cantidad}
+      </span>
+      <span className="sr-only">{cantidad === 1 ? ", y un motivo más" : `, y ${cantidad} motivos más`}</span>
+    </>
+  );
 }
 
 function Avatar({ nombre }: { nombre: string }) {
   return (
     <span className="s-inicio-fila__avatar" aria-hidden="true">
       {iniciales(nombre).slice(0, 1)}
+    </span>
+  );
+}
+
+/** Barra de avance del cobro (héroe y hoja de Cobrado). */
+function BarraCobro({ fraccion }: { fraccion: number }) {
+  return (
+    <span className="s-inicio-barra" aria-hidden="true">
+      <span style={{ inlineSize: `${Math.round(fraccion * 100)}%` }} />
     </span>
   );
 }
@@ -110,11 +133,14 @@ function useHoraDatos(datos: unknown, enLinea: boolean): string {
   return hora;
 }
 
+type FilaLista = Pendiente | (AlumnoFicha & { tipo: "al_dia" });
+
 /**
- * GOZS-1742 · Inicio en el celular, variante G1 «los números son el filtro» (diseño de GOZS-1739:
- * `inicio4-G1`, `inicio4-G1a`, `inicio3-FE/FL/FO/FC`). Cuatro fichas que filtran la lista; la ficha
- * activa es el título de la lista y tocarla otra vez la limpia. El título de la cabecera es el dinero
- * cobrado del mes y abre la hoja de Cobrado.
+ * GOZS-1746 · Inicio en el celular, disposición de la imagen de Gabriel (GOZS-1744: `lamina7` y `lamina8`).
+ * La cabecera del armazón queda solo con G, 💡 y 🔍. Debajo: el cobrado del mes como héroe (abre la hoja de
+ * Cobrado), una sola barra con las 4 fichas-filtro (Vencida, Sin rutina, Sin entrenar y Al día en %) y
+ * «Para hoy» con hasta 4 filas. La ficha activa solo se ilumina: tocarla otra vez quita el filtro. Sin
+ * lista de alumnos ni alta (viven en la pestaña Alumnos).
  */
 export function InicioMovil(props: InicioMovilProps) {
   const {
@@ -132,8 +158,6 @@ export function InicioMovil(props: InicioMovilProps) {
     porCobrar,
     cobrosPorCobrar,
     cobrosCobrados,
-    filaClase,
-    conClase = false,
     onSelectAlumno,
     onRenovar,
     onAsignarRutina,
@@ -149,61 +173,29 @@ export function InicioMovil(props: InicioMovilProps) {
     () => armarFichasInicio(pendientes, veCuotas ? alDia : [], totalesServidor),
     [pendientes, alDia, veCuotas, totalesServidor],
   );
+  const motivos = React.useMemo(() => motivosPorAlumno(pendientes), [pendientes]);
+  const alumnosPendientes = contarAlumnosPendientes(pendientes, fichas.conteo);
 
   const [activa, setActiva] = React.useState<FichaInicio | null>(null);
   const [abierta, setAbierta] = React.useState(false);
   const [hojaCobrado, setHojaCobrado] = React.useState(false);
   const horaDatos = useHoraDatos(fichas, enLinea);
 
-  // Cabecera: el cobrado del mes es el título; debajo, cuánto falta.
   const mes = mesCortoAr();
   const mesLargo = (mesAnio(new Date()).split(" ")[0] ?? mes).toLowerCase();
   const total = (cobrado ?? 0) + (porCobrar ?? 0);
-  const titulo = React.useMemo(
-    () =>
-      cobrado === null || cargando
-        ? null
-        : {
-            titulo: formatearDineroInicio(cobrado),
-            etiqueta: `Cobrado en ${mesLargo}: ${formatearDineroInicio(cobrado)}. Ver por cobrar y cobrado`,
-            avance: total > 0 ? cobrado / total : 1,
-            onTocar: () => setHojaCobrado(true),
-          },
-    [cobrado, cargando, mesLargo, total],
-  );
-  usePublicarTituloSeccion("inicio", titulo);
-  usePublicarResumenSeccion(
-    "inicio",
-    titulo ? `${mes} · ${porCobrar && porCobrar > 0 ? `faltan ${formatearDineroInicio(porCobrar)}` : "nada por cobrar"}` : null,
-  );
-
-  const vacio = !cargando && pendientes.todo.length === 0;
-  const filasActivas: Array<Pendiente | (AlumnoFicha & { tipo: "al_dia" })> =
-    activa === null
-      ? pendientes.todo
-      : activa === "al_dia"
-        ? fichas.filas.al_dia.map((a) => ({ ...a, tipo: "al_dia" as const }))
-        : fichas.filas[activa];
-  // Sin ficha activa, la próxima clase ocupa la primera de las 4 filas.
-  const lugares = activa === null && conClase ? FILAS - 1 : FILAS;
-  const visibles = abierta ? filasActivas : filasActivas.slice(0, lugares);
-  const hayMas = filasActivas.length > lugares;
-
-  const alTocar: Record<TipoPendiente, (id: string) => void> = {
-    dolor: onSelectAlumno,
-    cuota: onRenovar,
-    sin_rutina: onAsignarRutina,
-    sin_entrenar: onEscribirle,
-  };
 
   if (cargando) {
     return (
       <div className="s-inicio-movil" data-testid="inicio-movil" aria-busy="true">
-        <div className="s-inicio-fichas">
-          {FICHAS_INICIO.map((f) => (
-            <span key={f} className="s-inicio-ficha s-inicio-esqueleto" aria-hidden="true" />
-          ))}
+        <div className="s-inicio-dinero s-inicio-dinero--esqueleto" aria-hidden="true">
+          <span className="s-inicio-esqueleto s-inicio-esqueleto--rotulo" />
+          <span className="s-inicio-esqueleto s-inicio-esqueleto--monto" />
+          <span className="s-inicio-esqueleto s-inicio-esqueleto--barra" />
+          <span className="s-inicio-esqueleto s-inicio-esqueleto--barra" />
         </div>
+        <span className="s-inicio-esqueleto s-inicio-esqueleto--fichas" aria-hidden="true" />
+        <span className="s-inicio-esqueleto s-inicio-esqueleto--titulo" aria-hidden="true" />
         <div className="s-inicio-lista" role="status" data-testid="inicio-movil-cargando">
           {Array.from({ length: FILAS }, (_, i) => (
             <span key={i} className="s-inicio-fila s-inicio-fila--esqueleto" aria-hidden="true">
@@ -212,6 +204,7 @@ export function InicioMovil(props: InicioMovilProps) {
                 <span className="s-inicio-esqueleto s-inicio-esqueleto--linea" />
                 <span className="s-inicio-esqueleto s-inicio-esqueleto--corta" />
               </span>
+              <span className="s-inicio-esqueleto s-inicio-esqueleto--boton" />
             </span>
           ))}
           <span className="sr-only">Cargando Inicio…</span>
@@ -219,6 +212,33 @@ export function InicioMovil(props: InicioMovilProps) {
       </div>
     );
   }
+
+  const vacio = pendientes.todo.length === 0;
+  const filasActivas: FilaLista[] =
+    activa === null
+      ? pendientes.todo
+      : activa === "al_dia"
+        ? fichas.filas.al_dia.map((a) => ({ ...a, tipo: "al_dia" as const }))
+        : fichas.filas[activa];
+  const visibles = abierta ? filasActivas : filasActivas.slice(0, FILAS);
+  const hayMas = filasActivas.length > FILAS;
+  const totalLista = Math.max(filasActivas.length, activa === null ? alumnosPendientes : fichas.conteo[activa]);
+  const conteoLista = textoConteoLista(totalLista);
+  const tituloLista = activa ? ROTULO_FICHA[activa] : "Para hoy";
+
+  const alTocar: Record<TipoPendiente, (id: string) => void> = {
+    dolor: onSelectAlumno,
+    cuota: onRenovar,
+    sin_rutina: onAsignarRutina,
+    sin_entrenar: onEscribirle,
+  };
+  const elegir = (f: FichaInicio) => {
+    setActiva((previa) => (previa === f ? null : f));
+    setAbierta(false);
+  };
+
+  const avance = avanceCobroMes(cobrado ?? 0, porCobrar ?? 0);
+  const falta = porCobrar && porCobrar > 0 ? `faltan ${formatearDineroInicio(porCobrar)}` : "nada por cobrar";
 
   return (
     <div
@@ -234,25 +254,46 @@ export function InicioMovil(props: InicioMovilProps) {
         </div>
       )}
 
-      <div className="s-inicio-fichas" role="group" aria-label="Filtrar por estado">
+      {cobrado !== null ? (
+        <StudioButton
+          plano
+          variant="ghost"
+          className="s-inicio-dinero"
+          data-testid="inicio-dinero"
+          aria-label={`Cobrado en ${mesLargo}: ${formatearDineroInicio(cobrado)}, ${avance.porcentaje} del mes, ${falta}. Ver por cobrar y cobrado`}
+          onClick={() => setHojaCobrado(true)}
+        >
+          <span className="s-inicio-dinero__rotulo">Cobrado en {mesLargo}</span>
+          <span className="s-inicio-dinero__monto s-t-num" data-testid="inicio-dinero-monto">
+            {formatearDineroInicio(cobrado)}
+          </span>
+          <BarraCobro fraccion={avance.fraccion} />
+          <span className="s-inicio-dinero__pie">
+            <span data-testid="inicio-dinero-avance">{avance.porcentaje} del mes</span>
+            <span data-testid="inicio-dinero-falta">{falta}</span>
+          </span>
+        </StudioButton>
+      ) : null}
+
+      <div className="s-inicio-fichas" role="group" aria-label="Filtrar por motivo" data-testid="inicio-fichas">
         {FICHAS_INICIO.filter((f) => veCuotas || (f !== "cuota" && f !== "al_dia")).map((f) => {
           const presionada = activa === f;
-          const valor = f === "al_dia" ? formatearAlDia(fichas.conteo.al_dia, activos) : formatearConteoFicha(fichas.conteo[f], activos);
+          const conteo = fichas.conteo[f];
+          const valor = f === "al_dia" ? formatearAlDia(conteo, activos) : formatearConteoFicha(conteo, activos);
           return (
-            <StudioButton plano
+            <StudioButton
+              plano
               key={f}
               variant="ghost"
               className="s-inicio-ficha"
               aria-pressed={presionada}
               data-testid={`inicio-ficha-${f}`}
-              data-conteo={fichas.conteo[f]}
-              aria-label={`${ROTULO_FICHA[f]}: ${valor}${presionada ? ". Tocá para quitar el filtro" : ""}`}
-              onClick={() => {
-                setActiva(presionada ? null : f);
-                setAbierta(false);
-              }}
+              data-conteo={conteo}
+              data-tono={f}
+              aria-label={`${ROTULO_FICHA[f]}: ${valor}${presionada ? ". Tocá de nuevo para quitar el filtro" : ""}`}
+              onClick={() => elegir(f)}
             >
-              {presionada ? <X className="s-inicio-ficha__quitar s-ic s-ic-16" aria-hidden="true" /> : null}
+              <span className="s-inicio-ficha__punto" aria-hidden="true" />
               <span className="s-inicio-ficha__valor s-t-num">{valor}</span>
               <span className="s-inicio-ficha__rotulo">{ROTULO_FICHA[f]}</span>
             </StudioButton>
@@ -261,51 +302,81 @@ export function InicioMovil(props: InicioMovilProps) {
       </div>
 
       {vacio && activa === null ? (
-        <section className="s-inicio-lista s-inicio-vacio" data-testid="inicio-movil-vacio" aria-label="Pendientes">
+        <section className="s-inicio-vacio" data-testid="inicio-movil-vacio" aria-label="Para hoy">
           <span className="s-inicio-vacio__icono" aria-hidden="true">
             <Check className="s-ic s-ic-24" />
           </span>
-          <p className="s-t-title">Todo al día</p>
-          <p className="s-inicio-vacio__texto">No hay nada para revisar hoy.</p>
-          <StudioButton plano variant="secondary" className="s-inicio-fila__accion" onClick={onVerAlumnos}>
+          <h2 className="s-inicio-vacio__titulo">Todo al día</h2>
+          <p className="s-inicio-vacio__texto">Nadie necesita nada hoy. Buen momento para armar rutinas.</p>
+          <StudioButton plano variant="secondary" className="s-inicio-vacio__boton" onClick={onVerAlumnos}>
             Ver alumnos
           </StudioButton>
         </section>
       ) : (
-        <ul
-          className="s-inicio-lista"
-          data-testid="inicio-movil-lista"
-          aria-label={activa ? ROTULO_FICHA[activa] : "Pendientes"}
-        >
-          {activa === null ? filaClase : null}
-          {visibles.map((fila) => {
-            if (fila.tipo === "al_dia") {
+        <section className="s-inicio-para-hoy" aria-labelledby="inicio-titulo">
+          <div className="s-inicio-encabezado">
+            <h2 className="s-inicio-titulo" id="inicio-titulo" data-testid="inicio-titulo">
+              {tituloLista}
+            </h2>
+            {conteoLista ? (
+              <span className="s-inicio-encabezado__conteo" data-testid="inicio-titulo-conteo">
+                {conteoLista}
+              </span>
+            ) : null}
+          </div>
+          <ul className="s-inicio-lista" data-testid="inicio-movil-lista" aria-label={tituloLista}>
+            {visibles.map((fila, i) => {
+              if (fila.tipo === "al_dia") {
+                return (
+                  <li key={`al_dia-${fila.alumnoId}`} className="s-inicio-fila" data-testid="inicio-fila-al_dia">
+                    <StudioButton plano variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
+                      <Avatar nombre={fila.alumnoNombre} />
+                      <span className="s-inicio-fila__textos">
+                        <span className="s-inicio-fila__nombre">{fila.alumnoNombre}</span>
+                        <span className="s-inicio-insignia" data-tipo="al_dia">
+                          Cuota al día
+                        </span>
+                      </span>
+                    </StudioButton>
+                    <StudioButton
+                      plano
+                      variant="secondary"
+                      className="s-inicio-fila__accion"
+                      data-testid="inicio-accion-al_dia"
+                      aria-label={`Ver: ${fila.alumnoNombre}`}
+                      onClick={() => onSelectAlumno(fila.alumnoId)}
+                    >
+                      Ver
+                    </StudioButton>
+                  </li>
+                );
+              }
+              const accion = ACCION[fila.tipo];
+              const inerte = !enLinea && ESCRIBE[fila.tipo];
+              const otros = (motivos.get(fila.alumnoId) ?? []).filter((t) => t !== fila.tipo).length;
+              const principal = i === 0;
               return (
-                <li key={`al_dia-${fila.alumnoId}`} className="s-inicio-fila" data-testid="inicio-fila-al_dia">
+                <li
+                  key={fila.clave}
+                  className="s-inicio-fila"
+                  data-testid={`inicio-fila-${fila.tipo}`}
+                  data-principal={principal ? "" : undefined}
+                >
                   <StudioButton plano variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
                     <Avatar nombre={fila.alumnoNombre} />
                     <span className="s-inicio-fila__textos">
-                      <span className="s-t-strong s-inicio-fila__nombre">{fila.alumnoNombre}</span>
-                      <span className="s-inicio-insignia" data-tono="ok">Al día</span>
+                      <span className="s-inicio-fila__nombre">{fila.alumnoNombre}</span>
+                      <span className="s-inicio-fila__motivos">
+                        <span className="s-inicio-insignia" data-tipo={fila.tipo} data-tono={fila.tono} data-testid="inicio-fila-motivo">
+                          {motivo(fila)}
+                        </span>
+                        <OtrosMotivos cantidad={otros} />
+                      </span>
                     </span>
                   </StudioButton>
-                </li>
-              );
-            }
-            const accion = ACCION[fila.tipo];
-            const inerte = !enLinea && ESCRIBE[fila.tipo];
-            return (
-              <li key={fila.clave} className="s-inicio-fila" data-testid={`inicio-fila-${fila.tipo}`}>
-                <StudioButton plano variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
-                  <Avatar nombre={fila.alumnoNombre} />
-                  <span className="s-inicio-fila__textos">
-                    <span className="s-t-strong s-inicio-fila__nombre">{fila.alumnoNombre}</span>
-                    <span className="s-inicio-insignia" data-tono={fila.tono}>{insignia(fila)}</span>
-                  </span>
-                </StudioButton>
-                {accion ? (
-                  <StudioButton plano
-                    variant="secondary"
+                  <StudioButton
+                    plano
+                    variant={principal ? "default" : "secondary"}
                     className="s-inicio-fila__accion"
                     disabled={inerte}
                     data-testid={`inicio-accion-${fila.tipo}`}
@@ -314,30 +385,31 @@ export function InicioMovil(props: InicioMovilProps) {
                   >
                     {accion}
                   </StudioButton>
-                ) : null}
+                </li>
+              );
+            })}
+            {visibles.length === 0 && activa !== null ? (
+              <li className="s-inicio-fila s-inicio-fila--nada" data-testid="inicio-fila-nada">
+                Nadie en «{ROTULO_FICHA[activa]}».
               </li>
-            );
-          })}
-          {visibles.length === 0 && activa !== null ? (
-            <li className="s-inicio-fila s-inicio-fila--nada" data-testid="inicio-fila-nada">
-              Nadie en «{ROTULO_FICHA[activa]}».
-            </li>
-          ) : null}
-          {hayMas ? (
-            <li>
-              <StudioButton plano
-                variant="ghost"
-                className="s-inicio-fila s-inicio-fila--mas"
-                data-testid="inicio-ver-mas"
-                aria-expanded={abierta}
-                onClick={() => setAbierta((v) => !v)}
-              >
-                <span>{abierta ? "Ver menos" : VER_MAS_FICHA[activa ?? "todo"]}</span>
-                <ChevronRight className={cn("s-ic s-ic-20", abierta && "rotate-90")} aria-hidden="true" />
-              </StudioButton>
-            </li>
-          ) : null}
-        </ul>
+            ) : null}
+            {hayMas ? (
+              <li>
+                <StudioButton
+                  plano
+                  variant="ghost"
+                  className="s-inicio-fila s-inicio-fila--mas"
+                  data-testid="inicio-ver-mas"
+                  aria-expanded={abierta}
+                  onClick={() => setAbierta((v) => !v)}
+                >
+                  <span>{abierta ? "Ver menos" : textoVerTodos(totalLista)}</span>
+                  <ChevronRight className={abierta ? "s-ic s-ic-20 rotate-90" : "s-ic s-ic-20"} aria-hidden="true" />
+                </StudioButton>
+              </li>
+            ) : null}
+          </ul>
+        </section>
       )}
 
       <HojaCobrado
@@ -381,7 +453,7 @@ export function HojaCobrado({
       <SheetContent side="right" data-testid="inicio-hoja-cobrado" aria-labelledby="inicio-hoja-cobrado-t">
         <SheetHeader>
           <SheetTitle id="inicio-hoja-cobrado-t" className="s-t-title">
-            Cobrado en {mesLargo}
+            Cobrado<span className="sr-only"> en {mesLargo}</span>
           </SheetTitle>
         </SheetHeader>
         <div className="s-inicio-hoja">
@@ -389,9 +461,7 @@ export function HojaCobrado({
             <span className="s-t-num">{formatearDineroInicio(cobrado)}</span>
             <span className="s-inicio-hoja__de">de {formatearDineroInicio(total)}</span>
           </p>
-          <span className="s-cab__avance s-cab__avance--hoja" aria-hidden="true">
-            <span style={{ inlineSize: `${total > 0 ? Math.round((cobrado / total) * 100) : 100}%` }} />
-          </span>
+          <BarraCobro fraccion={avanceCobroMes(cobrado, total - cobrado).fraccion} />
           <h3 className="s-inicio-hoja__rotulo">Por cobrar</h3>
           {porCobrar.length === 0 ? (
             <p className="s-inicio-hoja__nada">Nada por cobrar.</p>

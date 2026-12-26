@@ -13,7 +13,6 @@ import { esCobroVencido, type CobroItem } from "@/store/use-cobros-store";
 import type { ConteoDirectorio } from "@/services/vista-alumnos-service";
 import type { Perfil } from "@/types/database.types";
 import { InicioMovil, type CobroHojaInicio } from "./inicio-movil";
-import { FilaProximaClase } from "./diferidos";
 
 interface PropsInicioMovilConectado {
   kpis: KpisNegocio | null;
@@ -101,7 +100,6 @@ export function InicioMovilConectado({
   const cobrado = veMontos ? (kpis!.ingresos_mes ?? kpis!.cobrado ?? 0) : null;
   const porCobrar = veMontos ? (kpis!.a_cobrar ?? (kpis!.porCobrar ?? 0) + (kpis!.vencido ?? 0)) : null;
 
-  const [hayClase, setHayClase] = React.useState(false);
   const hoyIso = claveDia(new Date());
   const { cobrosPorCobrar, cobrosCobrados } = React.useMemo(() => {
     const activosCobros = veFinanzas ? cobrosInicio.filter((c) => c.alumnoActivo !== false) : [];
@@ -145,8 +143,6 @@ export function InicioMovilConectado({
       porCobrar={porCobrar}
       cobrosPorCobrar={cobrosPorCobrar}
       cobrosCobrados={cobrosCobrados}
-      filaClase={<FilaProximaClase isLiveMode={isLiveInicio} onPresente={setHayClase} />}
-      conClase={hayClase}
       onSelectAlumno={(id) => abrirFichaEnUrl(id)}
       onRenovar={(id) => {
         pedirCobroDeAlumno(id);

@@ -296,17 +296,19 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
       "UX-D",
       "Directorio (8 filas y «Ver todos los alumnos»)",
       async () => {
-        await page.goto("/studio");
+        // GOZS-1746: en el celular la lista de alumnos vive solo en la pestaña Alumnos.
+        const celular = (vpSize?.width ?? 1440) < 768;
+        await page.goto(celular ? "/studio/alumnos" : "/studio");
         await page.waitForLoadState("domcontentloaded");
 
-        const dir = page.getByTestId("alumnos-directory");
+        const dir = page.getByTestId(celular ? "gestion-movil" : "alumnos-directory");
         await expect(dir).toBeVisible({ timeout: 15_000 });
         await dir.scrollIntoViewIfNeeded();
 
         // Verificar que hay filas de alumnos renderizadas en el directorio abierto por defecto
         const filas = dir.getByRole("button", { name: /^Ver ficha de / });
         await expect(filas.first()).toBeVisible({ timeout: 15_000 });
-        await expect(dir.getByTestId("directorio-ver-todos")).toBeVisible();
+        if (!celular) await expect(dir.getByTestId("directorio-ver-todos")).toBeVisible();
       }
     );
 
@@ -315,11 +317,15 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
       "UX-F",
       "Ficha (Cabecera Limpia e Islas Modulares de Salud, Rutina y 1RM)",
       async () => {
-        await page.goto("/studio");
+        const celular = (vpSize?.width ?? 1440) < 768;
+        await page.goto(celular ? "/studio/alumnos" : "/studio");
         await page.waitForLoadState("domcontentloaded");
 
-        // Localizar el botón de ver ficha del primer alumno en el directorio
-        const btnFicha = page.getByTestId("alumnos-directory").getByRole("button", { name: /^Ver ficha de / }).first();
+        // Localizar el botón de ver ficha del primer alumno en el directorio (en el celular, en Alumnos)
+        const btnFicha = page
+          .getByTestId(celular ? "gestion-movil" : "alumnos-directory")
+          .getByRole("button", { name: /^Ver ficha de / })
+          .first();
 
         await expect(btnFicha).toBeVisible({ timeout: 15_000 });
         await btnFicha.scrollIntoViewIfNeeded();

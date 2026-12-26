@@ -120,62 +120,6 @@ function useCargaClasesHoy(isLiveMode: boolean, clasesProp: Clase[] | undefined)
 }
 
 /**
- * GOZS-1742 · Inicio móvil G1: la próxima clase de hoy (la que no terminó) es la primera fila de la
- * lista. Sin clases pendientes hoy no dibuja nada.
- */
-export function FilaProximaClase({
-  clases: clasesProp,
-  reservas: reservasProp,
-  fechaReferencia,
-  isLiveMode = false,
-  onPresente,
-}: Pick<ClasesHoyAtajosChatProps, "clases" | "reservas" | "fechaReferencia" | "isLiveMode"> & {
-  /** Avisa si hay una próxima clase (la lista deja su lugar a otro pendiente cuando no hay). */
-  onPresente?: (hay: boolean) => void;
-}) {
-  const storeReservas = useClasesStore((s) => s.agendaReservas);
-  const { clasesHoy, horaFijaMs } = useClasesDeHoy({ clases: clasesProp, fechaReferencia, isLiveMode });
-  useCargaClasesHoy(isLiveMode, clasesProp);
-  const proximaId = useReloj(
-    (ahoraMs) =>
-      clasesHoy.find((c) => new Date(c.inicio).getTime() + (c.duracion_minutos || 60) * 60_000 > ahoraMs)?.id ?? "",
-    horaFijaMs,
-  );
-  const clase = clasesHoy.find((c) => c.id === proximaId);
-  React.useEffect(() => {
-    onPresente?.(Boolean(clase));
-  }, [clase, onPresente]);
-  if (!clase) return null;
-  const anotados = (reservasProp ?? storeReservas).filter((r) => r.clase_id === clase.id && r.estado === "ANOTADO").length;
-  const disciplina = NOMBRES_DISCIPLINA[clase.actividad] || clase.actividad;
-  const hora = horaLocal(clase.inicio);
-  return (
-    <li className="s-inicio-fila" data-testid="inicio-proxima-clase">
-      <span className="s-inicio-fila__icono" aria-hidden="true">
-        <Calendar className="s-ic s-ic-20" />
-      </span>
-      <span className="s-inicio-fila__textos">
-        <span className="s-t-strong s-inicio-fila__nombre">
-          {disciplina} <span className="s-t-num">{hora}</span>
-        </span>
-        <span className="s-inicio-fila__detalle">
-          Hoy · {anotados} {anotados === 1 ? "anotado" : "anotados"}
-        </span>
-      </span>
-      <Link
-        href="/studio/agenda"
-        prefetch={false}
-        onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
-        className="s-btn s-btn--secundario s-inicio-fila__accion"
-        aria-label={`Ver la clase de ${disciplina} de las ${hora}`}
-      >
-        Ver clase
-      </Link>
-    </li>
-  );
-}
-
-/**
  * Bloque 'Clases de hoy' en Coach Studio (08 §4.1, objetivo Inicio.html).
  * - Cabecera con título `s-t-bs` y enlace "Ver agenda" (Studio v3 · L02-P07).
  * - Filas: hora `s-t-num`, clase, barra fina de ocupación y cupos "ocupados/capacidad"; la clase en curso

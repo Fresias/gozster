@@ -17,7 +17,7 @@ import {
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
-import { useResumenSeccion, useTituloSeccion } from "@/lib/resumen-cabecera-movil";
+import { useResumenSeccion } from "@/lib/resumen-cabecera-movil";
 import {
   GRUPOS_STUDIO,
   SECCIONES_STUDIO,
@@ -37,7 +37,6 @@ import {
 } from "@/lib/navegacion-studio";
 import { useRutaStudio } from "@/components/coach/secciones/use-ruta-studio";
 import {
-  StudioButton,
   StudioIconButton,
   StudioRail,
   type StudioRailGrupo,
@@ -136,7 +135,6 @@ export function StudioShell({
 
   const seccionActual = seccionDeRuta(pathname)?.id;
   const resumenSeccion = useResumenSeccion(seccionActual);
-  const tituloSeccion = useTituloSeccion(seccionActual);
   const isStudioActive = seccionActual === "inicio";
   /** Con la ficha de un alumno abierta (`/studio?alumno=`), el destino activo es Alumnos y no Inicio. */
   const esActiva = (id: IdSeccionStudio, idAlumnoUrl: string | null) =>
@@ -707,23 +705,8 @@ export function StudioShell({
             <span className="s-lado__logo">G</span>
             <ConFichaUrl enStudio={isStudioActive}>
               {(idAlumnoUrl) =>
-                !idAlumnoUrl && tituloSeccion ? (
-                  // GOZS-1742: la sección pone su título (Inicio: el dinero cobrado) y se toca.
-                  <StudioButton
-                    variant="ghost"
-                    className="s-cab__textos s-cab__textos--boton"
-                    onClick={tituloSeccion.onTocar}
-                    aria-label={tituloSeccion.etiqueta}
-                    data-testid="studio-mobile-header-titulo"
-                  >
-                    <span className="s-t-strong s-cab__nombre s-cab__nombre--cifra">{tituloSeccion.titulo}</span>
-                    {resumenSeccion ? (
-                      <span className="s-cab__resumen" data-testid="studio-mobile-header-resumen">
-                        {resumenSeccion}
-                      </span>
-                    ) : null}
-                  </StudioButton>
-                ) : (
+                // GOZS-1746: en Inicio la fila de arriba es solo G, 💡 y 🔍 (el cobrado va en la página, sin título).
+                isStudioActive && !idAlumnoUrl ? null : (
                   <span className="s-cab__textos">
                     <span className="s-t-strong s-cab__nombre">{idAlumnoUrl ? "Alumnos" : sectionTitle}</span>
                     {!idAlumnoUrl && resumenSeccion ? (
@@ -752,21 +735,22 @@ export function StudioShell({
               <Search className="s-ic s-ic-20" aria-hidden="true" />
             </StudioIconButton>
 
-            {/* Iniciales: abre la hoja «Más» */}
-            <IconButton
-              shape="round"
-              onClick={abrirMas}
-              aria-label="Menú de navegación y cuenta"
-              className="s-t-strong"
-            >
-              {userInitials}
-            </IconButton>
+            {/* Iniciales: abre la hoja «Más». GOZS-1746: no van en Inicio (la pestaña «Más» de abajo abre lo mismo). */}
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) =>
+                isStudioActive && !idAlumnoUrl ? null : (
+                  <IconButton
+                    shape="round"
+                    onClick={abrirMas}
+                    aria-label="Menú de navegación y cuenta"
+                    className="s-t-strong"
+                  >
+                    {userInitials}
+                  </IconButton>
+                )
+              }
+            </ConFichaUrl>
           </div>
-          {tituloSeccion && typeof tituloSeccion.avance === "number" ? (
-            <span className="s-cab__avance" aria-hidden="true" data-testid="studio-mobile-header-avance">
-              <span style={{ inlineSize: `${Math.round(Math.min(1, Math.max(0, tituloSeccion.avance)) * 100)}%` }} />
-            </span>
-          ) : null}
         </header>
 
         {/* M5 · cambio de página: `key` remonta el contenido y sus bloques entran con `s-sube` en cascada (M6) */}
