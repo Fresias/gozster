@@ -12,11 +12,13 @@
 
 import { spawnSync } from "node:child_process";
 import { ghShellCommand, ghSpawnOptions, resolveGhInvocation } from "../lib/gh-exec.mjs";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBash } from "../guard/guard-core.mjs";
+import { resolveTelemetryDir } from "../guard/telemetry.mjs";
 import { EXIT_DEADLINE, EXIT_QUEUE_FULL, MSG_DEADLINE, MSG_QUEUE_FULL } from "../lib/gate-lock.mjs";
+import { UNKNOWN, runContext } from "./harness-gate-runner.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const TAIL_LINES = 40;
@@ -154,20 +156,147 @@ function loadProject(repoRoot) {
   }
 }
 
+export const SHIP_RUNS_SCHEMA = 1;
+/** `outcome` of a ship-runs.jsonl row that is not a real attempt to ship (not counted in `attempt`). */
+const NOT_AN_ATTEMPT = new Set(["help", "usage"]);
+
+/** Last `bytes` of a file as text ("" when it cannot be read). */
+function readTail(file, bytes = 256 * 1024) {
+  let fd = null;
+  try {
+    fd = openSync(file, "r");
+    const size = fstatSync(fd).size;
+    const length = Math.min(size, bytes);
+    const buffer = Buffer.alloc(length);
+    readSync(fd, buffer, 0, length, size - length);
+    return buffer.toString("utf8");
+  } catch {
+    return "";
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        // already closed
+      }
+    }
+  }
+}
+
+function jsonLines(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      try {
+        return line.trim() ? [JSON.parse(line)] : [];
+      } catch {
+        return []; // first line of a tail, or a torn write
+      }
+    });
+}
+
 /**
- * Run the ship flow. deps (for tests): run(cmd, args, {cwd}) -> {status, stdout, stderr}, repoRoot, project,
- * bash, readFile, writeFile, exists, log, err.
+ * Telemetría v5: one ship-runs.jsonl row per invocation (also --help and wrong usage), next to gate-runs.jsonl.
+ * `attempt` counts the real invocations for the branch (help/usage excluded); `gate_run_id` is the gate row this
+ * invocation produced (joined by `ship_id`). Only written by the CLI (deps.recordRun) or where a test says
+ * (deps.telemetryDir). Best-effort: whatever fails here is swallowed and the exit code stays as it was.
+ * @returns {object | null} the row written
+ */
+export function recordShipRun({ deps = {}, tele, started, exitCode }) {
+  try {
+    if (!deps.telemetryDir && deps.recordRun !== true) return null;
+    const env = deps.env || process.env;
+    if (env.HARNESS_TELEMETRY === "0") return null;
+    let repoRoot = tele.repoRoot || deps.repoRoot || "";
+    if (!repoRoot) {
+      const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      repoRoot = top.status === 0 ? top.stdout.trim() : process.cwd();
+    }
+    const dir = deps.telemetryDir || resolveTelemetryDir(repoRoot);
+    const file = path.join(dir, "ship-runs.jsonl");
+    const context = runContext({ repoRoot, telemetryDir: dir, env });
+    const branch = tele.branch || context.branch;
+    const outcome = tele.outcome || "error";
+    let attempt = null;
+    if (!NOT_AN_ATTEMPT.has(outcome)) {
+      let previous = [];
+      try {
+        previous = jsonLines(readFileSync(file, "utf8"));
+      } catch {
+        // first row
+      }
+      attempt = 1 + previous.filter((r) => r?.branch === branch && r.outcome && !NOT_AN_ATTEMPT.has(r.outcome)).length;
+    }
+    let gateRunId = null;
+    if (tele.gate === "ran") {
+      const mine = jsonLines(readTail(path.join(dir, "gate-runs.jsonl"))).filter((r) => r?.ship_id === tele.shipId);
+      gateRunId = mine.at(-1)?.run_id || null;
+    }
+    const row = {
+      v: SHIP_RUNS_SCHEMA,
+      ts: new Date(started).toISOString(),
+      ship_id: tele.shipId,
+      session: context.session,
+      model: context.model,
+      runtime: context.runtime,
+      branch,
+      issue: tele.issue || context.issue || UNKNOWN,
+      outcome,
+      exit_code: exitCode,
+      step: tele.step || null,
+      gate: tele.gate,
+      gate_run_id: gateRunId,
+      total_ms: Math.max(0, Date.now() - started),
+      attempt,
+    };
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(file, JSON.stringify(row) + "\n");
+    return row;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Run the ship flow and record the invocation (see recordShipRun). deps (for tests): run(cmd, args, {cwd}) ->
+ * {status, stdout, stderr}, repoRoot, project, bash, readFile, writeFile, exists, log, err, telemetryDir, env.
  * Returns { exitCode, url, fingerprint }.
  */
 export async function main(argv, deps = {}) {
+  const started = Date.now();
+  // What the flow leaves for the ship-runs.jsonl row. It is never read to decide anything.
+  const tele = {
+    shipId: `${new Date(started).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`,
+    outcome: "",
+    step: "",
+    gate: "none",
+    branch: "",
+    issue: "",
+    repoRoot: "",
+  };
+  let result;
+  try {
+    result = await shipFlow(argv, deps, tele);
+  } catch (e) {
+    tele.outcome = "error";
+    recordShipRun({ deps, tele, started, exitCode: 1 });
+    throw e;
+  }
+  recordShipRun({ deps, tele, started, exitCode: result?.exitCode ?? 1 });
+  return result;
+}
+
+async function shipFlow(argv, deps, tele) {
   const log = deps.log || ((s) => process.stdout.write(`${s}\n`));
   const err = deps.err || ((s) => process.stderr.write(`${s}\n`));
   const opts = parseArgs(argv);
   if (opts.help) {
+    tele.outcome = "help";
     log(USAGE);
     return { exitCode: 0 };
   }
   if (opts.error) {
+    tele.outcome = "usage";
     err(`ERROR: ${opts.error}\n\n${USAGE}`);
     return { exitCode: 2 };
   }
@@ -187,6 +316,8 @@ export async function main(argv, deps = {}) {
     if (top.status !== 0) return fail("no es un repositorio git.");
     repoRoot = top.stdout.trim();
   }
+  tele.repoRoot = repoRoot;
+  tele.step = "branch";
   const git = (...args) => run("git", args, { cwd: repoRoot });
   const project = deps.project || loadProject(repoRoot);
   const baseBranch =
@@ -196,7 +327,8 @@ export async function main(argv, deps = {}) {
   const bash = deps.bash || resolveBash();
   const scripts = (deps.scriptsDir || here).replace(/\\/g, "/");
   // The gate records who asked for it (gate-runs.jsonl `trigger`): this is the ship flow.
-  const shEnv = { ...process.env, HARNESS_GATE_TRIGGER: "ship" };
+  // HARNESS_SHIP_ID goes to the gate-runs.jsonl row (`ship_id`), so a ship run finds the gate row it produced.
+  const shEnv = { ...process.env, HARNESS_GATE_TRIGGER: "ship", HARNESS_SHIP_ID: tele.shipId };
   const sh = (script, ...args) => run(bash, [`${scripts}/${script}`, ...args], { cwd: repoRoot, env: shEnv });
 
   // 1. Branch <type>/<n>-slug and clean tree (only the lesson file may be pending)
@@ -212,6 +344,7 @@ export async function main(argv, deps = {}) {
     branch = target;
     m = branch.match(BRANCH_RE);
   }
+  tele.branch = branch;
   if (!m) {
     return fail(
       `la rama "${branch}" no cumple <tipo>/<n>-<slug> (ej. chore/781-harness-ship). ` +
@@ -230,6 +363,8 @@ export async function main(argv, deps = {}) {
   if (!/^[A-Z][A-Z0-9]*-\d+$/.test(issue)) return fail(`no se pudo resolver el issue (obtuve "${issue}"). Usá --issue <PREFIJO-N>.`);
   // gate-runs.jsonl `issue` when the branch does not carry it (GOZS-1628).
   shEnv.HARNESS_ISSUE = issue;
+  tele.issue = issue;
+  tele.step = "tree";
   const lessonRel = `harness/experience/${issue}.jsonl`;
   const dirty = git("status", "--porcelain").stdout.split("\n").filter((l) => l.trim());
   const dirtyPaths = dirty.map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
@@ -242,14 +377,17 @@ export async function main(argv, deps = {}) {
   }
   const foreign = dirty.filter((l) => l.slice(3).trim().replace(/^"|"$/g, "") !== lessonRel);
   if (foreign.length) {
+    tele.outcome = "dirty-tree";
     return fail(`hay cambios sin commitear fuera de la lección:\n${foreign.slice(0, 10).join("\n")}\nCommitealos (o mové el --body-file fuera del repo) y volvé a correr.`);
   }
 
   // 2. Behind origin/<base>? Stop before committing the lesson.
+  tele.step = "base";
   const fetch = git("fetch", "--quiet", "origin", baseBranch);
   if (fetch.status !== 0) return fail(`git fetch origin ${baseBranch} falló:\n${tail(fetch.stderr, 10)}`);
   const behind = Number(git("rev-list", "--count", `HEAD..origin/${baseBranch}`).stdout.trim() || "0");
   if (behind > 0) {
+    tele.outcome = "behind-base";
     return fail(
       `la rama está ${behind} commit(s) atrás de origin/${baseBranch}. Actualizala antes de sellar:\n` +
         `  git merge origin/${baseBranch}   (resolvé conflictos y commiteá)\n` +
@@ -260,6 +398,7 @@ export async function main(argv, deps = {}) {
   // 2b. Another open PR for the same issue on another branch? Stop before spending a gate on a duplicate.
   // Auditoría L-004: when NEITHER lookup answers, stop. Going on "because the push needs gh anyway" opened a
   // duplicate whenever gh failed here and answered a moment later; with one answer, that one decides.
+  tele.step = "duplicate-pr";
   if (!opts.allowSecondPr) {
     const search = run("gh", ["pr", "list", "--state", "open", "--search", `${issue} in:title`, "--json", "number,headRefName,url,title", "--limit", "20"], {
       cwd: repoRoot,
@@ -283,6 +422,7 @@ export async function main(argv, deps = {}) {
     }
     if (found.size) {
       const list = [...found.values()].map((pr) => `  #${pr.number} (${pr.headRefName}) ${pr.url || ""}`).join("\n");
+      tele.outcome = "duplicate-pr";
       return fail(
         `ya hay una PR abierta para ${issue} en otra rama:\n${list}\n` +
           `No abro un duplicado. Si es el mismo trabajo, seguí en esa rama (\`git switch <rama>\`, traé tus commits con \`git cherry-pick\` si hace falta) y corré harness-ship ahí. ` +
@@ -293,6 +433,7 @@ export async function main(argv, deps = {}) {
   }
 
   // 3-4. Lesson, then its own commit (never --no-verify)
+  tele.step = "lesson";
   if (opts.lesson) {
     const learn = sh("harness-learn.sh", "--lesson", opts.lesson, "--issue", issue);
     if (learn.status !== 0) return fail(`harness-learn.sh falló:\n${tail(learn.stdout + learn.stderr)}`);
@@ -305,12 +446,16 @@ export async function main(argv, deps = {}) {
   }
 
   // 5. Gate (skipped when the seal is already valid for HEAD + clean tree)
+  tele.step = "gate";
   if (sh("harness-gate.sh", "--verify").status === 0) {
+    tele.gate = "seal-valid";
     log("[harness-ship] Sello vigente para HEAD: no se vuelve a correr el gate.");
   } else {
     log("[harness-ship] Corriendo harness-gate.sh…");
+    tele.gate = "ran";
     const gate = sh("harness-gate.sh", "--base", `origin/${baseBranch}`);
     if (gate.status !== 0) {
+      tele.outcome = gate.status === EXIT_QUEUE_FULL ? "no-slot" : gate.status === EXIT_DEADLINE ? "deadline" : "gate-failed";
       if (gate.status === EXIT_QUEUE_FULL) {
         // The gate did not run: the queue was full. Nothing to fix in the code.
         err(
@@ -340,16 +485,19 @@ export async function main(argv, deps = {}) {
   }
 
   // 6. Seal block into --body-file
+  tele.step = "seal";
   const block = sh("harness-gate.sh", "--pr-block");
   if (block.status !== 0) return fail(`harness-gate.sh --pr-block falló:\n${tail(block.stdout + block.stderr)}`);
   const bodyPath = path.resolve(opts.bodyFile);
   writeFile(bodyPath, upsertSealBlock(exists(bodyPath) ? readFile(bodyPath) : "", block.stdout));
 
   // 7. Push (never forced)
+  tele.step = "push";
   const push = git("push", "-u", "origin", branch);
   if (push.status !== 0) return fail(`git push falló:\n${tail(push.stdout + push.stderr, 15)}`);
 
   // 8. Re-verify (the pre-hook does not see this script's gh call), then edit or create
+  tele.step = "pr";
   if (sh("harness-gate.sh", "--verify").status !== 0) {
     return fail("el sello dejó de ser válido después del push (¿cambió el árbol?). Volvé a correr harness-ship.mjs.");
   }
@@ -366,6 +514,7 @@ export async function main(argv, deps = {}) {
     const edit = run("gh", patch, { cwd: repoRoot });
     if (edit.status !== 0) return fail(`gh api PATCH pulls/${existing.number} falló:\n${tail(edit.stderr, 10)}`);
     url = existing.url;
+    tele.outcome = "pr-updated";
     log(`[harness-ship] PR #${existing.number} actualizada (cuerpo con el sello nuevo).`);
   } else {
     const args = ["pr", "create", "--title", opts.title, "--body-file", bodyPath, "--base", baseBranch];
@@ -373,6 +522,7 @@ export async function main(argv, deps = {}) {
     const create = run("gh", args, { cwd: repoRoot });
     if (create.status !== 0) return fail(`gh pr create falló:\n${tail(create.stderr, 10)}`);
     url = create.stdout.trim().split(/\s+/).pop() || "";
+    tele.outcome = "pr-created";
     log("[harness-ship] PR creada.");
   }
 
@@ -387,5 +537,5 @@ export async function main(argv, deps = {}) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  main(process.argv.slice(2)).then(({ exitCode }) => process.exit(exitCode));
+  main(process.argv.slice(2), { recordRun: true }).then(({ exitCode }) => process.exit(exitCode));
 }

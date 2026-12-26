@@ -1,0 +1,24 @@
+{
+  "_doc": "Payloads de hooks de Claude Code armados según https://code.claude.com/docs/en/hooks (2026-12-25); no son capturas en vivo.",
+  "pre_mcp": {
+    "session_id": "s-v5",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__docs__read",
+    "tool_input": { "ref": { "object": "project", "id": "DOC-SECRETO-123" } },
+    "tool_use_id": "toolu_02",
+    "mcp_server": { "name": "docs", "source": "user" }
+  },
+  "post_mcp": {
+    "session_id": "s-v5",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "mcp__docs__read",
+    "tool_input": { "ref": { "object": "project", "id": "DOC-SECRETO-123" } },
+    "tool_response": [{ "type": "text", "text": "CONTENIDO-PRIVADO del documento" }],
+    "tool_use_id": "toolu_02",
+    "duration_ms": 120
+  },
+  "stop": { "session_id": "s-v5", "hook_event_name": "Stop", "stop_hook_active": false, "last_assistant_message": "MENSAJE-PRIVADO final" },
+  "prompt": { "session_id": "s-v5", "hook_event_name": "UserPromptSubmit", "prompt": "PROMPT-PRIVADO de 27 chars" },
+  "pre_compact": { "session_id": "s-v5", "hook_event_name": "PreCompact", "trigger": "auto", "custom_instructions": null },
+  "post_compact": { "session_id": "s-v5", "hook_event_name": "PostCompact", "trigger": "manual", "compact_summary": "RESUMEN-PRIVADO" }
+}
