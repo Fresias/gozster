@@ -24,6 +24,7 @@ import {
   computeAnchoredRenewalDate,
   derivarContratacionDesdePerfil,
 } from "@/lib/contrataciones";
+import { claveDia } from "@/lib/hora-gimnasio";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import type { RutinaGuardada } from "@/services/rutinas-service";
 import type { FiltroActividad } from "@/lib/alumno-actividades";
@@ -1040,11 +1041,15 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           ? crypto.randomUUID()
           : `contratacion-${Date.now()}`);
 
-      const hoy = new Date();
-      const fechaFin = new Date(hoy);
-      fechaFin.setMonth(fechaFin.getMonth() + (plan?.duracion_meses ?? 1));
-      const fechaFinStr =
-        fechaFin.toISOString().split("T")[0] ?? new Date().toISOString().slice(0, 10);
+      // GOZS-1724 B-2: mismas fechas que asignar_suscripcion_y_cobro. La primera cuota vence el día del alta
+      // (día del gimnasio, que queda como día de vencimiento) y la vigencia corre un período anclado a ese día.
+      // Antes la cuota local vencía en `fecha_fin`: la ficha decía un mes más que la tabla de Cuotas.
+      const hoyGimnasio = claveDia(new Date());
+      const diaVencimiento = Number(hoyGimnasio.slice(8, 10));
+      let fechaFinStr = hoyGimnasio;
+      for (let i = 0; i < (plan?.duracion_meses ?? 1); i++) {
+        fechaFinStr = computeAnchoredRenewalDate(fechaFinStr, diaVencimiento);
+      }
 
       const nuevaContratacion: Contratacion = {
         id: nuevoId,
@@ -1054,9 +1059,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         tipo_servicio: esRutina ? "ASESORIA_ONLINE" : "PRESENCIAL",
         precio_pactado: rpcMonto ?? precio,
         estado: "VIGENTE",
-        dia_vencimiento: hoy.getDate(),
+        dia_vencimiento: diaVencimiento,
         dias_aviso_previo: 5,
-        fecha_inicio: nowIso.slice(0, 10),
+        fecha_inicio: hoyGimnasio,
         fecha_fin: fechaFinStr,
         created_at: nowIso,
         updated_at: nowIso,
@@ -1125,7 +1130,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         pagado: rpcEstadoCobro ? rpcEstadoCobro === "PAGADO" : estaPagado,
         medioPago,
         diaVencimiento: nuevaContratacion.dia_vencimiento,
-        fechaVencimiento: nuevaContratacion.fecha_fin,
+        fechaVencimiento: hoyGimnasio,
+        vigenciaHasta: nuevaContratacion.fecha_fin,
         esAdicional,
         notas: notas ?? plan?.notas ?? null,
         planId: plan?.id ?? (planId ?? undefined),

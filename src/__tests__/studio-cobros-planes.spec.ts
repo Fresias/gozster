@@ -92,8 +92,9 @@ describe("FE Studio/cobros: creación y modificación de planes con vigencia fut
         fechaVigencia: manana,
       });
 
-      expect(planModificado.precio).toBe(55000);
-      expect(planModificado.vigente_desde).toBe(manana);
+      // GOZS-1724 B-1: hasta su fecha rige el precio de hoy; el nuevo queda programado.
+      expect(planModificado.precio).toBe(25000);
+      expect(planModificado.precio_programado).toEqual({ precio: 55000, vigente_desde: manana });
 
       // El aviso en el store debe mencionar que no altera cobros anteriores ni vencidos
       const aviso = useCobrosStore.getState().aviso;

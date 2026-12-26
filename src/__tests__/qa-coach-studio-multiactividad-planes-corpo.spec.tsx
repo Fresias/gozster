@@ -227,12 +227,14 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
         notas: "Acuerdo beca 100% Gabriel",
       });
 
-      expect(modificado.precio).toBe(0);
+      // GOZS-1724 B-1: el $0 rige desde mañana; hoy el plan sigue con su precio.
+      expect(modificado.precio).toBe(planOriginal.precio);
+      expect(modificado.precio_programado).toEqual({ precio: 0, vigente_desde: manana });
       expect(modificado.notas).toBe("Acuerdo beca 100% Gabriel");
       expect(modificado.nombre).toContain("(Beca)");
 
       const enStore = useCobrosStore.getState().planes.find((p) => p.id === planOriginal.id);
-      expect(enStore?.precio).toBe(0);
+      expect(enStore?.precio_programado?.precio).toBe(0);
       expect(enStore?.notas).toBe("Acuerdo beca 100% Gabriel");
     });
   });

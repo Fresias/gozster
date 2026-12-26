@@ -5,7 +5,11 @@ export type ActividadPlanOpcion = "FUNCIONAL" | "BOXEO" | "RUTINAS" | "FUNCIONAL
 export interface PlanMembresiaConVigencia extends PlanMembresia {
   actividad_tipo?: ActividadPlanOpcion;
   vigente_desde?: string;
-  precio_anterior?: number;
+  /**
+   * Precio cargado en esta sesión que rige más adelante (GOZS-1724 B-1). `precio` sigue siendo el de hoy hasta
+   * esa fecha: el plan no muestra ni cobra el precio futuro antes de tiempo.
+   */
+  precio_programado?: { precio: number; vigente_desde: string };
 }
 
 const ZONA_NEGOCIO = "America/Argentina/Buenos_Aires";

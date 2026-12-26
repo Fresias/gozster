@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AuditoriaCambio, Database, Json } from "@/types/database.types";
-import { fechaHora } from "@/lib/fechas-ar";
+import { fechaCorta, fechaHora } from "@/lib/fechas-ar";
+import { formatearDinero } from "@/lib/formato";
 
 /**
  * Lectura de `public.auditoria_cambios` (GOZS-723 / PL-11).
@@ -104,10 +105,20 @@ const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 /** Nombre de cada persona, rutina o ejercicio por su id. */
 export type NombresPorId = ReadonlyMap<string, string>;
 
+/** Metadatos de la fila: el registro ya dice cuándo pasó; ni el id de la fila ni el del precio aplicado le dicen nada al coach. */
+const CAMPOS_OCULTOS = new Set(["id", "precio_id", "created_at", "updated_at"]);
+/** Campos con plata (GOZS-1724): «$32.000», no «32000». */
+const CAMPO_DINERO = /(?:^|_)(?:precio|monto|arancel|importe|descuento)(?:_|$)/i;
+
 function comoTexto(campo: string, valor: Json | undefined, nombres: NombresPorId): string {
-  if (valor === undefined || valor === null) return "—";
+  if (valor === undefined || valor === null || (Array.isArray(valor) && valor.length === 0)) return "—";
   if (typeof valor === "string" && /_(?:id|por)$/i.test(campo)) return nombres.get(valor) ?? SIN_NOMBRE;
-  if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2}))?$/.test(valor)) return fechaHora(valor);
+  if (CAMPO_DINERO.test(campo) && !/_(?:id|por)$/i.test(campo) && valor !== "" && Number.isFinite(Number(valor)) && typeof valor !== "boolean") {
+    return formatearDinero(Number(valor));
+  }
+  if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) return fechaCorta(valor);
+  if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?$/.test(valor)) return fechaHora(valor);
+  if (typeof valor === "boolean") return valor ? "Sí" : "No";
   const texto = (typeof valor === "string" ? valor : JSON.stringify(valor)).replace(UUID, (id) => nombres.get(id) ?? SIN_NOMBRE);
   return texto.length > MAX_LARGO_VALOR ? `${texto.slice(0, MAX_LARGO_VALOR - 1)}…` : texto;
 }
@@ -126,13 +137,24 @@ export function resumirCambio(anteriores: Json | null, nuevos: Json | null, nomb
   const despues = comoObjeto(nuevos);
   const campos = Array.from(new Set([...Object.keys(antes), ...Object.keys(despues)]));
   return campos
-    .filter((campo) => campo !== "id" && campo !== "precio_id" && JSON.stringify(antes[campo] ?? null) !== JSON.stringify(despues[campo] ?? null))
-    .slice(0, MAX_CAMPOS)
-    .map((campo) => ({ campo, antes: comoTexto(campo, antes[campo], nombres), despues: comoTexto(campo, despues[campo], nombres) }));
+    .filter((campo) => !CAMPOS_OCULTOS.has(campo) && JSON.stringify(antes[campo] ?? null) !== JSON.stringify(despues[campo] ?? null))
+    .map((campo) => ({ campo, antes: comoTexto(campo, antes[campo], nombres), despues: comoTexto(campo, despues[campo], nombres) }))
+    // Un campo vacío antes y después (p. ej. `tags: []` en un alta) no es un cambio.
+    .filter((c) => c.antes !== c.despues)
+    .slice(0, MAX_CAMPOS);
 }
 
 /** Nombre legible de un campo para el coach: sin sufijo `_id`, sin guiones bajos, en mayúscula de oración. */
+const NOMBRES_CAMPO: Record<string, string> = {
+  plan_membresia_id: "Plan",
+  vigente_desde: "Vigente desde",
+  limite_semanal: "Clases por semana",
+  duracion_meses: "Duración (meses)",
+  cantidad_actividades: "Actividades",
+};
+
 export function nombreCampoLegible(campo: string): string {
+  if (NOMBRES_CAMPO[campo]) return NOMBRES_CAMPO[campo];
   const base = campo.replace(/_id$/i, "").replace(/_/g, " ").trim();
   if (!base) return campo;
   return base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();

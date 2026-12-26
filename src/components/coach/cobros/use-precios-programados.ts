@@ -40,9 +40,11 @@ export function usePreciosProgramados(abierto: boolean, planes: PlanMembresiaCon
     () =>
       isLiveMode
         ? leidos
-        : planes
-            .filter((p) => p.vigente_desde && p.vigente_desde > hoyIso && p.precio_anterior != null)
-            .map((p) => ({ id: "", plan_membresia_id: p.id, precio: p.precio, vigente_desde: p.vigente_desde as string })),
+        : planes.flatMap((p) =>
+            p.precio_programado && p.precio_programado.vigente_desde > hoyIso
+              ? [{ id: "", plan_membresia_id: p.id, ...p.precio_programado }]
+              : [],
+          ),
     [isLiveMode, leidos, planes, hoyIso],
   );
 
