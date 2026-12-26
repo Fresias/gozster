@@ -2,7 +2,7 @@ import { formatearDinero } from "@/lib/formato";
 import { TIPOS_PENDIENTE, type Pendiente, type PendientesHoy, type TipoPendiente } from "@/lib/pendientes-hoy";
 
 /**
- * GOZS-1742 · Inicio móvil «los números son el filtro» (G1); GOZS-1746 · B1 «lo pendiente primero». Definiciones en
+ * GOZS-1742 · Inicio móvil «los números son el filtro»; GOZS-1746 · dinero como héroe y «Para hoy». Definiciones en
  * `docs/specs/inicio-fichas-definiciones.md`: cada ficha cuenta lo mismo que lista al tocarla.
  */
 export const FICHAS_INICIO = ["cuota", "sin_rutina", "sin_entrenar", "al_dia"] as const;
@@ -84,47 +84,32 @@ export function armarFichasInicio(
   return { filas, conteo };
 }
 
-/** GOZS-1746 · las tres fichas de la tarjeta héroe; «Al día» va aparte porque no es algo pendiente. */
-export const FICHAS_PENDIENTE = ["cuota", "sin_rutina", "sin_entrenar"] as const;
-export type FichaPendiente = (typeof FICHAS_PENDIENTE)[number];
-
 /**
- * Alumnos distintos con algo pendiente (el héroe). Un alumno en dos fichas cuenta una vez, así que las
- * fichas pueden sumar más que el héroe. Con el directorio a medio leer, ninguna ficha puede superar al
- * héroe: se toma la mayor como piso.
+ * Alumnos distintos con algo pendiente («Para hoy · N alumnos»). Un alumno en dos fichas cuenta una vez,
+ * así que las fichas pueden sumar más. Con el directorio a medio leer, ninguna ficha puede superar ese
+ * total: se toma la mayor como piso.
  */
 export function contarAlumnosPendientes(pendientes: PendientesHoy, conteo: Record<FichaInicio, number>): number {
-  return Math.max(pendientes.todo.length, ...FICHAS_PENDIENTE.map((f) => conteo[f]));
-}
-
-const TEXTO_HEROE: Readonly<Record<FichaPendiente | "todo", [uno: string, varios: string, porcentaje: string]>> = {
-  todo: ["alumno necesita algo", "alumnos necesitan algo", "de tus alumnos necesitan algo"],
-  cuota: ["alumno con cuota vencida", "alumnos con cuota vencida", "de tus alumnos con cuota vencida"],
-  sin_rutina: ["alumno sin rutina", "alumnos sin rutina", "de tus alumnos sin rutina"],
-  sin_entrenar: ["alumno sin entrenar", "alumnos sin entrenar", "de tus alumnos sin entrenar"],
-};
-
-export interface HeroeInicio {
-  valor: string;
-  texto: string;
+  return Math.max(pendientes.todo.length, conteo.cuota, conteo.sin_rutina, conteo.sin_entrenar);
 }
 
 /**
- * El número grande de la tarjeta y su texto. Sin filtro, alumnos distintos con pendientes; con una ficha
- * activa, el conteo de esa ficha; con «Al día», siempre el porcentaje. Mismo tope que las fichas: exacto
- * hasta 999 y porcentaje desde 1.000.
+ * Conteo al lado del título de la lista («4 alumnos», «1 alumno»). Desde 1.000 no lleva cifra (`null`),
+ * igual que «Ver todos»: el detalle exacto está un toque más adentro.
  */
-export function armarHeroeInicio(entrada: {
-  alumnosPendientes: number;
-  conteo: Record<FichaInicio, number>;
-  activos: number;
-  activa: FichaInicio | null;
-}): HeroeInicio {
-  const { alumnosPendientes, conteo, activos, activa } = entrada;
-  if (activa === "al_dia") return { valor: formatearAlDia(conteo.al_dia, activos), texto: "de tus alumnos al día" };
-  const n = Math.max(0, Math.round(activa === null ? alumnosPendientes : conteo[activa]));
-  const [uno, varios, porcentaje] = TEXTO_HEROE[activa ?? "todo"];
-  return { valor: formatearConteoFicha(n, activos), texto: n >= 1000 ? porcentaje : n === 1 ? uno : varios };
+export function textoConteoLista(total: number): string | null {
+  const n = Math.max(0, Math.round(total));
+  if (n >= 1000) return null;
+  return n === 1 ? "1 alumno" : `${n} alumnos`;
+}
+
+/** Avance del cobro del mes: «60% del mes» y la fracción (0–1) para la barra. Sin nada esperado, 0. */
+export function avanceCobroMes(cobrado: number, porCobrar: number): { porcentaje: string; fraccion: number } {
+  const total = Math.max(0, cobrado) + Math.max(0, porCobrar);
+  return {
+    porcentaje: porcentajeSobre(cobrado, total),
+    fraccion: total > 0 ? Math.min(1, Math.max(0, cobrado / total)) : 0,
+  };
 }
 
 /** Fila final cuando la lista tiene más de 4: «Ver todos (N)»; desde 1.000, sin cifra. */

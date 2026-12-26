@@ -718,7 +718,7 @@ async function irACobrosEsperandoHidratacion(page: Page, esperado: { pendientes:
   await expect(page.getByTestId("filtro-vencidos-btn")).toHaveText(new RegExp(`Vencidas\\s*${esperado.vencidos}$`));
 }
 
-/** Debajo de 768 px Inicio es la variante móvil G1 (GOZS-1742). */
+/** Debajo de 768 px Inicio es la variante móvil (GOZS-1742, GOZS-1746). */
 const esCelular = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
 
 async function verificarC1CobradoYMutacion(page: Page) {
@@ -728,9 +728,9 @@ async function verificarC1CobradoYMutacion(page: Page) {
   // 1. Leer Cobrado en Inicio (/studio)
   await page.goto("/studio");
   await esperarSeccionRevelada(page);
-  // GOZS-1742: en el celular el cobrado del mes es el título de la cabecera (exacto hasta 6 cifras).
+  // GOZS-1746: en el celular el cobrado del mes es el héroe de Inicio (exacto hasta 6 cifras).
   const kpiCobradoInicioLoc = esCelular(page)
-    ? page.getByTestId("studio-mobile-header-titulo").locator(".s-cab__nombre")
+    ? page.getByTestId("inicio-dinero-monto")
     : page.getByTestId("kpi-cobrado").or(page.getByTestId("kpi-ingresos-total")).first();
   await expect(kpiCobradoInicioLoc).toBeVisible({ timeout: 60_000 });
   await expect(kpiCobradoInicioLoc).toContainText(iniciales.cobrado.toLocaleString("es-AR"));
