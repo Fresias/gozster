@@ -239,7 +239,7 @@ export function InicioMovil(props: InicioMovilProps) {
           const presionada = activa === f;
           const valor = f === "al_dia" ? formatearAlDia(fichas.conteo.al_dia, activos) : formatearConteoFicha(fichas.conteo[f], activos);
           return (
-            <StudioButton
+            <StudioButton plano
               key={f}
               variant="ghost"
               className="s-inicio-ficha"
@@ -267,7 +267,7 @@ export function InicioMovil(props: InicioMovilProps) {
           </span>
           <p className="s-t-title">Todo al día</p>
           <p className="s-inicio-vacio__texto">No hay nada para revisar hoy.</p>
-          <StudioButton variant="secondary" className="s-inicio-fila__accion" onClick={onVerAlumnos}>
+          <StudioButton plano variant="secondary" className="s-inicio-fila__accion" onClick={onVerAlumnos}>
             Ver alumnos
           </StudioButton>
         </section>
@@ -282,7 +282,7 @@ export function InicioMovil(props: InicioMovilProps) {
             if (fila.tipo === "al_dia") {
               return (
                 <li key={`al_dia-${fila.alumnoId}`} className="s-inicio-fila" data-testid="inicio-fila-al_dia">
-                  <StudioButton variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
+                  <StudioButton plano variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
                     <Avatar nombre={fila.alumnoNombre} />
                     <span className="s-inicio-fila__textos">
                       <span className="s-t-strong s-inicio-fila__nombre">{fila.alumnoNombre}</span>
@@ -296,7 +296,7 @@ export function InicioMovil(props: InicioMovilProps) {
             const inerte = !enLinea && ESCRIBE[fila.tipo];
             return (
               <li key={fila.clave} className="s-inicio-fila" data-testid={`inicio-fila-${fila.tipo}`}>
-                <StudioButton variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
+                <StudioButton plano variant="ghost" className="s-inicio-fila__persona" onClick={() => onSelectAlumno(fila.alumnoId)}>
                   <Avatar nombre={fila.alumnoNombre} />
                   <span className="s-inicio-fila__textos">
                     <span className="s-t-strong s-inicio-fila__nombre">{fila.alumnoNombre}</span>
@@ -304,7 +304,7 @@ export function InicioMovil(props: InicioMovilProps) {
                   </span>
                 </StudioButton>
                 {accion ? (
-                  <StudioButton
+                  <StudioButton plano
                     variant="secondary"
                     className="s-inicio-fila__accion"
                     disabled={inerte}
@@ -325,7 +325,7 @@ export function InicioMovil(props: InicioMovilProps) {
           ) : null}
           {hayMas ? (
             <li>
-              <StudioButton
+              <StudioButton plano
                 variant="ghost"
                 className="s-inicio-fila s-inicio-fila--mas"
                 data-testid="inicio-ver-mas"
@@ -405,7 +405,7 @@ export function HojaCobrado({
                     {c.vencida ? <span className="s-inicio-insignia" data-tono="danger">Vencida</span> : null}
                   </span>
                   <span className="s-t-num s-inicio-hoja__monto">{formatearDineroInicio(c.monto)}</span>
-                  <StudioButton
+                  <StudioButton plano
                     variant="secondary"
                     className="s-inicio-fila__accion"
                     disabled={!enLinea}
