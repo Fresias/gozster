@@ -90,3 +90,10 @@ export const ClasesHoyAtajosChat = dynamic(
       ),
   },
 );
+
+// GOZS-1742: la primera fila de Inicio en el celular (la próxima clase) usa el mismo store de clases;
+// viaja en el mismo chunk diferido que «Clases de hoy». Mientras baja, la lista empieza por los pendientes.
+export const FilaProximaClase = dynamic(
+  () => import("@/components/coach/clases-hoy-atajos-chat").then((m) => m.FilaProximaClase),
+  { loading: () => null },
+);

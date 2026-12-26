@@ -62,11 +62,40 @@ export interface Pendiente {
   insignia: string;
   tono: "danger" | "warning" | "neutral";
   detalle: string;
+  /** GOZS-1742: días desde el vencimiento (cuota) o desde el último entreno (sin entrenar); null, sin dato. */
+  dias?: number | null;
 }
 
 export interface PendientesHoy {
   todo: Pendiente[];
   porTipo: Record<TipoPendiente, Pendiente[]>;
+}
+
+/** Molestias de la base que siguen pendientes, en la forma de «Para revisar». */
+export function molestiasPendientes(
+  dolores: readonly {
+    id: string;
+    alumno_id?: string | null;
+    alumno_nombre?: string | null;
+    zona_articular?: string | null;
+    eva?: number | null;
+    estado?: string | null;
+    severidad?: string | null;
+    fecha_reporte?: string | null;
+  }[],
+): MolestiaPendiente[] {
+  return dolores
+    .filter((m) => !m.estado || String(m.estado).toUpperCase() === "PENDIENTE")
+    .map((m) => ({
+      id: m.id,
+      // Sin alumno, cada reporte cuenta por separado.
+      alumnoId: m.alumno_id || m.id,
+      alumnoNombre: m.alumno_nombre || "Alumno",
+      zona: m.zona_articular || "Articular",
+      eva: typeof m.eva === "number" ? m.eva : 5,
+      esAlarma: Boolean((m as { es_sintoma_alarma?: boolean }).es_sintoma_alarma || m.severidad === "CRITICA"),
+      fecha: m.fecha_reporte ?? undefined,
+    }));
 }
 
 const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -124,6 +153,7 @@ export function armarPendientes(entrada: {
       insignia: "Cuota vencida",
       tono: "danger",
       detalle: detalleCuota(c),
+      dias: c.fechaVencimiento ? Math.max(0, diasCalendarioAr(c.fechaVencimiento) ?? 0) : null,
     }));
   const sinRutina = entrada.sinRutina.map((a): Pendiente => ({
     clave: `sin_rutina-${a.alumnoId}`,
@@ -145,6 +175,7 @@ export function armarPendientes(entrada: {
       insignia: "Sin entrenar",
       tono: "neutral",
       detalle: a.ultimoEntreno ? `Último entreno ${hace(a.ultimoEntreno)}` : "Nunca entrenó",
+      dias: a.ultimoEntreno ? Math.max(0, diasCalendarioAr(a.ultimoEntreno) ?? 0) : null,
     }));
 
   const porTipo: PendientesHoy["porTipo"] = {
