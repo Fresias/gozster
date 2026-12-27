@@ -378,3 +378,52 @@ describe("GOZS-1764 · casos límite del backfill", () => {
     expect(r).toEqual([{ slug: "gozs", miembros: PERFILES.length }, { slug: "pirulo", miembros: 0 }]);
   }, 120_000);
 });
+
+describe("GOZS-1764 (corrección) · Gabriel ALUMNO de Gonzalo en GOZS", () => {
+  const CORRECCION = fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231248000_multi_org_gabriel_alumno.sql"), "utf-8");
+  let db: PGlite;
+
+  beforeAll(async () => {
+    // Gabriel con otro profesor para probar que pasa a Gonzalo.
+    db = await baseAntesDelBackfill();
+    await db.query(`UPDATE public.perfiles SET profesor_asignado_id = $2, acceso_financiero = true WHERE id = $1`, [GABRIEL, COACH_FIN]);
+    await aplicarMigracion(db, SQL_MIGRACION);
+    // Trampa: el backfill solo lo deja como COACH.
+    expect(await filas(db, `SELECT rol::text AS rol FROM public.organizacion_miembros WHERE perfil_id = $1`, [GABRIEL])).toEqual([{ rol: "COACH" }]);
+    await aplicarMigracion(db, CORRECCION);
+  }, 180_000);
+
+  it("GIVEN el backfill aplicado WHEN corre la corrección THEN Gabriel es ALUMNO de GOZS, sin finanzas y con Gonzalo de profesor", async () => {
+    const r = await filas(
+      db,
+      `SELECT m.rol::text AS rol, m.ve_finanzas, m.estado, m.organizacion_id = o.id AS en_gozs, p.profesor_asignado_id
+       FROM public.organizacion_miembros m JOIN public.perfiles p ON p.id = m.perfil_id
+       JOIN public.organizaciones o ON o.slug = 'gozs' WHERE m.perfil_id = $1`,
+      [GABRIEL],
+    );
+    expect(r).toEqual([{ rol: "ALUMNO", ve_finanzas: false, estado: "ACTIVO", en_gozs: true, profesor_asignado_id: GONZALO }]);
+  });
+
+  it("sigue siendo superadmin; Gonzalo sigue siendo el único HEAD_COACH; perfiles.rol y tambien_entrena no cambian (espejo en GOZS-1765)", async () => {
+    expect(await filas(db, `SELECT user_id FROM public.platform_admins`)).toEqual([{ user_id: GABRIEL }]);
+    expect(await filas(db, `SELECT perfil_id FROM public.organizacion_miembros WHERE rol = 'HEAD_COACH'`)).toEqual([{ perfil_id: GONZALO }]);
+    expect(await filas(db, `SELECT rol::text AS rol, tambien_entrena FROM public.perfiles WHERE id = $1`, [GABRIEL])).toEqual([
+      { rol: "ADMIN", tambien_entrena: true },
+    ]);
+    // Como hoy: es_alumno() lo sigue contando como alumno (KPIs, directorio, cobros).
+    expect(await filas(db, `SELECT public.es_alumno(rol, tambien_entrena) AS v FROM public.perfiles WHERE id = $1`, [GABRIEL])).toEqual([{ v: true }]);
+  });
+
+  it("es idempotente", async () => {
+    const antes = await foto(db);
+    await aplicarMigracion(db, CORRECCION);
+    expect(await foto(db)).toBe(antes);
+  });
+
+  it("aborta si el único ADMIN no es el superadmin registrado", async () => {
+    const otra = await baseAntesDelBackfill();
+    await aplicarMigracion(otra, SQL_MIGRACION);
+    await otra.exec(`DELETE FROM public.platform_admins`);
+    await expect(aplicarMigracion(otra, CORRECCION)).rejects.toThrow(/no coincide con el único superadmin/);
+  }, 120_000);
+});
