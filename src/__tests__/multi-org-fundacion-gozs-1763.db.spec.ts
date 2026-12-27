@@ -55,9 +55,12 @@ async function errorDe(p: Promise<unknown>): Promise<{ code?: string; message: s
 const escalar = async <T>(sub: string, expr: string, params: unknown[] = []) =>
   (await como<{ v: T }>(sub, `SELECT ${expr} AS v`, params)).rows[0]!.v;
 
+// GOZS-1764: el backfill ya da de alta en GOZS a los perfiles que siembran las migraciones (Gonzalo);
+// acá solo cuentan las personas sintéticas de este spec.
 const miembrosVisibles = async (sub: string) =>
   (await como<{ perfil_id: string }>(sub, `SELECT perfil_id FROM public.organizacion_miembros ORDER BY perfil_id`)).rows
-    .map((r) => r.perfil_id);
+    .map((r) => r.perfil_id)
+    .filter((id) => id.startsWith("17630000-"));
 
 beforeAll(async () => {
   db = await crearDbMigrada();
@@ -86,7 +89,8 @@ beforeAll(async () => {
   }
   // Alta del superadmin: solo por SQL con privilegios (acá, el dueño de la base).
   await db.query(`INSERT INTO public.platform_admins (user_id) VALUES ($1)`, [SUPER]);
-  ORG_GOZS = (await como<{ v: string }>(SUPER, `SELECT public.crear_organizacion('GOZS', 'gozs') AS v`)).rows[0]!.v;
+  // GOZS-1764: el backfill ya crea la org GOZS (slug `gozs`, catálogo habilitado) también en una base vacía.
+  ORG_GOZS = (await db.query<{ id: string }>(`SELECT id FROM public.organizaciones WHERE slug = 'gozs'`)).rows[0]!.id;
   // Dev: se abre el candado para la segunda org.
   await db.exec(`UPDATE private.plataforma_config SET valor = true WHERE clave = 'permitir_varias_organizaciones'`);
   ORG_PIRULO = (await como<{ v: string }>(SUPER, `SELECT public.crear_organizacion('PIRULO', 'pirulo') AS v`)).rows[0]!.v;
@@ -105,7 +109,8 @@ beforeAll(async () => {
       rol,
     ]);
   }
-  await como(SUPER, `INSERT INTO public.organizacion_features (organizacion_id, feature, habilitado) VALUES ($1, 'CATALOGO_EJERCICIOS', true)`, [
+  await como(SUPER, `INSERT INTO public.organizacion_features (organizacion_id, feature, habilitado) VALUES ($1, 'CATALOGO_EJERCICIOS', true)
+     ON CONFLICT (organizacion_id, feature) DO NOTHING`, [
     ORG_GOZS,
   ]);
 }, 120_000);
@@ -342,7 +347,7 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
     });
   });
 
-  it("organizacion_id existe, es nullable y referencia organizaciones con índice en cada tabla de negocio", async () => {
+  it("organizacion_id existe y referencia organizaciones con índice en cada tabla de negocio (NOT NULL desde GOZS-1764, salvo ejercicios)", async () => {
     const r = await db.query<{ tabla: string; nullable: string; fk: boolean; idx: boolean }>(
       `SELECT c.table_name AS tabla, c.is_nullable AS nullable,
          EXISTS (
@@ -360,7 +365,9 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
       [BUSINESS],
     );
     expect(r.rows.map((x) => x.tabla)).toEqual([...BUSINESS].sort());
-    for (const fila of r.rows) expect(fila, fila.tabla).toMatchObject({ nullable: "YES", fk: true, idx: true });
+    for (const fila of r.rows) {
+      expect(fila, fila.tabla).toMatchObject({ nullable: fila.tabla === "ejercicios" ? "YES" : "NO", fk: true, idx: true });
+    }
     const globales = await db.query(
       `SELECT table_name FROM information_schema.columns
        WHERE table_schema = 'public' AND column_name = 'organizacion_id'
