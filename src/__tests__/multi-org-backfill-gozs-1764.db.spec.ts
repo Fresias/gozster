@@ -327,6 +327,22 @@ describe("GOZS-1764 · backfill multi-org (PGlite)", () => {
         { creado_por: HC_PIRULO, organizacion_id: ORG_P },
       ]);
     });
+
+    // GOZS-1765: espejo con dos orgs del cambio de es_admin() (Gonzalo pasó a admin por ser HEAD_COACH).
+    it("es_admin() es por org: Gonzalo y el head coach de PIRULO son admin, cada uno solo de su org", async () => {
+      const ve = async (sub: string) =>
+        db.transaction(async (tx) => {
+          await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub, role: "authenticated" })]);
+          await tx.query(`SET LOCAL ROLE authenticated`);
+          return (await tx.query<{ admin: boolean; perfiles_ajenos: number }>(
+            `SELECT public.es_admin() AS admin,
+               (SELECT count(*)::int FROM public.perfiles WHERE id = ANY($1)) AS perfiles_ajenos`,
+            [sub === GONZALO ? [HC_PIRULO, AL_PIRULO] : [GONZALO, AL_GONZALO, GABRIEL]],
+          )).rows[0];
+        });
+      expect(await ve(GONZALO)).toEqual({ admin: true, perfiles_ajenos: 0 });
+      expect(await ve(HC_PIRULO)).toEqual({ admin: true, perfiles_ajenos: 0 });
+    });
   });
 });
 

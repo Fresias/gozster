@@ -340,6 +340,24 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
       ]);
     });
 
+    // Reemplaza a "los helpers de hoy conservan su cuerpo": mismo catálogo, contrato nuevo de GOZS-1765.
+    it("los helpers de hoy siguen siendo una función cada uno (el OID que usan las políticas) y su cuerpo resuelve por la org", async () => {
+      const r = await db.query<{ proname: string; def: string }>(
+        `SELECT p.proname, pg_get_functiondef(p.oid) AS def FROM pg_proc p
+         WHERE p.pronamespace = 'private'::regnamespace
+           AND p.proname IN ('es_admin', 'es_entrenador_o_admin', 'es_entrenador_de', 'es_entrenador_financiero_de')
+         ORDER BY p.proname`,
+      );
+      expect(r.rows.map((x) => x.proname)).toEqual(["es_admin", "es_entrenador_de", "es_entrenador_financiero_de", "es_entrenador_o_admin"]);
+      for (const { proname, def } of r.rows) expect(def, proname).toMatch(/es_head_coach|mi_rol_org|es_coach_de|mi_organizacion|org_de_perfil/);
+      const admin = r.rows.find((x) => x.proname === "es_admin")!;
+      expect(admin.def).not.toContain("rol = 'ADMIN'");
+      // Las políticas existentes siguen apuntando a esos mismos helpers (no se recrearon).
+      const usos = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public' AND (qual LIKE '%private.es_admin()%' OR with_check LIKE '%private.es_admin()%')`,
+      );
+      expect(usos.rows[0]!.n).toBeGreaterThan(30);
+    });
   });
 
   it("organizacion_id existe y referencia organizaciones con índice en cada tabla de negocio (NOT NULL desde GOZS-1764, salvo ejercicios)", async () => {

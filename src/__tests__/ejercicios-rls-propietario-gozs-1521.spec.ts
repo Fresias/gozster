@@ -147,16 +147,20 @@ describe("GOZS-1521 · RLS de ejercicios por propietario", () => {
     await expect(insertar(SUPER, "30000000-0000-4000-8000-000000152114", null)).resolves.toBeDefined();
   });
 
-  // Las RESTRICTIVE de aislamiento por org (GOZS-1765) se cuentan aparte, en multi-org-aislamiento-gozs-1765.
-  it("solo quedan las 4 policies nuevas sobre ejercicios", async () => {
-    const { rows } = await db.query<{ policyname: string }>(
-      `SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ejercicios' AND permissive = 'PERMISSIVE' ORDER BY policyname`,
+  // GOZS-1765: además de las 4 permisivas, las 4 RESTRICTIVE de aislamiento por org (una por acción).
+  it("solo quedan las 4 policies nuevas sobre ejercicios, más las 4 de aislamiento por org", async () => {
+    const { rows } = await db.query<{ policyname: string; permissive: string }>(
+      `SELECT policyname, permissive FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ejercicios' ORDER BY policyname`,
     );
-    expect(rows.map((r) => r.policyname)).toEqual([
-      "ejercicios_delete_propio_o_admin",
-      "ejercicios_insert_propio_o_admin",
-      "ejercicios_select_global_propio_o_en_uso",
-      "ejercicios_update_propio_o_admin",
+    expect(rows.map((r) => [r.policyname, r.permissive])).toEqual([
+      ["ejercicios_aislamiento_org_delete", "RESTRICTIVE"],
+      ["ejercicios_aislamiento_org_insert", "RESTRICTIVE"],
+      ["ejercicios_aislamiento_org_select", "RESTRICTIVE"],
+      ["ejercicios_aislamiento_org_update", "RESTRICTIVE"],
+      ["ejercicios_delete_propio_o_admin", "PERMISSIVE"],
+      ["ejercicios_insert_propio_o_admin", "PERMISSIVE"],
+      ["ejercicios_select_global_propio_o_en_uso", "PERMISSIVE"],
+      ["ejercicios_update_propio_o_admin", "PERMISSIVE"],
     ]);
   });
 });
