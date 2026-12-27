@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ViewTransition } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { abrirFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado, volverDeFicha } from "@/lib/ficha-en-url";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
@@ -36,7 +37,6 @@ import { useCuotaInicio } from "@/components/coach/inicio/use-cuota-inicio";
 import { useIndicadoresInicio } from "@/components/coach/inicio/use-indicadores-inicio";
 import { useDirectorioInicio } from "@/components/coach/inicio/use-directorio-inicio";
 import { ResumenInicio } from "@/components/coach/inicio/resumen-inicio";
-import { InicioMovilConectado } from "@/components/coach/inicio/inicio-movil-conectado";
 import { useEsMovil } from "@/components/coach/glass/studio-button";
 import { DirectorioInicio } from "@/components/coach/inicio/directorio-inicio";
 import { ModalesInicio } from "@/components/coach/inicio/modales-inicio";
@@ -47,6 +47,12 @@ export function formatearFechaSaludo(now: Date): string {
 }
 
 const SIN_ESTANCADOS: AlumnoEstancado[] = [];
+
+// GOZS-1770: el Inicio móvil (GOZS-1742/1746) solo se monta en el celular; en el escritorio y en el
+// shell prerenderizado (`useEsMovil` da false en el servidor) no hace falta. Fuera del JS inicial.
+const InicioMovilConectado = dynamic(() =>
+  import("@/components/coach/inicio/inicio-movil-conectado").then((m) => m.InicioMovilConectado),
+);
 
 interface PropsCoachStudioView {
   coachName?: string | null;
