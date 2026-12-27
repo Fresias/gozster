@@ -20,7 +20,6 @@ import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
 import { useResumenSeccion } from "@/lib/resumen-cabecera-movil";
 import {
   GRUPOS_STUDIO,
-  SECCIONES_STUDIO,
   seccionDeRuta,
   tituloPestanaStudio,
   tituloSeccionStudio,
@@ -54,6 +53,8 @@ import { claveDia } from "@/lib/hora-gimnasio";
 import { IconButton } from "@/components/ui/icon-button";
 import { toast } from "@/components/ui/toast";
 import { AvisosStudio } from "@/components/coach/avisos-studio";
+import { SelectorOrganizacion, useCargarContextoOrg } from "@/components/coach/organizacion/selector-organizacion";
+import { useSeccionesVisibles } from "@/components/coach/organizacion/use-secciones-visibles";
 
 /** Avisos del armazón que quedan hasta reintentar: el `id` evita que se apilen. */
 const AVISO_MAS = "studio-mas-error";
@@ -196,6 +197,9 @@ export function StudioShell({
   const [userEmail, setUserEmail] = React.useState<string | null>(null);
   // GOZS-1530: con «También entrena», el acceso a la Athlete App es «Mi entrenamiento».
   const { sesionStaff, tambienEntrena, setTambienEntrena } = useTambienEntrenaPropio();
+  // GOZS-1769: rol de organización (después del arranque) y secciones que ese rol ve.
+  useCargarContextoOrg();
+  const seccionesVisibles = useSeccionesVisibles();
   const [tambienEntrenaOpen, setTambienEntrenaOpen] = React.useState(false);
   // GOZS-1592: ya habilitado como alumno, «También entreno…» no se ofrece más (revertir es vía SQL).
   const ofrecerTambienEntreno = Boolean(sesionStaff) && !tambienEntrena;
@@ -567,7 +571,7 @@ export function StudioShell({
   const gruposRiel = (idAlumnoUrl: string | null): StudioRailGrupo[] =>
     GRUPOS_STUDIO.map((grupo) => ({
       rotulo: grupo,
-      destinos: SECCIONES_STUDIO.filter((s) => s.grupo === grupo).map((s) => {
+      destinos: seccionesVisibles.filter((s) => s.grupo === grupo).map((s) => {
         const cuenta = cuentas[s.id];
         const Icono = s.icono;
         return {
@@ -727,6 +731,7 @@ export function StudioShell({
           </div>
 
           <div className="s-cab__fin">
+            <SelectorOrganizacion className="max-w-[40vw]" />
             {Novedades ? <Novedades testIdPrefijo="mobile-novedades" /> : huecoNovedades}
 
             {/* Buscador rápido móvil: abre su hoja */}

@@ -60,6 +60,8 @@ export interface ContextoColumnasAlumnos {
   adelantarFicha: (alumnoId: string) => void;
   abrirChat: (alumnoId: string) => void;
   enviarWhatsApp?: (alumno: Perfil) => void;
+  /** GOZS-1769: el COACH no edita ni da de baja alumnos (la acción no se renderiza). */
+  sinEdicion?: boolean;
   asignarRutina?: (alumno: Perfil) => void;
   menuAbiertoId?: string | null;
   testIdCuota?: string;
@@ -440,7 +442,7 @@ export function crearColumnasAlumnos(c: ContextoColumnasAlumnos): ColumnDef<Perf
         const opciones = [
           { id: "ficha", etiqueta: "Ver ficha", nombre: "Ver ficha de", Icono: User, prueba: "btn-ver-ficha", elegir: () => c.abrirFicha(alumno) },
           { id: "mensaje", etiqueta: "Enviar mensaje", nombre: "Enviar mensaje a", Icono: MessageSquare, prueba: "btn-enviar-mensaje", elegir: () => c.abrirChat(alumno.id) },
-          { id: "editar", etiqueta: "Editar datos", nombre: "Editar datos de", Icono: Pencil, prueba: "btn-editar-datos", elegir: () => c.abrirFicha(alumno) },
+          !c.sinEdicion && { id: "editar", etiqueta: "Editar datos", nombre: "Editar datos de", Icono: Pencil, prueba: "btn-editar-datos", elegir: () => c.abrirFicha(alumno) },
           c.enviarWhatsApp && { id: "whatsapp", etiqueta: "Enviar WhatsApp", nombre: "Enviar WhatsApp a", Icono: WhatsApp, prueba: "btn-whatsapp", elegir: () => c.enviarWhatsApp?.(alumno) },
           ofrecerAsignarRutina && { id: "rutina", etiqueta: "Asignar rutina", nombre: "Asignar rutina a", Icono: Plus, prueba: "btn-asignar-plan", elegir: () => c.asignarRutina?.(alumno) },
         ].filter((o) => !!o);

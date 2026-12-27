@@ -9,6 +9,7 @@ import { buscarEjerciciosBiblioteca, buscarEnCatalogo, type FiltrosBiblioteca } 
 import type { Ejercicio } from "@/types/database.types";
 import { ConDatos, useDatos } from "./base";
 import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
+import { CatalogoNoHabilitado, useCatalogoBloqueado } from "@/components/coach/organizacion/catalogo-no-habilitado";
 
 const EjerciciosLibraryTab = dynamic(() =>
   import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
@@ -75,6 +76,16 @@ function Ejercicios() {
 }
 
 export function EjerciciosStudio() {
+  // GOZS-1769 (spec §7): función de pago por org; sin habilitar, la org no ve el catálogo.
+  const bloqueado = useCatalogoBloqueado();
+  if (bloqueado) {
+    return (
+      <section className="space-y-4" data-testid="studio-ejercicios">
+        <PageHeader title="Ejercicios" />
+        <CatalogoNoHabilitado />
+      </section>
+    );
+  }
   return (
     <ConDatos titulo="Ejercicios" descripcion={DESCRIPCION}>
       <Ejercicios />

@@ -18,6 +18,7 @@ import { LayoutGrid, MessageSquare, MoreHorizontal } from "@/components/ui/icons
 import { diasCalendarioAr } from "@/lib/fechas-ar";
 import { generateWhatsAppReactivationUrl } from "@/lib/strength-metrics";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { usePermisosStudio } from "@/store/use-organizacion";
 
 interface CabeceraFichaProps
   extends Pick<
@@ -92,6 +93,8 @@ export function CabeceraFicha({
   } = finanzas;
   const { isPersonalizing, setIsPersonalizing, announce, visibleIslands, setIsConfigModalOpen } = canvas;
   const openChatForAlumno = useCoachStudioStore((s) => s.openChatForAlumno);
+  // GOZS-1769: el COACH no edita ni da de baja alumnos; con finanzas habilitadas, solo lectura (sin registrar).
+  const permisosOrg = usePermisosStudio();
 
   const handleAsignarRutina = () => {
     if (onAssignRoutine) {
@@ -218,14 +221,16 @@ export function CabeceraFicha({
             <MoreHorizontal className="s-ic s-ic-20" aria-hidden="true" />
           </StudioMenuTrigger>
           <StudioMenuContent align="end" className="w-56">
-            <StudioMenuItem
-              onSelect={handleEditarPerfil}
-              data-testid="student-menu-editar-perfil"
-              className="cursor-pointer"
-            >
-              <span>Editar perfil</span>
-            </StudioMenuItem>
-            {puedeVerFinanzas && (
+            {permisosOrg.gestionarAlumnos && (
+              <StudioMenuItem
+                onSelect={handleEditarPerfil}
+                data-testid="student-menu-editar-perfil"
+                className="cursor-pointer"
+              >
+                <span>Editar perfil</span>
+              </StudioMenuItem>
+            )}
+            {puedeVerFinanzas && permisosOrg.finanzas === "completo" && (
               <StudioMenuItem
                 onSelect={handleRegistrarPago}
                 data-testid="student-menu-registrar-pago"
@@ -277,7 +282,7 @@ export function CabeceraFicha({
             </StudioMenuItem>
             {/* GOZS-1374: ya de baja, la acción es «Reactivar» del aviso. GOZS-1412: el permiso
                 financiero controla visibilidad, no operación; cualquier entrenador del alumno da de baja. */}
-            {puedeOperarCuenta && !alumnoDeBaja && (
+            {puedeOperarCuenta && permisosOrg.gestionarAlumnos && !alumnoDeBaja && (
               <>
                 <StudioMenuSeparator />
                 <StudioMenuItem

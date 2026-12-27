@@ -18,12 +18,25 @@ vi.mock("@/store/use-coach-studio", async (importOriginal) => {
   return { ...mod, useCoachStudioStore: hook };
 });
 
+// GOZS-1769: el rol de organización también se lee con `getState()` en SSR.
+vi.mock("@/store/use-organizacion", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/store/use-organizacion")>();
+  const hook = Object.assign(
+    (sel?: (s: any) => unknown) =>
+      typeof sel === "function" ? sel(mod.useOrganizacion.getState()) : mod.useOrganizacion.getState(),
+    mod.useOrganizacion,
+  );
+  // `usePermisosStudio` usa el hook interno del módulo: también se lee con `getState()`.
+  return { ...mod, useOrganizacion: hook, usePermisosStudio: () => mod.permisosDe(mod.useOrganizacion.getState()) };
+});
+
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
 import { DarDeBajaDialog, IMPLICANCIAS_BAJA, ubicarPanelAyuda } from "@/components/coach/student-detail/dar-de-baja";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
+import { useOrganizacion } from "@/store/use-organizacion";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
@@ -288,6 +301,23 @@ describe("GOZS-1374 · Diálogo «¿Dar de baja a Juan?» con el «?»", () => {
     await fireEvent.click(r.getByTestId("dar-baja-confirmar"));
     expect(r.getByTestId("dar-baja-error").textContent).toBe("No pudimos dar de baja a Juan. Intentá de nuevo.");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("GOZS-1769 · ficha con rol COACH", () => {
+  afterEach(() => useOrganizacion.setState(useOrganizacion.getInitialState(), true));
+
+  it("Gherkin: un COACH abre la ficha → no ve «Dar de baja» ni «Editar perfil» (el head coach sí)", () => {
+    const contexto = { esSuperadmin: false, veFinanzas: false, organizacionId: "org-gozs", organizacionNombre: "GOZS" };
+    useOrganizacion.setState({ estado: "listo", contexto: { ...contexto, rol: "HEAD_COACH" } });
+    const head = renderToStaticMarkup(<StudentDetail {...fichaProps(alumnoBase())} />);
+    expect(head).toContain('data-testid="student-menu-dar-de-baja"');
+    expect(head).toContain('data-testid="student-menu-editar-perfil"');
+    useOrganizacion.setState({ contexto: { ...contexto, rol: "COACH" } });
+    const coach = renderToStaticMarkup(<StudentDetail {...fichaProps(alumnoBase())} />);
+    expect(coach).not.toContain('data-testid="student-menu-dar-de-baja"');
+    expect(coach).not.toContain('data-testid="student-menu-editar-perfil"');
+    expect(coach).toContain('data-testid="student-header-menu-trigger"');
   });
 });
 

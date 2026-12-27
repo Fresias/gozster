@@ -7,7 +7,8 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { StudioButton } from "@/components/coach/glass";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dumbbell, LogOut, Plus, Smartphone } from "@/components/ui/icons";
-import { GRUPOS_STUDIO, SECCIONES_STUDIO, seccionDeRuta } from "@/lib/secciones-studio";
+import { GRUPOS_STUDIO, seccionDeRuta } from "@/lib/secciones-studio";
+import { useSeccionesVisibles } from "@/components/coach/organizacion/use-secciones-visibles";
 import { StudioNavLinkIcon } from "@/components/coach/studio-shell";
 
 /**
@@ -33,6 +34,7 @@ export function HojaMasStudio({
   onTambienEntrena?: () => void;
 }) {
   const cerrar = () => onOpenChange(false);
+  const secciones = useSeccionesVisibles();
   const actual = seccionDeRuta(pathname)?.id;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -45,7 +47,7 @@ export function HojaMasStudio({
           {GRUPOS_STUDIO.map((grupo) => (
             <div key={grupo} className="s-mas__grupo">
               <p className="s-t-label">{grupo}</p>
-              {SECCIONES_STUDIO.filter((s) => s.grupo === grupo && !s.enBarraInferior).map((s) => (
+              {secciones.filter((s) => s.grupo === grupo && !s.enBarraInferior).map((s) => (
                 <Link
                   key={s.id}
                   href={s.ruta}
