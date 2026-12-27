@@ -51,7 +51,7 @@ Nombres orientativos; el detalle de columnas lo cierra la issue de fundación.
 | `platform_admins` | Superadmins (`user_id`). Sin políticas de escritura: alta solo por SQL con `service_role`. | PK `user_id`. |
 | `organizacion_features` | Interruptores por org (`feature`, `habilitado`). Primer valor: `CATALOGO_EJERCICIOS`. | PK `(organizacion_id, feature)`. Solo el superadmin escribe. |
 | `invitaciones` | Invitación por mail con rol destino (GOZS-1766). | `estado`, `expira_at`, `invitado_por`. |
-| `bajas_head_coach` + votos | Solicitud de baja de un head coach y los votos (GOZS-1767). | Un voto por head coach por solicitud. |
+| `bajas_head_coach` + votos | Solicitud de baja de un head coach y los votos (GOZS-1767). | Un voto por head coach por solicitud; el afectado no vota con más de 2. `expira_at` = apertura + 7 días. |
 
 `tambien_entrena` se queda en `perfiles` (GOZS-1530): es independiente del rol en la org.
 
@@ -107,7 +107,7 @@ Estrategia (no se reescriben los 508 usos de una vez):
 | 11 | Modificar datos administrativos de un miembro (perfil, rol, cuenta, membresía, asignación de coach) | Sí | Sí | No | Solo su perfil propio | GOZS-1751 |
 | 12 | Editar el entrenamiento (rutinas, sesiones, sustituciones, chat, molestias) | Sí | Sí | Asig. **[Propuesta]** | No (reporta, ADR-002) | Regla vigente (+ propuesta) |
 | 13 | Dar de baja un alumno o un coach (soft-delete) | Sí | Sí | No | No | GOZS-1751 |
-| 14 | Dar de baja un head coach | Sí **[Propuesta]** | Con mayoría (§2.6) | No | No | GOZS-1751 |
+| 14 | Dar de baja un head coach | Sí, sin votación (nunca deja la org sin head coach) | Con mayoría (§2.6) | No | No | GOZS-1751 + Gabriel 2026-12-27 |
 | 15 | Ver finanzas de la org (cobros, pagos, KPIs) | Sí | Toda la org | Asig., solo lectura, si `ve_finanzas` | No | GOZS-1751 |
 | 16 | Registrar pago o cobro | Sí | Sí | No | No | GOZS-1751 ("solo lectura") |
 | 17 | Habilitar o quitar `ve_finanzas` a un coach | Sí | Sí | No | No | GOZS-1751 |
@@ -122,11 +122,13 @@ Estrategia (no se reescriben los 508 usos de una vez):
 - **Soft-delete siempre.** La baja de un miembro pone `organizacion_miembros.estado = 'BAJA'` y `fecha_baja`. Para un alumno sigue valiendo `perfiles.estado_cuenta = 'BAJA_ADMINISTRATIVA'` (ADR-001, GOZS-1374). No se borra ninguna fila de historial (ADR-002).
 - **Cambio respecto de hoy:** el `ENTRENADOR` puede dar de baja y cambiar membresía, cuenta o vencimiento de sus alumnos (GOZS-1412, ronda 1). Con ADR-008 eso queda solo para HEAD_COACH, porque el COACH "no da de baja ni modifica".
 - **Baja de un head coach:**
-  - Se abre una solicitud. La aprueba la mayoría simple de los head coach **activos** de la org, contando al afectado: umbral `floor(n/2) + 1`. Con 2 head coach votan ambos; con 3, dos.
+  - Se abre una solicitud. Sea `n` la cantidad de head coach **activos** de la org, afectado incluido:
+    - Con `n = 2` votan ambos, cada uno sobre el otro: hacen falta los 2 votos.
+    - Con `n > 2` el afectado **no vota**. La aprueba la mayoría simple de los `n - 1` restantes: umbral `floor((n-1)/2) + 1`. Con 3, dos; con 4, dos; con 5, tres.
   - Con un solo head coach la baja se rechaza: la org nunca queda sin head coach. Esto se valida dentro de la misma transacción (`SELECT ... FOR UPDATE` sobre los head coach de la org) para que dos bajas simultáneas no dejen la org vacía.
   - **[Propuesta]** Degradar un head coach a coach cuenta como baja de head coach y pide la misma mayoría.
-  - **[Propuesta]** El superadmin puede dar de baja un head coach sin votación, pero tampoco puede dejar la org sin head coach.
-  - **[Propuesta]** La solicitud vence a los 7 días sin mayoría.
+  - El superadmin puede dar de baja un head coach sin votación, pero tampoco puede dejar la org sin head coach (Gabriel, 2026-12-27).
+  - La solicitud vence a los 7 días si no alcanza la mayoría (Gabriel, 2026-12-27).
 
 ### 2.7 Finanzas
 
@@ -161,7 +163,7 @@ Diferencias con hoy, que se derivan de las decisiones del padre:
 | 3 | GOZS-1764 | Backfill: org GOZS, Gonzalo HEAD_COACH, `ENTRENADOR` → COACH, `ALUMNO` → ALUMNO, `organizacion_id` en tablas de negocio | Sí |
 | 4 | GOZS-1765 | Filtro por org en RLS/RPC/KPIs; tests de aislamiento GOZS vs PIRULO (`qa-eng-high`) | Sí |
 | 5 | GOZS-1766 | Invitaciones por mail con rol y avisos al head coach | Sí |
-| 6 | GOZS-1767 | Baja de head coach por mayoría | Sí |
+| 6 | GOZS-1767 | Baja de head coach por mayoría (umbral de §2.6, vencimiento a 7 días, superadmin sin votación) | Sí |
 | 7 | GOZS-1768 | Finanzas por rol y asignación; catálogo por org | Sí |
 | 8 | GOZS-1769 | UI Studio: equipo, selector de org del superadmin, permisos | No |
 
@@ -203,7 +205,7 @@ Ninguna bloquea GOZS-1763. Hasta que haya respuesta, rige la recomendación.
 | P2 | Cuando el superadmin mueve un alumno a otra org, ¿su historial se va con él o queda en la org vieja? | Queda en la org vieja (ADR-002: el historial no se reescribe). El alumno sigue viendo lo suyo; la org nueva arranca de cero. |
 | P3 | ¿El COACH puede invitar por mail, o solo dar de alta? | Puede invitar, solo con rol `ALUMNO` (matriz, fila 10). |
 | P4 | "No modifica": ¿alcanza solo a los datos administrativos o también a rutinas y sesiones? | Solo a los datos administrativos. El coach sigue editando el entrenamiento de sus asignados (fila 12). |
-| P5 | ¿Degradar un head coach a coach pide mayoría? ¿El superadmin puede saltear la votación? ¿Vence la solicitud? | Sí, sí (sin dejar la org vacía), y vence a los 7 días (§2.6). |
+| P5 | ¿Degradar un head coach a coach pide la misma mayoría que la baja? (Ya confirmados por Gabriel el 2026-12-27: el superadmin saltea la votación y la solicitud vence a los 7 días, §2.6.) | Sí (§2.6). |
 | P6 | ¿Quién edita el catálogo global? Hoy lo hace cualquier `ADMIN`. | Solo el superadmin (fila 20). |
 | P7 | ¿GOZS arranca con el catálogo habilitado? | Sí (§2.8). |
 | P8 | `feriados`, ¿global o por org? | Global (§2.3). |
