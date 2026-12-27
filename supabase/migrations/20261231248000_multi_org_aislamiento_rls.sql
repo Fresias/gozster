@@ -197,9 +197,9 @@ BEGIN
 END
 $$;
 
--- Elegir la org activa (solo superadmin). DEFINER porque escribe una tabla de private; el permiso
--- lo decide el chequeo explícito de es_superadmin() sobre el auth.uid() del llamante.
-CREATE OR REPLACE FUNCTION public.fijar_organizacion_activa(p_organizacion_id uuid)
+-- Elegir la org activa (solo superadmin). Patrón GOZS-1369: el cuerpo DEFINER vive en private
+-- (escribe private.superadmin_org_activa) y public expone un envoltorio INVOKER.
+CREATE OR REPLACE FUNCTION private.fijar_organizacion_activa(p_organizacion_id uuid)
 RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
 AS $$
 BEGIN
@@ -216,6 +216,14 @@ BEGIN
   RETURN p_organizacion_id;
 END;
 $$;
+REVOKE ALL ON FUNCTION private.fijar_organizacion_activa(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.fijar_organizacion_activa(uuid) TO authenticated, service_role;
+
+-- Por si una corrida anterior la dejó DEFINER: se recrea como INVOKER.
+DROP FUNCTION IF EXISTS public.fijar_organizacion_activa(uuid);
+CREATE FUNCTION public.fijar_organizacion_activa(p_organizacion_id uuid)
+RETURNS uuid LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = ''
+AS $$ SELECT private.fijar_organizacion_activa(p_organizacion_id) $$;
 REVOKE ALL ON FUNCTION public.fijar_organizacion_activa(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fijar_organizacion_activa(uuid) TO authenticated, service_role;
 
