@@ -103,6 +103,10 @@ export const CONSERVAR = {
   errores_app: ["contexto"],
   feriados: ["nombre", "tipo", "fuente"],
   logros_racha: ["tipo"],
+  // GOZS-1763 (ADR-008): el nombre de la organización es del negocio, no de una persona.
+  organizacion_features: ["feature"],
+  organizacion_miembros: ["estado"],
+  organizaciones: ["nombre", "slug", "estado"],
   pagos: ["medio_pago", "estado"],
   planes_entrenamiento: ["tipo", "etiqueta", "tags"],
   planes_membresia: ["nombre"],

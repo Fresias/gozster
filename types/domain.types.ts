@@ -86,7 +86,20 @@ type RefineTable<
   Relationships: TTable["Relationships"];
 };
 
-type RawTables = GeneratedDatabase["public"]["Tables"];
+/**
+ * GOZS-1763 (ADR-008): `organizacion_id` llega nullable a las tablas de negocio y la app todavía no
+ * la lee ni la escribe (backfill GOZS-1764, RLS GOZS-1765). En el Row queda opcional para que las
+ * filas armadas por la app y los fixtures no tengan que inventarla.
+ */
+type OrgOpcional<TRow> = "organizacion_id" extends keyof TRow
+  ? Omit<TRow, "organizacion_id"> & { organizacion_id?: TRow["organizacion_id"] }
+  : TRow;
+
+type RawTables = {
+  [T in keyof GeneratedDatabase["public"]["Tables"]]: Omit<GeneratedDatabase["public"]["Tables"][T], "Row"> & {
+    Row: OrgOpcional<GeneratedDatabase["public"]["Tables"][T]["Row"]>;
+  };
+};
 
 type RefinedTables = Omit<
   RawTables,
