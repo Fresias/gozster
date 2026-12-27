@@ -79,7 +79,6 @@ import {
 import { MenuCuenta, BarraLateral } from "@/components/coach/armazon/barra-lateral";
 import { CabeceraEscritorio } from "@/components/coach/armazon/cabecera-escritorio";
 import { BarraInferior } from "@/components/coach/armazon/barra-inferior";
-import { DiagnosticoZonaSegura } from "@/components/coach/armazon/diagnostico-zona-segura";
 
 export { StudioNavLinkIcon } from "@/components/coach/armazon/piezas";
 
@@ -88,6 +87,12 @@ const ChatFab = dynamic(() =>
 );
 const TambienEntrenaDialog = dynamic(
   () => import("@/components/coach/tambien-entrena-dialog").then((m) => m.TambienEntrenaDialog),
+  { ssr: false },
+);
+// GOZS-1770: el diagnóstico de zona segura (GOZS-1745) solo se usa en dev con `?debug=zona-segura`:
+// fuera del JS inicial de /studio.
+const DiagnosticoZonaSegura = dynamic(
+  () => import("@/components/coach/armazon/diagnostico-zona-segura").then((m) => m.DiagnosticoZonaSegura),
   { ssr: false },
 );
 
