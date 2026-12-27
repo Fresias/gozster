@@ -1,7 +1,7 @@
 // Tipos de scripts/replica-anonimizada-prod-dev.mjs (allowJs está desactivado).
 
 type Filas = Array<Record<string, unknown>>;
-type Consultar = (sql: string) => Promise<Filas>;
+type Consultar = (sql: string) => Promise<unknown[]>;
 
 export interface ColumnaMeta {
   table_schema: string;
