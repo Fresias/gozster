@@ -487,7 +487,10 @@ export async function planificar({ leerProd, consultarDev }) {
   }
 
   const conteosProd = await r(prod, sqlConteos(tablas));
-  return { tablas, omitidas, columnas, columnasSoloProd, columnasAuth, pk: Object.fromEntries(pk), conteosProd };
+  // Se vacía todo lo que existe en dev, también las tablas que prod todavía no tiene (GOZS-1763):
+  // si no, el TRUNCATE de perfiles choca con la FK de organizacion_miembros.
+  const vaciar = TABLAS.map((t) => t.nombre).filter((t) => tDev.has(t));
+  return { tablas, vaciar, omitidas, columnas, columnasSoloProd, columnasAuth, pk: Object.fromEntries(pk), conteosProd };
 }
 
 async function leerTodo(prod, sqlPagina) {
@@ -504,7 +507,7 @@ export async function replicar({ leerProd, consultarDev, passwordDev, log = () =
   const plan = await planificar({ leerProd, consultarDev });
   const prod = (sql) => leerProd(soloLectura(sql));
 
-  await consultarDev(sqlVaciarDev(plan.tablas));
+  await consultarDev(sqlVaciarDev(plan.vaciar));
   log("dev vaciado");
 
   const usuarios = await leerTodo(prod, (o) => sqlLeerAuth(plan.columnasAuth, o));

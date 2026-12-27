@@ -14,6 +14,8 @@ export interface ColumnaMeta {
 
 export interface PlanReplica {
   tablas: string[];
+  /** Tablas de TABLAS que existen en dev; se vacían todas aunque prod no las tenga (GOZS-1763). */
+  vaciar: string[];
   omitidas: string[];
   columnas: Record<string, string[]>;
   columnasSoloProd: string[];

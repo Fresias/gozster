@@ -171,6 +171,16 @@ describe("replica-anonimizada: guardas", () => {
   });
 });
 
+/** GOZS-1763: el prod de hoy, sin la migración de la fundación multi-org. */
+const SIN_FUNDACION = `
+  DROP TABLE public.organizacion_miembros, public.organizacion_features, public.platform_admins, public.organizaciones CASCADE;
+  DO $$ DECLARE v text; BEGIN
+    FOR v IN SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'organizacion_id' LOOP
+      EXECUTE format('ALTER TABLE public.%I DROP COLUMN organizacion_id', v);
+    END LOOP;
+  END $$;
+`;
+
 describe("replica-anonimizada: prod → dev en PGlite migrada", () => {
   let prod: PGlite;
   let dev: PGlite;
@@ -251,6 +261,25 @@ describe("replica-anonimizada: prod → dev en PGlite migrada", () => {
     const { leerProd } = soloSelectDe(prod);
     await expect(replicar({ leerProd, consultarDev: escribirEn(dev) })).rejects.toThrow(/perfiles\.dni/);
     expect(await huellaBase(dev)).toBe(huellaDev);
+  }, 120_000);
+
+  it("GOZS-1763: con prod sin la migración de la fundación replica ok y vacía también las tablas que solo existen en dev", async () => {
+    await prod.exec(SIN_FUNDACION);
+    await dev.exec(`
+      INSERT INTO public.organizaciones (id, nombre, slug) VALUES ('17630000-0000-4000-8000-0000000000aa', 'GOZS', 'gozs');
+      INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol)
+        VALUES ('${DEV_VIEJO}', '17630000-0000-4000-8000-0000000000aa', 'COACH');
+    `);
+    const { leerProd } = soloSelectDe(prod);
+    const v = await replicar({ leerProd, consultarDev: escribirEn(dev), passwordDev: "dev-pass" });
+    expect(v.ok).toBe(true);
+    expect(v.omitidas).toEqual(["organizaciones", "organizacion_features", "platform_admins", "organizacion_miembros"]);
+    const n = async (sql: string) => (await dev.query<{ n: number }>(sql)).rows[0]!.n;
+    expect(await n(`SELECT count(*)::int n FROM public.organizacion_miembros`)).toBe(0);
+    expect(await n(`SELECT count(*)::int n FROM public.organizaciones`)).toBe(0);
+    expect(await n(`SELECT count(*)::int n FROM public.perfiles`)).toBe(
+      (await prod.query<{ n: number }>(`SELECT count(*)::int n FROM public.perfiles`)).rows[0]!.n,
+    );
   }, 120_000);
 
   it("verificar detecta PII copiada y FK rotas", async () => {

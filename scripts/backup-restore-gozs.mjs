@@ -34,12 +34,13 @@ export const VERSION_SNAPSHOT = 1;
  */
 export const TABLAS = [
   // GOZS-1763 (ADR-008): organizaciones va primero porque las tablas de negocio la referencian.
-  { nombre: "organizaciones", fks: {} },
-  { nombre: "organizacion_features", fks: { organizacion_id: "organizaciones" } },
+  // Opcionales: el prod de hoy no tiene la migración de la fundación hasta el pase a main.
+  { nombre: "organizaciones", fks: {}, opcional: true },
+  { nombre: "organizacion_features", fks: { organizacion_id: "organizaciones" }, opcional: true },
   // platform_admins solo referencia auth.users.
-  { nombre: "platform_admins", fks: {} },
+  { nombre: "platform_admins", fks: {}, opcional: true },
   { nombre: "perfiles", fks: { profesor_asignado_id: "perfiles", profesor_apoyo_id: "perfiles" } },
-  { nombre: "organizacion_miembros", fks: { perfil_id: "perfiles", organizacion_id: "organizaciones" } },
+  { nombre: "organizacion_miembros", fks: { perfil_id: "perfiles", organizacion_id: "organizaciones" }, opcional: true },
   { nombre: "ejercicios", fks: { organizacion_id: "organizaciones", creado_por: "perfiles" } },
   { nombre: "ejercicios_relaciones", fks: { ejercicio_id: "ejercicios", relacionado_id: "ejercicios" } },
   { nombre: "ejercicios_escaleras_progresion", fks: {} },
