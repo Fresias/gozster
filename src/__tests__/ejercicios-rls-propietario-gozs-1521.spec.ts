@@ -12,6 +12,8 @@ const MIG = "20261224120000_ejercicios_rls_propietario.sql";
 const SQL_MIG = fs.readFileSync(path.join(MIGRATIONS_DIR, MIG), "utf-8");
 
 const ADMIN = "00000000-0000-4000-8000-0000001521ad";
+// GOZS-1765 (ADR-008, matriz fila 20): el catálogo global solo lo escribe el superadmin.
+const SUPER = "00000000-0000-4000-8000-0000001521af";
 const COACH_A = "00000000-0000-4000-8000-0000001521ca";
 const COACH_B = "00000000-0000-4000-8000-0000001521cb";
 const ALUMNO_A = "00000000-0000-4000-8000-0000001521a1";
@@ -45,14 +47,16 @@ beforeAll(async () => {
   await aplicarMigracion(db, SQL_MIG);
   await db.exec(`
     INSERT INTO auth.users (id, email) VALUES
-      ('${ADMIN}','ad1521@t'),('${COACH_A}','ca1521@t'),('${COACH_B}','cb1521@t'),('${ALUMNO_A}','a1521@t'),('${ALUMNO_B}','b1521@t');
+      ('${ADMIN}','ad1521@t'),('${SUPER}','sa1521@t'),('${COACH_A}','ca1521@t'),('${COACH_B}','cb1521@t'),('${ALUMNO_A}','a1521@t'),('${ALUMNO_B}','b1521@t');
     INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id) VALUES
       ('${ADMIN}','ad1521@t','Admin 1521','ADMIN',NULL),
+      ('${SUPER}','sa1521@t','Super 1521','ADMIN',NULL),
       ('${COACH_A}','ca1521@t','Coach A 1521','ENTRENADOR',NULL),
       ('${COACH_B}','cb1521@t','Coach B 1521','ENTRENADOR',NULL),
       ('${ALUMNO_A}','a1521@t','Alumno A 1521','ALUMNO','${COACH_A}'),
       ('${ALUMNO_B}','b1521@t','Alumno B 1521','ALUMNO','${COACH_B}')
     ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id;
+    INSERT INTO public.platform_admins (user_id) VALUES ('${SUPER}');
     INSERT INTO public.ejercicios (id, nombre, musculos_principales, url_video, creado_por) VALUES
       ('${GLOBAL}','Global 1521','{PIERNAS}',NULL,NULL),
       ('${PROPIO_A}','Propio A 1521','{ESPALDA}','https://video.test/propio-a',  '${COACH_A}'),
@@ -117,8 +121,9 @@ describe("GOZS-1521 · RLS de ejercicios por propietario", () => {
     expect(rows[0]!.nombre).toBe("Global 1521");
   });
 
-  it("un admin edita un ejercicio global y se guarda", async () => {
-    const res = await como(ADMIN, `UPDATE public.ejercicios SET nombre = 'Global 1521 editado' WHERE id = $1`, [GLOBAL]);
+  it("el superadmin edita un ejercicio global y se guarda; un admin (head coach) de una org no (GOZS-1765)", async () => {
+    expect((await como(ADMIN, `UPDATE public.ejercicios SET nombre = 'Pisado por admin' WHERE id = $1`, [GLOBAL])).affectedRows).toBe(0);
+    const res = await como(SUPER, `UPDATE public.ejercicios SET nombre = 'Global 1521 editado' WHERE id = $1`, [GLOBAL]);
     expect(res.affectedRows).toBe(1);
     const { rows } = await db.query<{ nombre: string }>(`SELECT nombre FROM public.ejercicios WHERE id = $1`, [GLOBAL]);
     expect(rows[0]!.nombre).toBe("Global 1521 editado");
@@ -131,25 +136,31 @@ describe("GOZS-1521 · RLS de ejercicios por propietario", () => {
     expect((await como(COACH_A, `DELETE FROM public.ejercicios WHERE id = $1`, [PROPIO_A_LIBRE])).affectedRows).toBe(1);
   });
 
-  it("INSERT de entrenador fuerza creado_por = auth.uid(); el global solo lo crea un admin", async () => {
+  it("INSERT de entrenador fuerza creado_por = auth.uid(); el global solo lo crea el superadmin", async () => {
     const insertar = (sub: string, id: string, creadoPor: string | null) =>
       como(sub, `INSERT INTO public.ejercicios (id, nombre, musculos_principales, creado_por) VALUES ($1, $2, '{PIERNAS}', $3)`, [id, `Nuevo ${id.slice(-4)}`, creadoPor]);
     await expect(insertar(COACH_B, "30000000-0000-4000-8000-000000152110", COACH_B)).resolves.toBeDefined();
     await expect(insertar(COACH_B, "30000000-0000-4000-8000-000000152111", null)).rejects.toThrow(/row-level security/);
     await expect(insertar(COACH_B, "30000000-0000-4000-8000-000000152112", COACH_A)).rejects.toThrow(/row-level security/);
     await expect(insertar(ALUMNO_A, "30000000-0000-4000-8000-000000152113", ALUMNO_A)).rejects.toThrow(/row-level security/);
-    await expect(insertar(ADMIN, "30000000-0000-4000-8000-000000152114", null)).resolves.toBeDefined();
+    await expect(insertar(ADMIN, "30000000-0000-4000-8000-000000152115", null)).rejects.toThrow(/row-level security/);
+    await expect(insertar(SUPER, "30000000-0000-4000-8000-000000152114", null)).resolves.toBeDefined();
   });
 
-  it("solo quedan las 4 policies nuevas sobre ejercicios", async () => {
-    const { rows } = await db.query<{ policyname: string }>(
-      `SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ejercicios' ORDER BY policyname`,
+  // GOZS-1765: además de las 4 permisivas, las 4 RESTRICTIVE de aislamiento por org (una por acción).
+  it("solo quedan las 4 policies nuevas sobre ejercicios, más las 4 de aislamiento por org", async () => {
+    const { rows } = await db.query<{ policyname: string; permissive: string }>(
+      `SELECT policyname, permissive FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ejercicios' ORDER BY policyname`,
     );
-    expect(rows.map((r) => r.policyname)).toEqual([
-      "ejercicios_delete_propio_o_admin",
-      "ejercicios_insert_propio_o_admin",
-      "ejercicios_select_global_propio_o_en_uso",
-      "ejercicios_update_propio_o_admin",
+    expect(rows.map((r) => [r.policyname, r.permissive])).toEqual([
+      ["ejercicios_aislamiento_org_delete", "RESTRICTIVE"],
+      ["ejercicios_aislamiento_org_insert", "RESTRICTIVE"],
+      ["ejercicios_aislamiento_org_select", "RESTRICTIVE"],
+      ["ejercicios_aislamiento_org_update", "RESTRICTIVE"],
+      ["ejercicios_delete_propio_o_admin", "PERMISSIVE"],
+      ["ejercicios_insert_propio_o_admin", "PERMISSIVE"],
+      ["ejercicios_select_global_propio_o_en_uso", "PERMISSIVE"],
+      ["ejercicios_update_propio_o_admin", "PERMISSIVE"],
     ]);
   });
 });

@@ -64,6 +64,10 @@ const miembrosVisibles = async (sub: string) =>
 
 beforeAll(async () => {
   db = await crearDbMigrada();
+  // GOZS-1765 da de alta en una org a cada perfil nuevo y espeja el rol; este spec arma a mano las
+  // membresías (y perfiles sin org) como quedaban después de GOZS-1763, así que apaga ese espejo.
+  await db.exec(`ALTER TABLE public.perfiles DISABLE TRIGGER trg_perfiles_espejo_membresia;
+    ALTER TABLE public.organizacion_miembros DISABLE TRIGGER trg_organizacion_miembros_espejo_rol;`);
   const usuarios: Array<[string, string, string, string | null]> = [
     [SUPER, "Super", "ADMIN", null],
     [HC_G, "HC GOZS", "ADMIN", null],
@@ -314,14 +318,16 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
     });
   });
 
-  describe("es_admin() y el modelo de hoy quedan intactos", () => {
-    it("es_admin() sigue leyendo perfiles.rol: el ADMIN sin membresía sigue siendo admin; el HEAD_COACH con rol ENTRENADOR no", async () => {
-      expect(await escalar<boolean>(ADMIN_LEGACY, `public.es_admin()`)).toBe(true);
+  // GOZS-1765 (ADR-008 §2.4.1) redefinió los helpers de hoy por org: este bloque fija el contrato nuevo.
+  describe("es_admin() y los helpers de hoy se resuelven por la org (GOZS-1765)", () => {
+    it("es_admin() es HEAD_COACH de mi org: el ADMIN sin membresía deja de ser admin; el HEAD_COACH con rol ENTRENADOR sí", async () => {
+      expect(await escalar<boolean>(ADMIN_LEGACY, `public.es_admin()`)).toBe(false);
       expect(await escalar<boolean>(HC_G, `public.es_admin()`)).toBe(true);
-      expect(await escalar<boolean>(HC_P, `public.es_admin()`)).toBe(false);
+      expect(await escalar<boolean>(HC_P, `public.es_admin()`)).toBe(true);
       expect(await escalar<boolean>(HC_P, `public.es_entrenador_o_admin()`)).toBe(true);
-      // El cruce de orgs todavía pasa por el vínculo de hoy (lo cierra GOZS-1765).
-      expect(await escalar<boolean>(CO_G, `public.es_entrenador_de($1)`, [AL_P])).toBe(true);
+      // El cruce de orgs ya no pasa por el vínculo de perfiles.
+      expect(await escalar<boolean>(CO_G, `public.es_entrenador_de($1)`, [AL_P])).toBe(false);
+      expect(await escalar<boolean>(CO_G, `public.es_entrenador_de($1)`, [AL_G1])).toBe(true);
     });
 
     it("dar de alta miembros no toca perfiles.rol (sin espejo en esta etapa)", async () => {
@@ -334,16 +340,23 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
       ]);
     });
 
-    it("los helpers de hoy conservan su cuerpo (sin referencias a organizaciones)", async () => {
-      const r = await db.query<{ def: string }>(
-        `SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p
+    // Reemplaza a "los helpers de hoy conservan su cuerpo": mismo catálogo, contrato nuevo de GOZS-1765.
+    it("los helpers de hoy siguen siendo una función cada uno (el OID que usan las políticas) y su cuerpo resuelve por la org", async () => {
+      const r = await db.query<{ proname: string; def: string }>(
+        `SELECT p.proname, pg_get_functiondef(p.oid) AS def FROM pg_proc p
          WHERE p.pronamespace = 'private'::regnamespace
-           AND p.proname IN ('es_admin', 'es_entrenador_o_admin', 'es_entrenador_de', 'es_entrenador_financiero_de')`,
+           AND p.proname IN ('es_admin', 'es_entrenador_o_admin', 'es_entrenador_de', 'es_entrenador_financiero_de')
+         ORDER BY p.proname`,
       );
-      expect(r.rows).toHaveLength(4);
-      for (const { def } of r.rows) expect(def).not.toMatch(/organizaci|platform_admins/);
-      const admin = r.rows.find((x) => x.def.includes("private.es_admin()"))!;
-      expect(admin.def).toContain("rol = 'ADMIN'");
+      expect(r.rows.map((x) => x.proname)).toEqual(["es_admin", "es_entrenador_de", "es_entrenador_financiero_de", "es_entrenador_o_admin"]);
+      for (const { proname, def } of r.rows) expect(def, proname).toMatch(/es_head_coach|mi_rol_org|es_coach_de|mi_organizacion|org_de_perfil/);
+      const admin = r.rows.find((x) => x.proname === "es_admin")!;
+      expect(admin.def).not.toContain("rol = 'ADMIN'");
+      // Las políticas existentes siguen apuntando a esos mismos helpers (no se recrearon).
+      const usos = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public' AND (qual LIKE '%private.es_admin()%' OR with_check LIKE '%private.es_admin()%')`,
+      );
+      expect(usos.rows[0]!.n).toBeGreaterThan(30);
     });
   });
 

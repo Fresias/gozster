@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
-import { aplicarMigracion, crearDbMigrada, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./helpers/pglite-migrada";
+import { aplicarMigracion, crearDbMigrada, listarMigraciones, MEMBRESIAS_SIN_TRIGGER, MIGRATIONS_DIR, STUBS } from "./helpers/pglite-migrada";
 
 /**
  * T-02 del roadmap de rendimiento (P-20): los helpers de RLS que no dependen de la fila
@@ -78,6 +78,7 @@ describe("T-02: helpers fijos de RLS envueltos en (SELECT …)", () => {
       INSERT INTO public.registro_sesiones (id, alumno_id, estado) VALUES
         ('00000000-0000-4000-8000-00000000f0a1', '${ALUMNO_A}', 'COMPLETADA'),
         ('00000000-0000-4000-8000-00000000f0b1', '${ALUMNO_B}', 'COMPLETADA');
+      ${MEMBRESIAS_SIN_TRIGGER}
       SET session_replication_role = origin;
     `);
   }, 120_000);

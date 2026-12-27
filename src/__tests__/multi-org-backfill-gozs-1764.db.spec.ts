@@ -39,6 +39,9 @@ const VIEJO = "2026-01-01T00:00:00Z";
 
 /** Plan de rollback del encabezado de la migración: deja la base como la dejó GOZS-1763. */
 const ROLLBACK = `
+-- GOZS-1765: el espejo de rol y la membresía al alta son posteriores al backfill.
+DROP TRIGGER IF EXISTS trg_perfiles_espejo_membresia ON public.perfiles;
+DROP TRIGGER IF EXISTS trg_organizacion_miembros_espejo_rol ON public.organizacion_miembros;
 DO $$
 DECLARE t text;
 BEGIN
@@ -216,7 +219,8 @@ describe("GOZS-1764 · backfill multi-org (PGlite)", () => {
     expect(ve).toEqual({ a: true, b: false });
   });
 
-  it("Gabriel (el único ADMIN) queda como superadmin y es_admin() no cambia", async () => {
+  // Desde GOZS-1765 es_admin() es "HEAD_COACH de mi org" (el superadmin, HEAD_COACH de la org activa).
+  it("Gabriel (el único ADMIN) queda como superadmin; con GOZS-1765 Gonzalo (HEAD_COACH) es admin", async () => {
     expect(await filas(db, `SELECT user_id FROM public.platform_admins`)).toEqual([{ user_id: GABRIEL }]);
     const admin = async (sub: string) =>
       db.transaction(async (tx) => {
@@ -224,7 +228,8 @@ describe("GOZS-1764 · backfill multi-org (PGlite)", () => {
         return (await tx.query<{ v: boolean }>(`SELECT private.es_admin() AS v`)).rows[0]!.v;
       });
     expect(await admin(GABRIEL)).toBe(true);
-    expect(await admin(GONZALO)).toBe(false);
+    expect(await admin(GONZALO)).toBe(true);
+    expect(await admin(COACH_FIN)).toBe(false);
   });
 
   it("GOZS tiene el catálogo habilitado; PIRULO se omite con el candado cerrado", async () => {
@@ -321,6 +326,22 @@ describe("GOZS-1764 · backfill multi-org (PGlite)", () => {
         { creado_por: null, organizacion_id: null },
         { creado_por: HC_PIRULO, organizacion_id: ORG_P },
       ]);
+    });
+
+    // GOZS-1765: espejo con dos orgs del cambio de es_admin() (Gonzalo pasó a admin por ser HEAD_COACH).
+    it("es_admin() es por org: Gonzalo y el head coach de PIRULO son admin, cada uno solo de su org", async () => {
+      const ve = async (sub: string) =>
+        db.transaction(async (tx) => {
+          await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub, role: "authenticated" })]);
+          await tx.query(`SET LOCAL ROLE authenticated`);
+          return (await tx.query<{ admin: boolean; perfiles_ajenos: number }>(
+            `SELECT public.es_admin() AS admin,
+               (SELECT count(*)::int FROM public.perfiles WHERE id = ANY($1)) AS perfiles_ajenos`,
+            [sub === GONZALO ? [HC_PIRULO, AL_PIRULO] : [GONZALO, AL_GONZALO, GABRIEL]],
+          )).rows[0];
+        });
+      expect(await ve(GONZALO)).toEqual({ admin: true, perfiles_ajenos: 0 });
+      expect(await ve(HC_PIRULO)).toEqual({ admin: true, perfiles_ajenos: 0 });
     });
   });
 });

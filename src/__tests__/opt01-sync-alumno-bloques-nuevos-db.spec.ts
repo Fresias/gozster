@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
-import { crearDbMigrada } from "./helpers/pglite-migrada";
+import { crearDbMigrada, MEMBRESIAS_SIN_TRIGGER } from "./helpers/pglite-migrada";
 
 // GOZS-1652 (OPT-01): `sync_alumno` suma los bloques opcionales consentimiento, dolor y chat.
 // Solo se devuelven si el cliente pide su clave: un cliente viejo recibe lo mismo que con OPT-09.
@@ -97,6 +97,7 @@ beforeAll(async () => {
     INSERT INTO public.alumno_historial_dolor (alumno_id, ejercicio_id, zona_articular, sesion_id, eva)
     VALUES ('${B}', '${EJ}', 'RODILLA', '${SESION_B}', 8);
     SET session_replication_role = origin;
+    ${MEMBRESIAS_SIN_TRIGGER}
   `);
   // Definición anterior (OPT-09) con otro nombre, para comparar la respuesta de un cliente viejo.
   const previa = readFileSync(

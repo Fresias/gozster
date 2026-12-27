@@ -45,7 +45,14 @@ const handler = crearHandler(
         .eq("id", id)
         .maybeSingle();
       if (error) throw error;
-      return data ?? null;
+      if (!data) return null;
+      const { data: m, error: errOrg } = await admin
+        .from("organizacion_miembros")
+        .select("organizacion_id")
+        .eq("perfil_id", id)
+        .maybeSingle();
+      if (errOrg) throw errOrg;
+      return { ...data, organizacion_id: m?.organizacion_id ?? null };
     },
 
     async cambiarPassword(id, password) {

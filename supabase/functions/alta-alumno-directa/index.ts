@@ -44,6 +44,17 @@ const handler = crearHandler(
       return data?.rol ?? null;
     },
 
+    async organizacionDe(id) {
+      const { data, error } = await admin
+        .from("organizacion_miembros")
+        .select("organizacion_id")
+        .eq("perfil_id", id)
+        .eq("estado", "ACTIVO")
+        .maybeSingle();
+      if (error) throw error;
+      return data?.organizacion_id ?? null;
+    },
+
     async crearUsuario(attrs) {
       const { data, error } = await admin.auth.admin.createUser(attrs);
       if (error || !data.user) {

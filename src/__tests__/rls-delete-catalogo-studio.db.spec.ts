@@ -67,10 +67,13 @@ describe("SEC-03 · DELETE del catálogo del estudio", () => {
     const r = await db.query<{ tablename: string; policyname: string }>(`
       SELECT tablename, policyname FROM pg_policies
       WHERE schemaname = 'public' AND cmd = 'DELETE' AND tablename IN ('clases', 'clases_horario', 'feriados')
-      ORDER BY tablename`);
+      ORDER BY tablename, policyname`);
+    // GOZS-1765: feriados suma su RESTRICTIVE de DELETE (globales: solo superadmin o staff de GOZS);
+    // clases y clases_horario tienen la suya como FOR ALL (cmd = 'ALL').
     expect(r.rows).toEqual([
       { tablename: "clases", policyname: "clases_delete_admin_financiero" },
       { tablename: "clases_horario", policyname: "clases_horario_delete_admin_financiero" },
+      { tablename: "feriados", policyname: "feriados_aislamiento_org_delete" },
       { tablename: "feriados", policyname: "feriados_delete_admin_financiero" },
     ]);
   });

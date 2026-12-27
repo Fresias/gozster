@@ -1600,6 +1600,9 @@ isOneToOne: false
 "es_profesor_de_clase":
 { Args: { "p_clase_id": string }; Returns: boolean
                            },
+"fijar_organizacion_activa":
+{ Args: { p_organizacion_id: string }; Returns: string
+                           },
 "evaluar_vencimientos_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: {
               "por_vencer": number,"vencidas": number

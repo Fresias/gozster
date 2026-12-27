@@ -200,6 +200,23 @@ describe("Issue #55: handler alta-alumno-directa", () => {
     });
   }
 
+  it("GOZS-1765: el alta viaja con la org de quien la hace en app_metadata", async () => {
+    const d = deps({ organizacionDe: vi.fn(async () => "org-pirulo") });
+    const res = await crearHandler(d, "https://gozster.vercel.app")(post({ email: "p@pirulo.com" }, "tok-coach"));
+    expect(res.status).toBe(201);
+    expect(d.organizacionDe).toHaveBeenCalledWith(COACH);
+    expect(d.crearUsuario).toHaveBeenCalledWith(
+      expect.objectContaining({ app_metadata: { must_change_password: true, rol: "ALUMNO", organizacion_id: "org-pirulo" } }),
+    );
+  });
+
+  it("GOZS-1765: un entrenador sin org activa no da de alta (403) y no crea el usuario", async () => {
+    const d = deps({ organizacionDe: vi.fn(async () => null) });
+    const res = await crearHandler(d, "https://gozster.vercel.app")(post({ email: "p@pirulo.com" }, "tok-coach"));
+    expect(res.status).toBe(403);
+    expect(d.crearUsuario).not.toHaveBeenCalled();
+  });
+
   it("ENTRENADOR: 201 con contraseña temporal, email confirmado y perfil con flag", async () => {
     const d = deps();
     const res = await crearHandler(d, "https://gozster.vercel.app")(post({ email: " Nuevo@Alumno.com " }, "tok-coach"));
