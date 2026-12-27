@@ -44,6 +44,7 @@ export function AvisosAltaAlumno({ avisos, onDescartar }: AvisosAltaAlumnoProps)
               Registrar cobro
             </Link>
             <StudioButton
+              plano
               variant="ghost"
               size="touch"
               aria-label={`Descartar aviso de ${a.alumnoNombre}`}

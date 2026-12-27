@@ -351,14 +351,14 @@ describe("GOZS-1769 · opciones de persona y baja de head coach (spec §2-§3)",
     expect(onVotar).toHaveBeenCalledWith(true);
   });
 
-  it("error al votar: «No se pudo registrar tu voto» con Reintentar; sin señal, sin votar", async () => {
+  it("error al votar: «No pudimos registrar tu voto» con Reintentar; sin señal, sin votar", async () => {
     const pedido: PedidoBajaHeadCoach = { id: "p1", afectadoId: "hc-b", solicitanteId: "hc-a", estado: "PENDIENTE", votos: [{ perfilId: "hc-c", nombre: "Ana B.", aprobo: false }], necesarias: 1, venceEl: "2026-12-28T00:00:00Z" };
     const onVotar = vi.fn(() => Promise.resolve({ ok: false as const, error: { codigo: "red" as const, mensaje: "x" } }));
     const r = render(<EstadoPedidoBaja pedido={pedido} afectadoNombre="Marcos R." yoId="hc-c" sinConexion={false} ahora={Date.parse("2026-12-27T12:00:00Z")} onVotar={onVotar} onCancelar={vi.fn()} onPedirDeNuevo={vi.fn()} />);
     fireEvent.click(r.getByTestId("pedido-baja-votar"));
     await fireEvent.click(r.getByTestId("votar-baja-rechazar"));
     expect(onVotar).toHaveBeenCalledWith(false);
-    expect(r.getByTestId("pedido-baja-error").textContent).toContain("No se pudo registrar tu voto");
+    expect(r.getByTestId("pedido-baja-error").textContent).toContain("No pudimos registrar tu voto");
     expect(r.getByTestId("pedido-baja-vence").textContent).toBe("Vence en 1 día");
     const off = render(<EstadoPedidoBaja pedido={pedido} afectadoNombre="Marcos R." yoId="hc-c" sinConexion ahora={0} onVotar={onVotar} onCancelar={vi.fn()} onPedirDeNuevo={vi.fn()} />);
     expect(off.getByTestId("pedido-baja-votar").hasAttribute("disabled")).toBe(true);

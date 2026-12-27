@@ -127,7 +127,7 @@ export function EquipoVista(p: EquipoVistaProps) {
   else if (p.estado === "error")
     cuerpo = (
       <Alert variant="destructive" data-testid="equipo-error">
-        No se pudo cargar el equipo.{" "}
+        No pudimos cargar el equipo.{" "}
         <StudioButton variant="link" onClick={p.onReintentar} data-testid="equipo-reintentar">
           Reintentar
         </StudioButton>

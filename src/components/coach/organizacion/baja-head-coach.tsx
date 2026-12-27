@@ -58,7 +58,7 @@ export function EstadoPedidoBaja({
   };
   const votar = (aprueba: boolean) => {
     ultimoVoto.current = aprueba;
-    void correr(() => onVotar(aprueba), "No se pudo registrar tu voto");
+    void correr(() => onVotar(aprueba), "No pudimos registrar tu voto");
   };
 
   if (pedido.estado === "VENCIDO") {
@@ -69,7 +69,7 @@ export function EstadoPedidoBaja({
           <StudioButton
             variant="outline"
             disabled={sinConexion || ocupado}
-            onClick={() => void correr(onPedirDeNuevo, "No se pudo pedir la baja")}
+            onClick={() => void correr(onPedirDeNuevo, "No pudimos pedir la baja")}
             data-testid="pedido-baja-pedir-de-nuevo"
           >
             Pedir de nuevo
@@ -129,7 +129,7 @@ export function EstadoPedidoBaja({
           <StudioButton
             variant="outline"
             disabled={sinConexion || ocupado}
-            onClick={() => void correr(onCancelar, "No se pudo cancelar el pedido")}
+            onClick={() => void correr(onCancelar, "No pudimos cancelar el pedido")}
             data-testid="pedido-baja-cancelar"
           >
             Cancelar el pedido
