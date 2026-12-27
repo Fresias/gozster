@@ -17,7 +17,7 @@
 --    cambia lo que ve nadie; con dos orgs corta cualquier fila de la otra org.
 --      organizacion_id = mi_organizacion()   [OR alumno_id = auth.uid() en tablas con alumno:
 --                                             el alumno siempre ve lo suyo, ADR-008 P2]
---    perfiles / errores_app: la org sale de organizacion_miembros (private.org_de_perfil).
+--    perfiles / errores_app / consentimientos_datos: la org sale de organizacion_miembros (private.org_de_perfil).
 --    ejercicios: el catálogo global (organizacion_id NULL) se lee; solo el superadmin lo escribe
 --    (matriz fila 20). La habilitación por feature es GOZS-1768.
 --    feriados: global (P8); solo escriben el superadmin y el staff de GOZS (comportamiento actual).
@@ -444,8 +444,14 @@ CREATE POLICY ejercicios_aislamiento_org_delete ON public.ejercicios AS RESTRICT
   USING (organizacion_id = (SELECT private.mi_organizacion())
          OR (organizacion_id IS NULL AND (SELECT private.es_superadmin())));
 
--- perfiles: yo, o un perfil de mi org. INSERT queda con su política de hoy: la membresía se crea
--- después del INSERT (trigger) y en la org de quien da el alta.
+-- perfiles: yo, o un perfil de mi org. En INSERT un perfil nuevo todavía no tiene membresía (la crea
+-- el trigger después, en la org de quien da el alta); lo que se corta es pisar el de otra org (upsert).
+DROP POLICY IF EXISTS perfiles_aislamiento_org_insert ON public.perfiles;
+CREATE POLICY perfiles_aislamiento_org_insert ON public.perfiles AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (
+    id = (SELECT auth.uid())
+    OR COALESCE(private.org_de_perfil(id), (SELECT private.mi_organizacion())) = (SELECT private.mi_organizacion())
+  );
 DROP POLICY IF EXISTS perfiles_aislamiento_org_select ON public.perfiles;
 CREATE POLICY perfiles_aislamiento_org_select ON public.perfiles AS RESTRICTIVE FOR SELECT TO authenticated
   USING (id = (SELECT auth.uid()) OR private.org_de_perfil(id) = (SELECT private.mi_organizacion()));
@@ -465,6 +471,12 @@ CREATE POLICY errores_app_aislamiento_org ON public.errores_app AS RESTRICTIVE F
     OR private.org_de_perfil(usuario_id) = (SELECT private.mi_organizacion())
     OR (usuario_id IS NULL AND (SELECT private.es_superadmin()))
   );
+
+-- consentimientos_datos: la SELECT permisiva incluye es_admin(); el consentimiento (con datos de salud)
+-- solo lo ve su dueño o el staff de su org.
+DROP POLICY IF EXISTS consentimientos_datos_aislamiento_org ON public.consentimientos_datos;
+CREATE POLICY consentimientos_datos_aislamiento_org ON public.consentimientos_datos AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()) OR private.org_de_perfil(user_id) = (SELECT private.mi_organizacion()));
 
 -- feriados: globales (ADR-008 P8). Escriben el superadmin y el staff de GOZS, como hoy.
 DROP POLICY IF EXISTS feriados_aislamiento_org_insert ON public.feriados;

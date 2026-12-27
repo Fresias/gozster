@@ -38,15 +38,9 @@ const CLASE_P = "17650000-0000-4000-8000-000000060002";
 const RES_A1 = "17650000-0000-4000-8000-000000050001";
 const RES_AP = "17650000-0000-4000-8000-000000050002";
 
-const TABLAS_NEGOCIO = [
-  "alertas_entrenador", "alumno_actividades", "alumno_cuestionario_inicial", "alumno_historial_dolor",
-  "auditoria_cambios", "clases", "clases_fijas", "clases_horario", "clases_profesores", "cobros",
-  "contrataciones", "conversaciones", "dias_rutina", "ejercicios", "ejercicios_en_rutina",
-  "feedback_clase", "logros_racha", "mensajes", "mensajes_predeterminados", "pagos",
-  "planes_compartidos", "planes_entrenamiento", "planes_membresia", "planes_membresia_precios",
-  "planes_precios_aplicacion", "registro_series", "registro_sesiones", "reservas", "sparring_box",
-  "sustituciones_ejercicios",
-];
+// Desde el catálogo, no a mano: una tabla nueva con organizacion_id entra sola al barrido
+// (organizacion_miembros/organizacion_features tienen su RLS propia por org, GOZS-1763).
+let TABLAS_NEGOCIO: string[] = [];
 
 let db: PGlite;
 let ORG_GOZS: string;
@@ -90,6 +84,13 @@ async function altaUsuario(id: string, rol: string, profesor: string | null, org
 beforeAll(async () => {
   db = await crearDbMigrada();
   ORG_GOZS = (await db.query<{ id: string }>(`SELECT id FROM public.organizaciones WHERE slug = 'gozs'`)).rows[0]!.id;
+  TABLAS_NEGOCIO = (await db.query<{ t: string }>(
+    `SELECT c.table_name AS t FROM information_schema.columns c
+     JOIN information_schema.tables x ON x.table_schema = c.table_schema AND x.table_name = c.table_name AND x.table_type = 'BASE TABLE'
+     WHERE c.table_schema = 'public' AND c.column_name = 'organizacion_id'
+       AND c.table_name NOT IN ('organizacion_miembros', 'organizacion_features')
+     ORDER BY 1`,
+  )).rows.map((r) => r.t);
 
   await db.query(`INSERT INTO auth.users (id, email) VALUES ($1, 'super@t1765')`, [SUPER]);
   await db.query(`INSERT INTO public.platform_admins (user_id) VALUES ($1)`, [SUPER]);
@@ -163,6 +164,8 @@ beforeAll(async () => {
       ('${RES_A1}', 3, '${ORG_GOZS}'),
       ('${RES_AP}', 4, '${ORG_PIRULO}');
 
+    INSERT INTO public.consentimientos_datos (user_id, version, acepta_tratamiento, acepta_datos_salud) VALUES
+      ('${A1}', 'v1', true, true), ('${A_P}', 'v1', true, true);
     INSERT INTO public.errores_app (usuario_id, contexto, mensaje_humano) VALUES
       ('${A1}', 't1765', 'Error A1'), ('${A_P}', 't1765', 'Error AP');
     INSERT INTO public.auditoria_cambios (entidad, entidad_id, accion, autorizado_por, organizacion_id) VALUES
@@ -186,8 +189,29 @@ describe("GOZS-1765 · aislamiento por org en la RLS (GOZS vs PIRULO)", () => {
       expect(cmds, t).toBeDefined();
       expect(cmds!.includes("ALL") || ["DELETE", "INSERT", "SELECT", "UPDATE"].every((c) => cmds!.includes(c)), t).toBe(true);
     }
-    expect(porTabla.get("perfiles")).toEqual(["DELETE", "SELECT", "UPDATE"]);
+    expect(TABLAS_NEGOCIO.length).toBeGreaterThanOrEqual(30);
+    expect(porTabla.get("perfiles")).toEqual(["DELETE", "INSERT", "SELECT", "UPDATE"]);
     expect(porTabla.get("errores_app")).toEqual(["SELECT"]);
+    expect(porTabla.get("consentimientos_datos")).toEqual(["SELECT"]);
+  });
+
+  // QA ronda 1: consentimientos_datos quedó afuera de una lista fija. Regla general desde el catálogo:
+  // toda tabla cuya RLS permisiva abre filas por rol (es_admin, es_entrenador_*, mis_alumnos*,
+  // tiene_acceso_financiero) necesita su RESTRICTIVE por org, o un head coach vería otra org.
+  it("toda tabla con una política permisiva por rol tiene su RESTRICTIVE por mi_organizacion()", async () => {
+    const r = await db.query<{ t: string }>(
+      `SELECT DISTINCT p.tablename AS t FROM pg_policies p
+       WHERE p.schemaname = 'public' AND p.permissive = 'PERMISSIVE'
+         AND coalesce(p.qual, '') || coalesce(p.with_check, '') ~ '(es_admin|es_entrenador|mis_alumnos|tiene_acceso_financiero)'
+         AND NOT EXISTS (
+           SELECT 1 FROM pg_policies x
+           WHERE x.schemaname = 'public' AND x.tablename = p.tablename AND x.permissive = 'RESTRICTIVE'
+             AND coalesce(x.qual, '') || coalesce(x.with_check, '') LIKE '%mi_organizacion()%'
+             AND (x.cmd = 'ALL' OR x.cmd = p.cmd)
+         )
+       ORDER BY 1`,
+    );
+    expect(r.rows).toEqual([]);
   });
 
   it("ninguna tabla pública queda sin RLS", async () => {
@@ -234,6 +258,11 @@ describe("GOZS-1765 · aislamiento por org en la RLS (GOZS vs PIRULO)", () => {
       expect(await ids(HC_P, `SELECT id FROM public.registro_sesiones`)).toEqual([SES_AP]);
       expect(await ids(HC_P, `SELECT id FROM public.cobros`)).toEqual([COBRO_AP]);
       expect(await ids(HC_P, `SELECT id FROM public.planes_membresia`)).toEqual([MEM_P]);
+    });
+
+    it("no lee los consentimientos de GOZS (datos de salud); el de su alumno sí", async () => {
+      expect((await como<{ u: string }>(HC_P, `SELECT user_id::text AS u FROM public.consentimientos_datos`)).rows).toEqual([{ u: A_P }]);
+      expect((await como<{ u: string }>(HC_G, `SELECT user_id::text AS u FROM public.consentimientos_datos`)).rows).toEqual([{ u: A1 }]);
     });
 
     it("no ve perfiles, errores ni membresías de GOZS", async () => {

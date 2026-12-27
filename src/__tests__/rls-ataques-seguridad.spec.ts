@@ -2774,6 +2774,13 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       expect(await filasAfectadas(`UPDATE public.organizacion_miembros SET organizacion_id = $1 WHERE perfil_id = $2`, [ORG_GOZS, HC_P])).toBe(0);
     });
 
+    it("no pisa un perfil de GOZS con un upsert desde PIRULO (42501)", async () => {
+      expect(await codigoDe(como("authenticated", HC_P,
+        `INSERT INTO public.perfiles (id, email, nombre_completo, rol) VALUES ($1, 'x@pirulo.test', 'robado', 'ALUMNO')
+         ON CONFLICT (id) DO UPDATE SET nombre_completo = EXCLUDED.nombre_completo`, [A2]))).toBe("42501");
+      expect((await obtenerPerfil(A2))!.nombre_completo).toBe("Alumno Dos");
+    });
+
     it("no se adueña de un alumno de GOZS cargándose como su profesor", async () => {
       expect(await filasAfectadas(`UPDATE public.perfiles SET profesor_asignado_id = $1 WHERE id = $2`, [HC_P, A2])).toBe(0);
       expect((await como<{ v: boolean }>("authenticated", HC_P, `SELECT public.es_entrenador_de($1) AS v`, [A1])).rows[0]!.v).toBe(false);
