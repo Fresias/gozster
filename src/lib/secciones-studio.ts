@@ -11,6 +11,7 @@ import {
   Trophy,
   Users,
 } from "@/components/ui/icons-iniciales";
+import { seccionOcultaPorPermisos, type PermisosStudio } from "@/lib/permisos-org";
 
 /**
  * Registro único de las secciones de `/studio`: ruta, rótulo, grupo, ícono y título. De acá salen la barra
@@ -30,7 +31,8 @@ export type IdSeccionStudio =
   | "cobros"
   | "metricas"
   | "documentacion"
-  | "auditoria";
+  | "auditoria"
+  | "equipo";
 
 export interface SeccionStudio {
   id: IdSeccionStudio;
@@ -54,6 +56,8 @@ export const SECCIONES_STUDIO: readonly SeccionStudio[] = [
   { id: "ejercicios", ruta: "/studio/ejercicios", rotulo: "Ejercicios", grupo: "Alumnos", icono: BookOpen, testId: "sidebar-ejercicios-link" },
   { id: "agenda", ruta: "/studio/agenda", rotulo: "Agenda", grupo: "Operación", icono: Calendar, enBarraInferior: true },
   { id: "ranking", ruta: "/studio/ranking-funcional", rotulo: "Ranking", grupo: "Operación", icono: Trophy, testId: "sidebar-ranking-link" },
+  // GOZS-1769: solo superadmin y head coach (`seccionesVisibles`); el COACH no la ve.
+  { id: "equipo", ruta: "/studio/equipo", rotulo: "Equipo", grupo: "Operación", icono: Users, testId: "sidebar-equipo-link" },
   {
     id: "cobros",
     ruta: "/studio/cobros",
@@ -68,6 +72,12 @@ export const SECCIONES_STUDIO: readonly SeccionStudio[] = [
   { id: "documentacion", ruta: "/studio/documentacion", rotulo: "Documentación", grupo: "Negocio", icono: FileText, testId: "sidebar-documentacion-link" },
   { id: "auditoria", ruta: "/studio/auditoria", rotulo: "Historial de cambios", grupo: "Negocio", icono: History, testId: "sidebar-auditoria-link" },
 ];
+
+/** GOZS-1769: secciones que el rol ve (spec GOZS-1762 §1: lo que no puede, no se renderiza). */
+export const seccionesVisibles = (p: PermisosStudio): readonly SeccionStudio[] => {
+  const visibles = SECCIONES_STUDIO.filter((s) => !seccionOcultaPorPermisos(s.id, p));
+  return visibles.length === SECCIONES_STUDIO.length ? SECCIONES_STUDIO : visibles;
+};
 
 export const SUFIJO_PESTANA_STUDIO = "Coach Studio GOZSter";
 

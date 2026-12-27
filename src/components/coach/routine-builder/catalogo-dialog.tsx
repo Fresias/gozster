@@ -13,6 +13,7 @@ import {
 } from "@/lib/catalogo-ejercicios-v12";
 import type { Ejercicio } from "@/types/database.types";
 import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
+import { CatalogoNoHabilitado, useCatalogoBloqueado } from "@/components/coach/organizacion/catalogo-no-habilitado";
 import { ChipsFiltroCatalogo } from "./constructor-comunes";
 import type { FiltrosCatalogo } from "./use-filtros-catalogo";
 
@@ -30,6 +31,9 @@ export function CatalogoDialog({
   onPreview: (ej: Ejercicio) => void;
   onAgregar: (ej: Ejercicio) => void;
 }) {
+  // GOZS-1769 (spec §7): sin catálogo habilitado para la org, aviso en lugar de la lista. La rutina sigue
+  // con los ejercicios que ya tiene.
+  const bloqueado = useCatalogoBloqueado();
   return (
     <Dialog open={estaAbierto} onOpenChange={(abierto) => !abierto && onCerrar()}>
       <DialogContent layout="sections" size="lg" fullOnMobile aria-labelledby="catalogo-maestro-titulo">
@@ -39,6 +43,7 @@ export function CatalogoDialog({
           </DialogTitle>
         </DialogHeader>
         <DialogBody className="space-y-3">
+          {bloqueado ? <CatalogoNoHabilitado /> : <>
           <SearchInput
             placeholder="Buscar ejercicio por nombre, alias o código…"
             aria-label="Buscar ejercicio por nombre, alias o código"
@@ -111,6 +116,7 @@ export function CatalogoDialog({
             onPreview={onPreview}
             onAgregar={onAgregar}
           />
+          </>}
         </DialogBody>
       </DialogContent>
     </Dialog>

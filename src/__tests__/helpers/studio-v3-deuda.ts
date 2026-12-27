@@ -189,6 +189,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/metricas/page.tsx": "L09",
   "src/app/(coach)/studio/documentacion/page.tsx": "L09",
   "src/app/(coach)/studio/auditoria/page.tsx": "L09",
+  "src/app/(coach)/studio/equipo/page.tsx": "L09",
   "src/components/coach/ranking-funcional.tsx": "L09",
   "src/components/coach/ranking/*": "L09",
   // GOZS-1588: Ranking en el celular, mismo lote que la web.
@@ -201,6 +202,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/documentacion/documentacion-view.tsx": "L09",
   "src/components/coach/auditoria-cambios-panel.tsx": "L09",
   "src/components/coach/auditoria-historial.tsx": "L09",
+  // GOZS-1769: multi-org (Equipo, selector de organización, permisos). Nace en 0.
+  "src/components/coach/organizacion/*": "L09",
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
   "src/components/coach/alta-alumno/*": "L10",

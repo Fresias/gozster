@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePermisosStudio } from "@/store/use-organizacion";
 import { DataTable, type DataTableProps } from "@/components/ui/data-table";
 import type { Perfil } from "@/types/database.types";
 import { crearColumnasAlumnos, type ContextoColumnasAlumnos } from "./columnas-alumnos";
@@ -18,8 +19,10 @@ export interface TablaAlumnosProps
 }
 
 /** El directorio de alumnos, el mismo en Inicio y en Alumnos: tabla (tarjetas en celular) y pie con la cuenta. */
-export function TablaAlumnos({ filas, contexto, tramo, total, accion, ...tabla }: TablaAlumnosProps) {
+export function TablaAlumnos({ filas, contexto: contextoBase, tramo, total, accion, ...tabla }: TablaAlumnosProps) {
   const visibles = Math.min(tramo, filas.length);
+  const sinEdicion = !usePermisosStudio().gestionarAlumnos;
+  const contexto = sinEdicion ? { ...contextoBase, sinEdicion } : contextoBase;
   return (
     <>
       <DataTable

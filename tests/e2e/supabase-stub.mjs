@@ -1328,6 +1328,13 @@ http
 
       // ADR-007 T05a/T05b (GOZS-1542 / GOZS-1543): protocolo delta incremental `sync_studio(p_versiones DEFAULT NULL)`.
       // Devuelve solo los bloques cuya versión difiere; sin cambios responde `sin_cambios: true, bloques: {}`.
+      // GOZS-1769: contexto multi-org de Studio (después del arranque). Por defecto, sin organización:
+      // Studio queda como antes del backfill. Un spec puede fijar `fixtures.contexto_org` para otro rol.
+      if (rpcName === "es_superadmin" || rpcName === "mi_rol_org" || rpcName === "mi_organizacion") {
+        const c = fixtures.contexto_org || {};
+        const valor = rpcName === "es_superadmin" ? c.es_superadmin === true : rpcName === "mi_rol_org" ? c.rol ?? null : c.organizacion_id ?? null;
+        return send(200, valor);
+      }
       if (rpcName === "sync_studio") {
         for (const tabla of ["perfiles", "planes_membresia", "ejercicios"]) {
           if (fallosTabla[tabla]) {

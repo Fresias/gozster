@@ -69,7 +69,8 @@ vi.mock("@/lib/supabase/browser", () => ({
 
 import { StudioShell } from "@/components/coach/studio-shell";
 import { HojaMasStudio } from "@/components/coach/studio-shell-mas";
-import { SECCIONES_STUDIO } from "@/lib/secciones-studio";
+import { seccionesVisibles } from "@/lib/secciones-studio";
+import { CONTEXTO_SIN_ORG, permisosStudio } from "@/lib/permisos-org";
 import { render } from "@/test-utils/no-demo-literals";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -131,7 +132,8 @@ describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} 
       // La hoja «Más» y la barra salen del registro de secciones: se miran los enlaces ya renderizados.
       capturedLinks.length = 0;
       render(<HojaMasStudio open onOpenChange={() => {}} pathname="/studio" onAltaAlumno={() => {}} />);
-      const enHoja = SECCIONES_STUDIO.filter((s) => !s.enBarraInferior);
+      // GOZS-1769: la hoja muestra las secciones que el rol ve (sin organización, Equipo no aparece).
+      const enHoja = seccionesVisibles(permisosStudio(CONTEXTO_SIN_ORG)).filter((s) => !s.enBarraInferior);
       for (const s of enHoja) {
         const enlaces = capturedLinks.filter((l) => l.href === s.ruta);
         expect(enlaces.length, `Se esperaba un Link para ${s.ruta}`).toBeGreaterThan(0);

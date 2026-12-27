@@ -6,7 +6,9 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cancelarIntencionPendiente } from "@/lib/intencion-studio";
 import { cerrarSesion } from "@/lib/session-scope";
-import { GRUPOS_STUDIO, SECCIONES_STUDIO, type IdSeccionStudio, type SeccionStudio } from "@/lib/secciones-studio";
+import { GRUPOS_STUDIO, type IdSeccionStudio, type SeccionStudio } from "@/lib/secciones-studio";
+import { useSeccionesVisibles } from "@/components/coach/organizacion/use-secciones-visibles";
+import { SelectorOrganizacion } from "@/components/coach/organizacion/selector-organizacion";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import {
   DropdownMenuContent,
@@ -143,6 +145,7 @@ export function BarraLateral({
   posCuenta,
   menuCuenta,
 }: PropsBarraLateral) {
+  const secciones = useSeccionesVisibles();
   "use no memo"; // Igual que el armazón antes de partirlo: sin React Compiler.
   return (
     <aside className="s-lado hidden md:flex flex-col">
@@ -189,6 +192,13 @@ export function BarraLateral({
         </span>
       </div>
 
+      {/* GOZS-1769: organización activa (selector del superadmin o nombre de la org). */}
+      {!isSidebarCollapsed ? (
+        <div className="hidden lg:block px-3 pb-2">
+          <SelectorOrganizacion className="w-full text-left" />
+        </div>
+      ) : null}
+
       {/* Navegación agrupada por secciones */}
       <nav
         aria-label="Navegación Coach Studio"
@@ -197,7 +207,7 @@ export function BarraLateral({
         {GRUPOS_STUDIO.map((grupo) => (
           <div key={grupo} className="s-lado__grupo">
             {!isSidebarCollapsed && <p className="hidden lg:block s-lado__rotulo">{grupo}</p>}
-            {SECCIONES_STUDIO.filter((s) => s.grupo === grupo).map((s) => {
+            {secciones.filter((s) => s.grupo === grupo).map((s) => {
               const cuenta = cuentas[s.id];
               return (
                 <ConFichaUrl key={s.id} enStudio={dependeDeFicha(s)}>
