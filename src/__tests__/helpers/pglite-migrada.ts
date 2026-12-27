@@ -13,6 +13,19 @@ declare module "vitest" {
 
 export const MIGRATIONS_DIR = path.resolve(__dirname, "../../../supabase/migrations");
 
+/**
+ * GOZS-1765: un seed con `session_replication_role = replica` saltea el trigger que da de alta a
+ * cada perfil en su org. Esto deja la base como en prod (todo perfil con membresía en GOZS y el
+ * rol de la org igual a perfiles.rol); sin membresía, la RLS por org no le deja ver nada.
+ */
+export const MEMBRESIAS_SIN_TRIGGER = `
+  INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol)
+  SELECT p.id, (SELECT o.id FROM public.organizaciones o WHERE o.slug = 'gozs'),
+    CASE p.rol WHEN 'ADMIN' THEN 'HEAD_COACH' WHEN 'ENTRENADOR' THEN 'COACH' ELSE 'ALUMNO' END::public.rol_organizacion
+  FROM public.perfiles p
+  ON CONFLICT (perfil_id) DO NOTHING;
+`;
+
 export const STUBS = `
   CREATE ROLE anon NOLOGIN;
   CREATE ROLE authenticated NOLOGIN;

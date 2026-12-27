@@ -2769,7 +2769,7 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
     it("no se hace superadmin ni elige otra org activa", async () => {
       expect(await codigoDe(como("authenticated", HC_P, `SELECT public.fijar_organizacion_activa($1)`, [ORG_GOZS]))).toBe("42501");
       expect(await codigoDe(como("authenticated", HC_P,
-        `INSERT INTO public.superadmin_org_activa (user_id, organizacion_id) VALUES ($1, $2)`, [HC_P, ORG_GOZS]))).toBe("42501");
+        `INSERT INTO private.superadmin_org_activa (user_id, organizacion_id) VALUES ($1, $2)`, [HC_P, ORG_GOZS]))).toBe("42501");
       expect(await codigoDe(como("authenticated", HC_P, `INSERT INTO public.platform_admins (user_id) VALUES ($1)`, [HC_P]))).toBe("42501");
       expect(await filasAfectadas(`UPDATE public.organizacion_miembros SET organizacion_id = $1 WHERE perfil_id = $2`, [ORG_GOZS, HC_P])).toBe(0);
     });

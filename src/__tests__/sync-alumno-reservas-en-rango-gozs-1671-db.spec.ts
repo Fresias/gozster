@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
-import { crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
+import { crearDbMigrada, MEMBRESIAS_SIN_TRIGGER, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
 
 // GOZS-1671: el bloque `clases` de `sync_alumno` trae solo las reservas de clases desde `rango.desde`,
 // y su versión se calcula sobre ese mismo subconjunto.
@@ -65,6 +65,7 @@ describe("GOZS-1671 · sync_alumno acota las reservas al rango", () => {
         ('${B}', 'b@t1671', 'Alumno B', 'ALUMNO', '${COACH}', 'ACTIVA');
       INSERT INTO public.clases (id, actividad, inicio, duracion_minutos, capacidad) VALUES
         ${inicios.map(([n, d]) => `('${clase(n)}', 'FUNCIONAL', '${enDias(d)}', 60, 20)`).join(", ")};
+      ${MEMBRESIAS_SIN_TRIGGER}
     `);
     for (const n of [...VIEJAS, ...EN_RANGO]) await reservar(n);
     await reservar(4, B, id(0x301));

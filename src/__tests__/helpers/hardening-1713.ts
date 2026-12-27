@@ -1,5 +1,5 @@
 import type { PGlite } from "@electric-sql/pglite";
-import { aplicarMigracion } from "./pglite-migrada";
+import { aplicarMigracion, MEMBRESIAS_SIN_TRIGGER } from "./pglite-migrada";
 import { sqlMigracion } from "./rls-conjuntos";
 
 /**
@@ -36,6 +36,7 @@ export const SEMILLA_1713 = `
     ('${H.ALUMNO_A}', 'aa@t1713', 'Alumno A', 'ALUMNO', '${H.COACH_A}', false, 'ACTIVA'),
     ('${H.ALUMNO_A2}', 'aa2@t1713', 'Alumno A2', 'ALUMNO', '${H.COACH_A}', false, 'ACTIVA'),
     ('${H.ALUMNO_B}', 'ab@t1713', 'Alumno B', 'ALUMNO', '${H.COACH_B}', false, 'ACTIVA');
+  ${MEMBRESIAS_SIN_TRIGGER}
   SET session_replication_role = origin;
 `;
 

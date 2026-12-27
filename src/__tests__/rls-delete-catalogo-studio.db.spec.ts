@@ -66,7 +66,8 @@ describe("SEC-03 · DELETE del catálogo del estudio", () => {
     expect(await aplicarHardening(db)).toBe(true);
     const r = await db.query<{ tablename: string; policyname: string }>(`
       SELECT tablename, policyname FROM pg_policies
-      WHERE schemaname = 'public' AND cmd = 'DELETE' AND tablename IN ('clases', 'clases_horario', 'feriados')
+      WHERE schemaname = 'public' AND cmd = 'DELETE' AND permissive = 'PERMISSIVE' -- las RESTRICTIVE por org son GOZS-1765
+        AND tablename IN ('clases', 'clases_horario', 'feriados')
       ORDER BY tablename`);
     expect(r.rows).toEqual([
       { tablename: "clases", policyname: "clases_delete_admin_financiero" },

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
-import { crearDbMigrada } from "./helpers/pglite-migrada";
+import { crearDbMigrada, MEMBRESIAS_SIN_TRIGGER } from "./helpers/pglite-migrada";
 
 // GOZS-1442 (T-12, ADR-006): `sync_alumno` devuelve cada bloque (plan, sesiones, clases, racha) solo
 // si cambió su versión. SECURITY INVOKER: lo que ve cada alumno es lo que le deja ver la RLS.
@@ -57,6 +57,7 @@ function sembrar(): string {
   INSERT INTO public.logros_racha (alumno_id, numero_ciclo, tipo) VALUES
     ${porAlumno((_x, u) => `('${u}', 1, 'diamante')`)};
   SET session_replication_role = origin;
+  ${MEMBRESIAS_SIN_TRIGGER}
   `;
 }
 

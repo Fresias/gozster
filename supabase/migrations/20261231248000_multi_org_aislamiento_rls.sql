@@ -23,7 +23,7 @@
 --    feriados: global (P8); solo escriben el superadmin y el staff de GOZS (comportamiento actual).
 --    storage videos-series: el dueño de la carpeta tiene que ser de mi org.
 --
--- C) Org activa del superadmin (`fijar_organizacion_activa`, contrato que espera la UI de
+-- C) Org activa del superadmin (private.superadmin_org_activa + `fijar_organizacion_activa`, contrato que espera la UI de
 --    GOZS-1769): mi_organizacion() devuelve la org elegida y mi_rol_org() HEAD_COACH. Así el
 --    superadmin "ve todo y filtra por org" con la misma RLS, sin una puerta aparte.
 -- D) Espejo perfiles.rol ↔ organizacion_miembros.rol (§2.4.2): HEAD_COACH o superadmin → ADMIN,
@@ -40,28 +40,18 @@ BEGIN;
 -- ---------------------------------------------------------------------------
 -- C) Org activa del superadmin
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.superadmin_org_activa (
-  user_id uuid PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
-  organizacion_id uuid NOT NULL REFERENCES public.organizaciones (id) ON DELETE CASCADE,
+-- Tabla de configuración fuera de la API, como private.plataforma_config: sin FK (mi_organizacion()
+-- la cruza con organizaciones y platform_admins), así no entra al respaldo, la réplica ni el reset
+-- de dogfood, que recorren public. Solo la escribe fijar_organizacion_activa().
+CREATE TABLE IF NOT EXISTS private.superadmin_org_activa (
+  user_id uuid PRIMARY KEY,
+  organizacion_id uuid NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE public.superadmin_org_activa IS
+COMMENT ON TABLE private.superadmin_org_activa IS
   'GOZS-1765 (ADR-008): org que el superadmin está mirando. mi_organizacion() la devuelve.';
-ALTER TABLE public.superadmin_org_activa ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.superadmin_org_activa FROM PUBLIC, anon;
-GRANT SELECT, INSERT, UPDATE ON public.superadmin_org_activa TO authenticated;
-GRANT ALL ON public.superadmin_org_activa TO service_role;
-
-DROP POLICY IF EXISTS superadmin_org_activa_select ON public.superadmin_org_activa;
-CREATE POLICY superadmin_org_activa_select ON public.superadmin_org_activa FOR SELECT TO authenticated
-  USING (user_id = (SELECT auth.uid()));
-DROP POLICY IF EXISTS superadmin_org_activa_insert ON public.superadmin_org_activa;
-CREATE POLICY superadmin_org_activa_insert ON public.superadmin_org_activa FOR INSERT TO authenticated
-  WITH CHECK (user_id = (SELECT auth.uid()) AND (SELECT private.es_superadmin()));
-DROP POLICY IF EXISTS superadmin_org_activa_update ON public.superadmin_org_activa;
-CREATE POLICY superadmin_org_activa_update ON public.superadmin_org_activa FOR UPDATE TO authenticated
-  USING (user_id = (SELECT auth.uid()) AND (SELECT private.es_superadmin()))
-  WITH CHECK (user_id = (SELECT auth.uid()) AND (SELECT private.es_superadmin()));
+ALTER TABLE private.superadmin_org_activa ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.superadmin_org_activa FROM PUBLIC, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- A) Helpers de org (mismo OID)
@@ -71,7 +61,7 @@ RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
   SELECT COALESCE(
     (SELECT a.organizacion_id
-       FROM public.superadmin_org_activa a
+       FROM private.superadmin_org_activa a
        JOIN public.platform_admins pa ON pa.user_id = a.user_id
        JOIN public.organizaciones o ON o.id = a.organizacion_id AND o.deleted_at IS NULL
       WHERE a.user_id = (SELECT auth.uid())),
@@ -207,19 +197,20 @@ BEGIN
 END
 $$;
 
--- Elegir la org activa (solo superadmin). INVOKER: la RLS de superadmin_org_activa exige superadmin.
+-- Elegir la org activa (solo superadmin). DEFINER porque escribe una tabla de private; el permiso
+-- lo decide el chequeo explícito de es_superadmin() sobre el auth.uid() del llamante.
 CREATE OR REPLACE FUNCTION public.fijar_organizacion_activa(p_organizacion_id uuid)
-RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path = ''
+RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
 AS $$
 BEGIN
-  IF NOT private.es_superadmin() THEN
+  IF (SELECT auth.uid()) IS NULL OR NOT private.es_superadmin() THEN
     RAISE EXCEPTION 'Solo el superadmin elige la organización activa' USING ERRCODE = '42501';
   END IF;
   IF p_organizacion_id IS NULL
      OR NOT EXISTS (SELECT 1 FROM public.organizaciones WHERE id = p_organizacion_id AND deleted_at IS NULL) THEN
     RAISE EXCEPTION 'Organización inexistente' USING ERRCODE = '22023';
   END IF;
-  INSERT INTO public.superadmin_org_activa (user_id, organizacion_id)
+  INSERT INTO private.superadmin_org_activa (user_id, organizacion_id)
   VALUES ((SELECT auth.uid()), p_organizacion_id)
   ON CONFLICT (user_id) DO UPDATE SET organizacion_id = EXCLUDED.organizacion_id, updated_at = now();
   RETURN p_organizacion_id;

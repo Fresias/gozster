@@ -176,7 +176,8 @@ const SIN_FUNDACION = `
   DROP TABLE public.organizacion_miembros, public.organizacion_features, public.platform_admins, public.organizaciones CASCADE;
   DO $$ DECLARE v text; BEGIN
     FOR v IN SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'organizacion_id' LOOP
-      EXECUTE format('ALTER TABLE public.%I DROP COLUMN organizacion_id', v);
+      -- CASCADE: también se van las políticas de aislamiento por org (GOZS-1765), que ese prod no tiene.
+          EXECUTE format('ALTER TABLE public.%I DROP COLUMN organizacion_id CASCADE', v);
     END LOOP;
   END $$;
 `;
