@@ -489,7 +489,10 @@ export async function planificar({ leerProd, consultarDev }) {
   const conteosProd = await r(prod, sqlConteos(tablas));
   // Se vacía todo lo que existe en dev, también las tablas que prod todavía no tiene (GOZS-1763):
   // si no, el TRUNCATE de perfiles choca con la FK de organizacion_miembros.
-  const vaciar = TABLAS.map((t) => t.nombre).filter((t) => tDev.has(t));
+  // GOZS-1764: si prod todavía no tiene organizaciones, dev conserva su org GOZS (y su feature):
+  // las filas replicadas sin organizacion_id toman GOZS por el DEFAULT de la columna (NOT NULL).
+  const conservarOrgDev = new Set(omitidas.includes("organizaciones") ? ["organizaciones", "organizacion_features"] : []);
+  const vaciar = TABLAS.map((t) => t.nombre).filter((t) => tDev.has(t) && !conservarOrgDev.has(t));
   return { tablas, vaciar, omitidas, columnas, columnasSoloProd, columnasAuth, pk: Object.fromEntries(pk), conteosProd };
 }
 

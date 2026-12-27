@@ -122,6 +122,8 @@ describe("Issue #64: respaldo y restauración verificada (scripts/backup-restore
     origen = await crearBase();
     await origen.exec(SEED);
     destino = await crearBase();
+    // GOZS-1764: la migración siembra la org GOZS; "base vacía" = también sin esa fila.
+    await destino.exec(`DELETE FROM public.organizacion_features; DELETE FROM public.organizaciones;`);
     snapshot = await exportarSnapshot(adaptador(origen));
   }, 120_000);
 
@@ -261,5 +263,14 @@ describe("GOZS-1763: respaldo de un origen sin la migración de la fundación mu
     expect(insertadas.perfiles).toBe(snap.tablas.perfiles!.total);
     expect(await contar(destino, "pagos")).toBe(snap.tablas.pagos!.total);
     expect(await contar(destino, "organizacion_miembros")).toBe(0);
+    // GOZS-1764: las filas del snapshot viejo (sin organizacion_id) quedan en GOZS, no violan el NOT NULL.
+    const sinOrg = await destino.query<{ n: number }>(
+      `SELECT (SELECT count(*) FROM public.pagos WHERE organizacion_id IS DISTINCT FROM o.id)
+            + (SELECT count(*) FROM public.registro_series WHERE organizacion_id IS DISTINCT FROM o.id)
+            + (SELECT count(*) FROM public.ejercicios WHERE creado_por IS NOT NULL AND organizacion_id IS DISTINCT FROM o.id) AS n
+       FROM public.organizaciones o WHERE o.slug = 'gozs'`,
+    );
+    expect(Number(sinOrg.rows[0]!.n)).toBe(0);
+    expect(await contar(destino, "registro_series")).toBe(snap.tablas.registro_series!.total);
   }, 120_000);
 });
