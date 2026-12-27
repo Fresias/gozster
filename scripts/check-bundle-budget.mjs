@@ -40,6 +40,9 @@ export const PRESUPUESTOS_RUTAS_DEFAULT = {
       "routine-builder",
       "studio-sankey",
       "whatsapp-template",
+      // GOZS-1770: solo celular / solo dev con ?debug=zona-segura; se cargan con next/dynamic.
+      "coach/inicio/inicio-movil",
+      "diagnostico-zona-segura",
     ],
   },
 };
