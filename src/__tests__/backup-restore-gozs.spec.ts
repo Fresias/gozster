@@ -239,3 +239,27 @@ describe("Issue #64: respaldo y restauración verificada (scripts/backup-restore
     expect(await contar(vacio, "perfiles")).toBe(0);
   }, 60_000);
 });
+
+describe("GOZS-1763: respaldo de un origen sin la migración de la fundación multi-org", () => {
+  it("exporta sin las tablas de la fundación, el snapshot es válido y se restaura en una base que sí las tiene", async () => {
+    const origen = await crearBase();
+    await origen.exec(SEED);
+    await origen.exec(`
+      DROP TABLE public.organizacion_miembros, public.organizacion_features, public.platform_admins, public.organizaciones CASCADE;
+      DO $$ DECLARE v text; BEGIN
+        FOR v IN SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'organizacion_id' LOOP
+          EXECUTE format('ALTER TABLE public.%I DROP COLUMN organizacion_id', v);
+        END LOOP;
+      END $$;
+    `);
+    const snap = await exportarSnapshot(adaptador(origen));
+    expect(snap.omitidas).toEqual(["organizaciones", "organizacion_features", "platform_admins", "organizacion_miembros"]);
+    expect(verificarSnapshot(snap)).toEqual({ ok: true, errores: [] });
+
+    const destino = await crearBase();
+    const insertadas = await restaurarSnapshot(adaptador(destino), snap);
+    expect(insertadas.perfiles).toBe(snap.tablas.perfiles!.total);
+    expect(await contar(destino, "pagos")).toBe(snap.tablas.pagos!.total);
+    expect(await contar(destino, "organizacion_miembros")).toBe(0);
+  }, 120_000);
+});

@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "alertas_entrenador": {
                   Row: {
-                    "accion_tomada": string | null,"alumno_id": string,"created_at": string,"detalle": string | null,"ejercicio_id": string | null,"estado": string,"id": string,"profesor_id": string,"reporte_dolor_id": string | null,"resuelto_at": string | null,"resuelto_por": string | null,"serie_id": string | null,"severidad": string,"tipo_alerta": string,"titulo": string,"updated_at": string
+                    "accion_tomada": string | null,"alumno_id": string,"created_at": string,"detalle": string | null,"ejercicio_id": string | null,"estado": string,"id": string,"organizacion_id": string | null,"profesor_id": string,"reporte_dolor_id": string | null,"resuelto_at": string | null,"resuelto_por": string | null,"serie_id": string | null,"severidad": string,"tipo_alerta": string,"titulo": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accion_tomada"?: string | null,"alumno_id": string,"created_at"?: string,"detalle"?: string | null,"ejercicio_id"?: string | null,"estado"?: string,"id"?: string,"profesor_id": string,"reporte_dolor_id"?: string | null,"resuelto_at"?: string | null,"resuelto_por"?: string | null,"serie_id"?: string | null,"severidad"?: string,"tipo_alerta": string,"titulo": string,"updated_at"?: string
+                    "accion_tomada"?: string | null,"alumno_id": string,"created_at"?: string,"detalle"?: string | null,"ejercicio_id"?: string | null,"estado"?: string,"id"?: string,"organizacion_id"?: string | null,"profesor_id": string,"reporte_dolor_id"?: string | null,"resuelto_at"?: string | null,"resuelto_por"?: string | null,"serie_id"?: string | null,"severidad"?: string,"tipo_alerta": string,"titulo": string,"updated_at"?: string
                   }
                   Update: {
-                    "accion_tomada"?: string | null,"alumno_id"?: string,"created_at"?: string,"detalle"?: string | null,"ejercicio_id"?: string | null,"estado"?: string,"id"?: string,"profesor_id"?: string,"reporte_dolor_id"?: string | null,"resuelto_at"?: string | null,"resuelto_por"?: string | null,"serie_id"?: string | null,"severidad"?: string,"tipo_alerta"?: string,"titulo"?: string,"updated_at"?: string
+                    "accion_tomada"?: string | null,"alumno_id"?: string,"created_at"?: string,"detalle"?: string | null,"ejercicio_id"?: string | null,"estado"?: string,"id"?: string,"organizacion_id"?: string | null,"profesor_id"?: string,"reporte_dolor_id"?: string | null,"resuelto_at"?: string | null,"resuelto_por"?: string | null,"serie_id"?: string | null,"severidad"?: string,"tipo_alerta"?: string,"titulo"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -28,6 +28,12 @@ isOneToOne: false
       columns: ["ejercicio_id"]
 isOneToOne: false
       referencedRelation: "ejercicios"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alertas_entrenador_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "alertas_entrenador_profesor_id_fkey"
@@ -63,14 +69,14 @@ isOneToOne: false
                   ]
                 },"alumno_actividades": {
                   Row: {
-                    "actividad": string,"alumno_id": string,"created_at": string,"id": string,"pase_libre": boolean,"sin_dias_fijos": boolean,"updated_at": string,"veces_por_semana": number | null
+                    "actividad": string,"alumno_id": string,"created_at": string,"id": string,"organizacion_id": string | null,"pase_libre": boolean,"sin_dias_fijos": boolean,"updated_at": string,"veces_por_semana": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actividad": string,"alumno_id": string,"created_at"?: string,"id"?: string,"pase_libre"?: boolean,"sin_dias_fijos"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
+                    "actividad": string,"alumno_id": string,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"pase_libre"?: boolean,"sin_dias_fijos"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
                   }
                   Update: {
-                    "actividad"?: string,"alumno_id"?: string,"created_at"?: string,"id"?: string,"pase_libre"?: boolean,"sin_dias_fijos"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
+                    "actividad"?: string,"alumno_id"?: string,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"pase_libre"?: boolean,"sin_dias_fijos"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
                   }
                   Relationships: [
                     {
@@ -79,18 +85,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "perfiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alumno_actividades_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"alumno_cuestionario_inicial": {
                   Row: {
-                    "alumno_id": string,"completado_at": string,"dias_disponibles_semana": number | null,"entrena_fuerza_actualmente": boolean | null,"equipamiento_disponible": string | null,"experiencia_disciplina": string | null,"experiencia_nivel": string | null,"experiencia_previa": string | null,"id": string,"lugar_detalle": string | null,"lugar_entrenamiento": string | null,"minutos_por_sesion": number | null,"molestias_o_lesiones_previas": string | null,"objetivo_detalle": string | null,"objetivo_principal": string | null,"respuestas_extra": NonNullable<Json>,"tiene_lesiones": boolean | null,"updated_at": string,"zonas_lesion": string[]
+                    "alumno_id": string,"completado_at": string,"dias_disponibles_semana": number | null,"entrena_fuerza_actualmente": boolean | null,"equipamiento_disponible": string | null,"experiencia_disciplina": string | null,"experiencia_nivel": string | null,"experiencia_previa": string | null,"id": string,"lugar_detalle": string | null,"lugar_entrenamiento": string | null,"minutos_por_sesion": number | null,"molestias_o_lesiones_previas": string | null,"objetivo_detalle": string | null,"objetivo_principal": string | null,"organizacion_id": string | null,"respuestas_extra": NonNullable<Json>,"tiene_lesiones": boolean | null,"updated_at": string,"zonas_lesion": string[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"entrena_fuerza_actualmente"?: boolean | null,"equipamiento_disponible"?: string | null,"experiencia_disciplina"?: string | null,"experiencia_nivel"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"lugar_detalle"?: string | null,"lugar_entrenamiento"?: string | null,"minutos_por_sesion"?: number | null,"molestias_o_lesiones_previas"?: string | null,"objetivo_detalle"?: string | null,"objetivo_principal"?: string | null,"respuestas_extra"?: NonNullable<Json>,"tiene_lesiones"?: boolean | null,"updated_at"?: string,"zonas_lesion"?: string[]
+                    "alumno_id": string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"entrena_fuerza_actualmente"?: boolean | null,"equipamiento_disponible"?: string | null,"experiencia_disciplina"?: string | null,"experiencia_nivel"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"lugar_detalle"?: string | null,"lugar_entrenamiento"?: string | null,"minutos_por_sesion"?: number | null,"molestias_o_lesiones_previas"?: string | null,"objetivo_detalle"?: string | null,"objetivo_principal"?: string | null,"organizacion_id"?: string | null,"respuestas_extra"?: NonNullable<Json>,"tiene_lesiones"?: boolean | null,"updated_at"?: string,"zonas_lesion"?: string[]
                   }
                   Update: {
-                    "alumno_id"?: string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"entrena_fuerza_actualmente"?: boolean | null,"equipamiento_disponible"?: string | null,"experiencia_disciplina"?: string | null,"experiencia_nivel"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"lugar_detalle"?: string | null,"lugar_entrenamiento"?: string | null,"minutos_por_sesion"?: number | null,"molestias_o_lesiones_previas"?: string | null,"objetivo_detalle"?: string | null,"objetivo_principal"?: string | null,"respuestas_extra"?: NonNullable<Json>,"tiene_lesiones"?: boolean | null,"updated_at"?: string,"zonas_lesion"?: string[]
+                    "alumno_id"?: string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"entrena_fuerza_actualmente"?: boolean | null,"equipamiento_disponible"?: string | null,"experiencia_disciplina"?: string | null,"experiencia_nivel"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"lugar_detalle"?: string | null,"lugar_entrenamiento"?: string | null,"minutos_por_sesion"?: number | null,"molestias_o_lesiones_previas"?: string | null,"objetivo_detalle"?: string | null,"objetivo_principal"?: string | null,"organizacion_id"?: string | null,"respuestas_extra"?: NonNullable<Json>,"tiene_lesiones"?: boolean | null,"updated_at"?: string,"zonas_lesion"?: string[]
                   }
                   Relationships: [
                     {
@@ -99,18 +111,24 @@ isOneToOne: false
 isOneToOne: true
       referencedRelation: "perfiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alumno_cuestionario_inicial_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"alumno_historial_dolor": {
                   Row: {
-                    "alumno_id": string,"created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_id": string,"es_sintoma_alarma": boolean,"estado": string,"eva": number | null,"fecha_reporte": string,"id": string,"momento_aparicion": string | null,"notas_alumno": string | null,"notas_profesor": string | null,"numero_serie": number | null,"sesion_id": string | null,"severidad": string,"sintomas_alarma": (string)[],"updated_at": string,"zona_articular": string
+                    "alumno_id": string,"created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_id": string,"es_sintoma_alarma": boolean,"estado": string,"eva": number | null,"fecha_reporte": string,"id": string,"momento_aparicion": string | null,"notas_alumno": string | null,"notas_profesor": string | null,"numero_serie": number | null,"organizacion_id": string | null,"sesion_id": string | null,"severidad": string,"sintomas_alarma": (string)[],"updated_at": string,"zona_articular": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_id": string,"es_sintoma_alarma"?: boolean,"estado"?: string,"eva"?: number | null,"fecha_reporte"?: string,"id"?: string,"momento_aparicion"?: string | null,"notas_alumno"?: string | null,"notas_profesor"?: string | null,"numero_serie"?: number | null,"sesion_id"?: string | null,"severidad"?: string,"sintomas_alarma"?: (string)[],"updated_at"?: string,"zona_articular": string
+                    "alumno_id": string,"created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_id": string,"es_sintoma_alarma"?: boolean,"estado"?: string,"eva"?: number | null,"fecha_reporte"?: string,"id"?: string,"momento_aparicion"?: string | null,"notas_alumno"?: string | null,"notas_profesor"?: string | null,"numero_serie"?: number | null,"organizacion_id"?: string | null,"sesion_id"?: string | null,"severidad"?: string,"sintomas_alarma"?: (string)[],"updated_at"?: string,"zona_articular": string
                   }
                   Update: {
-                    "alumno_id"?: string,"created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_id"?: string,"es_sintoma_alarma"?: boolean,"estado"?: string,"eva"?: number | null,"fecha_reporte"?: string,"id"?: string,"momento_aparicion"?: string | null,"notas_alumno"?: string | null,"notas_profesor"?: string | null,"numero_serie"?: number | null,"sesion_id"?: string | null,"severidad"?: string,"sintomas_alarma"?: (string)[],"updated_at"?: string,"zona_articular"?: string
+                    "alumno_id"?: string,"created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_id"?: string,"es_sintoma_alarma"?: boolean,"estado"?: string,"eva"?: number | null,"fecha_reporte"?: string,"id"?: string,"momento_aparicion"?: string | null,"notas_alumno"?: string | null,"notas_profesor"?: string | null,"numero_serie"?: number | null,"organizacion_id"?: string | null,"sesion_id"?: string | null,"severidad"?: string,"sintomas_alarma"?: (string)[],"updated_at"?: string,"zona_articular"?: string
                   }
                   Relationships: [
                     {
@@ -132,6 +150,12 @@ isOneToOne: false
       referencedRelation: "ejercicios"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "alumno_historial_dolor_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "alumno_historial_dolor_sesion_id_fkey"
       columns: ["sesion_id"]
 isOneToOne: false
@@ -141,14 +165,14 @@ isOneToOne: false
                   ]
                 },"auditoria_cambios": {
                   Row: {
-                    "accion": string,"autorizado_por": string | null,"created_at": string,"entidad": string,"entidad_id": string,"id": string,"motivo": string | null,"usuario_id": string | null,"valores_anteriores": Json | null,"valores_nuevos": Json | null
+                    "accion": string,"autorizado_por": string | null,"created_at": string,"entidad": string,"entidad_id": string,"id": string,"motivo": string | null,"organizacion_id": string | null,"usuario_id": string | null,"valores_anteriores": Json | null,"valores_nuevos": Json | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accion": string,"autorizado_por"?: string | null,"created_at"?: string,"entidad": string,"entidad_id": string,"id"?: string,"motivo"?: string | null,"usuario_id"?: string | null,"valores_anteriores"?: Json | null,"valores_nuevos"?: Json | null
+                    "accion": string,"autorizado_por"?: string | null,"created_at"?: string,"entidad": string,"entidad_id": string,"id"?: string,"motivo"?: string | null,"organizacion_id"?: string | null,"usuario_id"?: string | null,"valores_anteriores"?: Json | null,"valores_nuevos"?: Json | null
                   }
                   Update: {
-                    "accion"?: string,"autorizado_por"?: string | null,"created_at"?: string,"entidad"?: string,"entidad_id"?: string,"id"?: string,"motivo"?: string | null,"usuario_id"?: string | null,"valores_anteriores"?: Json | null,"valores_nuevos"?: Json | null
+                    "accion"?: string,"autorizado_por"?: string | null,"created_at"?: string,"entidad"?: string,"entidad_id"?: string,"id"?: string,"motivo"?: string | null,"organizacion_id"?: string | null,"usuario_id"?: string | null,"valores_anteriores"?: Json | null,"valores_nuevos"?: Json | null
                   }
                   Relationships: [
                     {
@@ -156,6 +180,12 @@ isOneToOne: false
       columns: ["autorizado_por"]
 isOneToOne: false
       referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "auditoria_cambios_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "auditoria_cambios_usuario_id_fkey"
@@ -179,14 +209,14 @@ isOneToOne: false
                   Relationships: []
                 },"clases": {
                   Row: {
-                    "actividad": string,"capacidad": number | null,"created_at": string,"duracion_minutos": number,"estado": string,"horario_id": string | null,"id": string,"inicio": string,"motivo_cancelacion": string | null,"nota": string | null,"updated_at": string
+                    "actividad": string,"capacidad": number | null,"created_at": string,"duracion_minutos": number,"estado": string,"horario_id": string | null,"id": string,"inicio": string,"motivo_cancelacion": string | null,"nota": string | null,"organizacion_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actividad": string,"capacidad"?: number | null,"created_at"?: string,"duracion_minutos": number,"estado"?: string,"horario_id"?: string | null,"id"?: string,"inicio": string,"motivo_cancelacion"?: string | null,"nota"?: string | null,"updated_at"?: string
+                    "actividad": string,"capacidad"?: number | null,"created_at"?: string,"duracion_minutos": number,"estado"?: string,"horario_id"?: string | null,"id"?: string,"inicio": string,"motivo_cancelacion"?: string | null,"nota"?: string | null,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "actividad"?: string,"capacidad"?: number | null,"created_at"?: string,"duracion_minutos"?: number,"estado"?: string,"horario_id"?: string | null,"id"?: string,"inicio"?: string,"motivo_cancelacion"?: string | null,"nota"?: string | null,"updated_at"?: string
+                    "actividad"?: string,"capacidad"?: number | null,"created_at"?: string,"duracion_minutos"?: number,"estado"?: string,"horario_id"?: string | null,"id"?: string,"inicio"?: string,"motivo_cancelacion"?: string | null,"nota"?: string | null,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -195,18 +225,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "clases_horario"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "clases_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"clases_fijas": {
                   Row: {
-                    "alumno_id": string,"created_at": string,"horario_id": string,"id": string,"updated_at": string
+                    "alumno_id": string,"created_at": string,"horario_id": string,"id": string,"organizacion_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"created_at"?: string,"horario_id": string,"id"?: string,"updated_at"?: string
+                    "alumno_id": string,"created_at"?: string,"horario_id": string,"id"?: string,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string,"created_at"?: string,"horario_id"?: string,"id"?: string,"updated_at"?: string
+                    "alumno_id"?: string,"created_at"?: string,"horario_id"?: string,"id"?: string,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -221,32 +257,44 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "clases_horario"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "clases_fijas_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"clases_horario": {
                   Row: {
-                    "actividad": string,"activo": boolean,"capacidad": number | null,"created_at": string,"dia_semana": number,"duracion_minutos": number,"hora_inicio": string,"id": string,"updated_at": string
+                    "actividad": string,"activo": boolean,"capacidad": number | null,"created_at": string,"dia_semana": number,"duracion_minutos": number,"hora_inicio": string,"id": string,"organizacion_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actividad": string,"activo"?: boolean,"capacidad"?: number | null,"created_at"?: string,"dia_semana": number,"duracion_minutos": number,"hora_inicio": string,"id"?: string,"updated_at"?: string
+                    "actividad": string,"activo"?: boolean,"capacidad"?: number | null,"created_at"?: string,"dia_semana": number,"duracion_minutos": number,"hora_inicio": string,"id"?: string,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "actividad"?: string,"activo"?: boolean,"capacidad"?: number | null,"created_at"?: string,"dia_semana"?: number,"duracion_minutos"?: number,"hora_inicio"?: string,"id"?: string,"updated_at"?: string
+                    "actividad"?: string,"activo"?: boolean,"capacidad"?: number | null,"created_at"?: string,"dia_semana"?: number,"duracion_minutos"?: number,"hora_inicio"?: string,"id"?: string,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "clases_horario_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"clases_profesores": {
                   Row: {
-                    "clase_id": string,"created_at": string,"id": string,"profesor_id": string
+                    "clase_id": string,"created_at": string,"id": string,"organizacion_id": string | null,"profesor_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "clase_id": string,"created_at"?: string,"id"?: string,"profesor_id": string
+                    "clase_id": string,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"profesor_id": string
                   }
                   Update: {
-                    "clase_id"?: string,"created_at"?: string,"id"?: string,"profesor_id"?: string
+                    "clase_id"?: string,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"profesor_id"?: string
                   }
                   Relationships: [
                     {
@@ -254,6 +302,12 @@ isOneToOne: false
       columns: ["clase_id"]
 isOneToOne: false
       referencedRelation: "clases"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "clases_profesores_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "clases_profesores_profesor_id_fkey"
@@ -265,14 +319,14 @@ isOneToOne: false
                   ]
                 },"cobros": {
                   Row: {
-                    "alumno_id": string,"concepto": string | null,"contratacion_id": string,"created_at": string,"estado": string,"fecha_vencimiento": string,"id": string,"monto": number,"notas": string | null,"periodo": string,"updated_at": string
+                    "alumno_id": string,"concepto": string | null,"contratacion_id": string,"created_at": string,"estado": string,"fecha_vencimiento": string,"id": string,"monto": number,"notas": string | null,"organizacion_id": string | null,"periodo": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"concepto"?: string | null,"contratacion_id": string,"created_at"?: string,"estado"?: string,"fecha_vencimiento": string,"id"?: string,"monto": number,"notas"?: string | null,"periodo": string,"updated_at"?: string
+                    "alumno_id": string,"concepto"?: string | null,"contratacion_id": string,"created_at"?: string,"estado"?: string,"fecha_vencimiento": string,"id"?: string,"monto": number,"notas"?: string | null,"organizacion_id"?: string | null,"periodo": string,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string,"concepto"?: string | null,"contratacion_id"?: string,"created_at"?: string,"estado"?: string,"fecha_vencimiento"?: string,"id"?: string,"monto"?: number,"notas"?: string | null,"periodo"?: string,"updated_at"?: string
+                    "alumno_id"?: string,"concepto"?: string | null,"contratacion_id"?: string,"created_at"?: string,"estado"?: string,"fecha_vencimiento"?: string,"id"?: string,"monto"?: number,"notas"?: string | null,"organizacion_id"?: string | null,"periodo"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -286,6 +340,12 @@ isOneToOne: false
       columns: ["contratacion_id"]
 isOneToOne: false
       referencedRelation: "contrataciones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cobros_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     }
                   ]
@@ -303,14 +363,14 @@ isOneToOne: false
                   Relationships: []
                 },"contrataciones": {
                   Row: {
-                    "actividad": string | null,"alumno_id": string,"created_at": string,"dia_vencimiento": number,"dias_aviso_previo": number,"estado": string,"fecha_fin": string,"fecha_inicio": string,"id": string,"plan_membresia_id": string | null,"precio_pactado": number | null,"tipo_servicio": string,"updated_at": string
+                    "actividad": string | null,"alumno_id": string,"created_at": string,"dia_vencimiento": number,"dias_aviso_previo": number,"estado": string,"fecha_fin": string,"fecha_inicio": string,"id": string,"organizacion_id": string | null,"plan_membresia_id": string | null,"precio_pactado": number | null,"tipo_servicio": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actividad"?: string | null,"alumno_id": string,"created_at"?: string,"dia_vencimiento": number,"dias_aviso_previo"?: number,"estado"?: string,"fecha_fin": string,"fecha_inicio": string,"id"?: string,"plan_membresia_id"?: string | null,"precio_pactado"?: number | null,"tipo_servicio"?: string,"updated_at"?: string
+                    "actividad"?: string | null,"alumno_id": string,"created_at"?: string,"dia_vencimiento": number,"dias_aviso_previo"?: number,"estado"?: string,"fecha_fin": string,"fecha_inicio": string,"id"?: string,"organizacion_id"?: string | null,"plan_membresia_id"?: string | null,"precio_pactado"?: number | null,"tipo_servicio"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "actividad"?: string | null,"alumno_id"?: string,"created_at"?: string,"dia_vencimiento"?: number,"dias_aviso_previo"?: number,"estado"?: string,"fecha_fin"?: string,"fecha_inicio"?: string,"id"?: string,"plan_membresia_id"?: string | null,"precio_pactado"?: number | null,"tipo_servicio"?: string,"updated_at"?: string
+                    "actividad"?: string | null,"alumno_id"?: string,"created_at"?: string,"dia_vencimiento"?: number,"dias_aviso_previo"?: number,"estado"?: string,"fecha_fin"?: string,"fecha_inicio"?: string,"id"?: string,"organizacion_id"?: string | null,"plan_membresia_id"?: string | null,"precio_pactado"?: number | null,"tipo_servicio"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -318,6 +378,12 @@ isOneToOne: false
       columns: ["alumno_id"]
 isOneToOne: false
       referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contrataciones_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "contrataciones_plan_membresia_id_fkey"
@@ -329,14 +395,14 @@ isOneToOne: false
                   ]
                 },"conversaciones": {
                   Row: {
-                    "alumno_id": string,"created_at": string,"estado": string,"id": string,"responsable_id": string | null,"updated_at": string
+                    "alumno_id": string,"created_at": string,"estado": string,"id": string,"organizacion_id": string | null,"responsable_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"created_at"?: string,"estado"?: string,"id"?: string,"responsable_id"?: string | null,"updated_at"?: string
+                    "alumno_id": string,"created_at"?: string,"estado"?: string,"id"?: string,"organizacion_id"?: string | null,"responsable_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string,"created_at"?: string,"estado"?: string,"id"?: string,"responsable_id"?: string | null,"updated_at"?: string
+                    "alumno_id"?: string,"created_at"?: string,"estado"?: string,"id"?: string,"organizacion_id"?: string | null,"responsable_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -344,6 +410,12 @@ isOneToOne: false
       columns: ["alumno_id"]
 isOneToOne: true
       referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversaciones_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "conversaciones_responsable_id_fkey"
@@ -355,17 +427,23 @@ isOneToOne: false
                   ]
                 },"dias_rutina": {
                   Row: {
-                    "created_at": string,"id": string,"nombre": string,"orden": number,"plan_id": string,"updated_at": string
+                    "created_at": string,"id": string,"nombre": string,"orden": number,"organizacion_id": string | null,"plan_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"nombre": string,"orden": number,"plan_id": string,"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"nombre": string,"orden": number,"organizacion_id"?: string | null,"plan_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"nombre"?: string,"orden"?: number,"plan_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"nombre"?: string,"orden"?: number,"organizacion_id"?: string | null,"plan_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "dias_rutina_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "dias_rutina_plan_id_fkey"
       columns: ["plan_id"]
 isOneToOne: false
@@ -375,14 +453,14 @@ isOneToOne: false
                   ]
                 },"ejercicios": {
                   Row: {
-                    "alias_busqueda": (string)[],"alto_rendimiento": boolean,"apoyo_agarre_posicion": string | null,"archivado": boolean,"bloque": string | null,"bloque_num": number | null,"codigo": string | null,"comentario": string | null,"creado_por": string | null,"created_at": string,"cuidar_molestia": (string)[],"enfoque": string | null,"equipamiento_tags": (string)[],"estado_video": string | null,"familia": string | null,"genera_pr": boolean,"grupo_muscular_macro": (string)[],"id": string,"lateralidad": string | null,"material": string | null,"musculos_principales": (string)[],"musculos_secundarios": (string)[],"nivel": string | null,"nombre": string,"patron_movimiento": string | null,"progresiones_codigos": (string)[],"que_cambia": string | null,"regresiones_codigos": (string)[],"tipo_contraccion": string | null,"tipo_registro": string | null,"updated_at": string,"url_video": string | null,"url_video_2": string | null,"usa_barra": boolean
+                    "alias_busqueda": (string)[],"alto_rendimiento": boolean,"apoyo_agarre_posicion": string | null,"archivado": boolean,"bloque": string | null,"bloque_num": number | null,"codigo": string | null,"comentario": string | null,"creado_por": string | null,"created_at": string,"cuidar_molestia": (string)[],"enfoque": string | null,"equipamiento_tags": (string)[],"estado_video": string | null,"familia": string | null,"genera_pr": boolean,"grupo_muscular_macro": (string)[],"id": string,"lateralidad": string | null,"material": string | null,"musculos_principales": (string)[],"musculos_secundarios": (string)[],"nivel": string | null,"nombre": string,"organizacion_id": string | null,"patron_movimiento": string | null,"progresiones_codigos": (string)[],"que_cambia": string | null,"regresiones_codigos": (string)[],"tipo_contraccion": string | null,"tipo_registro": string | null,"updated_at": string,"url_video": string | null,"url_video_2": string | null,"usa_barra": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "alias_busqueda"?: (string)[],"alto_rendimiento"?: boolean,"apoyo_agarre_posicion"?: string | null,"archivado"?: boolean,"bloque"?: string | null,"bloque_num"?: number | null,"codigo"?: string | null,"comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"cuidar_molestia"?: (string)[],"enfoque"?: string | null,"equipamiento_tags"?: (string)[],"estado_video"?: string | null,"familia"?: string | null,"genera_pr"?: boolean,"grupo_muscular_macro"?: (string)[],"id"?: string,"lateralidad"?: string | null,"material"?: string | null,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nivel"?: string | null,"nombre": string,"patron_movimiento"?: string | null,"progresiones_codigos"?: (string)[],"que_cambia"?: string | null,"regresiones_codigos"?: (string)[],"tipo_contraccion"?: string | null,"tipo_registro"?: string | null,"updated_at"?: string,"url_video"?: string | null,"url_video_2"?: string | null,"usa_barra"?: boolean
+                    "alias_busqueda"?: (string)[],"alto_rendimiento"?: boolean,"apoyo_agarre_posicion"?: string | null,"archivado"?: boolean,"bloque"?: string | null,"bloque_num"?: number | null,"codigo"?: string | null,"comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"cuidar_molestia"?: (string)[],"enfoque"?: string | null,"equipamiento_tags"?: (string)[],"estado_video"?: string | null,"familia"?: string | null,"genera_pr"?: boolean,"grupo_muscular_macro"?: (string)[],"id"?: string,"lateralidad"?: string | null,"material"?: string | null,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nivel"?: string | null,"nombre": string,"organizacion_id"?: string | null,"patron_movimiento"?: string | null,"progresiones_codigos"?: (string)[],"que_cambia"?: string | null,"regresiones_codigos"?: (string)[],"tipo_contraccion"?: string | null,"tipo_registro"?: string | null,"updated_at"?: string,"url_video"?: string | null,"url_video_2"?: string | null,"usa_barra"?: boolean
                   }
                   Update: {
-                    "alias_busqueda"?: (string)[],"alto_rendimiento"?: boolean,"apoyo_agarre_posicion"?: string | null,"archivado"?: boolean,"bloque"?: string | null,"bloque_num"?: number | null,"codigo"?: string | null,"comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"cuidar_molestia"?: (string)[],"enfoque"?: string | null,"equipamiento_tags"?: (string)[],"estado_video"?: string | null,"familia"?: string | null,"genera_pr"?: boolean,"grupo_muscular_macro"?: (string)[],"id"?: string,"lateralidad"?: string | null,"material"?: string | null,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nivel"?: string | null,"nombre": string,"patron_movimiento"?: string | null,"progresiones_codigos"?: (string)[],"que_cambia"?: string | null,"regresiones_codigos"?: (string)[],"tipo_contraccion"?: string | null,"tipo_registro"?: string | null,"updated_at"?: string,"url_video"?: string | null,"url_video_2"?: string | null,"usa_barra"?: boolean
+                    "alias_busqueda"?: (string)[],"alto_rendimiento"?: boolean,"apoyo_agarre_posicion"?: string | null,"archivado"?: boolean,"bloque"?: string | null,"bloque_num"?: number | null,"codigo"?: string | null,"comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"cuidar_molestia"?: (string)[],"enfoque"?: string | null,"equipamiento_tags"?: (string)[],"estado_video"?: string | null,"familia"?: string | null,"genera_pr"?: boolean,"grupo_muscular_macro"?: (string)[],"id"?: string,"lateralidad"?: string | null,"material"?: string | null,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nivel"?: string | null,"nombre": string,"organizacion_id"?: string | null,"patron_movimiento"?: string | null,"progresiones_codigos"?: (string)[],"que_cambia"?: string | null,"regresiones_codigos"?: (string)[],"tipo_contraccion"?: string | null,"tipo_registro"?: string | null,"updated_at"?: string,"url_video"?: string | null,"url_video_2"?: string | null,"usa_barra"?: boolean
                   }
                   Relationships: [
                     {
@@ -390,6 +468,12 @@ isOneToOne: false
       columns: ["creado_por"]
 isOneToOne: false
       referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ejercicios_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     }
                   ]
@@ -407,14 +491,14 @@ isOneToOne: false
                   Relationships: []
                 },"ejercicios_en_rutina": {
                   Row: {
-                    "created_at": string,"descanso_max_segundos": number | null,"descanso_segundos": number,"dia_id": string,"ejercicio_id": string,"es_superserie": boolean,"es_unilateral": boolean,"force_rpe_required": boolean,"grupo_superserie": number | null,"id": string,"notas": string | null,"orden": number,"repeticiones": string,"rpe_objetivo": string | null,"series": number,"tempo": string | null,"tempo_activo": boolean,"tiempo_objetivo_segundos": number | null,"tipo_medicion": string,"tipo_serie": string,"updated_at": string
+                    "created_at": string,"descanso_max_segundos": number | null,"descanso_segundos": number,"dia_id": string,"ejercicio_id": string,"es_superserie": boolean,"es_unilateral": boolean,"force_rpe_required": boolean,"grupo_superserie": number | null,"id": string,"notas": string | null,"orden": number,"organizacion_id": string | null,"repeticiones": string,"rpe_objetivo": string | null,"series": number,"tempo": string | null,"tempo_activo": boolean,"tiempo_objetivo_segundos": number | null,"tipo_medicion": string,"tipo_serie": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id": string,"ejercicio_id": string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden": number,"repeticiones": string,"rpe_objetivo"?: string | null,"series": number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
+                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id": string,"ejercicio_id": string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden": number,"organizacion_id"?: string | null,"repeticiones": string,"rpe_objetivo"?: string | null,"series": number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id"?: string,"ejercicio_id"?: string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden"?: number,"repeticiones"?: string,"rpe_objetivo"?: string | null,"series"?: number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
+                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id"?: string,"ejercicio_id"?: string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden"?: number,"organizacion_id"?: string | null,"repeticiones"?: string,"rpe_objetivo"?: string | null,"series"?: number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -428,6 +512,12 @@ isOneToOne: false
       columns: ["ejercicio_id"]
 isOneToOne: false
       referencedRelation: "ejercicios"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ejercicios_en_rutina_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     }
                   ]
@@ -503,17 +593,23 @@ isOneToOne: false
                   ]
                 },"feedback_clase": {
                   Row: {
-                    "created_at": string,"id": string,"reserva_id": string,"sensacion": number,"updated_at": string
+                    "created_at": string,"id": string,"organizacion_id": string | null,"reserva_id": string,"sensacion": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"reserva_id": string,"sensacion": number,"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"reserva_id": string,"sensacion": number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"reserva_id"?: string,"sensacion"?: number,"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"reserva_id"?: string,"sensacion"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "feedback_clase_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "feedback_clase_reserva_id_fkey"
       columns: ["reserva_id"]
 isOneToOne: true
@@ -537,14 +633,14 @@ isOneToOne: true
                   ]
                 },"logros_racha": {
                   Row: {
-                    "alumno_id": string,"created_at": string,"fecha_logro": string,"id": string,"numero_ciclo": number,"tipo": string,"updated_at": string
+                    "alumno_id": string,"created_at": string,"fecha_logro": string,"id": string,"numero_ciclo": number,"organizacion_id": string | null,"tipo": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id"?: string,"created_at"?: string,"fecha_logro"?: string,"id"?: string,"numero_ciclo": number,"tipo"?: string,"updated_at"?: string
+                    "alumno_id"?: string,"created_at"?: string,"fecha_logro"?: string,"id"?: string,"numero_ciclo": number,"organizacion_id"?: string | null,"tipo"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string,"created_at"?: string,"fecha_logro"?: string,"id"?: string,"numero_ciclo"?: number,"tipo"?: string,"updated_at"?: string
+                    "alumno_id"?: string,"created_at"?: string,"fecha_logro"?: string,"id"?: string,"numero_ciclo"?: number,"organizacion_id"?: string | null,"tipo"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -553,18 +649,24 @@ isOneToOne: true
 isOneToOne: false
       referencedRelation: "perfiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "logros_racha_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"mensajes": {
                   Row: {
-                    "contenido": string,"conversacion_id": string,"created_at": string,"id": string,"leido": boolean,"remitente_id": string,"requiere_lectura_inicio": boolean,"updated_at": string
+                    "contenido": string,"conversacion_id": string,"created_at": string,"id": string,"leido": boolean,"organizacion_id": string | null,"remitente_id": string,"requiere_lectura_inicio": boolean,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "contenido": string,"conversacion_id": string,"created_at"?: string,"id"?: string,"leido"?: boolean,"remitente_id": string,"requiere_lectura_inicio"?: boolean,"updated_at"?: string
+                    "contenido": string,"conversacion_id": string,"created_at"?: string,"id"?: string,"leido"?: boolean,"organizacion_id"?: string | null,"remitente_id": string,"requiere_lectura_inicio"?: boolean,"updated_at"?: string
                   }
                   Update: {
-                    "contenido"?: string,"conversacion_id"?: string,"created_at"?: string,"id"?: string,"leido"?: boolean,"remitente_id"?: string,"requiere_lectura_inicio"?: boolean,"updated_at"?: string
+                    "contenido"?: string,"conversacion_id"?: string,"created_at"?: string,"id"?: string,"leido"?: boolean,"organizacion_id"?: string | null,"remitente_id"?: string,"requiere_lectura_inicio"?: boolean,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -572,6 +674,12 @@ isOneToOne: false
       columns: ["conversacion_id"]
 isOneToOne: false
       referencedRelation: "conversaciones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mensajes_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "mensajes_remitente_id_fkey"
@@ -583,14 +691,14 @@ isOneToOne: false
                   ]
                 },"mensajes_predeterminados": {
                   Row: {
-                    "created_at": string,"entrenador_id": string,"id": string,"orden": number,"texto": string,"updated_at": string
+                    "created_at": string,"entrenador_id": string,"id": string,"orden": number,"organizacion_id": string | null,"texto": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"texto": string,"updated_at"?: string
+                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"organizacion_id"?: string | null,"texto": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"texto"?: string,"updated_at"?: string
+                    "created_at"?: string,"entrenador_id"?: string,"id"?: string,"orden"?: number,"organizacion_id"?: string | null,"texto"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -599,18 +707,82 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "perfiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mensajes_predeterminados_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
-                },"pagos": {
+                },"organizacion_features": {
                   Row: {
-                    "alumno_id": string,"cobro_id": string | null,"confirmado_at": string | null,"confirmado_por": string | null,"contratacion_id": string,"created_at": string,"estado": string,"id": string,"idempotency_key": string,"medio_pago": string,"monto": number,"monto_cobrado": number | null,"monto_lista": number | null,"nota": string | null,"updated_at": string
+                    "feature": string,"habilitado": boolean,"id": string,"organizacion_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"cobro_id"?: string | null,"confirmado_at"?: string | null,"confirmado_por"?: string | null,"contratacion_id": string,"created_at"?: string,"estado"?: string,"id"?: string,"idempotency_key": string,"medio_pago": string,"monto": number,"monto_cobrado"?: never,"monto_lista"?: number | null,"nota"?: string | null,"updated_at"?: string
+                    "feature": string,"habilitado"?: boolean,"id"?: string,"organizacion_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string,"cobro_id"?: string | null,"confirmado_at"?: string | null,"confirmado_por"?: string | null,"contratacion_id"?: string,"created_at"?: string,"estado"?: string,"id"?: string,"idempotency_key"?: string,"medio_pago"?: string,"monto"?: number,"monto_cobrado"?: never,"monto_lista"?: number | null,"nota"?: string | null,"updated_at"?: string
+                    "feature"?: string,"habilitado"?: boolean,"id"?: string,"organizacion_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "organizacion_features_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"organizacion_miembros": {
+                  Row: {
+                    "created_at": string,"estado": string,"fecha_baja": string | null,"id": string,"organizacion_id": string,"perfil_id": string,"rol": Database["public"]['Enums']["rol_organizacion"],"updated_at": string,"ve_finanzas": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"estado"?: string,"fecha_baja"?: string | null,"id"?: string,"organizacion_id": string,"perfil_id": string,"rol": Database["public"]['Enums']["rol_organizacion"],"updated_at"?: string,"ve_finanzas"?: boolean
+                  }
+                  Update: {
+                    "created_at"?: string,"estado"?: string,"fecha_baja"?: string | null,"id"?: string,"organizacion_id"?: string,"perfil_id"?: string,"rol"?: Database["public"]['Enums']["rol_organizacion"],"updated_at"?: string,"ve_finanzas"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "organizacion_miembros_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "organizacion_miembros_perfil_id_fkey"
+      columns: ["perfil_id"]
+isOneToOne: true
+      referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"organizaciones": {
+                  Row: {
+                    "created_at": string,"deleted_at": string | null,"estado": string,"id": string,"nombre": string,"slug": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"deleted_at"?: string | null,"estado"?: string,"id"?: string,"nombre": string,"slug": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"deleted_at"?: string | null,"estado"?: string,"id"?: string,"nombre"?: string,"slug"?: string,"updated_at"?: string
+                  }
+                  Relationships: []
+                },"pagos": {
+                  Row: {
+                    "alumno_id": string,"cobro_id": string | null,"confirmado_at": string | null,"confirmado_por": string | null,"contratacion_id": string,"created_at": string,"estado": string,"id": string,"idempotency_key": string,"medio_pago": string,"monto": number,"monto_cobrado": number | null,"monto_lista": number | null,"nota": string | null,"organizacion_id": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alumno_id": string,"cobro_id"?: string | null,"confirmado_at"?: string | null,"confirmado_por"?: string | null,"contratacion_id": string,"created_at"?: string,"estado"?: string,"id"?: string,"idempotency_key": string,"medio_pago": string,"monto": number,"monto_cobrado"?: never,"monto_lista"?: number | null,"nota"?: string | null,"organizacion_id"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "alumno_id"?: string,"cobro_id"?: string | null,"confirmado_at"?: string | null,"confirmado_por"?: string | null,"contratacion_id"?: string,"created_at"?: string,"estado"?: string,"id"?: string,"idempotency_key"?: string,"medio_pago"?: string,"monto"?: number,"monto_cobrado"?: never,"monto_lista"?: number | null,"nota"?: string | null,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -643,6 +815,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "contrataciones"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pagos_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"perfiles": {
@@ -674,14 +852,14 @@ isOneToOne: false
                   ]
                 },"planes_compartidos": {
                   Row: {
-                    "compartido_por": string,"created_at": string,"id": string,"plan_id": string,"profesor_id": string
+                    "compartido_por": string,"created_at": string,"id": string,"organizacion_id": string | null,"plan_id": string,"profesor_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "compartido_por": string,"created_at"?: string,"id"?: string,"plan_id": string,"profesor_id": string
+                    "compartido_por": string,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"plan_id": string,"profesor_id": string
                   }
                   Update: {
-                    "compartido_por"?: string,"created_at"?: string,"id"?: string,"plan_id"?: string,"profesor_id"?: string
+                    "compartido_por"?: string,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"plan_id"?: string,"profesor_id"?: string
                   }
                   Relationships: [
                     {
@@ -689,6 +867,12 @@ isOneToOne: false
       columns: ["compartido_por"]
 isOneToOne: false
       referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "planes_compartidos_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "planes_compartidos_plan_id_fkey"
@@ -706,14 +890,14 @@ isOneToOne: false
                   ]
                 },"planes_entrenamiento": {
                   Row: {
-                    "alumno_id": string | null,"comentarios": string | null,"created_at": string,"estado": Database["public"]['Enums']["estado_plan"],"etiqueta": string | null,"fecha_fin": string | null,"fecha_inicio": string,"id": string,"nombre": string,"plan_origen_id": string | null,"profesor_id": string | null,"tags": (string)[],"tipo": string,"updated_at": string
+                    "alumno_id": string | null,"comentarios": string | null,"created_at": string,"estado": Database["public"]['Enums']["estado_plan"],"etiqueta": string | null,"fecha_fin": string | null,"fecha_inicio": string,"id": string,"nombre": string,"organizacion_id": string | null,"plan_origen_id": string | null,"profesor_id": string | null,"tags": (string)[],"tipo": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id"?: string | null,"comentarios"?: string | null,"created_at"?: string,"estado"?: Database["public"]['Enums']["estado_plan"],"etiqueta"?: string | null,"fecha_fin"?: string | null,"fecha_inicio"?: string,"id"?: string,"nombre": string,"plan_origen_id"?: string | null,"profesor_id"?: string | null,"tags"?: (string)[],"tipo"?: string,"updated_at"?: string
+                    "alumno_id"?: string | null,"comentarios"?: string | null,"created_at"?: string,"estado"?: Database["public"]['Enums']["estado_plan"],"etiqueta"?: string | null,"fecha_fin"?: string | null,"fecha_inicio"?: string,"id"?: string,"nombre": string,"organizacion_id"?: string | null,"plan_origen_id"?: string | null,"profesor_id"?: string | null,"tags"?: (string)[],"tipo"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string | null,"comentarios"?: string | null,"created_at"?: string,"estado"?: Database["public"]['Enums']["estado_plan"],"etiqueta"?: string | null,"fecha_fin"?: string | null,"fecha_inicio"?: string,"id"?: string,"nombre"?: string,"plan_origen_id"?: string | null,"profesor_id"?: string | null,"tags"?: (string)[],"tipo"?: string,"updated_at"?: string
+                    "alumno_id"?: string | null,"comentarios"?: string | null,"created_at"?: string,"estado"?: Database["public"]['Enums']["estado_plan"],"etiqueta"?: string | null,"fecha_fin"?: string | null,"fecha_inicio"?: string,"id"?: string,"nombre"?: string,"organizacion_id"?: string | null,"plan_origen_id"?: string | null,"profesor_id"?: string | null,"tags"?: (string)[],"tipo"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -721,6 +905,12 @@ isOneToOne: false
       columns: ["alumno_id"]
 isOneToOne: false
       referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "planes_entrenamiento_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "planes_entrenamiento_plan_origen_id_fkey"
@@ -738,28 +928,34 @@ isOneToOne: false
                   ]
                 },"planes_membresia": {
                   Row: {
-                    "activo": boolean,"cantidad_actividades": number,"created_at": string,"duracion_meses": number,"id": string,"limite_semanal": number | null,"nombre": string,"notas": string | null,"precio": number,"updated_at": string
+                    "activo": boolean,"cantidad_actividades": number,"created_at": string,"duracion_meses": number,"id": string,"limite_semanal": number | null,"nombre": string,"notas": string | null,"organizacion_id": string | null,"precio": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "activo"?: boolean,"cantidad_actividades": number,"created_at"?: string,"duracion_meses": number,"id"?: string,"limite_semanal"?: number | null,"nombre": string,"notas"?: string | null,"precio": number,"updated_at"?: string
+                    "activo"?: boolean,"cantidad_actividades": number,"created_at"?: string,"duracion_meses": number,"id"?: string,"limite_semanal"?: number | null,"nombre": string,"notas"?: string | null,"organizacion_id"?: string | null,"precio": number,"updated_at"?: string
                   }
                   Update: {
-                    "activo"?: boolean,"cantidad_actividades"?: number,"created_at"?: string,"duracion_meses"?: number,"id"?: string,"limite_semanal"?: number | null,"nombre"?: string,"notas"?: string | null,"precio"?: number,"updated_at"?: string
+                    "activo"?: boolean,"cantidad_actividades"?: number,"created_at"?: string,"duracion_meses"?: number,"id"?: string,"limite_semanal"?: number | null,"nombre"?: string,"notas"?: string | null,"organizacion_id"?: string | null,"precio"?: number,"updated_at"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "planes_membresia_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"planes_membresia_precios": {
                   Row: {
-                    "creado_por": string | null,"created_at": string,"id": string,"plan_membresia_id": string,"precio": number,"vigente_desde": string
+                    "creado_por": string | null,"created_at": string,"id": string,"organizacion_id": string | null,"plan_membresia_id": string,"precio": number,"vigente_desde": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "creado_por"?: string | null,"created_at"?: string,"id"?: string,"plan_membresia_id": string,"precio": number,"vigente_desde": string
+                    "creado_por"?: string | null,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"plan_membresia_id": string,"precio": number,"vigente_desde": string
                   }
                   Update: {
-                    "creado_por"?: string | null,"created_at"?: string,"id"?: string,"plan_membresia_id"?: string,"precio"?: number,"vigente_desde"?: string
+                    "creado_por"?: string | null,"created_at"?: string,"id"?: string,"organizacion_id"?: string | null,"plan_membresia_id"?: string,"precio"?: number,"vigente_desde"?: string
                   }
                   Relationships: [
                     {
@@ -769,6 +965,12 @@ isOneToOne: false
       referencedRelation: "perfiles"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "planes_membresia_precios_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "planes_membresia_precios_plan_membresia_id_fkey"
       columns: ["plan_membresia_id"]
 isOneToOne: false
@@ -776,6 +978,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"platform_admins": {
+                  Row: {
+                    "created_at": string,"id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"user_id"?: string
+                  }
+                  Relationships: []
                 },"push_cola": {
                   Row: {
                     "created_at": string,"destinatario_id": string,"enviado_at": string | null,"id": string,"mensaje_id": string | null,"sesion_id": string | null,"tipo": string
@@ -830,14 +1044,14 @@ isOneToOne: false
                   ]
                 },"registro_series": {
                   Row: {
-                    "alumno_id": string,"completada": boolean,"created_at": string,"ejercicio_id": string,"id": string,"notas": string | null,"numero_serie": number,"pain_notes": string | null,"pain_reported": boolean,"peso_kg": number,"reps_hechas": number,"rpe_real": number | null,"sesion_id": string,"set_type": string,"updated_at": string,"video_url": string | null
+                    "alumno_id": string,"completada": boolean,"created_at": string,"ejercicio_id": string,"id": string,"notas": string | null,"numero_serie": number,"organizacion_id": string | null,"pain_notes": string | null,"pain_reported": boolean,"peso_kg": number,"reps_hechas": number,"rpe_real": number | null,"sesion_id": string,"set_type": string,"updated_at": string,"video_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id"?: string,"completada"?: boolean,"created_at"?: string,"ejercicio_id": string,"id"?: string,"notas"?: string | null,"numero_serie": number,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id": string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
+                    "alumno_id"?: string,"completada"?: boolean,"created_at"?: string,"ejercicio_id": string,"id"?: string,"notas"?: string | null,"numero_serie": number,"organizacion_id"?: string | null,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id": string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
                   }
                   Update: {
-                    "alumno_id"?: string,"completada"?: boolean,"created_at"?: string,"ejercicio_id"?: string,"id"?: string,"notas"?: string | null,"numero_serie"?: number,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id"?: string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
+                    "alumno_id"?: string,"completada"?: boolean,"created_at"?: string,"ejercicio_id"?: string,"id"?: string,"notas"?: string | null,"numero_serie"?: number,"organizacion_id"?: string | null,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id"?: string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
                   }
                   Relationships: [
                     {
@@ -853,6 +1067,12 @@ isOneToOne: false
       referencedRelation: "ejercicios"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "registro_series_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "registro_series_sesion_id_fkey"
       columns: ["sesion_id"]
 isOneToOne: false
@@ -862,14 +1082,14 @@ isOneToOne: false
                   ]
                 },"registro_sesiones": {
                   Row: {
-                    "alumno_id": string,"cierre_automatico": boolean,"clase_id": string | null,"created_at": string,"dia_id": string | null,"dia_sugerido_id": string | null,"duracion_minutos": number | null,"effective_volume_kg": number,"estado": string,"fecha": string,"finalizada_at": string | null,"id": string,"motivo_cambio_dia": string | null,"updated_at": string,"volumen_total_kg": number
+                    "alumno_id": string,"cierre_automatico": boolean,"clase_id": string | null,"created_at": string,"dia_id": string | null,"dia_sugerido_id": string | null,"duracion_minutos": number | null,"effective_volume_kg": number,"estado": string,"fecha": string,"finalizada_at": string | null,"id": string,"motivo_cambio_dia": string | null,"organizacion_id": string | null,"updated_at": string,"volumen_total_kg": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"cierre_automatico"?: boolean,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
+                    "alumno_id": string,"cierre_automatico"?: boolean,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"organizacion_id"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
                   }
                   Update: {
-                    "alumno_id"?: string,"cierre_automatico"?: boolean,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
+                    "alumno_id"?: string,"cierre_automatico"?: boolean,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"organizacion_id"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
                   }
                   Relationships: [
                     {
@@ -890,18 +1110,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "dias_rutina"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "registro_sesiones_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"reservas": {
                   Row: {
-                    "alumno_id": string,"clase_id": string,"created_at": string,"estado": string,"id": string,"updated_at": string
+                    "alumno_id": string,"clase_id": string,"created_at": string,"estado": string,"id": string,"organizacion_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"clase_id": string,"created_at"?: string,"estado"?: string,"id"?: string,"updated_at"?: string
+                    "alumno_id": string,"clase_id": string,"created_at"?: string,"estado"?: string,"id"?: string,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string,"clase_id"?: string,"created_at"?: string,"estado"?: string,"id"?: string,"updated_at"?: string
+                    "alumno_id"?: string,"clase_id"?: string,"created_at"?: string,"estado"?: string,"id"?: string,"organizacion_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -916,18 +1142,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "clases"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reservas_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
     }
                   ]
                 },"sparring_box": {
                   Row: {
-                    "alumno_id": string,"created_at": string,"fecha": string,"id": string,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at": string
+                    "alumno_id": string,"created_at": string,"fecha": string,"id": string,"organizacion_id": string | null,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"created_at"?: string,"fecha": string,"id"?: string,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at"?: string
+                    "alumno_id": string,"created_at"?: string,"fecha": string,"id"?: string,"organizacion_id"?: string | null,"reserva_id": string,"rounds": number,"sensacion": number,"updated_at"?: string
                   }
                   Update: {
-                    "alumno_id"?: string,"created_at"?: string,"fecha"?: string,"id"?: string,"reserva_id"?: string,"rounds"?: number,"sensacion"?: number,"updated_at"?: string
+                    "alumno_id"?: string,"created_at"?: string,"fecha"?: string,"id"?: string,"organizacion_id"?: string | null,"reserva_id"?: string,"rounds"?: number,"sensacion"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -935,6 +1167,12 @@ isOneToOne: false
       columns: ["alumno_id"]
 isOneToOne: false
       referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sparring_box_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "sparring_box_reserva_id_fkey"
@@ -946,14 +1184,14 @@ isOneToOne: true
                   ]
                 },"sustituciones_ejercicios": {
                   Row: {
-                    "created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_original_id": string,"ejercicio_sustituto_id": string,"id": string,"motivo": string | null,"plan_id": string,"reporte_dolor_id": string | null,"responsable_id": string | null
+                    "created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_original_id": string,"ejercicio_sustituto_id": string,"id": string,"motivo": string | null,"organizacion_id": string | null,"plan_id": string,"reporte_dolor_id": string | null,"responsable_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_original_id": string,"ejercicio_sustituto_id": string,"id"?: string,"motivo"?: string | null,"plan_id": string,"reporte_dolor_id"?: string | null,"responsable_id"?: string | null
+                    "created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_original_id": string,"ejercicio_sustituto_id": string,"id"?: string,"motivo"?: string | null,"organizacion_id"?: string | null,"plan_id": string,"reporte_dolor_id"?: string | null,"responsable_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_original_id"?: string,"ejercicio_sustituto_id"?: string,"id"?: string,"motivo"?: string | null,"plan_id"?: string,"reporte_dolor_id"?: string | null,"responsable_id"?: string | null
+                    "created_at"?: string,"ejercicio_en_rutina_id"?: string | null,"ejercicio_original_id"?: string,"ejercicio_sustituto_id"?: string,"id"?: string,"motivo"?: string | null,"organizacion_id"?: string | null,"plan_id"?: string,"reporte_dolor_id"?: string | null,"responsable_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -973,6 +1211,12 @@ isOneToOne: false
       columns: ["ejercicio_sustituto_id"]
 isOneToOne: false
       referencedRelation: "ejercicios"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sustituciones_ejercicios_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "sustituciones_ejercicios_plan_id_fkey"
@@ -1298,6 +1542,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"crear_organizacion":
+{ Args: { "p_nombre": string,"p_slug": string }; Returns: string
+                           },
 "cupo_clases_alumno":
 { Args: { "p_alumno_id": string }; Returns: {
               "actividad": string,"ciclo_fin": string,"ciclo_inicio": string,"clases_restantes": number,"clases_usadas": number,"cupo_mensual": number,"pase_libre": boolean
@@ -1317,11 +1564,32 @@ isOneToOne: false
 "es_alumno":
 { Args: { "p_rol": Database["public"]["Enums"]["rol_usuario"],"p_tambien_entrena": boolean }; Returns: boolean
                            },
+"es_coach_de":
+{ Args: { "p_alumno_id": string }; Returns: boolean
+                           },
 "es_entrenador_de":
 { Args: { "p_alumno_id": string }; Returns: boolean
                            },
 "es_entrenador_financiero_de":
 { Args: { "p_alumno_id": string }; Returns: boolean
+                           },
+"es_head_coach":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"es_superadmin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"mi_organizacion":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"mi_rol_org":
+{ Args: Record<PropertyKey, never>; Returns: Database["public"]["Enums"]["rol_organizacion"]
+                           },
+"org_actual":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"org_tiene_feature":
+{ Args: { "p_feature": string }; Returns: boolean
                            },
 "tiene_acceso_financiero":
 { Args: Record<PropertyKey, never>; Returns: boolean
@@ -1696,7 +1964,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "estado_membresia": "ACTIVA"|"INACTIVA"|"PENDIENTE"|"BAJA"|"VENCIDA","estado_plan": "ACTIVO"|"INACTIVO"|"BORRADOR","rol_usuario": "ENTRENADOR"|"ALUMNO"|"ADMIN"
+            "estado_membresia": "ACTIVA"|"INACTIVA"|"PENDIENTE"|"BAJA"|"VENCIDA","estado_plan": "ACTIVO"|"INACTIVO"|"BORRADOR","rol_organizacion": "HEAD_COACH"|"COACH"|"ALUMNO","rol_usuario": "ENTRENADOR"|"ALUMNO"|"ADMIN"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1812,7 +2080,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "estado_membresia": ["ACTIVA", "INACTIVA", "PENDIENTE", "BAJA", "VENCIDA"],"estado_plan": ["ACTIVO", "INACTIVO", "BORRADOR"],"rol_usuario": ["ENTRENADOR", "ALUMNO", "ADMIN"]
+            "estado_membresia": ["ACTIVA", "INACTIVA", "PENDIENTE", "BAJA", "VENCIDA"],"estado_plan": ["ACTIVO", "INACTIVO", "BORRADOR"],"rol_organizacion": ["HEAD_COACH", "COACH", "ALUMNO"],"rol_usuario": ["ENTRENADOR", "ALUMNO", "ADMIN"]
           }
         }
 } as const
