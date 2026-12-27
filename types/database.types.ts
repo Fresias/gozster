@@ -1182,6 +1182,26 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"superadmin_org_activa": {
+                  Row: {
+                    "organizacion_id": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "organizacion_id": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "organizacion_id"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "superadmin_org_activa_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+      isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sustituciones_ejercicios": {
                   Row: {
                     "created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_original_id": string,"ejercicio_sustituto_id": string,"id": string,"motivo": string | null,"organizacion_id": string,"plan_id": string,"reporte_dolor_id": string | null,"responsable_id": string | null
@@ -1599,6 +1619,9 @@ isOneToOne: false
                            },
 "es_profesor_de_clase":
 { Args: { "p_clase_id": string }; Returns: boolean
+                           },
+"fijar_organizacion_activa":
+{ Args: { p_organizacion_id: string }; Returns: string
                            },
 "evaluar_vencimientos_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: {

@@ -39,6 +39,9 @@ const VIEJO = "2026-01-01T00:00:00Z";
 
 /** Plan de rollback del encabezado de la migración: deja la base como la dejó GOZS-1763. */
 const ROLLBACK = `
+-- GOZS-1765: el espejo de rol y la membresía al alta son posteriores al backfill.
+DROP TRIGGER IF EXISTS trg_perfiles_espejo_membresia ON public.perfiles;
+DROP TRIGGER IF EXISTS trg_organizacion_miembros_espejo_rol ON public.organizacion_miembros;
 DO $$
 DECLARE t text;
 BEGIN
@@ -216,7 +219,8 @@ describe("GOZS-1764 · backfill multi-org (PGlite)", () => {
     expect(ve).toEqual({ a: true, b: false });
   });
 
-  it("Gabriel (el único ADMIN) queda como superadmin y es_admin() no cambia", async () => {
+  // Desde GOZS-1765 es_admin() es "HEAD_COACH de mi org" (el superadmin, HEAD_COACH de la org activa).
+  it("Gabriel (el único ADMIN) queda como superadmin; con GOZS-1765 Gonzalo (HEAD_COACH) es admin", async () => {
     expect(await filas(db, `SELECT user_id FROM public.platform_admins`)).toEqual([{ user_id: GABRIEL }]);
     const admin = async (sub: string) =>
       db.transaction(async (tx) => {
@@ -224,7 +228,8 @@ describe("GOZS-1764 · backfill multi-org (PGlite)", () => {
         return (await tx.query<{ v: boolean }>(`SELECT private.es_admin() AS v`)).rows[0]!.v;
       });
     expect(await admin(GABRIEL)).toBe(true);
-    expect(await admin(GONZALO)).toBe(false);
+    expect(await admin(GONZALO)).toBe(true);
+    expect(await admin(COACH_FIN)).toBe(false);
   });
 
   it("GOZS tiene el catálogo habilitado; PIRULO se omite con el candado cerrado", async () => {

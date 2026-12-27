@@ -68,13 +68,18 @@ export interface AltaAlumnoDeps {
   usuarioDesdeToken(token: string): Promise<string | null>;
   /** rol en public.perfiles (nunca de user_metadata); lanza si falla la consulta. */
   rolDePerfil(id: string): Promise<string | null>;
+  /**
+   * GOZS-1765: org activa de quien da el alta (organizacion_miembros). El alta entra a esa org:
+   * la base la lee de app_metadata.organizacion_id al crear la membresía. Lanza si falla la consulta.
+   */
+  organizacionDe?(id: string): Promise<string | null>;
   crearUsuario(attrs: {
     email: string;
     password: string;
     email_confirm: true;
     user_metadata: Record<string, unknown>;
     /** Solo service_role la escribe: es la marca que lee el middleware. */
-    app_metadata: { must_change_password: true; rol: "ALUMNO" | "ENTRENADOR" };
+    app_metadata: { must_change_password: true; rol: "ALUMNO" | "ENTRENADOR"; organizacion_id?: string };
   }): Promise<{ id: string } | { error: "email_existe" | "otro" }>;
   upsertPerfil(perfil: PerfilAlumno): Promise<boolean>;
   eliminarUsuario(id: string): Promise<void>;
@@ -117,6 +122,17 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
     }
     if (!rol || !["ENTRENADOR", "ADMIN"].includes(rol)) {
       return json(403, { error: "Solo entrenadores o administradores pueden dar de alta alumnos" });
+    }
+
+    // GOZS-1765: el alta queda en la org de quien la hace, nunca en la org por defecto.
+    let organizacionId: string | null = null;
+    if (deps.organizacionDe) {
+      try {
+        organizacionId = await deps.organizacionDe(entrenadorId);
+      } catch {
+        return json(500, { error: "No se pudo verificar la organización del entrenador" });
+      }
+      if (!organizacionId) return json(403, { error: "El entrenador no pertenece a una organización activa" });
     }
 
     // 3. Validar entrada
@@ -187,7 +203,11 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
         ...(sexo ? { sexo } : {}),
         ...(pesoCorporalKg !== null ? { peso_corporal_kg: pesoCorporalKg } : {}),
       },
-      app_metadata: { must_change_password: true, rol: rolPerfil },
+      app_metadata: {
+        must_change_password: true,
+        rol: rolPerfil,
+        ...(organizacionId ? { organizacion_id: organizacionId } : {}),
+      },
       });
     } catch {
       return json(502, { error: "No se pudo crear el usuario del alumno" });
