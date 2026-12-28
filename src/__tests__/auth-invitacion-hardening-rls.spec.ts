@@ -15,6 +15,8 @@ const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";
 const ALUMNO_A = "00000000-0000-0000-0000-00000000000a";
 const ALUMNO_B = "00000000-0000-0000-0000-00000000000b";
 const NUEVO = "00000000-0000-0000-0000-00000000000e";
+// GOZS-1766 (ADR-008 §2.6): membresía y baja las gestiona el head coach (ADMIN → HEAD_COACH).
+const HEAD = "00000000-0000-0000-0000-0000000000d1";
 const ITEM_RUTINA_A = "00000000-0000-0000-0000-0000000b0001";
 const EJERCICIO_2 = "00000000-0000-0000-0000-0000000e0002";
 
@@ -45,10 +47,11 @@ const DRIFT_EN_VIVO = `
 
 const SEED = `
   INSERT INTO auth.users (id, email) VALUES
-    ('${COACH}','coach@t'),('${OTRO_COACH}','c2@t'),('${ALUMNO_A}','a@t'),('${ALUMNO_B}','b@t'),('${NUEVO}','n@t');
+    ('${COACH}','coach@t'),('${OTRO_COACH}','c2@t'),('${HEAD}','head@t'),('${ALUMNO_A}','a@t'),('${ALUMNO_B}','b@t'),('${NUEVO}','n@t');
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id) VALUES
     ('${COACH}','coach@t','Coach','ENTRENADOR',NULL),
     ('${OTRO_COACH}','c2@t','Otro coach','ENTRENADOR',NULL),
+    ('${HEAD}','head@t','Head coach','ADMIN',NULL),
     ('${ALUMNO_A}','a@t','Alumno A','ALUMNO','${COACH}'),
     ('${ALUMNO_B}','b@t','Alumno B','ALUMNO','${OTRO_COACH}');
   INSERT INTO public.ejercicios (id, nombre, creado_por) VALUES
@@ -128,7 +131,7 @@ describe("Issue #49: hardening de RLS y alta de alumnos por invitación", () => 
 
   describe("1. Limpieza de políticas inseguras (drift en vivo)", () => {
     it("reproduce el hallazgo de auditoría: anon leía perfiles antes del fix", () => {
-      expect(anonPerfilesAntes).toBe(4);
+      expect(anonPerfilesAntes).toBe(5); // los 5 perfiles sembrados (GOZS-1766 sumó al head coach)
     });
 
     it("elimina sólo el drift anónimo y las políticas USING (true) de habitos/nutricion", async () => {
@@ -229,12 +232,21 @@ describe("Issue #49: hardening de RLS y alta de alumnos por invitación", () => 
       expect(ids).not.toContain(ALUMNO_B);
     });
 
-    it("gestiona membresía y baja de su alumno", async () => {
-      // GOZS-1412: membresía y baja son datos financieros; el ADMIN le habilitó el permiso.
+    it("GOZS-1766: NO gestiona membresía ni baja de su alumno, aunque tenga permiso financiero", async () => {
       await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id = '${COACH}'`);
       await expect(
         como("authenticated", COACH, `UPDATE public.perfiles SET estado_membresia = 'INACTIVA', fecha_baja = now() WHERE id = '${ALUMNO_A}'`)
-      ).resolves.toBeDefined();
+      ).rejects.toMatchObject({ code: "42501" });
+      const r = await db.query<{ estado_membresia: string; fecha_baja: string | null }>(
+        `SELECT estado_membresia, fecha_baja FROM public.perfiles WHERE id = '${ALUMNO_A}'`
+      );
+      expect(r.rows[0]).toEqual({ estado_membresia: "ACTIVA", fecha_baja: null });
+    });
+
+    it("GOZS-1766: el head coach gestiona membresía y baja del alumno", async () => {
+      await expect(
+        como("authenticated", HEAD, `UPDATE public.perfiles SET estado_membresia = 'INACTIVA', fecha_baja = now() WHERE id = '${ALUMNO_A}' RETURNING id`)
+      ).resolves.toMatchObject({ rows: [{ id: ALUMNO_A }] });
     });
 
     it("NO puede cambiar roles (ni el de su alumno ni el propio)", async () => {

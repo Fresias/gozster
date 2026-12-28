@@ -18,15 +18,18 @@ const NEW_MIGRATION = "20261018100000_alta_alumno_directa_primer_login.sql";
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";
 const ALUMNO = "00000000-0000-0000-0000-00000000000a";
+// GOZS-1766 (ADR-008 §2.5 fila 11): la cuenta del alumno la gestiona el head coach; el coach no.
+const HEAD = "00000000-0000-0000-0000-0000000000d1";
 
 type Rol = "anon" | "authenticated" | "service_role";
 
 const SEED = `
   INSERT INTO auth.users (id, email, encrypted_password) VALUES
-    ('${COACH}','coach@t','x'),('${OTRO_COACH}','c2@t','x'),('${ALUMNO}','a@t','hash-temporal');
+    ('${COACH}','coach@t','x'),('${OTRO_COACH}','c2@t','x'),('${HEAD}','head@t','x'),('${ALUMNO}','a@t','hash-temporal');
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id) VALUES
     ('${COACH}','coach@t','Coach','ENTRENADOR',NULL),
     ('${OTRO_COACH}','c2@t','Otro coach','ENTRENADOR',NULL),
+    ('${HEAD}','head@t','Head coach','ADMIN',NULL),
     ('${ALUMNO}','a@t','Alumno','ALUMNO','${COACH}')
   ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, nombre_completo = EXCLUDED.nombre_completo, rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id;
 `;
@@ -120,9 +123,16 @@ describe("Issue #55: migración debe_cambiar_password (PGlite)", () => {
   });
 
   describe("entrenador", () => {
-    it("su entrenador asignado puede reactivar el flag", async () => {
+    it("el head coach puede reactivar el flag", async () => {
       await db.exec(`UPDATE auth.users SET encrypted_password = 'otro-hash' WHERE id = '${ALUMNO}'`);
-      await como("authenticated", COACH, `UPDATE public.perfiles SET debe_cambiar_password = true WHERE id = '${ALUMNO}'`);
+      await como("authenticated", HEAD, `UPDATE public.perfiles SET debe_cambiar_password = true WHERE id = '${ALUMNO}'`);
+      expect(await flagAlumno()).toBe(true);
+    });
+
+    it("GOZS-1766 espejo: su coach asignado NO puede tocar el flag (cuenta = dato administrativo)", async () => {
+      await expect(
+        como("authenticated", COACH, `UPDATE public.perfiles SET debe_cambiar_password = false WHERE id = '${ALUMNO}'`)
+      ).rejects.toMatchObject({ code: "42501" });
       expect(await flagAlumno()).toBe(true);
     });
 

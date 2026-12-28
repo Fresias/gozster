@@ -212,13 +212,25 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
     });
 
     // GOZS-1412 (decisión de Gabriel, 2026-12-12): el permiso controla visibilidad, no operación.
-    it("sin permiso igual opera membresía y vencimiento de cuota de su alumno, sin ver montos", async () => {
-      const r1 = await como(APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]);
+    it("GOZS-1766: el apoyo (COACH) NO opera membresía ni vencimiento de cuota de su alumno, y no ve montos", async () => {
+      const antes = await db.query(`SELECT estado_membresia, fecha_vencimiento_cuota FROM public.perfiles WHERE id = $1`, [ALUMNO]);
+      await expect(
+        como(APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        como(APOYO, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]),
+      ).rejects.toMatchObject({ code: "42501" });
+      const despues = await db.query(`SELECT estado_membresia, fecha_vencimiento_cuota FROM public.perfiles WHERE id = $1`, [ALUMNO]);
+      expect(despues.rows).toEqual(antes.rows);
+      expect(await contar(APOYO, "cobros", `alumno_id = '${ALUMNO}'`)).toBe(0);
+    });
+
+    it("GOZS-1766: el head coach sí opera membresía y vencimiento de cuota del alumno", async () => {
+      const r1 = await como(ADMIN, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]);
       expect(r1.affectedRows).toBe(1);
-      const r2 = await como(APOYO, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]);
+      const r2 = await como(ADMIN, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]);
       expect(r2.affectedRows).toBe(1);
       await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [ALUMNO]);
-      expect(await contar(APOYO, "cobros", `alumno_id = '${ALUMNO}'`)).toBe(0);
     });
   });
 
@@ -287,8 +299,16 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
       ).rejects.toMatchObject({ code: "42501" });
     });
 
-    it("dar de baja el apoyo revoca el permiso financiero y todo el acceso", async () => {
-      await como(TITULAR, `UPDATE public.perfiles SET profesor_apoyo_id = NULL WHERE id = $1`, [ALUMNO]);
+    it("GOZS-1766 espejo: el titular (COACH) NO quita el apoyo (asignación = dato administrativo)", async () => {
+      await expect(
+        como(TITULAR, `UPDATE public.perfiles SET profesor_apoyo_id = NULL WHERE id = $1`, [ALUMNO]),
+      ).rejects.toMatchObject({ code: "42501" });
+      const p = await db.query<{ apoyo: string | null }>(`SELECT profesor_apoyo_id::text AS apoyo FROM public.perfiles WHERE id = $1`, [ALUMNO]);
+      expect(p.rows[0]!.apoyo).toBe(APOYO);
+    });
+
+    it("dar de baja el apoyo (head coach) revoca el permiso financiero y todo el acceso", async () => {
+      await como(ADMIN, `UPDATE public.perfiles SET profesor_apoyo_id = NULL WHERE id = $1`, [ALUMNO]);
       const p = await db.query<{ apoyo_acceso_financiero: boolean }>(
         `SELECT apoyo_acceso_financiero FROM public.perfiles WHERE id = $1`,
         [ALUMNO],

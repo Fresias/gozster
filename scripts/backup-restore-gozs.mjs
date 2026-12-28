@@ -41,6 +41,22 @@ export const TABLAS = [
   { nombre: "platform_admins", fks: {}, opcional: true },
   { nombre: "perfiles", fks: { profesor_asignado_id: "perfiles", profesor_apoyo_id: "perfiles" } },
   { nombre: "organizacion_miembros", fks: { perfil_id: "perfiles", organizacion_id: "organizaciones" }, opcional: true },
+  // GOZS-1766: invitaciones por mail con rol y avisos de alta al head coach.
+  {
+    nombre: "invitaciones",
+    fks: {
+      organizacion_id: "organizaciones",
+      profesor_asignado_id: "perfiles",
+      invitado_por: "perfiles",
+      aceptada_por: "perfiles",
+    },
+    opcional: true,
+  },
+  {
+    nombre: "avisos_alta_alumno",
+    fks: { organizacion_id: "organizaciones", destinatario_id: "perfiles", coach_id: "perfiles", alumno_id: "perfiles" },
+    opcional: true,
+  },
   { nombre: "ejercicios", fks: { organizacion_id: "organizaciones", creado_por: "perfiles" } },
   { nombre: "ejercicios_relaciones", fks: { ejercicio_id: "ejercicios", relacionado_id: "ejercicios" } },
   { nombre: "ejercicios_escaleras_progresion", fks: {} },
