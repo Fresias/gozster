@@ -92,11 +92,11 @@ beforeAll(async () => {
   await db.exec(`UPDATE private.plataforma_config SET valor = true WHERE clave = 'permitir_varias_organizaciones'`);
   ORG_PIRULO = (await como<{ v: string }>(SUPER, `SELECT public.crear_organizacion('PIRULO', 'pirulo-1768') AS v`)).rows[0]!.v;
 
-  await altaUsuario(HC_G, "ADMIN", null, null);
-  await altaUsuario(CO_A, "ENTRENADOR", null, null);
-  await altaUsuario(CO_B, "ENTRENADOR", null, null);
-  await altaUsuario(AL_A, "ALUMNO", CO_A, null);
-  await altaUsuario(AL_B, "ALUMNO", CO_B, null);
+  await altaUsuario(HC_G, "ADMIN", null, ORG_GOZS);
+  await altaUsuario(CO_A, "ENTRENADOR", null, ORG_GOZS);
+  await altaUsuario(CO_B, "ENTRENADOR", null, ORG_GOZS);
+  await altaUsuario(AL_A, "ALUMNO", CO_A, ORG_GOZS);
+  await altaUsuario(AL_B, "ALUMNO", CO_B, ORG_GOZS);
   await altaUsuario(HC_P, "ADMIN", null, ORG_PIRULO);
   await altaUsuario(CO_P, "ENTRENADOR", null, ORG_PIRULO);
   await altaUsuario(AL_P, "ALUMNO", CO_P, ORG_PIRULO);

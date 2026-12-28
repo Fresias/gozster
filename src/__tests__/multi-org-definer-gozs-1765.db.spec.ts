@@ -264,10 +264,10 @@ beforeAll(async () => {
     ORG_PIRULO = (await tx.query<{ v: string }>(`SELECT public.crear_organizacion('PIRULO', 'pirulo') AS v`)).rows[0]!.v;
   });
 
-  await altaUsuario(HC_G, "ADMIN", null, null, "GOZSMARK Head");
-  await altaUsuario(CO_G, "ENTRENADOR", null, null, "GOZSMARK Coach");
-  await altaUsuario(A1, "ALUMNO", CO_G, null, "GOZSMARK Alumno 1");
-  await altaUsuario(A2, "ALUMNO", HC_G, null, "GOZSMARK Alumno 2");
+  await altaUsuario(HC_G, "ADMIN", null, ORG_GOZS, "GOZSMARK Head");
+  await altaUsuario(CO_G, "ENTRENADOR", null, ORG_GOZS, "GOZSMARK Coach");
+  await altaUsuario(A1, "ALUMNO", CO_G, ORG_GOZS, "GOZSMARK Alumno 1");
+  await altaUsuario(A2, "ALUMNO", HC_G, ORG_GOZS, "GOZSMARK Alumno 2");
   await altaUsuario(HC_P, "ADMIN", null, ORG_PIRULO, "Pirulo Head");
   await altaUsuario(CO_P, "ENTRENADOR", null, ORG_PIRULO, "Pirulo Coach");
   await altaUsuario(A_P, "ALUMNO", CO_P, ORG_PIRULO, "Pirulo Alumno");
