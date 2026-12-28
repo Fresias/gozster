@@ -4,18 +4,10 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { safeStorage } from "@/store/use-offline-queue";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { CONTEXTO_SIN_ORG, permisosStudio, type PermisosStudio } from "@/lib/permisos-org";
-import {
-  crearOrganizacion,
-  fijarCatalogoHabilitado,
-  fijarOrgActiva,
-  leerCatalogoHabilitado,
-  leerContextoOrg,
-  listarOrganizaciones,
-  type ContextoOrgLeido,
-  type ErrorOrg,
-  type Organizacion,
-  type ResultadoOrg,
-} from "@/services/organizacion-service";
+import type { ContextoOrgLeido, ErrorOrg, Organizacion, ResultadoOrg } from "@/services/organizacion-service";
+
+/** GOZS-1773: el servicio se baja recién al usarlo (después del arranque), fuera del JS inicial de `/studio`. */
+const servicioOrg = () => import("@/services/organizacion-service");
 
 /**
  * GOZS-1769: contexto multi-org de Studio (rol, org activa, selector del superadmin, catálogo por org).
@@ -84,6 +76,7 @@ export const useOrganizacion = create<OrganizacionState>()(
         // La elección guardada es de otra cuenta: no se usa.
         if (get().orgElegidaDe !== userId) set({ orgElegidaId: null, orgElegidaDe: null });
         set({ estado: "cargando", error: null, userId });
+        const { leerContextoOrg, listarOrganizaciones, leerCatalogoHabilitado } = await servicioOrg();
         const ctx = await leerContextoOrg(userId);
         if (!ctx.ok) {
           set({ estado: "error", error: ctx.error });
@@ -111,11 +104,12 @@ export const useOrganizacion = create<OrganizacionState>()(
         set({ orgElegidaId: organizacionId, orgElegidaDe: get().userId, catalogoHabilitado: null });
         // Contrato pendiente (GOZS-1765): la base filtra las vistas del superadmin por esta org. Sin la RPC
         // la elección igual queda guardada y las vistas de este PR (Equipo, catálogo) filtran por ella.
-        await fijarOrgActiva(organizacionId);
+        await (await servicioOrg()).fijarOrgActiva(organizacionId);
         recargaVistas.recargar();
       },
 
       crearOrg: async (nombre) => {
+        const { crearOrganizacion, listarOrganizaciones } = await servicioOrg();
         const r = await crearOrganizacion(nombre);
         if (r.ok) {
           const orgs = await listarOrganizaciones();
@@ -129,7 +123,7 @@ export const useOrganizacion = create<OrganizacionState>()(
         if (!activa) return { ok: false, error: { codigo: "invalido", mensaje: "Elegí una organización." } };
         const previo = get().catalogoHabilitado;
         set({ catalogoHabilitado: habilitado });
-        const r = await fijarCatalogoHabilitado(activa.id, habilitado);
+        const r = await (await servicioOrg()).fijarCatalogoHabilitado(activa.id, habilitado);
         if (!r.ok) set({ catalogoHabilitado: previo });
         return r;
       },

@@ -53,7 +53,7 @@ import { claveDia } from "@/lib/hora-gimnasio";
 import { IconButton } from "@/components/ui/icon-button";
 import { toast } from "@/components/ui/toast";
 import { AvisosStudio } from "@/components/coach/avisos-studio";
-import { SelectorOrganizacion, useCargarContextoOrg } from "@/components/coach/organizacion/selector-organizacion";
+import { useCargarContextoOrg } from "@/components/coach/organizacion/use-cargar-contexto-org";
 import { useSeccionesVisibles } from "@/components/coach/organizacion/use-secciones-visibles";
 
 /** Avisos del armazón que quedan hasta reintentar: el `id` evita que se apilen. */
@@ -94,6 +94,13 @@ const TambienEntrenaDialog = dynamic(
 // fuera del JS inicial de /studio.
 const DiagnosticoZonaSegura = dynamic(
   () => import("@/components/coach/armazon/diagnostico-zona-segura").then((m) => m.DiagnosticoZonaSegura),
+  { ssr: false },
+);
+
+// GOZS-1773: el selector de organización solo se ve con contexto multi-org (cargado después del arranque):
+// fuera del JS inicial de /studio.
+const SelectorOrganizacion = dynamic(
+  () => import("@/components/coach/organizacion/selector-organizacion").then((m) => m.SelectorOrganizacion),
   { ssr: false },
 );
 
