@@ -83,6 +83,9 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 const COACH = "00000000-0000-4000-8000-00000000c0ac";
 const AGENDA = "rpc:obtener_agenda_rango";
 const TABLAS_AGENDA = [AGENDA, "clases_fijas"];
+// GOZS-1780: reloj de Agenda congelado en una semana y un mes que no cruzan de año. Con el reloj real,
+// a fin de diciembre la grilla abarca dos años y se piden con razón dos lecturas de feriados.
+const AHORA = "2026-06-10T15:00:00-03:00";
 
 function datosDelLayout(): DatosStudio {
   const dataset: LiveSupabaseDataset = {
@@ -126,7 +129,7 @@ beforeEach(() => {
     feedbacksPorReserva: {},
     rangoAgenda: null,
     actualizadoAt: null,
-    testAhora: null,
+    testAhora: AHORA,
     cargando: false,
     error: null,
   });
@@ -238,7 +241,7 @@ describe("Carga de Studio · pedir en la intención: Agenda encuentra la lectura
     useClasesStore.setState({ vista: "mes" });
     pedirEnLaIntencion("/studio/agenda", "/studio", router());
     await vi.waitFor(() => expect(useClasesStore.getState().rangoMes).not.toBeNull());
-    expect(useClasesStore.getState().rangoMes).toEqual(rangoInicialAgenda("mes", new Date()));
+    expect(useClasesStore.getState().rangoMes).toEqual(rangoInicialAgenda("mes", new Date(AHORA)));
 
     const vista = render(
       <StudioDatosProvider datos={datosDelLayout()}>
