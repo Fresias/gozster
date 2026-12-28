@@ -152,5 +152,6 @@ El agente arranca en `<workdir>` y el repo vive en `<workdir>/gozster`. Nunca es
 - `harness-kit/core/scripts/harness-resume.mjs`: Prints where the work on this checkout stands (branch, commits, tree, progress notes, last gate, last actions) so a fresh session or another runtime can pick it up in one call.
 - `harness-kit/core/scripts/harness-ship.mjs`: Opens or updates the PR in one call: lesson -> commit -> gate (seal) -> --pr-block in body -> push -> gh pr create/edit.
 - `harness-kit/core/scripts/harness-stop-tests.mjs`: Stop/TaskCompleted hook (GOZS-1162): runs only the specs related to the changed code; exit 2 when they fail.
+- `harness-kit/core/scripts/harness-telemetry-backup.mjs`: Backup of the repo telemetry store (`<git-common-dir>/harness/telemetry`), which lives only on this machine.
 - `harness-kit/core/scripts/harness-telemetry.mjs`: Aggregates guard telemetry (<git common dir>/harness/telemetry/events.jsonl) into a summary:
 <!-- END GENERATED:HELPER_SCRIPTS -->

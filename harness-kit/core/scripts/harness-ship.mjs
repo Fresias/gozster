@@ -807,6 +807,24 @@ async function shipFlow(argv, deps, tele) {
   return { exitCode: 0, url, fingerprint };
 }
 
+/**
+ * Periodic backup of the repo telemetry store (local to this machine): at most one snapshot a day, piggybacking on
+ * ship, which runs several times a day. Best-effort and after the flow, so it never changes ship's exit code.
+ * HARNESS_TELEMETRY_BACKUP=0 (or HARNESS_TELEMETRY=0) turns it off.
+ */
+export function runTelemetryBackup(env = process.env, spawn = spawnSync) {
+  if (env.HARNESS_TELEMETRY === "0" || env.HARNESS_TELEMETRY_BACKUP === "0") return null;
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "harness-telemetry-backup.mjs");
+  try {
+    return spawn(process.execPath, [script, "--if-older", "24"], { stdio: "ignore", timeout: 120_000, env });
+  } catch {
+    return null;
+  }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  main(process.argv.slice(2), { recordRun: true }).then(({ exitCode }) => process.exit(exitCode));
+  main(process.argv.slice(2), { recordRun: true }).then(({ exitCode }) => {
+    runTelemetryBackup();
+    process.exit(exitCode);
+  });
 }

@@ -215,6 +215,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
       "harness-kit/core/scripts/harness-resume.mjs",
       "harness-kit/core/scripts/harness-ship.mjs",
       "harness-kit/core/scripts/harness-stop-tests.mjs",
+      "harness-kit/core/scripts/harness-telemetry-backup.mjs",
       "harness-kit/core/scripts/harness-telemetry.mjs",
     ];
 
