@@ -380,7 +380,7 @@ describe("GOZS-1764 · casos límite del backfill", () => {
 });
 
 describe("GOZS-1764 (corrección) · Gabriel ALUMNO de Gonzalo en GOZS", () => {
-  const CORRECCION = fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231248000_multi_org_gabriel_alumno.sql"), "utf-8");
+  const CORRECCION = fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231253000_multi_org_gabriel_alumno.sql"), "utf-8");
   let db: PGlite;
 
   beforeAll(async () => {
