@@ -117,6 +117,10 @@ export interface ClienteOrg {
   // El query builder de supabase-js es encadenable y awaitable; se tipa laxo para no atar el contrato a él.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (tabla: string) => any;
+  /** Edge Functions (GOZS-1781: invitacion-miembro). */
+  functions?: {
+    invoke: (fn: string, opts: { body: Record<string, unknown> }) => PromiseLike<{ data: unknown; error: unknown }>;
+  };
 }
 
 const MENSAJES: Record<CodigoErrorOrg, string> = {
@@ -328,19 +332,56 @@ export interface DatosInvitacion {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function invitarMiembro(datos: DatosInvitacion, c?: ClienteOrg): Promise<ResultadoOrg<unknown>> {
+/** GOZS-1781: lo que devuelve la Edge Function al crear la invitación. */
+export interface InvitacionEnviada {
+  emailEnviado: boolean;
+  /** Enlace para compartir; solo cuando el mail no salió. */
+  enlace: string | null;
+}
+
+export const EDGE_INVITACION = "invitacion-miembro";
+
+/** Código y mensaje del cuerpo de error de una Edge Function (FunctionsHttpError.context es la Response). */
+async function errorDeFuncion(error: unknown): Promise<ErrorOrg> {
+  const ctx = (error as { context?: { status?: number; json?: () => Promise<unknown> } } | null)?.context;
+  if (!ctx || typeof ctx.json !== "function") return fallo("red").error;
+  let cuerpo: { code?: string; error?: string } = {};
+  try {
+    cuerpo = ((await ctx.json()) ?? {}) as typeof cuerpo;
+  } catch {
+    // Sin JSON legible: decide el status.
+  }
+  if (!cuerpo.code && ctx.status === 403) return fallo("sin_permiso").error;
+  return traducirError({ code: cuerpo.code, message: cuerpo.error, status: ctx.status });
+}
+
+/**
+ * GOZS-1781: la invitación sale por la Edge Function `invitacion-miembro` (token de un solo uso y mail).
+ * La función llama a `invitar_miembro_org` con la sesión de quien invita, así la base sigue decidiendo
+ * rol permitido, org y mail de otra org.
+ */
+export async function invitarMiembro(datos: DatosInvitacion, c?: ClienteOrg): Promise<ResultadoOrg<InvitacionEnviada>> {
   const email = datos.email.trim().toLowerCase();
   if (!EMAIL.test(email)) return fallo("invalido", "Ingresá un mail válido.");
-  return llamar(
-    RPC_PENDIENTES.invitar,
-    {
-      p_email: email,
-      p_rol: datos.rol,
-      p_tambien_entrena: datos.rol === "HEAD_COACH" && datos.tambienEntrena,
-      ...(datos.organizacionId ? { p_organizacion_id: datos.organizacionId } : {}),
-    },
-    c,
-  );
+  try {
+    const db = await cliente(c);
+    if (!db.functions) return fallo("red");
+    const { data, error } = await db.functions.invoke(EDGE_INVITACION, {
+      body: {
+        accion: "enviar",
+        email,
+        rol: datos.rol,
+        tambien_entrena: datos.rol === "HEAD_COACH" && datos.tambienEntrena,
+        ...(datos.organizacionId ? { organizacion_id: datos.organizacionId } : {}),
+      },
+    });
+    if (error) return { ok: false, error: await errorDeFuncion(error) };
+    const d = (data ?? {}) as { email_enviado?: unknown; enlace?: unknown };
+    const emailEnviado = d.email_enviado === true;
+    return { ok: true, data: { emailEnviado, enlace: !emailEnviado && typeof d.enlace === "string" ? d.enlace : null } };
+  } catch {
+    return fallo("red");
+  }
 }
 
 export async function listarInvitaciones(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<InvitacionPendiente[]>> {

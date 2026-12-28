@@ -24,7 +24,8 @@ const AYUDA_ROL: Record<RolInvitable, string> = {
 
 export interface FormularioInvitarProps {
   onInvitar: (datos: Omit<DatosInvitacion, "organizacionId">) => Promise<ResultadoOrg<unknown>>;
-  onListo: (email: string) => void;
+  /** `emailEnviado` false: la invitación quedó creada y quien invita compartió el enlace. */
+  onListo: (email: string, emailEnviado: boolean) => void;
   onCancelar: () => void;
   /** Sin señal: las acciones de gobierno no se encolan (spec §8). */
   sinConexion?: boolean;
@@ -41,6 +42,9 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   const [error, setError] = React.useState<string | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
   const guardando = React.useRef(false);
+  /** GOZS-1781: el mail no salió; se muestra el enlace para compartir. */
+  const [enlace, setEnlace] = React.useState<string | null>(null);
+  const [copiado, setCopiado] = React.useState(false);
 
   const enviar = async () => {
     if (guardando.current || sinConexion) return;
@@ -53,13 +57,57 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
     setError(null);
     try {
       const r = await onInvitar({ email, rol, tambienEntrena: rol === "HEAD_COACH" && tambienEntrena });
-      if (r.ok) onListo(email.trim().toLowerCase());
+      if (r.ok) {
+        const link = enlaceDe(r.data);
+        if (link) setEnlace(link);
+        else onListo(email.trim().toLowerCase(), true);
+      }
       else setError(r.error.mensaje);
     } finally {
       guardando.current = false;
       setIsSaving(false);
     }
   };
+
+  if (enlace) {
+    const copiar = async () => {
+      try {
+        await navigator.clipboard.writeText(enlace);
+        setCopiado(true);
+      } catch {
+        setCopiado(false);
+      }
+    };
+    return (
+      <div className="flex flex-col gap-4" data-testid="invitar-enlace-panel">
+        <Alert variant="warning" data-testid="invitar-sin-mail">
+          No pudimos mandar el mail. La invitación quedó creada: compartí este enlace con la persona. Sirve una
+          sola vez y vence en 7 días.
+        </Alert>
+        <Field label="Enlace de invitación">
+          <Input
+            readOnly
+            className="text-base"
+            value={enlace}
+            onFocus={(e) => e.currentTarget.select()}
+            data-testid="invitar-enlace"
+          />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <StudioButton type="button" variant="outline" onClick={() => void copiar()} data-testid="invitar-copiar-enlace">
+            {copiado ? "Copiado" : "Copiar enlace"}
+          </StudioButton>
+          <StudioButton
+            type="button"
+            onClick={() => onListo(email.trim().toLowerCase(), false)}
+            data-testid="invitar-enlace-listo"
+          >
+            Listo
+          </StudioButton>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form
@@ -123,6 +171,12 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
       </div>
     </form>
   );
+}
+
+/** Enlace de la respuesta de invitar, si la hay (solo cuando el mail no salió). */
+function enlaceDe(data: unknown): string | null {
+  const d = data as { emailEnviado?: unknown; enlace?: unknown } | null;
+  return d && d.emailEnviado === false && typeof d.enlace === "string" && d.enlace ? d.enlace : null;
 }
 
 export interface InvitarMiembroDialogProps extends Omit<FormularioInvitarProps, "onCancelar"> {
