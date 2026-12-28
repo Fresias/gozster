@@ -175,7 +175,6 @@ describe("GOZS-1769 · Gherkin: el superadmin elige una organización → toda l
     expect(r.queryByTestId("selector-org-lista")).toBeNull();
     fireEvent.click(r.getByTestId("selector-org"));
     await vi.dynamicImportSettled();
-    await new Promise((ok) => setTimeout(ok, 0));
     r.rerender(<SelectorOrganizacion />);
     expect(r.getByTestId("selector-org-pirulo").textContent).toContain("11 alumnos");
     expect(r.getByTestId("selector-org-nueva")).toBeTruthy();
