@@ -78,6 +78,7 @@ const resetDeps: ResetearPasswordDeps = {
   generarPassword: () => "x",
   usuarioDesdeToken: async () => null,
   perfil: async () => null,
+  organizacionDelLlamante: async () => null,
   cambiarPassword: async () => false,
   marcarCambioObligatorio: async () => false,
 };

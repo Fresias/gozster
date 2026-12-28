@@ -102,14 +102,15 @@ describe("alta-alumno-directa: excepciones de dependencias", () => {
 // ---------------------------------------------------------------------------
 describe("resetear-password-alumno: excepciones y autorización", () => {
   const perfiles: Record<string, PerfilResumen> = {
-    [COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null },
-    [OTRO]: { rol: "ENTRENADOR", profesor_asignado_id: null },
-    [ALUMNO]: { rol: "ALUMNO", profesor_asignado_id: COACH },
+    [COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null, organizacion_id: "org-gozs" },
+    [OTRO]: { rol: "ENTRENADOR", profesor_asignado_id: null, organizacion_id: "org-gozs" },
+    [ALUMNO]: { rol: "ALUMNO", profesor_asignado_id: COACH, organizacion_id: "org-gozs" },
   };
   const base = (llamante = COACH): ResetearPasswordDeps => ({
     generarPassword: () => "Temporal-123!",
     usuarioDesdeToken: vi.fn(async () => llamante),
     perfil: vi.fn(async (id: string) => perfiles[id] ?? null),
+    organizacionDelLlamante: vi.fn(async () => "org-gozs"),
     cambiarPassword: vi.fn(async () => true),
     marcarCambioObligatorio: vi.fn(async () => true),
   });
@@ -168,8 +169,8 @@ describe("resetear-password-alumno: excepciones y autorización", () => {
   it("ADMIN sobre otro ADMIN o ENTRENADOR → 404", async () => {
     const admin = "44444444-4444-4444-8444-444444444444";
     const otroAdmin = "55555555-5555-4555-8555-555555555555";
-    perfiles[admin] = { rol: "ADMIN", profesor_asignado_id: null };
-    perfiles[otroAdmin] = { rol: "ADMIN", profesor_asignado_id: null };
+    perfiles[admin] = { rol: "ADMIN", profesor_asignado_id: null, organizacion_id: "org-gozs" };
+    perfiles[otroAdmin] = { rol: "ADMIN", profesor_asignado_id: null, organizacion_id: "org-gozs" };
     for (const objetivo of [otroAdmin, COACH]) {
       const deps = base(admin);
       expectSeguro(await crearReset(deps, ORIGIN)(req(objetivo)), 404);

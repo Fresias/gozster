@@ -11,8 +11,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export interface PerfilResumen {
   rol: string;
   profesor_asignado_id: string | null;
-  /** GOZS-1765: org de la membresía. Si el dep la informa, llamante y alumno tienen que compartirla. */
-  organizacion_id?: string | null;
+  /** GOZS-1765/1778: org de la membresía ACTIVO; null si no tiene. La del alumno tiene que ser la del llamante. */
+  organizacion_id: string | null;
 }
 
 export interface ResetearPasswordDeps {
@@ -22,6 +22,11 @@ export interface ResetearPasswordDeps {
   usuarioDesdeToken(token: string): Promise<string | null>;
   /** rol y coach asignado desde public.perfiles (nunca de metadata); lanza si falla la consulta. */
   perfil(id: string): Promise<PerfilResumen | null>;
+  /**
+   * GOZS-1778: org de quien llama, con la misma lógica que mi_organizacion() (org activa del
+   * superadmin o membresía ACTIVO en una org viva); null si no tiene. Recibe su JWT. Lanza si falla.
+   */
+  organizacionDelLlamante(token: string): Promise<string | null>;
   /** auth.admin.updateUserById(id, { password }); false si falla. */
   cambiarPassword(id: string, password: string): Promise<boolean>;
   /**
@@ -71,18 +76,22 @@ export function crearHandler(deps: ResetearPasswordDeps, origenesPermitidos: str
     // 3. Autorización desde perfiles: ADMIN o el coach asignado del alumno
     let llamante: PerfilResumen | null;
     let alumno: PerfilResumen | null;
+    let orgLlamante: string | null;
     try {
-      [llamante, alumno] = await Promise.all([deps.perfil(llamanteId), deps.perfil(alumnoId)]);
+      [llamante, alumno, orgLlamante] = await Promise.all([
+        deps.perfil(llamanteId),
+        deps.perfil(alumnoId),
+        deps.organizacionDelLlamante(token),
+      ]);
     } catch {
       return json(500, { error: "No se pudieron verificar los permisos" });
     }
     const esAdmin = llamante?.rol === "ADMIN";
     const esSuCoach =
       llamante?.rol === "ENTRENADOR" && alumno?.rol === "ALUMNO" && alumno.profesor_asignado_id === llamanteId;
-    // GOZS-1765: un ADMIN (head coach) solo actúa sobre alumnos de su org.
-    const mismaOrg =
-      llamante?.organizacion_id === undefined ||
-      (!!llamante.organizacion_id && llamante.organizacion_id === alumno?.organizacion_id);
+    // GOZS-1765/1778: solo sobre alumnos de la org activa de quien llama. Falla cerrado: sin org
+    // (membresía en BAJA, lookup vacío) no hay reset.
+    const mismaOrg = !!orgLlamante && orgLlamante === alumno?.organizacion_id;
     if ((!esAdmin && !esSuCoach) || !mismaOrg) {
       return json(403, { error: "Solo el entrenador asignado o un administrador puede resetear esta contraseña" });
     }

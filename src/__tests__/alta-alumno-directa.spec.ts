@@ -204,7 +204,8 @@ describe("Issue #55: handler alta-alumno-directa", () => {
     const d = deps({ organizacionDe: vi.fn(async () => "org-pirulo") });
     const res = await crearHandler(d, "https://gozster.vercel.app")(post({ email: "p@pirulo.com" }, "tok-coach"));
     expect(res.status).toBe(201);
-    expect(d.organizacionDe).toHaveBeenCalledWith(COACH);
+    // GOZS-1778: la org se resuelve con el JWT de quien llama (mi_organizacion()), no con su id
+    expect(d.organizacionDe).toHaveBeenCalledWith(COACH, "tok-coach");
     expect(d.crearUsuario).toHaveBeenCalledWith(
       expect.objectContaining({ app_metadata: { must_change_password: true, rol: "ALUMNO", organizacion_id: "org-pirulo" } }),
     );

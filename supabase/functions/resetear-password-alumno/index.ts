@@ -8,7 +8,7 @@
 // Authorization: Bearer <access_token del ENTRENADOR asignado o ADMIN>
 // 200 { alumno_id, password_temporal, mensaje } | 400 | 401 | 403 | 404 | 500 | 502
 //
-// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos), GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN).
+// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY (automáticos), GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN).
 // ============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -22,9 +22,12 @@ const ALLOWED_ORIGINS = parsearOrigenesPermitidos(
   Deno.env.get("GOZSTER_ALLOWED_ORIGIN")
 );
 
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+
 // Cliente de servidor: la clave service_role nunca sale de la función
 const admin = createClient(
-  Deno.env.get("SUPABASE_URL")!,
+  SUPABASE_URL,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   { auth: { persistSession: false, autoRefreshToken: false } }
 );
@@ -50,9 +53,21 @@ const handler = crearHandler(
         .from("organizacion_miembros")
         .select("organizacion_id")
         .eq("perfil_id", id)
+        .eq("estado", "ACTIVO")
         .maybeSingle();
       if (errOrg) throw errOrg;
       return { ...data, organizacion_id: m?.organizacion_id ?? null };
+    },
+
+    // GOZS-1778: org de quien llama con mi_organizacion() y su JWT (misma lógica que la RLS).
+    async organizacionDelLlamante(token) {
+      const comoLlamante = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await comoLlamante.rpc("mi_organizacion");
+      if (error) throw error;
+      return typeof data === "string" && data ? data : null;
     },
 
     async cambiarPassword(id, password) {

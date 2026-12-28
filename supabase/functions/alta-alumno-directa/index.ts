@@ -7,7 +7,7 @@
 // Authorization: Bearer <access_token del ENTRENADOR o ADMIN>
 // 201 { alumno_id, email, password_temporal, email_enviado, mensaje } | 400 | 401 | 403 | 409
 //
-// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos),
+// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY (automáticos),
 // GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN), RESEND_API_KEY + GOZSTER_EMAIL_FROM (opcionales: sin
 // ellos no se envía email y el entrenador comparte las credenciales).
 // ============================================================================
@@ -24,9 +24,12 @@ const ALLOWED_ORIGINS = parsearOrigenesPermitidos(
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const EMAIL_FROM = Deno.env.get("GOZSTER_EMAIL_FROM");
 
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+
 // Cliente de servidor: la clave service_role nunca sale de la función
 const admin = createClient(
-  Deno.env.get("SUPABASE_URL")!,
+  SUPABASE_URL,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   { auth: { persistSession: false, autoRefreshToken: false } }
 );
@@ -44,15 +47,16 @@ const handler = crearHandler(
       return data?.rol ?? null;
     },
 
-    async organizacionDe(id) {
-      const { data, error } = await admin
-        .from("organizacion_miembros")
-        .select("organizacion_id")
-        .eq("perfil_id", id)
-        .eq("estado", "ACTIVO")
-        .maybeSingle();
+    // GOZS-1778: la org sale de mi_organizacion() con el JWT de quien llama (misma lógica que la RLS):
+    // org activa del superadmin o, si no, su membresía ACTIVO en una org viva.
+    async organizacionDe(_id, token) {
+      const comoLlamante = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await comoLlamante.rpc("mi_organizacion");
       if (error) throw error;
-      return data?.organizacion_id ?? null;
+      return typeof data === "string" && data ? data : null;
     },
 
     async crearUsuario(attrs) {

@@ -69,10 +69,12 @@ export interface AltaAlumnoDeps {
   /** rol en public.perfiles (nunca de user_metadata); lanza si falla la consulta. */
   rolDePerfil(id: string): Promise<string | null>;
   /**
-   * GOZS-1765: org activa de quien da el alta (organizacion_miembros). El alta entra a esa org:
-   * la base la lee de app_metadata.organizacion_id al crear la membresía. Lanza si falla la consulta.
+   * GOZS-1765/1778: org activa de quien da el alta, con la misma lógica que mi_organizacion()
+   * (org activa del superadmin o membresía ACTIVO). Recibe el JWT del llamante para resolverla como él.
+   * El alta entra a esa org: la base la lee de app_metadata.organizacion_id al crear la membresía.
+   * Lanza si falla la consulta.
    */
-  organizacionDe?(id: string): Promise<string | null>;
+  organizacionDe?(id: string, token: string): Promise<string | null>;
   crearUsuario(attrs: {
     email: string;
     password: string;
@@ -128,7 +130,7 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
     let organizacionId: string | null = null;
     if (deps.organizacionDe) {
       try {
-        organizacionId = await deps.organizacionDe(entrenadorId);
+        organizacionId = await deps.organizacionDe(entrenadorId, token);
       } catch {
         return json(500, { error: "No se pudo verificar la organización del entrenador" });
       }
