@@ -26,7 +26,7 @@
 --    - private.datos_directorio: search_path fijo.
 --    - private.mis_alumnos(): solo alumnos con membresía ACTIVO.
 -- Rollback: recrear cada función con su cuerpo anterior (`git log -S '<nombre>' -- supabase/migrations`),
--- DROP POLICY marcas_alumno_ejercicio_aislamiento_org y
+-- DROP POLICY marcas_alumno_ejercicio_aislamiento_org, DROP FUNCTION private.miembros_de_mi_org() y
 -- GRANT INSERT, UPDATE, DELETE ON platform_admins, organizacion_miembros TO authenticated.
 -- ============================================================================
 BEGIN;
@@ -34,22 +34,35 @@ BEGIN;
 -- ---------------------------------------------------------------------------
 -- 1) Marcas: aislamiento por org para authenticated
 -- ---------------------------------------------------------------------------
+-- Miembros de mi org activa, como conjunto. Leer organizacion_miembros con la RLS de authenticated
+-- evalúa es_coach_de() por fila y multiplica las páginas que leen v_prs y obtener_alumnos_estancados
+-- (marcas-incrementales-db lo mide). Como conjunto, el planificador lo resuelve una vez (hashed
+-- SubPlan). DEFINER de org_definer (sin BYPASSRLS): con un usuario en sesión, la RESTRICTIVE clonada
+-- de organizacion_miembros lo deja ver solo su org activa.
+CREATE OR REPLACE FUNCTION private.miembros_de_mi_org()
+RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+  SELECT m.perfil_id FROM public.organizacion_miembros m
+  WHERE m.organizacion_id = (SELECT private.mi_organizacion());
+$$;
+GRANT CREATE ON SCHEMA private TO org_definer;
+ALTER FUNCTION private.miembros_de_mi_org() OWNER TO org_definer;
+REVOKE CREATE ON SCHEMA private FROM org_definer;
+REVOKE ALL ON FUNCTION private.miembros_de_mi_org() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.miembros_de_mi_org() TO authenticated, service_role;
+
+-- Sin org activa no hay marcas ajenas que ver: mi_organizacion() explícita, como en el resto de las
+-- RESTRICTIVE por org (el barrido de multi-org-aislamiento-gozs-1765 la exige).
 DROP POLICY IF EXISTS marcas_alumno_ejercicio_aislamiento_org ON private.marcas_alumno_ejercicio;
 CREATE POLICY marcas_alumno_ejercicio_aislamiento_org ON private.marcas_alumno_ejercicio
   AS RESTRICTIVE FOR ALL TO authenticated
   USING (
     alumno_id = (SELECT auth.uid())
-    OR alumno_id IN (
-      SELECT m.perfil_id FROM public.organizacion_miembros m
-      WHERE m.organizacion_id = (SELECT private.mi_organizacion())
-    )
+    OR ((SELECT private.mi_organizacion()) IS NOT NULL AND alumno_id IN (SELECT private.miembros_de_mi_org()))
   )
   WITH CHECK (
     alumno_id = (SELECT auth.uid())
-    OR alumno_id IN (
-      SELECT m.perfil_id FROM public.organizacion_miembros m
-      WHERE m.organizacion_id = (SELECT private.mi_organizacion())
-    )
+    OR ((SELECT private.mi_organizacion()) IS NOT NULL AND alumno_id IN (SELECT private.miembros_de_mi_org()))
   );
 
 -- ---------------------------------------------------------------------------

@@ -176,7 +176,10 @@ describe("GOZS-1452: seed de volumen — mismas filas antes y después", () => {
       refPrs: await leidas(REF_VPRS),
     });
 
-    const vacuum = () => db.exec(`VACUUM ANALYZE private.marcas_alumno_ejercicio, public.registro_series, public.registro_sesiones`);
+    // perfiles y organizacion_miembros también: las lee la RLS (mis_alumnos, aislamiento por org) y,
+    // sin estadísticas, el planificador estima una fila y repite el scan de perfiles por miembro
+    // (GOZS-1788). En dev y prod autovacuum las analiza.
+    const vacuum = () => db.exec(`VACUUM ANALYZE private.marcas_alumno_ejercicio, public.registro_series, public.registro_sesiones, public.perfiles, public.organizacion_miembros`);
     await vacuum();
     const antes = await medir();
     // Duplica el historial con sesiones viejas (fuera de la ventana de 30 días).
