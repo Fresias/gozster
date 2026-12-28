@@ -73,6 +73,12 @@ const handler = crearHandler(
       await admin.auth.admin.deleteUser(id);
     },
 
+    async registrarAvisoAlta(alumnoId, coachId) {
+      const { data, error } = await admin.rpc("registrar_aviso_alta_alumno", { p_alumno_id: alumnoId, p_coach_id: coachId });
+      if (error) throw error;
+      return (data as number | null) ?? 0;
+    },
+
     async enviarCredenciales({ email, nombre, password }) {
       if (!RESEND_API_KEY || !EMAIL_FROM) return false;
       const res = await fetch("https://api.resend.com/emails", {

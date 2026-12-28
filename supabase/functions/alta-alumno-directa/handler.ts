@@ -83,6 +83,11 @@ export interface AltaAlumnoDeps {
   }): Promise<{ id: string } | { error: "email_existe" | "otro" }>;
   upsertPerfil(perfil: PerfilAlumno): Promise<boolean>;
   eliminarUsuario(id: string): Promise<void>;
+  /**
+   * GOZS-1781: registrar_aviso_alta_alumno (aviso en Studio + push ALTA_ALUMNO a cada head coach).
+   * La base decide si corresponde (solo un alta hecha por un COACH, con el alumno asignado a él).
+   */
+  registrarAvisoAlta?(alumnoId: string, coachId: string): Promise<number>;
   /** Envía las credenciales por email; devuelve false si no está configurado o falla. */
   enviarCredenciales(datos: { email: string; nombre: string; password: string }): Promise<boolean>;
 }
@@ -245,6 +250,11 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
         /* best effort */
       }
       return json(500, { error: "No se pudo crear el perfil del alumno" });
+    }
+
+    // GOZS-1781: aviso al head coach (best effort: el alta ya quedó hecha y el aviso no la deshace).
+    if (rolPerfil === "ALUMNO" && deps.registrarAvisoAlta) {
+      await deps.registrarAvisoAlta(creado.id, entrenadorId).catch(() => 0);
     }
 
     // 6. Credenciales por email (best effort: la respuesta ya las entrega al entrenador)

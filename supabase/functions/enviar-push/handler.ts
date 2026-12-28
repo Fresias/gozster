@@ -4,7 +4,7 @@
 // la usan index.ts (Deno) y Vitest (Node) con dependencias inyectadas.
 // ============================================================================
 
-export type PushTipo = "MENSAJE_CHAT" | "SESION_COMPLETADA" | "ALERTA_DOLOR" | "RECORD_1RM" | "BAJA_HEAD_COACH";
+export type PushTipo = "MENSAJE_CHAT" | "SESION_COMPLETADA" | "ALERTA_DOLOR" | "RECORD_1RM" | "ALTA_ALUMNO" | "BAJA_HEAD_COACH";
 
 export interface PushPendiente {
   id: string;
@@ -62,6 +62,16 @@ export function payloadPara(cantidad: number, tipo: PushTipo = "MENSAJE_CHAT", c
       body: cierreAutomatico ? `${base} ${LEYENDA_CIERRE_AUTOMATICO}.` : base,
       url: "/studio",
       tag: cierreAutomatico ? "gozs-workout-auto-closed" : "gozs-workout-completed",
+    };
+  }
+  if (tipo === "ALTA_ALUMNO") {
+    // GOZS-1781: genérico, sin nombres (la pantalla de bloqueo no los muestra); los nombres y el cobro
+    // pendiente están en el aviso de Studio (Equipo).
+    return {
+      title: "GOZSter",
+      body: cantidad > 1 ? `Hay ${cantidad} alumnos nuevos en tu equipo.` : "Hay un alumno nuevo en tu equipo.",
+      url: "/studio/equipo",
+      tag: "gozs-alta-alumno",
     };
   }
   if (tipo === "BAJA_HEAD_COACH") {

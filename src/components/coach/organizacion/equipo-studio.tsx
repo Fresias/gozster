@@ -47,7 +47,7 @@ export interface EquipoVistaProps {
   catalogoHabilitado: boolean | null;
   onReintentar: () => void;
   onInvitar: (d: Omit<servicio.DatosInvitacion, "organizacionId">) => Promise<ResultadoOrg<unknown>>;
-  onInvitado: (email: string) => void;
+  onInvitado: (email: string, emailEnviado: boolean) => void;
   onDescartarAviso: (id: string) => void;
   onFijarCatalogo: (habilitado: boolean) => void;
   acciones: AccionesMiembro;
@@ -197,9 +197,9 @@ export function EquipoVista(p: EquipoVistaProps) {
         onOpenChange={setInvitarAbierto}
         onInvitar={p.onInvitar}
         sinConexion={p.sinConexion}
-        onListo={(email) => {
+        onListo={(email, emailEnviado) => {
           setInvitarAbierto(false);
-          p.onInvitado(email);
+          p.onInvitado(email, emailEnviado);
         }}
       />
       <Sheet open={abierto !== null} onOpenChange={(o) => !o && setAbiertoId(null)}>
@@ -318,8 +318,8 @@ export function EquipoStudio() {
       catalogoHabilitado={catalogoHabilitado}
       onReintentar={recargar}
       onInvitar={(d) => servicio.invitarMiembro({ ...d, organizacionId: permisos.verSelectorOrg ? orgId : null })}
-      onInvitado={(email) => {
-        toast.success(`Invitación enviada a ${email}`);
+      onInvitado={(email, emailEnviado) => {
+        toast.success(emailEnviado ? `Invitación enviada a ${email}` : `Invitación creada para ${email}`);
         recargar();
       }}
       onDescartarAviso={(id) => {
