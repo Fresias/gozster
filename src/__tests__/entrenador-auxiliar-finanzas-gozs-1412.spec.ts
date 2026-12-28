@@ -183,9 +183,31 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       for (const monto of MONTOS) expect(respuestas).not.toContain(monto);
     });
 
-    it("sin permiso sigue operando a su alumno: baja, membresía, cuenta y vencimiento de cuota", async () => {
+    it("GOZS-1766: el auxiliar (COACH) NO opera a su alumno: baja, membresía, cuenta ni vencimiento de cuota", async () => {
+      const antes = await db.query(
+        `SELECT estado_membresia::text, estado_cuenta, fecha_baja, fecha_vencimiento_cuota FROM public.perfiles WHERE id = $1`,
+        [ALUMNO],
+      );
+      await expect(
+        como(
+          AUX,
+          `UPDATE public.perfiles
+             SET estado_membresia = 'INACTIVA', estado_cuenta = 'BAJA_ADMINISTRATIVA', fecha_baja = now(),
+                 fecha_vencimiento_cuota = CURRENT_DATE + 30
+           WHERE id = $1`,
+          [ALUMNO],
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      const despues = await db.query(
+        `SELECT estado_membresia::text, estado_cuenta, fecha_baja, fecha_vencimiento_cuota FROM public.perfiles WHERE id = $1`,
+        [ALUMNO],
+      );
+      expect(despues.rows).toEqual(antes.rows);
+    });
+
+    it("el head coach opera al alumno del auxiliar: baja, membresía, cuenta y vencimiento de cuota", async () => {
       await como(
-        AUX,
+        ADMIN,
         `UPDATE public.perfiles
            SET estado_membresia = 'INACTIVA', estado_cuenta = 'BAJA_ADMINISTRATIVA', fecha_baja = now(),
                fecha_vencimiento_cuota = CURRENT_DATE + 30
@@ -200,7 +222,7 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       );
       expect(r.rows[0]).toEqual({ estado_membresia: "INACTIVA", estado_cuenta: "BAJA_ADMINISTRATIVA", baja: true, venc: true });
       // Reactivación (renovación de la membresía) también.
-      await como(AUX, `UPDATE public.perfiles SET estado_membresia = 'ACTIVA', estado_cuenta = 'ACTIVO', fecha_baja = NULL WHERE id = $1`, [ALUMNO]);
+      await como(ADMIN, `UPDATE public.perfiles SET estado_membresia = 'ACTIVA', estado_cuenta = 'ACTIVO', fecha_baja = NULL WHERE id = $1`, [ALUMNO]);
       // Pero no opera alumnos ajenos (0 filas por RLS).
       const ajeno = await como(AUX, `UPDATE public.perfiles SET estado_membresia = 'INACTIVA' WHERE id = $1`, [ALUMNO_B]);
       expect(ajeno.affectedRows).toBe(0);

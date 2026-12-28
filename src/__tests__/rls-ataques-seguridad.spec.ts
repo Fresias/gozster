@@ -430,10 +430,21 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       ).rejects.toThrow();
     });
 
-    it("coach puede actualizar fecha_vencimiento_cuota de su alumno asignado", async () => {
+    it("GOZS-1766: el coach NO actualiza fecha_vencimiento_cuota de su alumno asignado (42501)", async () => {
+      const venc = async () =>
+        (await db.query<{ v: string | null }>(`SELECT fecha_vencimiento_cuota::text AS v FROM public.perfiles WHERE id = $1`, [A1])).rows[0]!.v;
+      const antes = await venc();
+      expect(antes).not.toBe("2027-01-10");
+      await expect(
+        como("authenticated", C1, `UPDATE public.perfiles SET fecha_vencimiento_cuota = '2027-01-10' WHERE id = $1`, [A1]),
+      ).rejects.toMatchObject({ code: "42501" });
+      expect(await venc()).toBe(antes);
+    });
+
+    it("el head coach actualiza fecha_vencimiento_cuota del alumno", async () => {
       const res = await como(
         "authenticated",
-        C1,
+        ADMIN,
         `UPDATE public.perfiles SET fecha_vencimiento_cuota = '2027-01-10' WHERE id = $1`,
         [A1],
       );
@@ -967,7 +978,7 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       }
     });
 
-    it("apoyo no puede autoconcederse acceso financiero ni reasignarse (42501), pero sí opera la membresía", async () => {
+    it("apoyo no puede autoconcederse acceso financiero, reasignarse ni operar la membresía (42501)", async () => {
       for (const set of [
         "apoyo_acceso_financiero = true",
         `profesor_asignado_id = '${C2_APOYO}', profesor_apoyo_id = NULL`,
@@ -978,8 +989,12 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         ).rejects.toMatchObject({ code: "42501" });
       }
       expect((await obtenerPerfil(A1))?.profesor_asignado_id).toBe(C1);
-      // GOZS-1412: el permiso controla visibilidad, no operación: el apoyo sí opera la membresía.
-      const r = await como("authenticated", C2_APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [A1]);
+      // GOZS-1766 (ADR-008 §2.6): la membresía la opera el head coach; el apoyo (COACH) no.
+      await expect(
+        como("authenticated", C2_APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [A1]),
+      ).rejects.toMatchObject({ code: "42501" });
+      expect((await obtenerPerfil(A1))?.estado_membresia).toBe("ACTIVA");
+      const r = await como("authenticated", ADMIN, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [A1]);
       expect(r.affectedRows).toBe(1);
       await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [A1]);
     });

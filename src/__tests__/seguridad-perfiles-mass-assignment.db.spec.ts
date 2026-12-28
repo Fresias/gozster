@@ -48,8 +48,15 @@ describe("SEC-01 · email del perfil protegido", () => {
     expect(r).toEqual({ filas: 1, nombre_preferido: "Ale", email: "aa@t1713" });
   });
 
-  it("GIVEN el entrenador asignado WHEN corrige el email del alumno THEN 1 fila", async () => {
+  it("GOZS-1766: GIVEN el entrenador asignado (COACH) WHEN corrige el email del alumno THEN 42501", async () => {
     const r = await como(db, H.COACH_A, () => intentar(db, cambiarEmail(H.ALUMNO_A, "nuevo@t1713")));
+    expect(r).toBe("42501");
+    const e = await db.query<{ email: string }>(`SELECT email FROM public.perfiles WHERE id = '${H.ALUMNO_A}'`);
+    expect(e.rows[0]!.email).toBe("aa@t1713");
+  });
+
+  it("GOZS-1766: GIVEN el head coach WHEN corrige el email del alumno THEN 1 fila", async () => {
+    const r = await como(db, H.ADMIN, () => intentar(db, cambiarEmail(H.ALUMNO_A, "nuevo@t1713")));
     expect(r).toBe(1);
   });
 

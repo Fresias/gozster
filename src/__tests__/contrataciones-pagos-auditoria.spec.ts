@@ -166,15 +166,23 @@ describe("Issue #64: contrataciones, pagos y auditoría (PGlite)", () => {
       ).rejects.toThrow(DENEGADO);
     });
 
-    it("la baja administrativa del entrenador sella fecha_baja y conserva sus contrataciones", async () => {
-      await como("authenticated", COACH, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = '${ALUMNO}'`);
+    it("GOZS-1766 espejo: el coach del alumno NO lo da de baja (ADR-008 §2.6)", async () => {
+      await expect(
+        como("authenticated", COACH, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = '${ALUMNO}'`)
+      ).rejects.toMatchObject({ code: "42501" });
+      const r = await db.query<{ estado_cuenta: string }>(`SELECT estado_cuenta FROM public.perfiles WHERE id = '${ALUMNO}'`);
+      expect(r.rows[0]!.estado_cuenta).toBe("ACTIVO");
+    });
+
+    it("la baja administrativa del head coach sella fecha_baja y conserva sus contrataciones", async () => {
+      await como("authenticated", ADMIN, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = '${ALUMNO}'`);
       const r = await db.query<{ estado_cuenta: string; con_fecha: boolean }>(
         `SELECT estado_cuenta, fecha_baja IS NOT NULL AS con_fecha FROM public.perfiles WHERE id = '${ALUMNO}'`
       );
       expect(r.rows[0]).toEqual({ estado_cuenta: "BAJA_ADMINISTRATIVA", con_fecha: true });
       expect(await contar(`public.contrataciones WHERE alumno_id = '${ALUMNO}'`)).toBe(6);
 
-      await como("authenticated", COACH, `UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = '${ALUMNO}'`);
+      await como("authenticated", ADMIN, `UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = '${ALUMNO}'`);
     });
   });
 
