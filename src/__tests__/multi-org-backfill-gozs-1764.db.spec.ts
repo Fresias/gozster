@@ -420,10 +420,14 @@ describe("GOZS-1764 (corrección) · Gabriel ALUMNO de Gonzalo en GOZS", () => {
     expect(await foto(db)).toBe(antes);
   });
 
-  it("aborta si el único ADMIN no es el superadmin registrado", async () => {
+  it("aborta si hay más de un superadmin: no adivina quién es Gabriel", async () => {
     const otra = await baseAntesDelBackfill();
     await aplicarMigracion(otra, SQL_MIGRACION);
-    await otra.exec(`DELETE FROM public.platform_admins`);
-    await expect(aplicarMigracion(otra, CORRECCION)).rejects.toThrow(/no coincide con el único superadmin/);
+    // Con el espejo de GOZS-1765, un segundo superadmin también queda ADMIN: salta cualquiera de los dos guardas.
+    await otra.query(`INSERT INTO public.platform_admins (user_id) VALUES ($1)`, [COACH_SIN]);
+    await expect(aplicarMigracion(otra, CORRECCION)).rejects.toThrow(/GOZS-1764: (se esperaba exactamente 1 perfil ADMIN|el único ADMIN no coincide)/);
+    await otra.exec("ROLLBACK"); // la migración abortó dentro de su BEGIN
+    const m = await filas(otra, `SELECT rol::text AS rol FROM public.organizacion_miembros WHERE perfil_id = $1`, [GABRIEL]);
+    expect(m).toEqual([{ rol: "COACH" }]);
   }, 120_000);
 });
