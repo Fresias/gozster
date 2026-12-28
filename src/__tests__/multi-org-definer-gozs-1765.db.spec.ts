@@ -73,7 +73,7 @@ const FAMILIAS: Record<string, string[]> = {
   // GOZS-1766: invitaciones con rol y superadmin que mueve personas entre orgs.
   // GOZS-1767: baja de head coach por mayoría y cambio de rol (detalle en multi-org-baja-head-coach-gozs-1767.db.spec.ts).
   "invitaciones y equipo": [
-    "invitar_miembro_org", "mover_persona_org", "pedir_baja_head_coach", "votar_baja_head_coach",
+    "invitar_miembro_org", "mover_persona_org", "pedir_baja_head_coach", "votar_baja_head_coach", "fijar_ve_finanzas_coach",
     "cancelar_pedido_baja", "baja_directa_head_coach", "cambiar_rol_miembro", "listar_pedidos_baja",
   ],
 };
