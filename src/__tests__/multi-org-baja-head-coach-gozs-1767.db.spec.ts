@@ -179,6 +179,19 @@ describe("GOZS-1767 · baja de head coach por mayoría", () => {
     expect(await miembro(D!)).toMatchObject({ estado: "ACTIVO" });
   });
 
+  it("con 5, 2 aprobaciones dejan el pedido pendiente y la tercera lo aprueba", async () => {
+    const { org, hc: [A, B, C, D, E] } = await orgCon(5);
+    const pedido = await pedir(B!, A!);
+    expect(await votar(C!, pedido, true)).toBe("PENDIENTE");
+    const [fila] = await listar(D!, org);
+    expect(fila).toMatchObject({ id: pedido, estado: "PENDIENTE", necesarias: 3 });
+    expect(fila!.votos.filter((v) => v.aprobo)).toHaveLength(2);
+    expect(await miembro(A!)).toMatchObject({ estado: "ACTIVO" });
+    expect(await votar(D!, pedido, true)).toBe("APROBADA");
+    expect(await miembro(A!)).toMatchObject({ estado: "BAJA" });
+    expect(await miembro(E!)).toMatchObject({ estado: "ACTIVO" });
+  });
+
   it("Gherkin 3: con un solo head coach, la baja se rechaza (pedido, superadmin y autodegradación)", async () => {
     const { org, hc: [A], coach } = await orgCon(1);
     expect(await error(pedir(A!, A!))).toMatch(/^22023:La organización necesita al menos un head coach/);
@@ -245,14 +258,18 @@ describe("GOZS-1767 · baja de head coach por mayoría", () => {
     expect(await error(como(SUPER, `SELECT public.baja_directa_head_coach($1)`, [B]))).toMatch(/^22023:La organización necesita/);
   });
 
-  it("el coach no pide, no vota ni ve pedidos", async () => {
-    const { org, hc: [A, B], coach } = await orgCon(2);
+  it("el coach y el alumno no piden, no votan ni ven pedidos", async () => {
+    const { org, hc: [A, B], coach, alumno } = await orgCon(2);
     const pedido = await pedir(A!, B!);
-    expect(await error(pedir(coach, A!))).toMatch(/^42501:/);
-    expect(await error(votar(coach, pedido, true))).toMatch(/^42501:/);
-    expect(await listar(coach, org)).toEqual([]);
-    expect(await como(coach, `SELECT id FROM public.bajas_head_coach`)).toEqual([]);
-    expect(await como(coach, `SELECT id FROM public.bajas_head_coach_votos`)).toEqual([]);
+    for (const quien of [coach, alumno]) {
+      expect(await error(pedir(quien, A!)), quien).toMatch(/^42501:/);
+      expect(await error(votar(quien, pedido, true)), quien).toMatch(/^42501:/);
+      expect(await error(como(quien, `SELECT public.cancelar_pedido_baja($1)`, [pedido])), quien).toMatch(/^42501:/);
+      expect(await listar(quien, org), quien).toEqual([]);
+      expect(await como(quien, `SELECT id FROM public.bajas_head_coach`), quien).toEqual([]);
+      expect(await como(quien, `SELECT id FROM public.bajas_head_coach_votos`), quien).toEqual([]);
+    }
+    expect(await estadoPedido(pedido)).toBe("PENDIENTE");
   });
 
   it("la tabla no se escribe directo: solo por las funciones", async () => {
@@ -292,8 +309,25 @@ describe("GOZS-1767 · hallazgo #4: perfiles.rol y DELETE ya no son vías de baj
     expect(await error(como(A!, `UPDATE public.perfiles SET rol = 'ENTRENADOR' WHERE id = $1`, [B]))).toMatch(/^42501:El rol de head coach/);
     expect(await error(como(A!, `UPDATE public.perfiles SET rol = 'ALUMNO' WHERE id = $1`, [B]))).toMatch(/^42501:/);
     expect(await filasAfectadas(A!, `DELETE FROM public.perfiles WHERE id = $1`, [B])).toBe(0);
+    // QA ronda 1: tampoco le da la baja de cuenta sin votación.
+    expect(await error(como(A!, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1`, [B])))
+      .toMatch(/^42501:La baja de un head coach/);
     expect(await miembro(B!)).toMatchObject({ rol: "HEAD_COACH", estado: "ACTIVO" });
-    expect(await perfil(B!)).toMatchObject({ rol: "ADMIN" });
+    expect(await perfil(B!)).toMatchObject({ rol: "ADMIN", estado_cuenta: "ACTIVO", fecha_baja: null });
+  });
+
+  it("TRAMPA: el head coach único no se da la baja de cuenta a sí mismo", async () => {
+    const { hc: [A] } = await orgCon(1);
+    expect(await error(como(A!, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1`, [A])))
+      .toMatch(/^42501:La baja de un head coach/);
+    expect(await perfil(A!)).toMatchObject({ estado_cuenta: "ACTIVO", fecha_baja: null });
+    expect(await miembro(A!)).toMatchObject({ rol: "HEAD_COACH", estado: "ACTIVO" });
+  });
+
+  it("la baja de cuenta de un alumno sigue igual (head coach, estado_cuenta)", async () => {
+    const { hc: [A], alumno } = await orgCon(1);
+    expect(await filasAfectadas(A!, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1`, [alumno])).toBe(1);
+    expect(await perfil(alumno)).toMatchObject({ estado_cuenta: "BAJA_ADMINISTRATIVA" });
   });
 
   it("tampoco se nombra head coach por perfiles.rol (solo por cambiar_rol_miembro)", async () => {

@@ -470,14 +470,29 @@ GRANT EXECUTE ON FUNCTION public.listar_pedidos_baja(uuid) TO authenticated, ser
 -- perfiles.rol desde o hacia ADMIN: una escritura directa o una RPC INVOKER (authenticated) ya no
 -- puede hacerlo, tampoco el head coach (que fn_proteger_campos_perfil deja pasar). El espejo
 -- (DEFINER), las RPC de org_definer y service_role quedan afuera.
+-- Lo mismo para la baja de cuenta (estado_cuenta desde o hacia BAJA_ADMINISTRATIVA) de un head coach
+-- activo: va por pedir_baja_head_coach o baja_directa_head_coach (QA ronda 1). A esta altura solo llegan
+-- head coach (ven todas las membresías de su org) o el propio perfil (ve la suya): el coach ya lo frena
+-- trg_perfiles_zz_coach_solo_entrenamiento.
 CREATE OR REPLACE FUNCTION private.rol_head_coach_solo_por_rpc()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
 AS $$
 BEGIN
-  IF current_user = 'authenticated'
-     AND NEW.rol IS DISTINCT FROM OLD.rol
+  IF current_user <> 'authenticated' THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.rol IS DISTINCT FROM OLD.rol
      AND 'ADMIN'::public.rol_usuario IN (OLD.rol, NEW.rol) THEN
     RAISE EXCEPTION 'El rol de head coach se cambia desde Equipo (cambio de rol o baja por mayoría)'
+      USING ERRCODE = '42501';
+  END IF;
+  IF NEW.estado_cuenta IS DISTINCT FROM OLD.estado_cuenta
+     AND 'BAJA_ADMINISTRATIVA' IN (OLD.estado_cuenta, NEW.estado_cuenta)
+     AND EXISTS (
+       SELECT 1 FROM public.organizacion_miembros m
+       WHERE m.perfil_id = NEW.id AND m.rol = 'HEAD_COACH' AND m.estado = 'ACTIVO'
+     ) THEN
+    RAISE EXCEPTION 'La baja de un head coach va por la votación de Equipo (o el superadmin)'
       USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
@@ -488,7 +503,7 @@ REVOKE ALL ON FUNCTION private.rol_head_coach_solo_por_rpc() FROM PUBLIC, anon, 
 -- «zz_rol»: corre después de trg_perfiles_proteger_campos y trg_perfiles_zz_coach_solo_entrenamiento,
 -- así sus mensajes de rechazo se conservan.
 DROP TRIGGER IF EXISTS trg_perfiles_zz_rol_head_coach ON public.perfiles;
-CREATE TRIGGER trg_perfiles_zz_rol_head_coach BEFORE UPDATE OF rol ON public.perfiles
+CREATE TRIGGER trg_perfiles_zz_rol_head_coach BEFORE UPDATE OF rol, estado_cuenta ON public.perfiles
   FOR EACH ROW EXECUTE FUNCTION private.rol_head_coach_solo_por_rpc();
 
 -- DELETE de perfiles: deja de ser una vía de baja (ADR-002). Las bajas son estado_cuenta o membresía.
