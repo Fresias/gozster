@@ -81,12 +81,26 @@ Los helpers nuevos siguen el patrón vigente: cuerpo en `private` (`SECURITY DEF
 
 Estrategia (no se reescriben los 508 usos de una vez):
 
-1. **Mismo nombre, cuerpo nuevo.** `private.es_admin()` pasa a significar "head coach de mi org" (`CREATE OR REPLACE`, mismo OID: las políticas existentes toman el cuerpo nuevo sin recrearse). `es_entrenador_o_admin()` pasa a "HEAD_COACH o COACH de mi org". `es_entrenador_de(alumno)` suma la condición "mismo `organizacion_id`". El superadmin **no** entra por `es_admin()`: tiene sus propias políticas.
+1. **Mismo nombre, cuerpo nuevo.** `private.es_admin()` pasa a significar "head coach de mi org" (`CREATE OR REPLACE`, mismo OID: las políticas existentes toman el cuerpo nuevo sin recrearse). `es_entrenador_o_admin()` pasa a "HEAD_COACH o COACH de mi org". `es_entrenador_de(alumno)` suma la condición "mismo `organizacion_id`". ~~El superadmin **no** entra por `es_admin()`: tiene sus propias políticas.~~ Ver la enmienda de abajo.
+
+   > **Enmienda (GOZS-1779, decisión de Gabriel del 2026-12-27): el superadmin entra como HEAD_COACH de su org activa.** Esto es lo que hace la base desde GOZS-1765 (`20261231248000_multi_org_aislamiento_rls.sql`, líneas 77-91) y reemplaza la frase tachada:
+   >
+   > - `private.mi_organizacion()` devuelve, para un superadmin, la org que eligió con `fijar_organizacion_activa(org)` (guardada en `private.superadmin_org_activa`). Si no eligió ninguna, o la elegida está borrada, devuelve la org de su propia membresía activa.
+   > - `private.mi_rol_org()` devuelve `HEAD_COACH` para un superadmin siempre que `mi_organizacion()` no sea `NULL`, sin mirar su rol en `organizacion_miembros`. Por eso pasa `es_head_coach()`, `es_admin()` y `es_entrenador_o_admin()` sobre esa org, y solo sobre esa: la política restrictiva `<tabla>_aislamiento_org` le sigue cortando las filas de las demás orgs.
+   > - El espejo de §2.4.2 le pone `perfiles.rol = 'ADMIN'` por estar en `platform_admins`, no por su rol en la org, que no cambia.
+   > - Fuera de eso conserva puertas propias por `es_superadmin()`: crear orgs, elegir la org activa, escribir el catálogo global de `ejercicios`, ver errores anónimos de `errores_app` y escribir `feriados`.
+   >
+   > **Motivo:** operación de la plataforma. Para ver y operar una org (matriz §2.5, filas 3 y 5 a 17) el superadmin usa la misma RLS que un head coach y cambia de org eligiendo otra, en lugar de sumar una política `OR es_superadmin()` a cada una de las 81 políticas y RPC, cada una sin filtro de org. Es una puerta única, acotada a una org por vez, y el aislamiento entre orgs sigue en la política restrictiva. La alternativa descartada en §4 ("superadmin como rol dentro de una org") sigue descartada: no tiene una fila de miembro en cada org; el rol sale de su bandera más la org que eligió.
 2. **`perfiles.rol` queda como espejo de compatibilidad.** Un trigger lo mantiene en sincronía con `organizacion_miembros.rol` (`HEAD_COACH → ADMIN`, `COACH → ENTRENADOR`, `ALUMNO → ALUMNO`), así los 145 archivos de la app y el claim del JWT siguen funcionando mientras se migran. Se elimina en una issue posterior, cuando nada lo lea.
 3. **Filtro por org en todas las políticas y RPC.** Redefinir `es_admin()` no alcanza: un head coach de PIRULO pasaría `es_admin()` sobre filas de GOZS. GOZS-1765 agrega `organizacion_id = mi_organizacion()` a cada política de tabla de negocio y a cada RPC `SECURITY DEFINER` (KPIs, `obtener_dataset_studio`, cobros), que no pasan por RLS.
 4. **Candado de segunda org.** Hasta que GOZS-1765 esté mergeado y sus tests de aislamiento GOZS vs PIRULO pasen en dev, `crear_organizacion` rechaza crear una segunda org fuera de dev. Con una sola org, los pasos 1 y 2 no cambian lo que ve nadie.
 5. **Inventario desde la base, no desde el grep.** Los 508 usos incluyen versiones ya reemplazadas. El inventario real sale de `pg_policies` y `pg_proc` en dev (réplica anonimizada, GOZS-1761) y se adjunta en GOZS-1765.
-6. **JWT.** Se suman `organizacion_id` y `rol_org` a `raw_app_meta_data`. Un cambio de rol o de org revoca sesiones, igual que hoy la degradación de rol.
+6. **JWT.** ~~Se suman `organizacion_id` y `rol_org` a `raw_app_meta_data`. Un cambio de rol o de org revoca sesiones, igual que hoy la degradación de rol.~~
+   > **Enmienda (GOZS-1779): no se implementó así. Estado vigente:**
+   >
+   > - El JWT **no** lleva `organizacion_id` ni `rol_org` como claims. Solo lleva `rol` (el espejo `perfiles.rol`, `20261203150000_sync_perfiles_rol_a_jwt.sql`). La org y el rol de org se resuelven en la base en cada consulta (`mi_organizacion()`, `mi_rol_org()`), así que la RLS nunca depende de un claim viejo. El único `raw_app_meta_data.organizacion_id` que existe es de un solo uso: lo escribe la Edge Function de alta (con `service_role`) para que el trigger de perfil nuevo sepa en qué org dar de alta (`20261231248000`, línea 325). No se mantiene después ni se lee para autorizar.
+   > - Un cambio de org **no** revoca sesiones: ni mover a un miembro de org ni que el superadmin cambie su org activa. Solo se revocan las sesiones cuando `perfiles.rol` baja de `ENTRENADOR`/`ADMIN` a `ALUMNO` (trigger de `20261203150000`). Un HEAD_COACH degradado a COACH (`ADMIN` → `ENTRENADOR`) tampoco revoca.
+   > - Consecuencia: después de un cambio de org, el servidor ya filtra por la org nueva, pero la caché offline del cliente (ADR-007) puede seguir guardando filas de la org vieja hasta que se resincroniza. La mitigación de §5 ("al cambiar `organizacion_id` o `rol_org` en el JWT el cliente borra la caché") no tiene hoy un claim que la dispare. Si hace falta, se resuelve en otra issue.
 
 ### 2.5 Matriz rol × acción
 
@@ -190,8 +204,8 @@ Todo se prueba primero en dev con la réplica anonimizada. El pase a `main` nece
 | RPC `SECURITY DEFINER` (KPIs, dataset de Studio, cobros, ranking funcional) ignoran la RLS. | Cada una se revisa en GOZS-1765 y recibe el filtro explícito. Un test por RPC con dos orgs. |
 | Edge Functions con `service_role` (`alta-alumno-directa`, `enviar-push`, `resetear-password-alumno`) | Validan la org del que llama antes de escribir. Se prueban en GOZS-1765/1766. |
 | Storage y Realtime (videos de series, canales de reservas y chat) | Las políticas de `storage.objects` y las suscripciones Realtime pasan por las mismas tablas. Se incluyen en el inventario. |
-| Sync delta (ADR-007): un cambio de org o de rol deja filas viejas en la caché local, porque el delta por `updated_at` no trae lo que dejó de ser visible. | Al cambiar `organizacion_id` o `rol_org` en el JWT, el cliente borra la caché y hace una resincronización completa. |
-| JWT viejo con el rol anterior | Revocar sesiones al cambiar rol u org (patrón vigente). |
+| Sync delta (ADR-007): un cambio de org o de rol deja filas viejas en la caché local, porque el delta por `updated_at` no trae lo que dejó de ser visible. | Al cambiar `organizacion_id` o `rol_org` en el JWT, el cliente borra la caché y hace una resincronización completa. **Pendiente:** hoy el JWT no lleva esos claims (enmienda de §2.4.6). |
+| JWT viejo con el rol anterior | La RLS no lee el rol de org del JWT: lo resuelve en la base en cada consulta. Hoy solo se revocan sesiones al bajar a `ALUMNO`; un cambio de org no las revoca (enmienda de §2.4.6). |
 | Backfill sobre prod | Primero en dev con la réplica (GOZS-1761). El pase a `main` necesita el OK escrito de Gabriel. |
 | `perfiles.rol` espejo desincronizado | Un solo trigger escribe el espejo; nadie más lo actualiza. Test en GOZS-1763. |
 
