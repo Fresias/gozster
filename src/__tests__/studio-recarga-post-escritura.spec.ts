@@ -296,6 +296,7 @@ describe("GOZS-1438 / ADR-007 T05b · recarga después de un alta", () => {
 describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde plantilla", () => {
   it("GIVEN una renovación confirmada WHEN se relee el alumno THEN consulta su ficha lazy sin volcado masivo", async () => {
     red.estado.respuestasRpc.renovar_contratacion = [{ fecha_fin: "2027-01-10", estado: "ACTIVA" }];
+    red.estado.filas.cobros = []; // Con una cuota impaga no se renueva: se paga esa.
     const contratacion = {
       id: CONTRATO,
       alumno_id: ALUMNO_NUEVO,

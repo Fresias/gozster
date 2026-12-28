@@ -6,8 +6,13 @@
 // No repo yet (Multica checks it out during the session): the first PostToolUse inside the repo delivers it once,
 // as PostToolUse additionalContext (GOZS-1130).
 // Fail-open only on its own internal errors.
+// Telemetry v5 (record only, never a decision, never stdout):
+// - UserPromptSubmit / PreCompact / PostCompact go to the repo's guard unless the project settings already hook them.
+// - No harness repo at all: an orchestrated session (HARNESS_AGENT / HARNESS_RUN_ID or a cwd matching an adapter's
+//   run pattern; HARNESS_TELEMETRY_NOREPO=1 forces it) is recorded in the user telemetry dir, without `cmd`.
+//   Any other session outside a repo leaves nothing, as before.
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -51,6 +56,34 @@ function withDeferred(stdout, event, text) {
   return JSON.stringify(out) + "\n";
 }
 
+const SESSION_HOOKS = new Set(["UserPromptSubmit", "PreCompact", "PostCompact"]);
+
+/** True when the repo's own .claude/settings.json hooks `event` (then the project hook records it, not this one). */
+function projectHooks(repo, event) {
+  try {
+    const list = JSON.parse(readFileSync(path.join(repo, ".claude", "settings.json"), "utf8")).hooks?.[event];
+    return Array.isArray(list) && list.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Session outside any harness repo: record only (in-process, no guard spawned, nothing evaluated). Never throws. */
+async function recordOutsideRepo(payload) {
+  try {
+    const guardDir = installedKit ? path.join(installedKit, "core", "guard") : path.join(here, "..", "..", "guard");
+    const telemetry = await import(pathToFileURL(path.join(guardDir, "telemetry.mjs")).href);
+    if (!telemetry.shouldRecordOutsideRepo?.(payload?.cwd)) return;
+    const where = { dir: telemetry.resolveUserTelemetryDir(), norepo: true };
+    if (telemetry.recordSessionHook("", payload, where)) return;
+    if (!payload?.tool_name) return;
+    const { normalize } = await import(pathToFileURL(path.join(guardDir, "normalize.mjs")).href);
+    telemetry.recordEvent(normalize(payload, { runtime: "claude-code" }), { allowed: true }, { repoRoot: "", ...where });
+  } catch {
+    // Telemetry never breaks the session.
+  }
+}
+
 function same(a, b) {
   try {
     return realpathSync(a).toLowerCase() === realpathSync(b).toLowerCase();
@@ -62,7 +95,7 @@ function same(a, b) {
 let raw = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (c) => (raw += c));
-process.stdin.on("end", () => {
+process.stdin.on("end", async () => {
   let payload = null;
   try {
     payload = JSON.parse(raw);
@@ -86,9 +119,28 @@ process.stdin.on("end", () => {
     }
     process.exit(0);
   }
+  // v5: session phases that are not tool calls. Record only: no stdout (it would reach the model), always exit 0.
+  if (SESSION_HOOKS.has(payload?.hook_event_name)) {
+    try {
+      const repo = resolveRepo(payload?.cwd);
+      if (!repo) await recordOutsideRepo(payload);
+      else {
+        const projectDir = process.env.CLAUDE_PROJECT_DIR || "";
+        if (!(projectDir && same(projectDir, repo) && projectHooks(repo, payload.hook_event_name))) {
+          const installed = installedKit ? path.join(here, GUARD) : "";
+          const guard = installed && existsSync(installed) ? installed : path.join(repo, GUARD);
+          if (existsSync(guard)) spawnSync(process.execPath, [guard, "--runtime", "claude-code"], { cwd: repo, input: raw, encoding: "utf8", timeout: 8000 });
+        }
+      }
+    } catch {
+      // Fail-open.
+    }
+    process.exit(0);
+  }
   // GOZS-1162: Stop/TaskCompleted run the repo's related specs (exit 2 blocks), unless the project hook already does.
   if (payload?.hook_event_name === "Stop" || payload?.hook_event_name === "TaskCompleted") {
     const repo = resolveRepo(payload?.cwd);
+    if (!repo) await recordOutsideRepo(payload);
     // Installed copy (origin/main) first: an edited script on the agent's branch must not skip the check.
     const installed = installedKit && path.join(here, STOP_TESTS);
     const script = repo && (installed && existsSync(installed) ? installed : path.join(repo, STOP_TESTS));
@@ -100,7 +152,10 @@ process.stdin.on("end", () => {
   }
   const input = payload?.tool_input || {};
   const repo = resolveRepo(payload?.cwd, [input.file_path, input.notebook_path, input.path]);
-  if (!repo) process.exit(0);
+  if (!repo) {
+    await recordOutsideRepo(payload);
+    process.exit(0);
+  }
   // Prefer the installed kit, synced from origin/main (never from the working branch): a stale or edited guard
   // on the agent's branch must not weaken the rules.
   if (installedKit) syncKit(repo, here);

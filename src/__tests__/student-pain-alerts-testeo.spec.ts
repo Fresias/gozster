@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,7 +10,7 @@ const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf
 describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA y único camino RPC", () => {
   const section = read("../components/coach/student-pain-alerts.tsx");
   const detail = read("../components/coach/student-detail.tsx");
-  const view = read("../components/coach/coach-studio-view.tsx");
+  const view = fuentePantalla("coach-studio-view.tsx");
   const alertsData = read("../components/coach/critical-alerts-data.ts");
   const islaSalud = read("../components/coach/student-detail/islas/isla-salud-anamnesis.tsx");
 
@@ -27,12 +28,12 @@ describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA 
     expect(section).toContain("Number(isPendiente(b)) - Number(isPendiente(a))");
   });
 
-  it("ofrece Sustituir ejercicio (callback opcional) y estados con Segmented (44 px con dedo lo resuelve el componente)", () => {
+  it("ofrece Sustituir ejercicio (callback opcional) y estados con StudioTabs (44 px con dedo lo resuelve el componente)", () => {
     expect(section).toContain("onQuickSwap?: (alert: CriticalAlert) => void");
-    expect(section).toContain("Sustituir Ejercicio");
+    expect(section).toContain("Sustituir ejercicio");
     expect(section).toContain("persistAlertEstado");
-    expect(section).toContain("<Segmented");
-    expect(section).toContain("<Button");
+    expect(section).toMatch(/<StudioTabs<AlertaEstado>\s+plano/);
+    expect(section).toMatch(/<StudioButton\s+plano/);
     for (const l of ["Pendiente", "Atendido", "Cerrado"]) expect(section).toContain(l);
   });
 
@@ -46,9 +47,9 @@ describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA 
     expect(alertsData).not.toMatch(/\.from\(["']alertas_entrenador["']\)\s*\.update/);
     expect(alertsData).not.toMatch(/\.from\(["']alumno_historial_dolor["']\)\s*\.update/);
 
-    expect(section).toContain("No se pudo guardar. Reintentá.");
+    expect(section).toContain("No pudimos guardar. Reintentá.");
     expect(islaSalud).toContain("actualizarEstadoDolor");
-    expect(islaSalud).toContain("No se pudo guardar. Reintentá.");
+    expect(islaSalud).toContain("No pudimos guardar. Reintentá.");
   });
 
   it("P07: etiquetaNivelDolor y tonoNivelDolor mapean vocabulario visible de dolor ('bajo' -> 'leve', 'medio' -> 'moderado', 'alto' -> 'alto')", () => {

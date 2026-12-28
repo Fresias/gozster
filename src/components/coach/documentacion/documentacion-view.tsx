@@ -51,9 +51,9 @@ export function DocumentacionPagina() {
   const metricas = metricasDocumentacion(ejemplos);
 
   return (
-    <article data-testid="documentacion-pagina" className="mx-auto max-w-5xl space-y-8 pb-16">
+    <article data-testid="documentacion-pagina" className="space-y-8 pb-16">
       <PageHeader
-        title="Documentación de GOZSter"
+        title="Documentación"
         description="Cómo se guarda la información y cómo se calcula cada número, explicado sin vueltas."
       />
 

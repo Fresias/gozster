@@ -98,7 +98,7 @@ describe("Studio v3 · movimiento (hojas)", () => {
       for (const t of [
         "--s-mo-espacial-rapido", "--s-mo-espacial", "--s-mo-espacial-lento", "--s-mo-efecto", "--s-mo-efecto-lento",
         "--s-mo-entra", "--s-mo-sale", "--s-mo-menu-sale", "--s-mo-pagina", "--s-mo-cascada",
-        "--s-d-sale", "--s-d-ventana-sale", "--s-d-velo-sale", "--s-d-menu-sale", "--s-d-sacude", "--s-d-traza",
+        "--s-d-sale", "--s-d-ventana-sale", "--s-d-velo-sale", "--s-d-menu-sale", "--s-d-sacude",
       ]) {
         expect(escala(t), `${t} tiene que escalar`).toBe(true);
       }

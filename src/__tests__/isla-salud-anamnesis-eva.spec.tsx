@@ -224,7 +224,7 @@ describe("GOZS-382 / FIX-08: Isla de Salud Unificada montada con render(...) y d
 
       expect(onEstadoChange).toHaveBeenCalledWith("RESUELTO");
       expect(getByTestId("salud-error-alert").textContent).toContain(
-        "Error de red al actualizar estado"
+        "No pudimos actualizar el estado. Revisá tu conexión."
       );
     });
   });

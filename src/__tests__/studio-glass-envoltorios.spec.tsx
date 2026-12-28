@@ -163,6 +163,26 @@ describe("Vidrio de Studio · Fase 1 · con el vidrio prendido", () => {
     expect(h).not.toContain("s-btn");
   });
 
+  it("el alto de cada control es el de Studio (32, 36 y 40 px; 48 con dedo), no el de la librería", () => {
+    const alto = (nodo: React.ReactElement) => /data-alto="(\w+)"/.exec(conVidrio(nodo))?.[1];
+    expect(alto(<StudioButton size="sm">A</StudioButton>)).toBe("sm");
+    expect(alto(<StudioButton>A</StudioButton>)).toBe("md");
+    expect(alto(<StudioButton size="icon" aria-label="A" />)).toBe("md");
+    expect(alto(<StudioButton size="lg">A</StudioButton>)).toBe("lg");
+    expect(alto(<StudioTabs value="mes" onChange={nada} options={[...OPCIONES]} aria-label="Período" />)).toBe("md");
+    // El selector mide lo mismo en los dos modos: 40 px, o el alto que pida la barra.
+    expect(alto(<StudioSelect aria-label="Lista" value={null} onValueChange={nada} options={LISTAS} />)).toBe("lg");
+    for (const talla of ["sm", "md"] as const) {
+      expect(alto(<StudioSelect size={talla} aria-label="Lista" value={null} onValueChange={nada} options={LISTAS} />)).toBe(talla);
+    }
+    expect(conVidrio(<StudioInput aria-label="Nombre" value="" onValueChange={nada} />)).toContain("s-vidrio-campo--md");
+    const css = leerCssStudioV3().replace(/\s+/g, " ");
+    for (const [talla, token] of [["sm", "--s-h-sm"], ["md", "--s-h-md"], ["lg", "--s-h-lg"]]) {
+      expect(css).toMatch(new RegExp(`\\[data-alto="${talla}"\\][^{}]*\\{ --s-vidrio-alto: var\\(${token}\\); \\}`));
+    }
+    expect(css).toContain(".s-vidrio-boton[data-alto] { height: var(--s-vidrio-alto); }");
+  });
+
   it("el botón sin `type` no envía formularios; guardando queda deshabilitado, ocupado y con el anillo", () => {
     expect(conVidrio(<StudioButton>Guardar</StudioButton>)).toContain('type="button"');
     const h = conVidrio(<StudioButton loading>Guardar</StudioButton>);

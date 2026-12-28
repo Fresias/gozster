@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, it, expect } from "vitest";
 import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
+import { fuenteFicha, rutasFicha } from "./helpers/fuente-ficha";
 
 describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", () => {
   const rootDir = path.resolve(__dirname, "..");
@@ -22,7 +23,7 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
 
     it("GIVEN student-detail.tsx y sus 7 islas (Stage 2) THEN contienen 0 microtextos menores a 12px", () => {
       const studentDetailFiles = [
-        path.join(coachDir, "student-detail.tsx"),
+        ...rutasFicha(),
         ...fs
           .readdirSync(islasDir)
           .filter((f) => f.endsWith(".tsx"))
@@ -56,7 +57,6 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
         "membership-paywall.tsx",
         "exercise-notes-modal.tsx",
         "exercise-video-modal.tsx",
-        "pain-banner.tsx",
         "tooltip-1rm.tsx",
         "mi-progreso.tsx",
       ];
@@ -77,7 +77,7 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
   describe("Nivel 3: Fidelity y Auditoría Estricta de Colores Hardcodeados", () => {
     it("GIVEN student-detail.tsx e islas THEN contienen 0 colores hardcodeados", () => {
       const studentDetailFiles = [
-        path.join(coachDir, "student-detail.tsx"),
+        ...rutasFicha(),
         ...fs
           .readdirSync(islasDir)
           .filter((f) => f.endsWith(".tsx"))
@@ -127,7 +127,6 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
         "membership-paywall.tsx",
         "exercise-notes-modal.tsx",
         "exercise-video-modal.tsx",
-        "pain-banner.tsx",
         "tooltip-1rm.tsx",
         "mi-progreso.tsx",
       ];
@@ -162,7 +161,7 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
   describe("Nivel 4 & 5: Integridad de Contratos DOM y Tokens Accesibles", () => {
     it("GIVEN componentes modificados THEN mantienen intactos los data-testid existentes", () => {
       const ejercicioActivo = leerFuenteEjercicioActivo();
-      const studentDetail = fs.readFileSync(path.join(coachDir, "student-detail.tsx"), "utf-8");
+      const studentDetail = fuenteFicha();
       const athleteClasses = fs.readFileSync(path.join(athleteDir, "athlete-classes.tsx"), "utf-8");
 
       expect(ejercicioActivo).toContain('data-testid="timer-tiempo-completado-badge"');
@@ -170,8 +169,8 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
       expect(studentDetail).toContain('data-testid="ficha-actividad-detalle"');
       expect(studentDetail).toContain('data-testid="plan-membresia-detalle"');
       expect(studentDetail).toContain('data-testid="plan-membresia-notas"');
-      expect(studentDetail).toContain('data-testid="input-monto-pago"');
-      expect(studentDetail).toContain('data-testid="btn-medio-transferencia"');
+      expect(studentDetail).toContain('monto: "input-monto-pago"');
+      expect(studentDetail).toContain('transferencia: "btn-medio-transferencia"');
       expect(athleteClasses).toContain('data-testid="renewal-period-banner"');
     });
 

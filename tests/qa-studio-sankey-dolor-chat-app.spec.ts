@@ -371,7 +371,8 @@ describe("QA Suite: GOZS-352 - Auditoría E2E Integral de Sankey, Dolor de Facun
       expect(fs.existsSync(kpiPath)).toBe(true);
       const content = fs.readFileSync(kpiPath, "utf-8");
 
-      expect(content).toContain("data-testid=\"kpi-ingresos\"");
+      // `StudioKpi` recibe el data-testid como `testId`.
+      expect(content).toContain("testId=\"kpi-ingresos\"");
       expect(content).toContain("data-testid=\"kpi-ingresos-total\"");
     });
   });

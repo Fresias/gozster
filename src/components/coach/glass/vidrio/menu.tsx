@@ -33,11 +33,12 @@ import type {
   StudioRowActionsProps,
 } from "../tipos";
 
+// Los menús van con `modal={false}`, como el de siempre: un clic afuera cierra el menú y además hace lo suyo.
 export function MenuVidrio({ open, onOpenChange, children }: StudioMenuProps) {
   return (
     <div className={cn(AMBITO_VIDRIO, "s-vidrio-caja")}>
       <HojaVidrio />
-      <GlassMenu open={open} onOpenChange={(abierto: boolean) => onOpenChange?.(abierto)}>
+      <GlassMenu modal={false} open={open} onOpenChange={(abierto: boolean) => onOpenChange?.(abierto)}>
         {children}
       </GlassMenu>
     </div>
@@ -53,10 +54,12 @@ export function MenuDisparadorVidrio({
   return (
     <GlassMenuTrigger
       {...resto}
-      // Fila de 40 px (decisión de diseño): la librería trae el disparador en 48.
+      // La librería trae el disparador en 48 px: el alto sale de `data-alto`.
+      data-alto="md"
+      data-cuadrado={forma === "icono" || undefined}
       className={cn(
-        "h-10! text-sm! text-[var(--s-fg)]",
-        forma === "icono" ? "w-10 px-0!" : "px-4!",
+        "s-vidrio-boton text-sm! text-[var(--s-fg)]",
+        forma === "icono" ? "px-0!" : "px-4!",
         className,
       )}
     >
@@ -139,6 +142,8 @@ export function AccionesFilaVidrio({
           key={a.id}
           reveal={a.etiqueta}
           disabled={a.deshabilitada}
+          {...(a["aria-label"] ? { "aria-label": a["aria-label"] } : undefined)}
+          data-accion={a["data-accion"]}
           data-testid={a["data-testid"]}
           onClick={a.onSelect}
         >
@@ -164,14 +169,14 @@ export function AccionesFilaVidrio({
   }
   const hayDestructiva = menu.some((m) => m.destructiva);
   return (
-    <GlassDropdownMenu onOpenChange={(abierto: boolean) => onMenuAbierto?.(abierto)}>
+    <GlassDropdownMenu modal={false} onOpenChange={(abierto: boolean) => onMenuAbierto?.(abierto)}>
       <HojaVidrio />
       {grupo}
       <GlassDropdownMenuContent align="end" className="min-w-52 text-[var(--s-fg)]">
         {menu
           .filter((m) => !m.destructiva)
           .map((m) => (
-            <GlassDropdownMenuItem key={m.id} data-testid={m["data-testid"]} onSelect={m.onSelect}>
+            <GlassDropdownMenuItem key={m.id} disabled={m.deshabilitada} data-testid={m["data-testid"]} onSelect={() => m.onSelect()}>
               {m.icono}
               {m.etiqueta}
             </GlassDropdownMenuItem>
@@ -180,7 +185,7 @@ export function AccionesFilaVidrio({
         {menu
           .filter((m) => m.destructiva)
           .map((m) => (
-            <GlassDropdownMenuItem key={m.id} destructive data-testid={m["data-testid"]} onSelect={m.onSelect}>
+            <GlassDropdownMenuItem key={m.id} destructive disabled={m.deshabilitada} data-testid={m["data-testid"]} onSelect={() => m.onSelect()}>
               {m.icono}
               {m.etiqueta}
             </GlassDropdownMenuItem>

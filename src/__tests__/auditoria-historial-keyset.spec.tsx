@@ -165,7 +165,7 @@ describe("GOZS-1447 · AuditoriaHistorial: lo que ve el entrenador", () => {
     const html = renderToStaticMarkup(<AuditoriaHistorial userId={U} filtro={SIN_FILTRO} primeraPagina={pagina(1, 3, true)} />);
     expect(html.match(/data-testid="auditoria-registro"/g)).toHaveLength(3);
     expect(html).toContain('data-testid="auditoria-cargar-mas"');
-    expect(html).toContain("Ver cambios anteriores");
+    expect(html).toContain("Ver más cambios");
   });
 
   it("con dos páginas en el store muestra las dos; en la última no ofrece más", async () => {
@@ -185,7 +185,7 @@ describe("GOZS-1447 · AuditoriaHistorial: lo que ve el entrenador", () => {
     const html = renderToStaticMarkup(<AuditoriaHistorial userId={U} filtro={SIN_FILTRO} primeraPagina={pagina(1, 3, true)} />);
     expect(html).toContain('data-testid="auditoria-mas-error"');
     expect(html.match(/data-testid="auditoria-registro"/g)).toHaveLength(3);
-    expect(html).toContain("Ver cambios anteriores");
+    expect(html).toContain('data-testid="btn-reintentar-auditoria-mas"');
   });
 
   it("sin filas muestra el estado vacío, según haya filtro o no", () => {

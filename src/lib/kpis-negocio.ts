@@ -97,6 +97,9 @@ export function rangoPeriodo(
 
 export type PeriodoCobros = "semana" | "mes" | "trimestre";
 
+/** Rótulo de "trimestre" en Cuotas y en Ingresos: los dos cuentan los mismos tres meses. */
+export const ETIQUETA_TRIMESTRE = "Últimos 3 meses";
+
 /**
  * GOZS-1496: rango del selector de Cobros. Semana y mes como `rangoPeriodo`; "trimestre" son los
  * últimos 3 meses (el mes en curso y los dos anteriores, en hora AR), no el trimestre calendario.
@@ -172,24 +175,13 @@ export function puedeVerMontos(rol?: string | null, accesoFinanciero?: boolean |
 }
 
 /**
- * Período para la RPC obtener_kpis_negocio:
- * Del día 1 del mes en curso a hoy (hora de Argentina).
+ * Período para la RPC obtener_kpis_negocio: el mes en curso entero (hora de Argentina), porque «por cobrar»
+ * cuenta lo que vence hasta fin de mes. Altas, bajas y activos los acota a hoy la función.
  * El período anterior es el mes previo completo.
  */
 export function calcularPeriodoMesEnCurso(ahora: Date = new Date()): PeriodoKpisNegocio {
-  const formateador = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const hoyIso = formateador.format(ahora);
-  const [anioStr, mesStr] = hoyIso.split("-");
-  const anio = Number(anioStr);
-  const mes = Number(mesStr);
-
-  const p_desde = `${anioStr}-${mesStr}-01`;
-  const p_hasta = hoyIso;
+  const { desde: p_desde, hasta: p_hasta } = rangoPeriodo("mes", ahora);
+  const [anio, mes] = p_desde.split("-").map(Number) as [number, number];
 
   // Mes previo completo (para el label de comparación)
   // Día 15 del mes previo en UTC: inmune a la TZ del proceso y al cruce de año (ene → "dic").
@@ -405,36 +397,12 @@ export async function obtenerKpisNegocio(
   }
 
   if (!client) {
-    if (!puedeVerMontos(rol)) {
-      return mapearRpcAKpis(
-        {
-          ingresos: null,
-          ingresos_6m: null,
-          ingresos_periodo_anterior: null,
-          cobranza_esperada: null,
-          cobranza_pendiente_monto: null,
-          cobranza_vencidas_cant: 0,
-          sin_entrenar_7d_ids: [],
-          activos_fin: 0,
-          altas: 0,
-          bajas: 0,
-          ingresos_presencial: null,
-          ingresos_online: null,
-          cobranza_vencida_monto: null,
-          cobranza_por_vencer_monto: null,
-          alumnos_al_dia: 0,
-          alumnos_morosos: 0,
-        },
-        mesAnteriorLabel,
-        rol,
-      );
-    }
+    if (!puedeVerMontos(rol)) return crearKpisNegocioVacios(rol, mesAnteriorLabel);
     throw new Error("Cliente Supabase requerido para obtener KPIs de negocio");
   }
 
-  const rango = rangoPeriodo("mes", fecha);
-  const p_desde = opts.desde ?? periodo.p_desde ?? rango.desde;
-  const p_hasta = opts.hasta ?? periodo.p_hasta ?? rango.hasta;
+  const p_desde = opts.desde ?? periodo.p_desde;
+  const p_hasta = opts.hasta ?? periodo.p_hasta;
 
   const { data, error } = await client.rpc("obtener_kpis_negocio", { p_desde, p_hasta });
   if (error) throw error;
@@ -451,27 +419,10 @@ export function crearKpisNegocioVacios(
   rol?: string | null,
   mesAnteriorLabel?: string,
 ): KpisNegocio {
-  const label = mesAnteriorLabel ?? calcularPeriodoMesEnCurso().mesAnteriorLabel;
+  // Lo que falta en la fila vale cero.
   return mapearRpcAKpis(
-    {
-      ingresos: puedeVerMontos(rol) ? 0 : null,
-      ingresos_6m: [],
-      ingresos_periodo_anterior: 0,
-      cobranza_esperada: 0,
-      cobranza_pendiente_monto: 0,
-      cobranza_vencidas_cant: 0,
-      sin_entrenar_7d_ids: [],
-      activos_fin: 0,
-      altas: 0,
-      bajas: 0,
-      ingresos_presencial: 0,
-      ingresos_online: 0,
-      cobranza_vencida_monto: 0,
-      cobranza_por_vencer_monto: 0,
-      alumnos_al_dia: 0,
-      alumnos_morosos: 0,
-    },
-    label,
+    { ingresos: puedeVerMontos(rol) ? 0 : null },
+    mesAnteriorLabel ?? calcularPeriodoMesEnCurso().mesAnteriorLabel,
     rol ?? "ADMIN",
   );
 }
@@ -525,7 +476,9 @@ export function derivarKpisNegocio(
   const mesArDesplazado = (delta: number) => new Date(Date.UTC(anioAr, mesAr - 1 + delta, 15));
   const claveUtc = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`;
   const fechaDesde = rango ? rango.desde : inicioMes;
-  const fechaHasta = rango ? rango.hasta : hoyIso;
+  // Como la RPC: la cobranza llega hasta el fin del rango; altas y bajas, hasta hoy.
+  const finCobranza = rango ? rango.hasta : hoyIso;
+  const fechaHasta = finCobranza < hoyIso ? finCobranza : hoyIso;
   const esActivo = (a: Perfil) => a.estado_membresia === "ACTIVA";
   const activos = new Set(g.alumnos.filter((a) => esAlumno(a) && esActivo(a)).map((a) => a.id));
   const precioPlan = (id: string | null) => planesMembresia.find((p) => p.id === id);
@@ -543,10 +496,10 @@ export function derivarKpisNegocio(
     .filter((p) => p.estado === "CONFIRMADO" && pagoEnRango(p))
     .reduce((acc, p) => acc + p.monto, 0);
 
-  // Cuotas adeudadas de activos con fecha_fin <= hoy
+  // Cuotas adeudadas de activos que vencen hasta el fin del rango
   const adeudadas = g.contrataciones.filter((c) => {
     const plan = precioPlan(c.plan_membresia_id);
-    return plan && activos.has(c.alumno_id) && c.estado !== "EN_PAUSA" && c.fecha_fin <= hoyIso;
+    return plan && activos.has(c.alumno_id) && c.estado !== "EN_PAUSA" && c.fecha_fin <= finCobranza;
   });
 
   const cuotasVencidas = adeudadas.filter((c) => c.fecha_fin < hoyIso);

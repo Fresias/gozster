@@ -116,7 +116,7 @@ describe("constructor → guardar_rutina", () => {
   it("otros errores usan el mensaje genérico y conservan el detalle técnico", () => {
     const r = clasificarErrorGuardado({ code: "42501", message: "boom", details: "x" }, "guardar");
     expect(r).toEqual({
-      mensaje: "No se pudo guardar la rutina. Intenta de nuevo.",
+      mensaje: "No pudimos guardar la rutina. Intentá de nuevo.",
       needsNewVersion: false,
       detalle: "42501 | boom | x",
     });

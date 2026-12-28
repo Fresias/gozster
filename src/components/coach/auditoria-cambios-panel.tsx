@@ -1,9 +1,10 @@
 import { Field } from "@/components/ui/field";
-import { AlertCircle } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
-import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
+import { Toolbar } from "@/components/ui/toolbar";
 import { StudioButton } from "@/components/coach/glass";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { AuditoriaHistorial } from "@/components/coach/auditoria-historial";
 import {
   ACCIONES_AUDITADAS,
@@ -25,16 +26,18 @@ export function AuditoriaCambiosPanel({
   pagina = PAGINA_VACIA,
   filtro = {},
   error = null,
+  onReintentar,
 }: {
   userId: string;
   pagina?: PaginaAuditoria;
   filtro?: FiltroAuditoria;
   error?: string | null;
+  onReintentar?: () => void;
 }) {
   const hayFiltro = Boolean(filtro.entidad || filtro.accion);
 
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-6" data-testid="auditoria-cambios-panel">
+    <section className="space-y-6" data-testid="auditoria-cambios-panel">
       <PageHeader
         title="Historial de cambios"
         description={
@@ -45,8 +48,21 @@ export function AuditoriaCambiosPanel({
         }
       />
 
-      <form method="get" className="s-barra" data-testid="auditoria-filtros">
-        <div className="s-barra__filtros">
+      <Card>
+      <form method="get" data-testid="auditoria-filtros">
+      <Toolbar
+        end={
+          <>
+            <StudioButton type="submit">Filtrar</StudioButton>
+            {hayFiltro && (
+              <a href="?" className="s-btn s-btn--fantasma">
+                Limpiar
+              </a>
+            )}
+          </>
+        }
+      >
+        <div role="group" aria-label="Filtros del historial" className="grid w-full grid-cols-2 gap-3 sm:w-auto">
           <Field label="Entidad">
             <Select name="entidad" defaultValue={filtro.entidad ?? ""}>
               <option value="">Todas</option>
@@ -68,20 +84,17 @@ export function AuditoriaCambiosPanel({
             </Select>
           </Field>
         </div>
-        <div className="s-barra__fin">
-          <StudioButton type="submit">Filtrar</StudioButton>
-          {hayFiltro && (
-            <a href="?" className="s-btn s-btn--fantasma">
-              Limpiar
-            </a>
-          )}
-        </div>
+      </Toolbar>
       </form>
+      </Card>
 
       {error ? (
-        <Alert variant="destructive" data-testid="auditoria-error" icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}>
-          <div className="s-aviso__desc">{error}</div>
-        </Alert>
+        <ErrorSeccion
+          titulo="No pudimos cargar el historial de cambios."
+          onReintentar={onReintentar}
+          data-testid="auditoria-error"
+          testIdReintentar="btn-reintentar-auditoria"
+        />
       ) : (
         <AuditoriaHistorial userId={userId} filtro={filtro} primeraPagina={pagina} />
       )}

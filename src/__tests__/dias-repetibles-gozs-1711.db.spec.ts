@@ -58,7 +58,7 @@ beforeAll(async () => {
 describe("GOZS-1711 · migración", () => {
   it("es idempotente y los días existentes quedan en false", async () => {
     const r = await guardar({ alumno_id: ALUMNO, nombre: "Sin campo", dias: [{ nombre: "A", ejercicios }] });
-    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231235000_dias_repetibles.sql"), "utf-8"));
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231253000_dias_repetibles.sql"), "utf-8"));
     expect(await marcas(r.plan.id)).toEqual([["A", false]]);
   });
 });
@@ -159,9 +159,18 @@ describe("GOZS-1711 · respaldo", () => {
       `SELECT to_jsonb(d) AS f FROM public.dias_rutina d WHERE plan_id = $1 ORDER BY orden`, [r.plan.id])).rows.map((x) => x.f);
     const { repetible: _r, ...viejo } = filas[1]!;
     const delRespaldo = [{ ...viejo, id: uid(101), orden: 101 }, { ...filas[1]!, id: uid(102), orden: 102 }];
+    // Multi-org: el respaldo valida que la org de cada fila esté en el mismo snapshot.
+    const orgs = (await db.query<{ f: Record<string, unknown> }>(
+      `SELECT to_jsonb(o) AS f FROM public.organizaciones o WHERE id = $1`, [filas[1]!.organizacion_id])).rows.map((x) => x.f);
     const snapshot = await exportarSnapshot({
       leerTabla: async (t: string) =>
-        (t === "dias_rutina" ? delRespaldo : t === "planes_entrenamiento" ? [{ id: r.plan.id }] : []) as never,
+        (t === "dias_rutina"
+          ? delRespaldo
+          : t === "planes_entrenamiento"
+            ? [{ id: r.plan.id }]
+            : t === "organizaciones"
+              ? orgs
+              : []) as never,
     });
     await restaurarSnapshot(
       {

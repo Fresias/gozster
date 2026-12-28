@@ -2,10 +2,8 @@
 
 import * as React from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AlertCircle } from "@/components/ui/icons";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StudioButton } from "@/components/coach/glass";
@@ -19,6 +17,8 @@ import {
   type CupoClasesAlumno,
   type HorarioFijo,
 } from "@/services/clases-fijas-service";
+import { fechaCorta, fechaDiaMes } from "@/lib/fechas-ar";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const etiqueta = (h: { actividad: string; dia_semana: number; hora_inicio: string }) =>
@@ -47,7 +47,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
       setHorarios(h);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos cargar las clases fijas.");
+      setError(mensajeDeError(e, "No pudimos cargar las clases fijas.", "coach.ficha.clases_fijas"));
     } finally {
       setCargando(false);
     }
@@ -64,7 +64,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
       setElegido("");
       await recargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No pudimos completar la acción.");
+      setError(mensajeDeError(e, "No pudimos completar la acción.", "coach.ficha.clases_fijas"));
     } finally {
       setOcupado(false);
     }
@@ -92,7 +92,8 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
               {fijas.map((f) => (
                 <li key={f.id} className="flex items-center justify-between gap-2 py-2">
                   <span className="s-t-body">{etiqueta(f)}</span>
-                  <Button
+                  <StudioButton
+                    plano
                     size="sm"
                     variant="outline"
                     disabled={ocupado}
@@ -100,7 +101,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
                     onClick={() => ejecutar(() => quitarClaseFijaRpc(f.id))}
                   >
                     Quitar
-                  </Button>
+                  </StudioButton>
                 </li>
               ))}
             </ul>
@@ -122,10 +123,7 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
             </StudioButton>
           </div>
           {error && (
-            <p role="alert" className="s-field__error s-c-error s-t-body m-0 text-danger-soft-foreground">
-              <AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
-              {error}
-            </p>
+            <Alert variant="destructive">{error}</Alert>
           )}
         </CardContent>
       </Card>
@@ -134,10 +132,6 @@ export function ClasesFijasPanel({ alumnoId, claveCupo }: { alumnoId: string; cl
 }
 
 const NOMBRE_ACTIVIDAD: Record<CupoClasesAlumno["actividad"], string> = { FUNCIONAL: "Funcional", BOXEO: "Boxeo" };
-const fechaCorta = (iso: string) => {
-  const [, m, d] = iso.split("-");
-  return `${d}/${m}`;
-};
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /**
@@ -156,7 +150,7 @@ export function CupoClasesPanel({ filas }: { filas: CupoClasesAlumno[] | null })
       </CardHeader>
       <CardContent className="space-y-3">
         {filas.map((f) => {
-          const ciclo = `Ciclo ${fechaCorta(f.ciclo_inicio)} al ${fechaCorta(f.ciclo_fin)}`;
+          const ciclo = `Ciclo del ${fechaDiaMes(f.ciclo_inicio)} al ${fechaCorta(f.ciclo_fin)}`;
           if (f.cupo_mensual === null || f.clases_restantes === null) {
             return (
               <div key={f.actividad} data-testid={`cupo-clases-${f.actividad}`} className="space-y-1">

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { ChevronRight } from "./icons";
+import { ChevronRight } from "./icons-iniciales";
 
 export interface PageHeaderCrumb {
   label: React.ReactNode;

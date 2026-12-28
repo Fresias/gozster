@@ -108,7 +108,7 @@ describe("GOZS-1449 · Escenario trampa: «Más» sin red y sin su chunk", () =>
     fireEvent.click(vista.getByLabelText("Más"));
 
     const aviso = await vi.waitFor(() => vista.getByTestId("studio-mas-error"));
-    expect(aviso.textContent).toContain("Sin conexión: no se pudo abrir el menú.");
+    expect(aviso.textContent).toContain("Sin conexión: no pudimos abrir el menú.");
     // El armazón y la sección siguen en pantalla: el error no subió a la raíz.
     expect(vista.getByTestId("studio-mobile-bottom-nav")).toBeTruthy();
     expect(vista.getByTestId("seccion-agenda")).toBeTruthy();
@@ -123,7 +123,10 @@ describe("GOZS-1449 · Escenario trampa: «Más» sin red y sin su chunk", () =>
 
     await vi.waitFor(() => expect(vista.getByTestId("hoja-mas-abierta")).toBeTruthy());
     expect(red.pedidosHoja).toBeGreaterThan(pedidosSinRed);
-    expect(vista.queryByTestId("studio-mas-error")).toBeNull();
+    // El aviso sale con su animación (`data-saliendo`) y recién después se desmonta.
+    const saliendo = vista.queryByTestId("studio-mas-error");
+    if (saliendo) expect(saliendo.getAttribute("data-saliendo")).toBe("");
+    await vi.waitFor(() => expect(vista.queryByTestId("studio-mas-error")).toBeNull());
     vista.unmount();
   });
 });

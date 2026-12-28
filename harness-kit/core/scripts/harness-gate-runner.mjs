@@ -4,6 +4,8 @@
 // Usage (called by harness-gate.sh; rarely by hand):
 //   harness-gate-runner.mjs [--repo <dir>] [--project <harness/project.json>] [--trigger <name>]
 //   harness-gate-runner.mjs --summary [--since <ISO>] [--until <ISO>] [--json] [--repo <dir>]
+//   harness-gate-runner.mjs --record-preflight <name> [--started-ms <epoch ms>] [--exit-code <n>] [--layers k=ms,...]
+//       (harness-gate.sh: one gate-runs.jsonl row for a cut BEFORE the stages; always exits 0)
 //
 // The stages are the gate of project.json split on its top-level `&&`: the very same commands, in the same
 // order, cut on the first failure. The seal keeps `gate === project.gate`; nothing else is run or skipped.
@@ -16,6 +18,7 @@
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
 //   HARNESS_SESSION_ID / HARNESS_MODEL / HARNESS_RUNTIME / HARNESS_ISSUE
 //                             override the run context of the gate-runs.jsonl row (see runContext)
+//   HARNESS_SHIP_ID           set by harness-ship: copied to the row as `ship_id` (joins ship-runs.jsonl)
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
@@ -46,6 +49,7 @@ import {
   MSG_QUEUE_FULL,
   acquireGateSlot,
 } from "../lib/gate-lock.mjs";
+import { MAX_FAILED_FILES, RPC_TIMEOUT_RE } from "../lib/vitest-stage-reporter.mjs";
 
 export const GATE_RUNS_SCHEMA = 1;
 export { EXIT_DEADLINE };
@@ -58,9 +62,63 @@ export const UNKNOWN = "unknown";
 export const EXCERPT_MATCHES = 14;
 export const EXCERPT_TAIL = 12;
 
+/** `failed_stage` prefix of a row written for a cut before the stages (drift, claim-check, ...). */
+export const PREFLIGHT_PREFIX = "preflight:";
+/** `infra` values of a gate-runs.jsonl row: a non-green run that says nothing about the code. */
+export const INFRA_KINDS = ["lock", "deadline", "rpc-timeout"];
+
 const USAGE = `Usage:
   harness-gate-runner.mjs [--repo <dir>] [--project <project.json>] [--trigger <name>]
-  harness-gate-runner.mjs --summary [--since <ISO>] [--until <ISO>] [--json] [--repo <dir>]`;
+  harness-gate-runner.mjs --summary [--since <ISO>] [--until <ISO>] [--json] [--repo <dir>]
+  harness-gate-runner.mjs --record-preflight <name> [--started-ms <ms>] [--exit-code <n>] [--layers k=ms,...]`;
+
+/**
+ * Failed tests of a stage read from its (ANSI-free) output, for when the stage reporter left no report:
+ * vitest's summary line (`Tests  3 failed | 120 passed`) and its `FAIL <spec>` lines. `count` is null when
+ * the output has no summary line. Only paths and counts leave this function, never the output.
+ * @param {string} text
+ * @returns {{ count: number | null, files: string[] }}
+ */
+export function failedTestsFromLog(text) {
+  const src = String(text || "");
+  const files = [];
+  const fileRe = /^\s*FAIL\s+(?:\|[^|\n]*\|\s+)?([^\s>]+\.(?:spec|test)\.[cm]?[jt]sx?)\b/gm;
+  for (let m = fileRe.exec(src); m && files.length < MAX_FAILED_FILES; m = fileRe.exec(src)) {
+    const file = m[1].replace(/\\/g, "/");
+    if (!files.includes(file)) files.push(file);
+  }
+  let count = null;
+  for (const m of src.matchAll(/^\s*Tests\s{2,}(.+)$/gm)) count = Number(/(\d+) failed/.exec(m[1])?.[1] || 0);
+  return { count, files };
+}
+
+/**
+ * `infra` of a run (telemetría v5). "lock": no slot, nothing ran (exit 75). "deadline": cut by the deadline,
+ * no verdict (exit 124). "rpc-timeout": a stage failed with vitest's `Timeout calling "onTaskUpdate"` and no
+ * failed test. null: green, or a failure of the code. It only labels the row: the exit code is not touched.
+ * A file that fails as a whole (an import error) reports 0 failed tests but is a failure of the code, so a
+ * failed file also rules "rpc-timeout" out.
+ * @param {{ lock?: boolean, deadline?: boolean, failed?: boolean, rpcTimeout?: boolean, failedTests?: number, failedFiles?: number }} run
+ * @returns {"lock" | "deadline" | "rpc-timeout" | null}
+ */
+export function classifyInfra({ lock = false, deadline = false, failed = false, rpcTimeout = false, failedTests = 0, failedFiles = 0 }) {
+  if (lock) return "lock";
+  if (deadline) return "deadline";
+  if (failed && rpcTimeout && failedTests === 0 && failedFiles === 0) return "rpc-timeout";
+  return null;
+}
+
+/**
+ * `infra` of a stored row. Rows older than telemetría v5 have no `infra`: exit 75 and 124 still tell lock and
+ * deadline, but a red one cannot be told from an rpc-timeout without its log, so it is "unknown".
+ * @returns {"lock" | "deadline" | "rpc-timeout" | "none" | "unknown"}
+ */
+export function infraOfRow(row) {
+  if (row && "infra" in row) return INFRA_KINDS.includes(row.infra) ? row.infra : "none";
+  if (row?.failed_stage === "lock" || row?.exit_code === EXIT_QUEUE_FULL) return "lock";
+  if (row?.exit_code === EXIT_DEADLINE) return "deadline";
+  return row?.ok === true ? "none" : "unknown";
+}
 
 /**
  * Split a gate command on its top-level `&&` (outside quotes, `$(...)`, backticks and parentheses).
@@ -261,8 +319,23 @@ export function summarizeRuns(rows, range = {}) {
     const t = Date.parse(r?.ts);
     return Number.isFinite(t) && t >= since && t < until;
   });
-  const ran = inRange.filter((r) => r.failed_stage !== "lock");
+  const isPreflight = (r) => String(r.failed_stage || "").startsWith(PREFLIGHT_PREFIX);
+  // `ran`: the stages started. A run without a slot and a cut before the stages (preflight) ran none.
+  const ran = inRange.filter((r) => r.failed_stage !== "lock" && !isPreflight(r));
   const green = ran.filter((r) => r.ok === true);
+  const preflight = inRange.filter(isPreflight);
+  const notGreen = inRange.filter((r) => r.ok !== true);
+  const byInfra = { lock: 0, deadline: 0, "rpc-timeout": 0, none: 0, unknown: 0 };
+  for (const r of notGreen) byInfra[infraOfRow(r)] += 1;
+  const infraCount = INFRA_KINDS.reduce((n, k) => n + byInfra[k], 0);
+  const byExitCode = {};
+  for (const r of inRange) {
+    const code = String(Number.isFinite(r.exit_code) ? r.exit_code : r.ok === true ? 0 : "?");
+    byExitCode[code] = (byExitCode[code] || 0) + 1;
+  }
+  const preflightBy = {};
+  for (const r of preflight) preflightBy[r.failed_stage] = (preflightBy[r.failed_stage] || 0) + 1;
+  const load = (r) => (!Number.isFinite(r.holders_at_start) ? "unknown" : r.holders_at_start > 0 ? "shared" : "alone");
   const stageNames = [...new Set(green.flatMap((r) => Object.keys(r.stages_ms || {})))];
   const projectNames = [...new Set(green.flatMap((r) => Object.keys(r.vitest?.projects || {})))];
   const failedBy = {};
@@ -272,8 +345,21 @@ export function summarizeRuns(rows, range = {}) {
     ran: ran.length,
     green: green.length,
     red: ran.length - green.length,
-    queueFull: inRange.length - ran.length,
+    queueFull: inRange.length - ran.length - preflight.length,
+    preflightFailed: preflight.length,
+    preflightByStage: preflightBy,
     failedByStage: failedBy,
+    byExitCode,
+    // Non-green runs by cause. `unknown`: red rows older than telemetría v5 (rpc-timeout cannot be told).
+    byInfra,
+    notGreen: notGreen.length,
+    infraNotGreen: infraCount,
+    infraPct: notGreen.length ? Math.round((1000 * infraCount) / notGreen.length) / 10 : null,
+    rpcTimeoutSeen: inRange.filter((r) => r.rpc_timeout === true).length,
+    // Green total by load: alone (no other gate held a slot at start), shared, unknown (old rows, no queue).
+    greenTotalMsByLoad: Object.fromEntries(
+      ["alone", "shared", "unknown"].map((k) => [k, stats(green.filter((r) => load(r) === k).map((r) => r.total_ms))]),
+    ),
     // Durations only from green runs: a red run stops early and would make every later stage look faster.
     totalMs: stats(green.map((r) => r.total_ms)),
     lockWaitMs: stats(inRange.map((r) => r.lock_wait_ms)),
@@ -301,6 +387,10 @@ function parseArgs(argv) {
     else if (a === "--since") opts.since = value();
     else if (a === "--until") opts.until = value();
     else if (a === "--json") opts.json = true;
+    else if (a === "--record-preflight") opts.preflight = value();
+    else if (a === "--started-ms") opts.startedMs = value();
+    else if (a === "--exit-code") opts.exitCode = value();
+    else if (a === "--layers") opts.layers = value();
     else if (a === "--help" || a === "-h") opts.help = true;
     else opts.error = `unknown argument: ${a}`;
   }
@@ -339,7 +429,7 @@ function fmtSeconds(ms) {
 
 /**
  * Run one stage through bash, writing its ANSI-free, secret-redacted output to the log.
- * @returns {Promise<{ code: number, ms: number, output: string, timedOut: boolean }>}
+ * @returns {Promise<{ code: number, ms: number, output: string, timedOut: boolean, rpcTimeout: boolean }>}
  */
 function runStage(cmd, { cwd, env, logFd, verbose, deadlineAt, onChild }) {
   return new Promise((resolve) => {
@@ -355,8 +445,15 @@ function runStage(cmd, { cwd, env, logFd, verbose, deadlineAt, onChild }) {
     // Keep only the last part in memory for the excerpt; the log has everything.
     let kept = "";
     let timedOut = false;
+    // Seen anywhere in the stage output, not only in the part kept (the marker may be cut between two chunks).
+    let rpcTimeout = false;
+    let carry = "";
     const onData = (chunk) => {
       const clean = redactSecrets(stripAnsi(chunk.toString("utf8")));
+      if (!rpcTimeout) {
+        rpcTimeout = RPC_TIMEOUT_RE.test(carry + clean);
+        carry = (carry + clean).slice(-64);
+      }
       try {
         writeSync(logFd, clean);
       } catch {
@@ -377,7 +474,7 @@ function runStage(cmd, { cwd, env, logFd, verbose, deadlineAt, onChild }) {
     const done = (code) => {
       if (timer) clearTimeout(timer);
       onChild(null);
-      resolve({ code, ms: Date.now() - started, output: kept, timedOut });
+      resolve({ code, ms: Date.now() - started, output: kept, timedOut, rpcTimeout });
     };
     child.on("error", (err) => {
       onData(Buffer.from(`\n[harness-gate] no se pudo lanzar la etapa: ${err.message}\n`));
@@ -385,6 +482,57 @@ function runStage(cmd, { cwd, env, logFd, verbose, deadlineAt, onChild }) {
     });
     child.on("close", (code, signal) => done(code ?? (signal ? 137 : 1)));
   });
+}
+
+/**
+ * gate-runs.jsonl row of a cut before the stages (harness drift, claim-check, ...): today's `exit 1` of
+ * harness-gate.sh that left no trace. `failed_stage` is `preflight:<name>`; nothing ran, so no log and no stages.
+ */
+function preflightRow({ repoRoot, telemetryDir, opts }) {
+  const now = Date.now();
+  const startedMs = Number(opts.startedMs);
+  const started = Number.isFinite(startedMs) && startedMs > 0 && startedMs <= now ? startedMs : now;
+  const exitCode = Number.isInteger(Number(opts.exitCode)) && opts.exitCode !== undefined ? Number(opts.exitCode) : 1;
+  const name = /^[a-z0-9][a-z0-9_-]{0,23}$/.test(String(opts.preflight || "")) ? String(opts.preflight) : UNKNOWN;
+  const head = git(repoRoot, ["rev-parse", "HEAD"]);
+  const context = runContext({ repoRoot, telemetryDir });
+  const stamp = new Date(started).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const layers = {};
+  for (const pair of String(opts.layers || "").split(",")) {
+    const m = /^([a-z][a-z0-9_]{0,23})=(\d{1,9})$/.exec(pair.trim());
+    if (m) layers[m[1]] = Number(m[2]);
+  }
+  const row = {
+    v: GATE_RUNS_SCHEMA,
+    run_id: `${stamp}-${head.slice(0, 8) || "nohead"}-${process.pid}-pre`,
+    ts: new Date(started).toISOString(),
+    session: context.session,
+    model: context.model,
+    runtime: context.runtime,
+    branch: context.branch,
+    issue: context.issue,
+    head,
+    trigger: String(opts.trigger || "gate").slice(0, 24),
+    ok: false,
+    failed_stage: `${PREFLIGHT_PREFIX}${name}`,
+    exit_code: exitCode,
+    slots: Math.trunc(envNumber("HARNESS_GATE_SLOTS", DEFAULT_SLOTS)),
+    lock_wait_ms: 0,
+    queue_depth: 0,
+    cores: os.availableParallelism(),
+    total_ms: Math.max(0, now - started),
+    stages_ms: {},
+    layers_ms: layers,
+    infra: null,
+    rpc_timeout: false,
+    holders_at_start: null,
+    holders_peak: null,
+    failed_tests: 0,
+    failed_files: [],
+    projects_run: [],
+  };
+  if (process.env.HARNESS_SHIP_ID) row.ship_id = String(process.env.HARNESS_SHIP_ID).slice(0, 64);
+  return row;
 }
 
 function readStageReport(file) {
@@ -438,10 +586,33 @@ export async function main(argv, deps = {}) {
     else {
       log(`[gate-runs] ${summary.runs} corridas (${summary.green} verdes, ${summary.red} rojas, ${summary.queueFull} sin turno) en ${runsFile}`);
       const row = (label, s) => log(`  ${label.padEnd(22)} n=${s.n} p50=${s.p50 ?? "-"} ms p90=${s.p90 ?? "-"} ms max=${s.max ?? "-"} ms`);
+      const inf = summary.byInfra;
+      log(
+        `  no verdes por causa: sin turno ${inf.lock}, plazo ${inf.deadline}, rpc-timeout ${inf["rpc-timeout"]}, ` +
+          `fallo real ${inf.none}, sin clasificar ${inf.unknown} (filas viejas); cortes previos (preflight) ${summary.preflightFailed}`,
+      );
+      log(`  infraestructura: ${summary.infraNotGreen} de ${summary.notGreen} no verdes (${summary.infraPct ?? "-"} %)`);
+      log(`  por código de salida: ${Object.entries(summary.byExitCode).map(([c, n]) => `${c}=${n}`).join(", ") || "-"}`);
       row("total (verdes)", summary.totalMs);
+      row("  verde sola", summary.greenTotalMsByLoad.alone);
+      row("  verde con otro gate", summary.greenTotalMsByLoad.shared);
+      if (summary.greenTotalMsByLoad.unknown.n) row("  verde sin dato", summary.greenTotalMsByLoad.unknown);
       row("espera de turno", summary.lockWaitMs);
       for (const [name, s] of Object.entries(summary.stagesMs)) row(`etapa ${name}`, s);
       for (const [name, s] of Object.entries(summary.vitestProjectsSpanMs)) row(`vitest ${name} (tramo)`, s);
+    }
+    return 0;
+  }
+
+  if (opts.preflight !== undefined) {
+    // Never fails and never prints: harness-gate.sh already said why it stops and keeps its own exit code.
+    try {
+      if (process.env.HARNESS_TELEMETRY !== "0") {
+        mkdirSync(telemetryDir, { recursive: true });
+        appendFileSync(runsFile, JSON.stringify(preflightRow({ repoRoot, telemetryDir, opts })) + "\n");
+      }
+    } catch {
+      // telemetry is best-effort
     }
     return 0;
   }
@@ -498,6 +669,25 @@ export async function main(argv, deps = {}) {
     cores: os.availableParallelism(),
     total_ms: 0,
     stages_ms: {},
+    // Telemetría v5 (all optional for readers; rows written before it do not have them).
+    infra: null,
+    rpc_timeout: false,
+    holders_at_start: null,
+    holders_peak: null,
+    failed_tests: 0,
+    failed_files: [],
+    projects_run: [],
+  };
+  if (process.env.HARNESS_SHIP_ID) record.ship_id = String(process.env.HARNESS_SHIP_ID).slice(0, 64);
+  // What the run observed, turned into the fields above by finish(). Never read to decide the exit code.
+  const seen = { lock: false, deadline: false, failed: false, stageRpc: false, tests: null };
+  const sampleHolders = () => {
+    try {
+      const n = slot?.others?.();
+      if (Number.isFinite(n)) record.holders_peak = Math.max(record.holders_peak ?? 0, n);
+    } catch {
+      // telemetry only
+    }
   };
 
   let slot = null;
@@ -530,6 +720,24 @@ export async function main(argv, deps = {}) {
   const finish = (exitCode) => {
     record.exit_code = exitCode;
     record.total_ms = Date.now() - started;
+    try {
+      sampleHolders();
+      if (seen.tests) {
+        record.failed_tests = seen.tests.count;
+        record.failed_files = seen.tests.files.slice(0, MAX_FAILED_FILES);
+        record.failed_tests_source = seen.tests.source;
+      }
+      record.infra = classifyInfra({
+        lock: seen.lock,
+        deadline: seen.deadline,
+        failed: seen.failed,
+        rpcTimeout: seen.stageRpc,
+        failedTests: record.failed_tests,
+        failedFiles: (record.failed_files || []).length,
+      });
+    } catch {
+      // telemetry only: the exit code below is already decided
+    }
     let logBytes = 0;
     try {
       logBytes = statSync(logPath).size;
@@ -583,6 +791,10 @@ export async function main(argv, deps = {}) {
     record.queue_depth = slot.queueDepth;
     if (!slot.acquired) {
       const holders = slot.holders.map((h) => h.branch || `pid ${h.pid}`).join(", ") || "sin datos";
+      // No stages here: the gates that kept the slots.
+      record.holders_at_start = slot.holders.length;
+      record.holders_peak = slot.holders.length;
+      seen.lock = true;
       slot = null;
       record.failed_stage = "lock";
       err(
@@ -591,7 +803,14 @@ export async function main(argv, deps = {}) {
       );
       return finish(EXIT_QUEUE_FULL);
     }
-    beat = setInterval(() => slot?.heartbeat(), HEARTBEAT_MS);
+    if (Number.isFinite(slot.holdersAtStart)) {
+      record.holders_at_start = slot.holdersAtStart;
+      record.holders_peak = slot.holdersAtStart;
+    }
+    beat = setInterval(() => {
+      slot?.heartbeat();
+      sampleHolders();
+    }, HEARTBEAT_MS);
     beat.unref?.();
   }
 
@@ -605,6 +824,7 @@ export async function main(argv, deps = {}) {
   for (const stage of stages) {
     if (deadlineAt && Date.now() >= deadlineAt) {
       record.failed_stage = stage.name;
+      seen.deadline = true;
       err(`[harness-gate] Código 124: ${MSG_DEADLINE}. Se agotó el plazo de ${deadlineS} s antes de la etapa ${stage.name}; no hay sello.`);
       return finish(EXIT_DEADLINE);
     }
@@ -621,9 +841,40 @@ export async function main(argv, deps = {}) {
     });
     record.stages_ms[stage.name] = res.ms;
     const report = readStageReport(stageReport);
+    let stageRpc = res.rpcTimeout === true;
+    let stageTests = null;
     if (report?.projects && !record.vitest) {
-      record.vitest = report;
+      // failed_tests / failed_files / rpc_timeout go to the top of the row; the rest stays under `vitest`.
+      const { failed_tests: reported, failed_files: reportedFiles, rpc_timeout: reportedRpc, ...timings } = report;
+      record.vitest = timings;
       rmSync(stageReport, { force: true });
+      try {
+        const projects = Object.entries(report.projects);
+        record.projects_run = projects.map(([name]) => name);
+        const count = Number.isFinite(reported) ? reported : projects.reduce((n, [, p]) => n + (Number(p?.failed) || 0), 0);
+        stageTests = { count, files: Array.isArray(reportedFiles) ? reportedFiles.map(String) : [], source: "reporter" };
+        if (reportedRpc === true) stageRpc = true;
+      } catch {
+        // telemetry only
+      }
+    }
+    try {
+      if (stageRpc) record.rpc_timeout = true;
+      if (!stageTests && (res.timedOut || res.code !== 0)) {
+        // No report (the reporter is not wired, or the run died before writing it): read the stage output.
+        const fromLog = failedTestsFromLog(res.output);
+        if (fromLog.count !== null || fromLog.files.length) {
+          stageTests = { count: Math.max(fromLog.count ?? 0, fromLog.files.length), files: fromLog.files, source: "log" };
+        }
+      }
+      if (stageTests) seen.tests = stageTests;
+      if (res.timedOut) seen.deadline = true;
+      else if (res.code !== 0) {
+        seen.failed = true;
+        seen.stageRpc = stageRpc;
+      }
+    } catch {
+      // telemetry only
     }
     if (res.timedOut) {
       record.failed_stage = stage.name;

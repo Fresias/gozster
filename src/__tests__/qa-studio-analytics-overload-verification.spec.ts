@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { obtenerMetricasRetencion, detectarSobrecargaProgresiva } from "@/lib/analitica-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   calculateBlockVolume,
@@ -113,7 +114,7 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
       ];
 
       useCoachStudioStore.setState({ alumnos: alumnosConStaff });
-      const metricas = useCoachStudioStore.getState().obtenerMetricasRetencion();
+      const metricas = obtenerMetricasRetencion();
 
       // cantActivas debe permanecer en 3 (los 3 alumnos reales)
       expect(metricas.cantActivas).toBe(3);
@@ -139,13 +140,12 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
 
       useCoachStudioStore.setState({ planes: [...store.planes, planInactivo] });
 
-      const metricas = useCoachStudioStore.getState().obtenerMetricasRetencion();
+      const metricas = obtenerMetricasRetencion();
       // Debe seguir contando a Camila como sin plan entrenamiento porque no tiene plan ACTIVO
       expect(metricas.cantSinPlanEntrenamiento).toBe(1);
     });
 
     it("filtra correctamente alumnos dados de baja fuera del mes en curso vs dentro del mes", () => {
-      const store = useCoachStudioStore.getState();
       const alumnosTest: Perfil[] = [
         {
           id: "baja-mes-pasado",
@@ -172,7 +172,7 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
       ];
 
       useCoachStudioStore.setState({ alumnos: alumnosTest });
-      const metricas = useCoachStudioStore.getState().obtenerMetricasRetencion();
+      const metricas = obtenerMetricasRetencion();
 
       // Solo baja-mes-actual debe ser contado en cantClientesPerdidosMes
       expect(metricas.cantClientesPerdidosMes).toBe(1);
@@ -186,7 +186,7 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
       const store = useCoachStudioStore.getState();
       const camilaId = "a6666666-6666-4666-8666-666666666606";
 
-      expect(store.obtenerMetricasRetencion().cantSinPlanEntrenamiento).toBe(1);
+      expect(obtenerMetricasRetencion().cantSinPlanEntrenamiento).toBe(1);
 
       // Asignar plan en offline
       const nuevoPlan = await store.asignarPlanUrgente(camilaId, "Plan Hipertrofia Express");
@@ -195,7 +195,7 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
       expect(nuevoPlan.estado).toBe("ACTIVO");
 
       // UI actualizada optimistamente
-      expect(useCoachStudioStore.getState().obtenerMetricasRetencion().cantSinPlanEntrenamiento).toBe(0);
+      expect(obtenerMetricasRetencion().cantSinPlanEntrenamiento).toBe(0);
 
       // Evento encolado en cola offline
       const queue = useOfflineQueueStore.getState().pendingEvents;
@@ -211,7 +211,6 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
 
   describe("4. Casos Límite en Detección de Sobrecarga Progresiva (detectarSobrecargaProgresiva)", () => {
     it("filtra series incompletas, con peso <= 0 o reps <= 0 para no computar falsas sobrecargas", () => {
-      const store = useCoachStudioStore.getState();
       const alumnoId = "alumno-test-edge";
       const ejercicioId = "ej-bench-press";
 
@@ -276,7 +275,7 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
         },
       });
 
-      const res = store.detectarSobrecargaProgresiva(alumnoId, ejercicioId);
+      const res = detectarSobrecargaProgresiva(alumnoId, ejercicioId);
       expect(res.length).toBe(1);
       // Solo s-1 es válida: peso_max_kg = 50, volumen = 50 * 10 = 500
       expect(res[0]?.peso_max_kg).toBe(50);
@@ -285,7 +284,6 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
     });
 
     it("evalúa sobrecarga estrictamente positiva (carga > previa O volumen > previo)", () => {
-      const store = useCoachStudioStore.getState();
       const alumnoId = "alumno-test-progression";
       const ejercicioId = "ej-squat";
 
@@ -377,7 +375,7 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
         },
       });
 
-      const res = store.detectarSobrecargaProgresiva(alumnoId, ejercicioId);
+      const res = detectarSobrecargaProgresiva(alumnoId, ejercicioId);
       expect(res.length).toBe(3);
 
       // Orden DESC por fecha

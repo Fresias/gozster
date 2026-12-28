@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 // GOZS-1692 · En notebooks (1366×768 y 1280×720) el pie del diálogo «Registrar Pago de Cuota»
 // quedaba recortado: el <form> intermedio no seguía la columna flex del .s-dialogo.
@@ -111,11 +112,11 @@ async function abrirFicha(page: Page) {
   await expect(page.getByTestId("alta-alumno-success")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Listo", exact: true }).click();
 
-  const buscador = page.getByTestId("studio-quick-search-input");
+  const buscador = buscadorEncabezado(page);
   await expect(buscador).toBeVisible({ timeout: 45_000 });
   await buscador.click();
   await buscador.fill("Sintético");
-  await page.getByTestId(`search-result-${ALUMNO_ID}`).first().click();
+  await resultadoBuscador(page, { id: ALUMNO_ID, nombre: ALUMNO_NOMBRE }).click();
   await expect(page.getByTestId("student-detail-header")).toContainText(ALUMNO_NOMBRE, { timeout: 15_000 });
 }
 
@@ -194,12 +195,12 @@ test.describe("GOZS-1692 · diálogo Registrar pago en notebook", () => {
       expect(renovar).toHaveLength(1);
       expect(renovar[0]).toMatchObject({ p_contratacion_id: CONTRATACION_ID, p_monto: 15000, p_medio_pago: "EFECTIVO" });
       // El estado de cuota de la ficha pasa de vencida a al día con el nuevo vencimiento.
-      await expect(page.getByText("Cuota vigente al día").first()).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText(/Pagado · vence 10 de ene de 2027/).first()).toBeVisible();
+      await expect(page.getByTestId("ficha-estado-pago")).toHaveText("Al día", { timeout: 15_000 });
+      await expect(page.getByText(/Pagada · vence 10 ene 2027/).first()).toBeVisible();
     });
   }
 
-  test("1366x768: «Confirmar renovación y pago» es alcanzable y clickeable", async ({ page }) => {
+  test("1366x768: «Registrar pago» de Contratación es alcanzable y abre la misma hoja", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const renovar: unknown[] = [];
     await page.route("**/rest/v1/rpc/renovar_contratacion", (route) =>
@@ -209,12 +210,24 @@ test.describe("GOZS-1692 · diálogo Registrar pago en notebook", () => {
     await page.getByText("Más gestión de la membresía", { exact: true }).click();
     await page.getByRole("tab", { name: /Contratación & Renovación/ }).click();
 
-    await page.getByTestId("renovacion-monto").fill("15000");
     const boton = page.getByTestId("renovacion-confirmar");
+    await expect(boton).toBeVisible();
+    // Se mide con el despliegue de «Más gestión» terminado: mientras crece, el botón se sigue moviendo.
+    await page.evaluate(() =>
+      Promise.allSettled(
+        document
+          .getAnimations()
+          .filter((x) => x.effect?.getComputedTiming().iterations !== Infinity)
+          .map((x) => x.finished),
+      ),
+    );
     // En la página (no es un modal) se llega desplazando: lo que importa es que no quede tapado ni recortado.
     await boton.scrollIntoViewIfNeeded();
     await esperarAlcanzable(page, boton, false);
     await boton.click();
+    const hoja = page.getByTestId("dialog-registrar-pago");
+    await expect(hoja.getByTestId("pago-cuota")).toContainText("10 dic 2026");
+    await hoja.getByTestId("btn-confirmar-pago").click();
     await expect(page.getByTestId("fecha-vencimiento")).toContainText("2027", { timeout: 15_000 });
     expect(renovar).toHaveLength(1);
   });

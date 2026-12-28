@@ -203,6 +203,7 @@ export async function guardarCatalogo(
   const cacheStorage = almacen();
   const id = normalizarUserId(userId);
   if (!cacheStorage || !id || !version || ejercicios.length === 0) return;
+  const generacion = generacionCache;
   try {
     let cache = await cacheStorage.open(NOMBRE_CACHE);
     if (
@@ -212,6 +213,8 @@ export async function guardarCatalogo(
       await purgarCatalogoGuardado();
       cache = await cacheStorage.open(NOMBRE_CACHE);
     }
+    // La sesión se cerró mientras se abría la caché: escribir ahora dejaría la copia después de la purga.
+    if (generacion !== generacionCache) return;
     usuarioActivoCache = id;
     const cuerpo: CatalogoGuardado = { version, ejercicios };
     await cache.put(

@@ -4,7 +4,7 @@ import net from "node:net";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { fetchPlanAlumno } from "@/services/alumnos-service";
+import { fetchPlanAlumno } from "@/services/plan-alumno-service";
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {

@@ -37,7 +37,7 @@ export const ACTIVIDADES_ALTA = [
   },
   {
     tipo: "RUTINAS",
-    nombre: "Rutinas Online",
+    nombre: "Rutina online",
     Icono: Smartphone,
     maxVeces: 7,
     testId: "alta-actividad-RUTINAS",

@@ -102,8 +102,8 @@ describe("Checkpoint 2: Componente HistoricalLoadsDrawer con marcas de cambio de
     const t = texto(h);
 
     // Header y título
-    expect(t).toContain("Cargas y RPE Históricos");
-    expect(t).toContain("Atleta: Lucas Giménez");
+    expect(t).toContain("Historial de cargas y RPE");
+    expect(t).toContain("Alumno: Lucas Giménez");
 
     // Gráfico y selector
     expect(t).toContain("CARGA MÁXIMA POR SESIÓN [kg]");
@@ -130,8 +130,8 @@ describe("Checkpoint 2: Componente HistoricalLoadsDrawer con marcas de cambio de
     // 2 separadores en la lista
     const separadores = h.match(/data-testid="cambio-plan-separador"/g);
     expect(separadores).toHaveLength(2);
-    expect(t).toContain("Cambio de plan: Fuerza Base → Hipertrofia 2");
-    expect(t).toContain("Cambio de plan: Hipertrofia 2 → Fuerza 3");
+    expect(t).toContain("Cambio de rutina: Fuerza Base → Hipertrofia 2");
+    expect(t).toContain("Cambio de rutina: Hipertrofia 2 → Fuerza 3");
   });
 
   it("GIVEN Dominadas a peso corporal THEN el título dice [reps] y el pie muestra reps máx", () => {
@@ -180,8 +180,8 @@ describe("Checkpoint 2: Componente HistoricalLoadsDrawer con marcas de cambio de
     const t = texto(h);
 
     // Hay 2 cambios: Fuerza Base → Sin plan, y Sin plan → Fuerza Base
-    expect(t).toContain("Cambio de plan: Fuerza Base → Sin plan");
-    expect(t).toContain("Cambio de plan: Sin plan → Fuerza Base");
+    expect(t).toContain("Cambio de rutina: Fuerza Base → Sin plan");
+    expect(t).toContain("Cambio de rutina: Sin plan → Fuerza Base");
   });
 
   it("GIVEN un solo plan en todo el historial THEN gráfico sin marcas y sin separadores en la lista", () => {

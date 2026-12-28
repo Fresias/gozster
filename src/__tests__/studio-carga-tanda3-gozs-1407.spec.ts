@@ -337,7 +337,7 @@ describe("GOZS-1407 / ADR-007 T05b · Núcleo del layout en un solo viaje vía s
       expect(sync.ok).toBe(false);
       expect(sync.dataset.alumnos).toEqual([]);
       expect(sync.dataset.cobros).toBeUndefined();
-      expect(sync.dataset.datasetError).toBe("No se pudieron cargar los alumnos.");
+      expect(sync.dataset.datasetError).toBe("No pudimos cargar los alumnos.");
       expect(sync.dataset.catalogoPendiente).toBe(true);
     } finally {
       red.cliente.rpc = rpcOriginal;

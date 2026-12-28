@@ -46,7 +46,9 @@ describe("persistencia de marcas (B1)", () => {
   it("error del servidor: informa el error y conserva la marca en cola", async () => {
     rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
     await useRankingStore.getState().registrarPr(datos);
-    expect(useRankingStore.getState().error).toContain("boom");
+    expect(useRankingStore.getState().error).toContain("No pudimos guardar la marca");
+    // El detalle técnico va a errores_app, no a la pantalla.
+    expect(useRankingStore.getState().error).not.toContain("boom");
     expect(useRankingStore.getState().pendientesMarcas).toHaveLength(1);
   });
 

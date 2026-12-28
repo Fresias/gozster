@@ -1,4 +1,6 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -96,10 +98,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
   });
 
   describe("2. ColumnsAlumnos en coach-studio-view.tsx", () => {
-    const viewSource = fs.readFileSync(
-      path.join(repoRoot, "src/components/coach/coach-studio-view.tsx"),
-      "utf-8",
-    );
+    const viewSource = fuenteInicio();
 
     it("GIVEN columnsAlumnos THEN declara slots mobile (title, meta, action)", () => {
       expect(viewSource).toContain('id: "atleta"');
@@ -115,34 +114,32 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
 
     it("GIVEN columna atleta THEN botón de alumno incluye clase min-h-target", () => {
       // K29 (GOZS-1222): la celda del alumno es una fila accionable `ListRow` (botón en el DOM).
-      expect(viewSource).toMatch(/<ListRow\s+onClick=\{\(\) => abrirFichaEnUrl\(alumno\.id\)\}/);
+      expect(viewSource).toMatch(/<ListRow\s+onClick=\{\(e\) => \{[\s\S]{0,160}?c\.abrirFicha\(alumno\);/);
     });
 
     it("GIVEN columna alertas THEN contenedor usa md:min-w-[130px] md:max-w-[190px]", () => {
       expect(viewSource).toContain("md:min-w-[130px] md:max-w-[190px]");
     });
 
-    it("GIVEN columna acciones THEN DropdownMenuTrigger usa size-target (36px desktop / 48px touch)", () => {
-      expect(viewSource).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/);
+    it("GIVEN columna acciones THEN el botón del menú usa size-target (36px desktop / 48px touch)", () => {
+      expect(viewSource).toMatch(/<StudioMenuTrigger\s+claseClasica="s-icon-btn"/);
     });
   });
 
   describe("3. Barra inferior mobile en studio-shell.tsx", () => {
-    it("GIVEN studio-shell THEN barra inferior ocupa h-16 con 5 ítems que llenan la celda (h-full)", () => {
-      const shellSource = fs.readFileSync(
-        path.join(repoRoot, "src/components/coach/studio-shell.tsx"),
-        "utf-8",
-      );
+    // GOZS-1740: la barra mide 52 + 20 de zona segura (72 pt); la fila de ítems, 52.
+    it("GIVEN studio-shell THEN barra inferior ocupa 52 px con 5 ítems que llenan la celda (h-full)", () => {
+      const shellSource = fuentePantalla("studio-shell.tsx");
 
       expect(shellSource).toContain('data-testid="studio-mobile-bottom-nav"');
-      expect(shellSource).toContain('<div className="grid h-16 grid-cols-5">');
+      expect(shellSource).toContain('<div className="grid h-[52px] grid-cols-5">');
       expect(shellSource).toContain("relative flex h-full flex-col items-center justify-center");
       expect(shellSource).toContain("size-5");
       // Studio v3 (M7, L01 §6): el indicador del activo es la pastilla de tinta de 56 × 32 detrás del
       // ícono (`s-abajo__pastilla`, que se llena con `aria-current="page"`), no la línea superior.
       expect(shellSource).toContain('<span className="s-abajo__pastilla">');
       expect(shellSource).toContain('className="s-abajo__item relative flex h-full flex-col items-center justify-center');
-      expect(shellSource).toContain('aria-current={isAgendaActive ? "page" : undefined}');
+      expect(shellSource).toContain('aria-current={esActiva(s.id, idAlumnoUrl) ? "page" : undefined}');
     });
 
     it("GIVEN renderToStaticMarkup de StudioShell THEN ítems tienen aria-label y navegación accesible", () => {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { STUDIO_COACH_ID, construirFixturesStudio } from "./helpers/studio-fixtures";
+import { esperarPestanaElegida, pestana } from "./helpers/vidrio";
 
 /**
  * GOZS-391: QA Suite E2E de Auditoría del Stage 4
@@ -53,16 +54,9 @@ async function abrirStudio(page: Page, ruta = "/studio") {
   await page.waitForLoadState("domcontentloaded");
 }
 
-async function expandirDirectorioSiCerrado(page: Page) {
-  const dir = page.getByTestId("alumnos-directory");
-  await expect(dir).toBeVisible({ timeout: 60_000 });
-  const toggleBtn = dir.locator("button[aria-expanded]").first();
-  if ((await toggleBtn.count()) > 0) {
-    const expanded = await toggleBtn.getAttribute("aria-expanded");
-    if (expanded === "false") {
-      await toggleBtn.click();
-    }
-  }
+/** El directorio de Inicio está siempre abierto (ya no se pliega). */
+async function esperarDirectorio(page: Page) {
+  await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 60_000 });
 }
 
 test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (GOZS-391)", () => {
@@ -78,8 +72,8 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await abrirStudio(page, "/studio");
 
     // 1. Acceder a la ficha de Martina Gómez (alumna con reporte de dolor activo en Rodilla)
-    await expandirDirectorioSiCerrado(page);
-    const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
+    await esperarDirectorio(page);
+    const buscador = page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true });
     await buscador.fill("Martina Gómez");
     const filaMartina = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Martina Gómez" });
     await expect(filaMartina).toBeVisible({ timeout: 15_000 });
@@ -101,19 +95,19 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(alertSalud).toContainText("Pendiente");
 
     // Alternar a Atendida
-    const btnAtendida = islaSalud.getByRole("tab", { name: "Atendida" });
+    const btnAtendida = pestana(islaSalud, "Atendida");
     await expect(btnAtendida).toBeVisible();
     await btnAtendida.click();
     await expect(alertSalud).toContainText("Atendida");
 
     // Alternar a Resuelta
-    const btnResuelta = islaSalud.getByRole("tab", { name: "Resuelta" });
+    const btnResuelta = pestana(islaSalud, "Resuelta");
     await expect(btnResuelta).toBeVisible();
     await btnResuelta.click();
     await expect(alertSalud).toContainText("Resuelta");
 
     // Revertir a Pendiente para dejar el estado consistente
-    const btnPendiente = islaSalud.getByRole("tab", { name: "Pendiente" });
+    const btnPendiente = pestana(islaSalud, "Pendiente");
     await expect(btnPendiente).toBeVisible();
     await btnPendiente.click();
     await expect(alertSalud).toContainText("Pendiente");
@@ -143,8 +137,8 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
   }) => {
     await abrirStudio(page, "/studio");
 
-    await expandirDirectorioSiCerrado(page);
-    const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
+    await esperarDirectorio(page);
+    const buscador = page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true });
     await buscador.fill("Ezequiel Paredes");
     const filaEzequiel = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Ezequiel Paredes" });
     await expect(filaEzequiel).toBeVisible({ timeout: 15_000 });
@@ -200,8 +194,8 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(bandeja.getByTestId("revisar-item-molestia").filter({ hasText: "Cecilia Godoy" })).toHaveCount(0);
 
     // 2. Ficha de Martina (ATENDIDO): muestra estado real Atendida sin datos demo
-    await expandirDirectorioSiCerrado(page);
-    const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
+    await esperarDirectorio(page);
+    const buscador = page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true });
     await buscador.fill("Martina Gómez");
     const filaMartina = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Martina Gómez" });
     await expect(filaMartina).toBeVisible({ timeout: 15_000 });
@@ -210,14 +204,14 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     const islaSalud = page.getByTestId("isla-salud-anamnesis");
     await expect(islaSalud).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("alert-salud")).toBeVisible();
-    await expect(islaSalud.getByRole("tab", { name: "Atendida" })).toHaveAttribute("aria-selected", "true");
+    await esperarPestanaElegida(pestana(islaSalud, "Atendida"));
     await expect(islaSalud).not.toContainText("Press de banca plano, serie 2");
     await expect(islaSalud).not.toContainText("28 oct: agarre neutro");
 
     // 3. Volver y abrir ficha de Cecilia (RESUELTO): muestra alert-salud-empty sin inventar dolor
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
-    await expandirDirectorioSiCerrado(page);
-    await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill("Cecilia Godoy");
+    await page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click();
+    await esperarDirectorio(page);
+    await page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true }).fill("Cecilia Godoy");
     const filaCecilia = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Cecilia Godoy" });
     await expect(filaCecilia).toBeVisible({ timeout: 15_000 });
     await filaCecilia.getByRole("button", { name: /Cecilia Godoy/i }).first().click();
@@ -296,11 +290,11 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     // Seleccionar medio de pago (Transferencia ya viene seleccionada por defecto; alternar a Efectivo y volver a Transferencia)
     const btnEfectivo = page.getByTestId("medio-efectivo-btn");
     const btnMedio = page.getByTestId("medio-transferencia-btn");
-    await expect(btnMedio).toHaveAttribute("aria-checked", "true");
+    await expect(btnMedio).toBeChecked();
     await btnEfectivo.click();
-    await expect(btnEfectivo).toHaveAttribute("aria-checked", "true");
+    await expect(btnEfectivo).toBeChecked();
     await btnMedio.click();
-    await expect(btnMedio).toHaveAttribute("aria-checked", "true");
+    await expect(btnMedio).toBeChecked();
 
     // Confirmar pago
     await btnSubmit.click();
@@ -315,7 +309,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
 
     // 7. Verificar que el contrato figura ahora en la pestaña Pagados
     await page.getByTestId("filtro-pagados-btn").click();
-    await expect(page.getByTestId("cobro-row").first()).toContainText(/Pagado/i);
+    await expect(page.getByTestId("cobro-row").first()).toContainText(/Pagada/i);
   });
 
   // =========================================================================
@@ -363,7 +357,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     // El diálogo de cancelación se despliega con advertencia de alumnos inscriptos
     const tituloCancelar = page.locator("#cancelar-clase-titulo");
     await expect(tituloCancelar).toBeVisible();
-    await expect(tituloCancelar).toHaveText("Cancelar clase");
+    await expect(tituloCancelar).toHaveText("¿Cancelar la clase?");
 
     // Verificación de validación de motivo mínimo (5 caracteres)
     const textareaMotivo = page.getByTestId("cancel-class-reason");

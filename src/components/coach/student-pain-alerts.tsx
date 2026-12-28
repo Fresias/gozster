@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { ArrowRightLeft, Flag } from "@/components/ui/icons";
 import {
   getDemoCriticalAlerts,
@@ -47,7 +47,7 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
     const res = await persistAlertEstado(alertId, nuevoEstado);
     if (res && !res.ok) {
       setEstado(alertId, prevEstado);
-      setErrorMsg("No se pudo guardar. Reintentá.");
+      setErrorMsg("No pudimos guardar. Reintentá.");
     }
   };
 
@@ -63,9 +63,7 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
     >
       <h3 className="s-t-strong text-foreground">Alertas de dolor</h3>
       {errorMsg && (
-        <p role="alert" className="s-t-sec text-danger-soft-foreground">
-          {errorMsg}
-        </p>
+        <Alert variant="destructive">{errorMsg}</Alert>
       )}
       <div className="space-y-2">
         {sorted.map((alert) => {
@@ -99,23 +97,25 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
               {alert.sintomasAlarma && alert.sintomasAlarma.length > 0 && (
                 <div className="s-t-sec flex flex-wrap items-center gap-2 s-bloque bg-danger-soft text-danger-soft-foreground">
                   <Flag className="s-ic s-ic-16" aria-hidden="true" />
-                  <span className="s-t-strong">Síntomas de Alarma:</span>
+                  <span className="s-t-strong">Síntomas de alarma:</span>
                   <span>{alert.sintomasAlarma.join(", ")}</span>
                 </div>
               )}
 
               <div className="flex items-center gap-2 flex-wrap">
                 {onQuickSwap && (
-                  <Button
+                  <StudioButton
+                    plano
                     variant="default"
                     onClick={() => onQuickSwap(alert)}
                     data-testid={`student-quick-swap-btn-${alert.id}`}
                   >
                     <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
-                    Sustituir Ejercicio
-                  </Button>
+                    Sustituir ejercicio
+                  </StudioButton>
                 )}
-                <Segmented<AlertaEstado>
+                <StudioTabs<AlertaEstado>
+                  plano
                   size="md"
                   aria-label="Estado de la alerta"
                   value={(estado === "RESUELTO" ? "CERRADO" : estado) as AlertaEstado}

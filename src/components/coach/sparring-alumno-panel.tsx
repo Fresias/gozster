@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { Alert } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AlertCircle } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatearFechaClaseAsistencia } from "@/lib/clases";
 import { ETIQUETA_SENSACION_SPARRING, listarSparringsAlumno, type SparringRegistro } from "@/lib/sparring";
@@ -42,10 +42,7 @@ export function SparringAlumnoPanel({ alumnoId, tieneBoxeo }: { alumnoId: string
       </CardHeader>
       <CardContent className="space-y-3">
         {error ? (
-          <p role="alert" className="s-field__error s-c-error s-t-body m-0 text-danger-soft-foreground">
-            <AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
-            {error}
-          </p>
+          <Alert variant="destructive">{error}</Alert>
         ) : filas === null ? (
           <div role="status" aria-label="Cargando…" className="space-y-2">
             <Skeleton shape="text" />

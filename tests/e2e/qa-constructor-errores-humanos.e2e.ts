@@ -249,7 +249,7 @@ const irABiblioteca = async (page: Page) => {
 };
 const items = (page: Page) => page.getByTestId("rutina-item");
 const nombrePlan = (page: Page) => builder(page).locator("label:has-text('Nombre de la Rutina') + input");
-const comentariosPlan = (page: Page) => builder(page).locator("label:has-text('Comentarios Globales') + input");
+const comentariosPlan = (page: Page) => builder(page).locator("label:has-text('Comentarios y recomendaciones') + input");
 const errorVisible = (page: Page) => builder(page).getByTestId("save-routine-error");
 const btnGuardar = (page: Page) => builder(page).getByTestId("save-routine-to-supabase-btn");
 const campo = (page: Page, testid: string, i = 0) => builder(page).getByTestId(testid).nth(i);
@@ -277,7 +277,7 @@ async function agregarEjercicio(page: Page, nombre: string, tap = false) {
   await (tap ? agregarBtn.tap() : agregarBtn.click());
   await expect(tarjetas(page).last()).toHaveText(nombre);
   // La ventana del catálogo se cierra con salida animada: hasta que se desmonta sigue siendo modal.
-  await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: /Catálogo de ejercicios/ })).toBeHidden();
 }
 
 async function cargar(page: Page, i: number, v: { series?: string; reps?: string; descanso?: string; rpe?: string; notas?: string }) {
@@ -303,6 +303,10 @@ async function guardar(page: Page, boton: Locator = btnGuardar(page)): Promise<{
 
 async function cerrarSinGuardar(page: Page) {
   await builder(page).getByRole("button", { name: "Cancelar" }).click();
+  // Con cambios sin guardar pregunta la ventana propia (antes, el `confirm` nativo que aceptaba el navegador).
+  const descarte = page.getByTestId("constructor-descartar");
+  await expect(descarte.or(page.getByTestId("rutinas-library")).first()).toBeVisible();
+  if (await descarte.isVisible()) await descarte.getByRole("button", { name: /descartar|salir/i }).click();
   await expect(builder(page)).toBeHidden();
 }
 
@@ -690,10 +694,27 @@ test.describe("GOZS-307: QA humano — errores humanos, inputs absurdos, red y m
     await abrirPlantilla(page, "Plantilla A");
     await cargar(page, 0, { series: "7" });
     const dialogosAtras: string[] = [];
-    page.once("dialog", (d) => { dialogosAtras.push(d.type()); void d.accept(); });
+    page.on("dialog", (d) => { dialogosAtras.push(d.type()); void d.accept(); });
     await page.goBack();
+    const confirmacion = page.getByTestId("constructor-descartar");
+    await expect(confirmacion, "atrás con cambios sin guardar pide exactamente una confirmación").toHaveCount(1);
+    await expect(confirmacion).toBeVisible();
+    // «Seguir editando» conserva lo editado; un segundo «atrás» vuelve a preguntar.
+    await page.getByTestId("constructor-descartar-cancelar").click();
+    await expect(confirmacion).toBeHidden();
+    await expect(campo(page, "exercise-series-input")).toHaveValue("7");
+    await page.goBack();
+    await expect(confirmacion).toBeVisible();
+    await page.getByTestId("constructor-descartar-confirmar").click();
+    await expect(builder(page), "descartar cierra el constructor").toBeHidden();
+    // La recarga de arriba dejó su propia entrada centinela: volver una sola entrada caería en ella.
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.history.state?.constructorSinGuardar)), {
+        message: "descartar retrocede la centinela y la página que pidió el coach",
+      })
+      .toBe(false);
     await page.goForward();
-    expect(dialogosAtras, "atrás con cambios sin guardar pide exactamente una confirmación").toEqual(["confirm"]);
+    expect(dialogosAtras, "ninguna ventana nativa del navegador").toEqual([]);
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await expect(builder(page), "tras atrás/adelante no queda modal fantasma").toBeHidden();
 

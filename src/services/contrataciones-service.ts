@@ -21,9 +21,9 @@ export async function extenderContratacionExcepcionalRpc(
     p_nueva_fecha_fin: input.nuevaFechaFin,
     p_motivo: input.motivo,
   });
-  if (error) lanzar(error, "No pudimos extender la contratación. Intenta de nuevo.");
+  if (error) lanzar(error, "No pudimos extender la contratación. Intentá de nuevo.");
   const fila = (Array.isArray(data) ? data[0] : data) as Contratacion | undefined;
-  if (!fila) throw new Error("No pudimos extender la contratación. Intenta de nuevo.");
+  if (!fila) throw new Error("No pudimos extender la contratación. Intentá de nuevo.");
   return fila;
 }
 
@@ -39,8 +39,8 @@ export async function renovarContratacionRpc(
     p_medio_pago: input.medioPago,
     p_idempotency_key: input.idempotencyKey,
   });
-  if (error) lanzar(error, "No pudimos registrar la renovación. Intenta de nuevo.");
+  if (error) lanzar(error, "No pudimos registrar la renovación. Intentá de nuevo.");
   const fila = data?.[0];
-  if (!fila) throw new Error("No pudimos registrar la renovación. Intenta de nuevo.");
+  if (!fila) throw new Error("No pudimos registrar la renovación. Intentá de nuevo.");
   return { fechaFin: fila.fecha_fin, estado: fila.estado };
 }

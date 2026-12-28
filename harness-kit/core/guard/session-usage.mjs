@@ -4,6 +4,10 @@
 // next to the telemetry), so the cost per hook call stays flat however long the transcript gets.
 // The totals are per SESSION and cumulative: consumers take the last snapshot of a session, never a sum of
 // snapshots. No imports from guard-core/telemetry (both import this module).
+//
+// v5: `ctx` is the context of the latest API call seen (input + cache_read + cache_creation of that message) and
+// `ctx0` the same for the first API call of the session. Sidechain (subagent) lines never move them. A state file
+// written before v5 has no `first`: `ctx0` is then left out rather than re-reading the whole transcript.
 import { closeSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -37,7 +41,7 @@ function add(a, b) {
 }
 
 function freshState(transcriptPath) {
-  return { v: USAGE_STATE_SCHEMA, path: transcriptPath, offset: 0, totals: { ...ZERO(), api: 0, tools: 0 }, pendId: "", pend: ZERO(), lastTool: "" };
+  return { v: USAGE_STATE_SCHEMA, path: transcriptPath, offset: 0, totals: { ...ZERO(), api: 0, tools: 0 }, pendId: "", pend: ZERO(), lastTool: "", first: null, ctx: 0 };
 }
 
 /**
@@ -64,9 +68,23 @@ export function foldTranscriptLine(state, line) {
   const usage = usageOf(message);
   if (!usage) return;
   const id = String(message.id || obj.requestId || obj.uuid || "");
+  const main = obj.isSidechain !== true;
+  const ctx = usage.in + usage.cr + usage.cw;
   if (id && id === state.pendId) {
     for (const k of ["in", "out", "cr", "cw"]) state.pend[k] = Math.max(state.pend[k], usage[k]);
+    if (main && ctx > 0) {
+      state.ctx = Math.max(Number(state.ctx) || 0, ctx);
+      if (state.firstId === id) state.first = Math.max(Number(state.first) || 0, ctx);
+    }
     return;
+  }
+  if (main && ctx > 0) {
+    // `first` stays undefined on a state file older than v5 that is already past its first call.
+    if (state.first === null || (state.first === undefined && state.totals.api === 0 && !state.pendId)) {
+      state.first = ctx;
+      state.firstId = id;
+    }
+    state.ctx = ctx;
   }
   if (state.pendId) {
     add(state.totals, state.pend);
@@ -78,7 +96,7 @@ export function foldTranscriptLine(state, line) {
 
 /**
  * @param {{ transcriptPath?: string, stateDir?: string, session?: string, maxBytes?: number, persist?: boolean }} options
- * @returns {{ in: number, out: number, cr: number, cw: number, api: number, tools: number } | null}
+ * @returns {{ in: number, out: number, cr: number, cw: number, api: number, tools: number, ctx?: number, ctx0?: number } | null}
  *   null when there is no readable transcript (other runtimes, placeholder paths): callers skip the feature.
  */
 export function readSessionUsage(options = {}) {
@@ -133,6 +151,8 @@ export function readSessionUsage(options = {}) {
       add(totals, state.pend);
       totals.api += 1;
     }
+    if (Number(state.ctx) > 0) totals.ctx = Number(state.ctx);
+    if (Number(state.first) > 0) totals.ctx0 = Number(state.first);
     return totals;
   } catch {
     return null;

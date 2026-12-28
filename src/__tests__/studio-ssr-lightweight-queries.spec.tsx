@@ -264,8 +264,8 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     });
     expect(res.alumnos).toEqual([]);
     expect(res.ejercicios).toEqual([]);
-    expect(res.datasetError).toBe("No se pudieron cargar los alumnos.");
-    expect(res.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
+    expect(res.datasetError).toBe("No pudimos cargar los alumnos.");
+    expect(res.ejerciciosError).toBe("No pudimos cargar la biblioteca de ejercicios.");
   });
 
   it("Datos de Studio (layout, GOZS-1299 / ADR-007 T05b) resuelven auth.getUser() una vez y sync_studio sin rest:perfiles; CoachDashboardPage no consulta (GOZS-1408)", async () => {

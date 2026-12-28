@@ -51,6 +51,8 @@ const SEED = `
     ('${A_NUNCA}','a0@t','Nunca','ALUMNO','ACTIVA',NULL,NULL,'2026-08-01T00:00:00Z'),
     ('${A_BAJA}','ba@t','Baja','ALUMNO','BAJA', now(), NULL,'2026-08-01T00:00:00Z')
   ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, nombre_completo = EXCLUDED.nombre_completo, rol = EXCLUDED.rol, estado_membresia = EXCLUDED.estado_membresia, fecha_baja = EXCLUDED.fecha_baja, ultimo_entreno_at = EXCLUDED.ultimo_entreno_at, created_at = EXCLUDED.created_at;
+  -- GOZS-1768: el coach cuenta solo a sus asignados; los alumnos del seed son suyos.
+  UPDATE public.perfiles SET profesor_asignado_id = '${COACH}' WHERE id IN ('${A_8D}','${A_6D}','${A_NUNCA}','${A_BAJA}');
   INSERT INTO public.planes_membresia (id, nombre, cantidad_actividades, duracion_meses, precio)
     VALUES ('${PLAN}','Trimestral',1,3,30000);
   INSERT INTO public.contrataciones (id, alumno_id, dia_vencimiento, fecha_inicio, fecha_fin, estado, plan_membresia_id, actividad) VALUES
@@ -370,7 +372,8 @@ describe("GOZS-135 / GOZS-369: obtener_kpis_negocio (PGlite)", () => {
         expect(rangoPeriodo("hoy", ahora)).toEqual({ desde: c.hoy, hasta: c.hoy });
         expect(calcularPeriodoMesEnCurso(ahora)).toEqual({
           p_desde: c.desde,
-          p_hasta: c.hoy,
+          // El mes entero: «por cobrar» llega hasta fin de mes (decisión del 2026-12-24).
+          p_hasta: c.hasta,
           mesAnteriorLabel: labelEsAr(c.anterior[0], c.anterior[1]),
         });
 

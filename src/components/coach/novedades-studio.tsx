@@ -11,8 +11,7 @@ import {
   marcarNovedadesVistas,
   type NovedadStudio,
 } from "@/lib/novedades-studio";
-
-const formatoFecha = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", timeZone: "UTC" });
+import { fechaCorta } from "@/lib/fechas-ar";
 
 /**
  * Ícono de novedades del encabezado de Studio (GOZS-1699). Muestra un indicador mientras haya
@@ -74,7 +73,7 @@ export function NovedadesStudio({
               {novedades.map((n) => (
                 <li key={n.id} className="flex flex-col gap-1">
                   <time dateTime={n.fecha} className="text-xs text-muted-foreground">
-                    {formatoFecha.format(new Date(`${n.fecha}T00:00:00Z`))}
+                    {fechaCorta(n.fecha)}
                   </time>
                   <p className="s-t-strong">{n.titulo}</p>
                   <p className="text-sm text-muted-foreground">{n.detalle}</p>

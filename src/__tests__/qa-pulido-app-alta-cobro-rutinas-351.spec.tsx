@@ -1,4 +1,6 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import React from "react";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import fs from "node:fs";
@@ -123,7 +125,7 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
   // CRITERIO 3: Alta de Alumno con Cobro Inicial (invite-student-modal.tsx)
   // --------------------------------------------------------------------------
   describe("3. Modal de Alta de Alumno con Cobro Inicial (invite-student-modal.tsx)", () => {
-    const modalCode = read("../components/coach/invite-student-modal.tsx");
+    const modalCode = fuentePantalla("invite-student-modal.tsx");
 
     it("GIVEN invite-student-modal.tsx THEN contiene la sección de cobro inicial con todos sus campos", () => {
       expect(modalCode).toContain('data-testid="seccion-cobro-inicial"');
@@ -142,9 +144,9 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
 
       expect(html).toContain('data-testid="alta-monto-suscripcion"');
       expect(html).toContain('data-testid="alta-medio-pago"');
-      expect(html).toContain('Pendiente');
-      expect(html).toContain('Liquidado');
-      expect(html).toContain('Transferencia Bancaria');
+      expect(html).toContain('Por cobrar');
+      expect(html).toContain('Pagada');
+      expect(html).toContain('Transferencia bancaria');
       expect(html).toContain('Efectivo');
     });
 
@@ -165,7 +167,7 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
       expect(itemPendiente.estado).toBe("PENDIENTE");
       expect(itemPendiente.ultimoPago).toBeUndefined();
 
-      const itemLiquidado = await store.registrarCobroInicial({
+      const itemPagada = await store.registrarCobroInicial({
         alumnoId: "alumno-nuevo-2",
         alumnoNombre: "Laura Torres",
         alumnoEmail: "laura@gozster.test",
@@ -175,10 +177,10 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
         notas: "Pagó en efectivo en recepción",
       });
 
-      expect(itemLiquidado.monto).toBe(40000);
-      expect(itemLiquidado.estado).toBe("PAGADO");
-      expect(itemLiquidado.ultimoPago).toBeDefined();
-      expect(itemLiquidado.ultimoPago?.medioPago).toBe("EFECTIVO");
+      expect(itemPagada.monto).toBe(40000);
+      expect(itemPagada.estado).toBe("PAGADO");
+      expect(itemPagada.ultimoPago).toBeDefined();
+      expect(itemPagada.ultimoPago?.medioPago).toBe("EFECTIVO");
     });
   });
 
@@ -212,7 +214,7 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
     });
 
     it("GIVEN CoachStudioView WHEN se renderiza la tabla de alumnos THEN expone el badge de alumno estancado (+30 días sin PR)", () => {
-      const studioCode = read("../components/coach/coach-studio-view.tsx");
+      const studioCode = fuenteInicio();
       // Badge de alumno estancado en la tabla y en la ficha
       expect(studioCode).toContain("30 d sin récord");
       expect(studioCode).toContain("Alumno estancado (+30 días sin PR");

@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -181,7 +182,6 @@ vi.mock("@/components/coach/glass/contexto", async () => {
 
 import { render } from "@/test-utils/no-demo-literals";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
-import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
 import { StudioShell } from "@/components/coach/studio-shell";
 import { RielVidrio } from "@/components/coach/glass/vidrio/armazon";
 import { olvidarVigiliaCatalogo } from "@/lib/catalogo-ejercicios-cache";
@@ -199,6 +199,7 @@ import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { Ejercicio } from "@/types/database.types";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
 
 (globalThis as any).React = React;
 
@@ -337,22 +338,6 @@ function instalarEntornoBrowser() {
   vi.stubGlobal("Element", FakeElement);
 }
 
-function datasetBase(extra: Partial<LiveSupabaseDataset> = {}): LiveSupabaseDataset {
-  return {
-    alumnos: [],
-    planes: [],
-    dias: [],
-    ejerciciosEnRutina: [],
-    ejercicios: [],
-    ejerciciosError: null,
-    datasetError: null,
-    planesError: null,
-    currentUserId: COACH,
-    currentUserRol: "ENTRENADOR",
-    ...extra,
-  };
-}
-
 /** Recorre el árbol de TestHTMLElement producido por render() y junta todos los nodos con un prop/tag. */
 function buscarTodos(raiz: any, predicado: (el: any) => boolean): any[] {
   const hallados: any[] = [];
@@ -410,34 +395,14 @@ afterEach(() => {
 // que se eliminó. La persistencia del catálogo en Cache API la cubre `cargarCatalogoEjercicios`.
 
 describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={false}", () => {
-  it("GIVEN ClasesHoyAtajosChat, CoachDashboardView, StudioShell y RielVidrio THEN los enlaces renderizados llevan prefetch={false}", () => {
+  // El enlace «Ver Directorio de Atletas» de Métricas se quitó: repetía el destino Inicio de la barra.
+  it("GIVEN ClasesHoyAtajosChat, StudioShell y RielVidrio THEN los enlaces renderizados llevan prefetch={false}", () => {
     const vClases = render(<ClasesHoyAtajosChat clases={[]} reservas={[]} isLiveMode />);
     const linkAgenda = buscarTodos(vClases.container, (el) => el.getAttribute?.("href") === "/studio/agenda");
-    expect(linkAgenda).toHaveLength(1);
-    expect(linkAgenda[0].getAttribute("data-prefetch")).toBe("false");
+    // «Ver agenda» y «Nueva clase»
+    expect(linkAgenda).toHaveLength(2);
+    for (const a of linkAgenda) expect(a.getAttribute("data-prefetch")).toBe("false");
     vClases.unmount();
-
-    const vDash = render(
-      <CoachDashboardView
-        initialDataset={datasetBase()}
-        estancados={[]}
-        kpis={{
-          totalAlumnos: 0,
-          activos: 0,
-          vencidos: 0,
-          bajas: 0,
-          ingresosMesActual: 0,
-          ingresosMesAnterior: 0,
-          tasaCobranza: 0,
-          rol: "ENTRENADOR",
-        } as any}
-        errorKpis={null}
-      />,
-    );
-    const linkStudio = buscarTodos(vDash.container, (el) => el.getAttribute?.("href") === "/studio");
-    expect(linkStudio).toHaveLength(1);
-    expect(linkStudio[0].getAttribute("data-prefetch")).toBe("false");
-    vDash.unmount();
 
     const vShell = render(
       <StudioShell isLiveMode>
@@ -466,15 +431,16 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
     vRiel.unmount();
   });
 
-  it("GIVEN los 5 archivos del Ajuste 3 THEN todos los <Link> objetivo llevan prefetch={false} (conservando estáticas de GOZS-1057)", () => {
+  it("GIVEN los archivos del Ajuste 3 THEN todos los <Link> objetivo llevan prefetch={false} (conservando estáticas de GOZS-1057)", () => {
+    const agenda = fuenteAgenda();
     const archivosCompletos = [
-      "src/components/coach/class-agenda.tsx",
-      "src/components/coach/glass/vidrio/armazon.tsx",
-      "src/components/coach/clases-hoy-atajos-chat.tsx",
-      "src/components/coach/coach-dashboard-view.tsx",
-    ];
-    for (const ruta of archivosCompletos) {
-      const codigo = readFileSync(join(process.cwd(), ruta), "utf8");
+      ["class-agenda.tsx y agenda/", agenda],
+      ...[
+        "src/components/coach/glass/vidrio/armazon.tsx",
+        "src/components/coach/clases-hoy-atajos-chat.tsx",
+      ].map((ruta) => [ruta, readFileSync(join(process.cwd(), ruta), "utf8")]),
+    ] as [string, string][];
+    for (const [ruta, codigo] of archivosCompletos) {
       const aperturas = [...codigo.matchAll(/<Link\b[\s\S]*?>/g)].map((m) => m[0]);
       expect(aperturas.length, ruta).toBeGreaterThanOrEqual(1);
       for (const tag of aperturas) {
@@ -483,13 +449,12 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
     }
     // En studio-shell.tsx, GOZS-1057 mantiene prefetch en las rutas estáticas /studio/documentacion y /athlete;
     // todos los demás <Link> (incluido "/") llevan prefetch={false}.
-    const shell = readFileSync(join(process.cwd(), "src/components/coach/studio-shell.tsx"), "utf8");
+    const shell = fuentePantalla("studio-shell.tsx");
     const tagsShell = [...shell.matchAll(/<Link\b[\s\S]*?>/g)].map((m) => m[0]);
     for (const tag of tagsShell) {
       if (tag.includes('href="/studio/documentacion"') || tag.includes('href="/athlete"')) continue;
       expect(tag, `studio-shell.tsx: ${tag}`).toContain("prefetch={false}");
     }
-    const agenda = readFileSync(join(process.cwd(), "src/components/coach/class-agenda.tsx"), "utf8");
     expect(agenda).toMatch(/<Link[\s\S]*?\/studio\/ranking-funcional\?claseId=[\s\S]*?prefetch=\{false\}/);
   });
 });

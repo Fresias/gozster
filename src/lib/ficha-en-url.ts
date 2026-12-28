@@ -24,16 +24,43 @@ export function rutaFichaAlumno(id: string): string {
  */
 let origenFicha: string | null = null;
 
+const RUTA_ALUMNOS = "/studio/alumnos";
+/** Alumnos como estaba al abrir la última ficha desde ahí: sus filtros (en la URL) y su posición. */
+let vistaAlumnos = { url: RUTA_ALUMNOS, scroll: 0 };
+/** Se está volviendo a `vistaAlumnos`: la lista toma la posición cuando tiene sus filas (`tomarScrollAlumnos`). */
+let volviendoAAlumnos = false;
+
 /** Anota la pantalla actual como origen; se llama justo antes de navegar a la ficha desde otra sección. */
 export function anotarOrigenFicha(): void {
   origenFicha = window.location.pathname + window.location.search;
+  if (window.location.pathname === RUTA_ALUMNOS) vistaAlumnos = { url: origenFicha, scroll: window.scrollY };
+}
+
+type Navegar = (url: string, opciones?: { scroll: boolean }) => void;
+
+/** La miga «Alumnos» de la ficha: a Alumnos con los filtros y la posición que tenía, se haya abierto desde donde sea. */
+export function irAAlumnosDesdeFicha(push: Navegar): void {
+  origenFicha = null;
+  volviendoAAlumnos = true;
+  push(vistaAlumnos.url, { scroll: false });
+}
+
+/** Posición a restaurar si se está volviendo de una ficha (una sola vez); si no, null. */
+export function tomarScrollAlumnos(): number | null {
+  if (!volviendoAAlumnos) return null;
+  volviendoAAlumnos = false;
+  return window.location.pathname + window.location.search === vistaAlumnos.url ? vistaAlumnos.scroll : null;
 }
 
 /** «Volver» de la ficha: a la pantalla de origen si se llegó desde otra sección; si no, a la lista de Inicio. */
-export function volverDeFicha(push: (url: string) => void): void {
+export function volverDeFicha(push: Navegar): void {
   const origen = origenFicha;
   if (!origen) {
     cerrarFichaEnUrl();
+    return;
+  }
+  if (origen === vistaAlumnos.url) {
+    irAAlumnosDesdeFicha(push);
     return;
   }
   origenFicha = null;

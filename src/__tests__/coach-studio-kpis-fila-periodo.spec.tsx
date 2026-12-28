@@ -213,7 +213,7 @@ describe("GOZS-379: Coach Studio: Vista Inicio - Fila de 4 KPIs y Selector de Pe
       expect(html).toContain("4"); // Sin rutina
       expect(html).toContain("2"); // Sin entrenar
       expect(html).toContain("+5 altas, −2 bajas este mes");
-      expect(html).toContain("cuotas en mora");
+      expect(html).toContain("cuotas vencidas");
     });
 
     it("GIVEN rol ADMIN WHEN visualiza la fila THEN renderiza montos monetarios ($)", () => {

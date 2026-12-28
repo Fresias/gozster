@@ -78,16 +78,25 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
       expect(html).toContain('data-testid="isla-activity-feed"');
       expect(html).toContain('data-testid="isla-administrativa"');
 
-      // Upper ribbon de timeline arriba
-      expect(html).toContain('data-testid="canvas-row-timeline"');
-      expect(html).toContain('data-testid="isla-timeline-ribbon"');
+      // Membresía en segundo lugar de la columna derecha, después de Salud y antes de Actividad
+      const lugar = (id: string) => html.indexOf(`data-testid="${id}"`);
+      expect(lugar("isla-salud-anamnesis")).toBeLessThan(lugar("isla-administrativa"));
+      expect(lugar("isla-administrativa")).toBeLessThan(lugar("isla-activity-feed"));
+
+      // Arriba va el resumen; las últimas sesiones pasaron a la pestaña Registros
+      expect(html).toContain('data-testid="ficha-resumen"');
+      expect(lugar("ficha-resumen")).toBeLessThan(lugar("student-detail-grid-columns"));
+      expect(html).not.toContain('data-testid="canvas-row-timeline"');
+      const registros = renderToStaticMarkup(<StudentDetail {...defaultProps} activeTab="registros_sesiones" />);
+      expect(registros).toContain('data-testid="canvas-row-timeline"');
+      expect(registros).toContain('data-testid="isla-timeline-ribbon"');
     });
   });
 
   describe("Criterio 2: Versionado de storage a gozster_canvas_layout_v2_<coachId> y migración segura v1", () => {
     it("student-detail.tsx define la clave de almacenamiento v2 y limpia configuraciones viejas v1", () => {
       const source = fs.readFileSync(
-        path.resolve(process.cwd(), "src/components/coach/student-detail.tsx"),
+        path.resolve(process.cwd(), "src/components/coach/student-detail/use-canvas-ficha.ts"),
         "utf-8"
       );
 
@@ -175,7 +184,7 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
       expect(html).toContain("Personalizar");
       expect(html).toContain('data-testid="btn-modo-canvas"');
       expect(html).toContain('title="Personalizar"');
-      expect(html).toContain('aria-label="Personalizar el orden de las islas"');
+      expect(html).toContain('aria-label="Personalizar el orden de los paneles"');
     });
 
     it("GIVEN el modo 'Personalizar' desactivado THEN fuera de Personalizar no se renderiza asa ⠿, flechas visibles ni ícono delante del título", () => {
@@ -263,6 +272,7 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
         <StudentDetail
           {...defaultProps}
           alumno={alumnoSinCoach}
+          activeTab="registros_sesiones"
           rutinaActiva={null}
           historialPlanes={[]}
         />

@@ -212,13 +212,25 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
     });
 
     // GOZS-1412 (decisión de Gabriel, 2026-12-12): el permiso controla visibilidad, no operación.
-    it("sin permiso igual opera membresía y vencimiento de cuota de su alumno, sin ver montos", async () => {
-      const r1 = await como(APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]);
+    it("GOZS-1766: el apoyo (COACH) NO opera membresía ni vencimiento de cuota de su alumno, y no ve montos", async () => {
+      const antes = await db.query(`SELECT estado_membresia, fecha_vencimiento_cuota FROM public.perfiles WHERE id = $1`, [ALUMNO]);
+      await expect(
+        como(APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        como(APOYO, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]),
+      ).rejects.toMatchObject({ code: "42501" });
+      const despues = await db.query(`SELECT estado_membresia, fecha_vencimiento_cuota FROM public.perfiles WHERE id = $1`, [ALUMNO]);
+      expect(despues.rows).toEqual(antes.rows);
+      expect(await contar(APOYO, "cobros", `alumno_id = '${ALUMNO}'`)).toBe(0);
+    });
+
+    it("GOZS-1766: el head coach sí opera membresía y vencimiento de cuota del alumno", async () => {
+      const r1 = await como(ADMIN, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]);
       expect(r1.affectedRows).toBe(1);
-      const r2 = await como(APOYO, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]);
+      const r2 = await como(ADMIN, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]);
       expect(r2.affectedRows).toBe(1);
       await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [ALUMNO]);
-      expect(await contar(APOYO, "cobros", `alumno_id = '${ALUMNO}'`)).toBe(0);
     });
   });
 
@@ -287,8 +299,16 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
       ).rejects.toMatchObject({ code: "42501" });
     });
 
-    it("dar de baja el apoyo revoca el permiso financiero y todo el acceso", async () => {
-      await como(TITULAR, `UPDATE public.perfiles SET profesor_apoyo_id = NULL WHERE id = $1`, [ALUMNO]);
+    it("GOZS-1766 espejo: el titular (COACH) NO quita el apoyo (asignación = dato administrativo)", async () => {
+      await expect(
+        como(TITULAR, `UPDATE public.perfiles SET profesor_apoyo_id = NULL WHERE id = $1`, [ALUMNO]),
+      ).rejects.toMatchObject({ code: "42501" });
+      const p = await db.query<{ apoyo: string | null }>(`SELECT profesor_apoyo_id::text AS apoyo FROM public.perfiles WHERE id = $1`, [ALUMNO]);
+      expect(p.rows[0]!.apoyo).toBe(APOYO);
+    });
+
+    it("dar de baja el apoyo (head coach) revoca el permiso financiero y todo el acceso", async () => {
+      await como(ADMIN, `UPDATE public.perfiles SET profesor_apoyo_id = NULL WHERE id = $1`, [ALUMNO]);
       const p = await db.query<{ apoyo_acceso_financiero: boolean }>(
         `SELECT apoyo_acceso_financiero FROM public.perfiles WHERE id = $1`,
         [ALUMNO],
@@ -373,7 +393,10 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
         ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol;
       `);
       await vincular(TITULAR, COACH_TMP, true);
-      const borrado = await como(ADMIN, `DELETE FROM public.perfiles WHERE id = $1`, [COACH_TMP]);
+      // GOZS-1767: el DELETE de perfiles ya no es una vía de baja desde la app (sin política para
+      // authenticated); lo que se prueba acá es la FK, así que borra el dueño de la base.
+      expect((await como(ADMIN, `DELETE FROM public.perfiles WHERE id = $1`, [COACH_TMP])).affectedRows).toBe(0);
+      const borrado = await db.query(`DELETE FROM public.perfiles WHERE id = $1`, [COACH_TMP]);
       expect(borrado.affectedRows).toBe(1);
       const p = await db.query<{ apoyo: string | null; fin: boolean }>(
         `SELECT profesor_apoyo_id::text AS apoyo, apoyo_acceso_financiero AS fin FROM public.perfiles WHERE id = $1`,

@@ -50,7 +50,7 @@ test.describe("GOZS-1486: búsqueda de ejercicios del constructor", () => {
     await expect(tarjetas(page)).toHaveCount(antes);
 
     await page.getByTestId(`catalog-add-${id}`).click();
-    await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
+    await expect(page.getByRole("dialog", { name: /Catálogo de ejercicios/ })).toBeHidden();
     await expect(tarjetas(page)).toHaveCount(antes + 1);
 
     await builder(page).getByTestId("open-exercise-catalog-btn").click();

@@ -8,6 +8,12 @@ import { AMBITO_VIDRIO } from "../interruptor";
 import { HojaVidrio } from "./estilo";
 import type { StudioToasterProps } from "../tipos";
 
+/**
+ * Cuánto tapa el aviso lo que tiene detrás (la librería trae 0,6). Un aviso cae en cualquier lado: en el celular,
+ * sobre el botón negro de una hoja. Con 0,88 el texto pasa 4,5:1 sobre negro y sobre blanco, también el atenuado.
+ */
+export const TINTE_AVISO = 0.88;
+
 /** Margen sobre la duración del aviso antes de sacarlo del almacén de siempre. */
 const MARGEN_MS = 400;
 
@@ -92,7 +98,7 @@ export function AvisosVidrio({ titulo = "Avisos", "data-testid": dataTestId }: S
   return (
     <div data-testid={dataTestId} className={cn(AMBITO_VIDRIO, "s-vidrio-avisos")}>
       <HojaVidrio />
-      <GlassToaster side="bottom" align="end" title={titulo} labels={{ less: "Mostrar menos", clear: "Borrar todos" }} />
+      <GlassToaster side="bottom" align="end" tint={TINTE_AVISO} title={titulo} labels={{ less: "Mostrar menos", clear: "Borrar todos" }} />
     </div>
   );
 }

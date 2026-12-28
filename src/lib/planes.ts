@@ -5,7 +5,11 @@ export type ActividadPlanOpcion = "FUNCIONAL" | "BOXEO" | "RUTINAS" | "FUNCIONAL
 export interface PlanMembresiaConVigencia extends PlanMembresia {
   actividad_tipo?: ActividadPlanOpcion;
   vigente_desde?: string;
-  precio_anterior?: number;
+  /**
+   * Precio cargado en esta sesión que rige más adelante (GOZS-1724 B-1). `precio` sigue siendo el de hoy hasta
+   * esa fecha: el plan no muestra ni cobra el precio futuro antes de tiempo.
+   */
+  precio_programado?: { precio: number; vigente_desde: string };
 }
 
 const ZONA_NEGOCIO = "America/Argentina/Buenos_Aires";
@@ -79,7 +83,7 @@ export function derivarBadgePlan(params: {
   if (precio === 0) {
     return {
       label: `${nombreCorto}: $0`,
-      tooltip: `${nombrePlan} (Convenio $0)`,
+      tooltip: `${nombrePlan} (convenio $0)`,
       className: "border-neutral-soft-border bg-neutral-soft text-neutral-soft-foreground",
       esGratis: true,
     };
@@ -88,7 +92,7 @@ export function derivarBadgePlan(params: {
   if (esVigente && esAlDia) {
     return {
       label: `${nombreCorto}: Al día`,
-      tooltip: `${nombrePlan} (Cuota al día)`,
+      tooltip: `${nombrePlan} (cuota al día)`,
       className: "border-success-soft-border bg-success-soft text-success-soft-foreground",
       esGratis: false,
     };
@@ -96,7 +100,7 @@ export function derivarBadgePlan(params: {
 
   return {
     label: `${nombreCorto}: Vencida`,
-    tooltip: `${nombrePlan} (Cuota vencida / pendiente)`,
+    tooltip: `${nombrePlan} (cuota sin pagar)`,
     className: "border-danger-soft-border bg-danger-soft text-danger-soft-foreground",
     esGratis: false,
   };

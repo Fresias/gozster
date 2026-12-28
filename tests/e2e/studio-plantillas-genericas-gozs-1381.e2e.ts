@@ -42,11 +42,11 @@ async function simularAsignacion(page: Page) {
       created_at: ahora,
       updated_at: ahora,
     };
-    await page.route("**/rest/v1/planes_entrenamiento?*", async (r) => {
-      if (r.request().method() !== "GET") return r.continue();
+    // OPT-15 (GOZS-1658): la lista de planes se lee con la RPC `vista_planes_rutinas`, no de la tabla.
+    await page.route("**/rest/v1/rpc/vista_planes_rutinas", async (r) => {
       const resp = await r.fetch();
-      const filas = (await resp.json()) as unknown[];
-      await r.fulfill({ response: resp, json: [...filas, clon] });
+      const vista = (await resp.json()) as { planes: unknown[] };
+      await r.fulfill({ response: resp, json: { ...vista, planes: [...vista.planes, clon] } });
     });
     await route.fulfill({ json: CLON_ID });
   });
@@ -72,8 +72,8 @@ async function asignarEnModal(page: Page, plantillaId: string, nombrePlantilla: 
   await page.getByTestId("btn-continuar-confirmacion").click();
   await expect(page.getByTestId("seccion-confirmacion-asignacion")).toContainText(nombrePlantilla);
   await page.getByTestId("btn-confirmar-asignacion").click();
-  await expect(page.locator(".s-toasts")).toContainText(`Se asignó "${nombrePlantilla}" a ${nombreAlumno}`);
-  await expect(page.locator(".s-toasts")).not.toContainText("ya no existe");
+  await expect(page.getByTestId("studio-avisos")).toContainText(`Se asignó "${nombrePlantilla}" a ${nombreAlumno}`);
+  await expect(page.getByTestId("studio-avisos")).not.toContainText("ya no existe");
 }
 
 test.describe("GOZS-1381: plantillas genéricas asignables", () => {
@@ -99,8 +99,8 @@ test.describe("GOZS-1381: plantillas genéricas asignables", () => {
       const enviados = await simularAsignacion(page);
 
       await abrirStudio(page, "/studio/dashboard");
-      await page.getByRole("button", { name: "Asignar rutina a alumnos sin plan" }).click();
-      const urgente = page.getByRole("dialog").filter({ hasText: "Asignación Urgente de Rutina" });
+      await page.getByRole("button", { name: "Asignar rutina a alumnos sin rutina" }).click();
+      const urgente = page.getByRole("dialog").filter({ hasText: "Asignación urgente de rutina" });
       const tarjeta = urgente.locator(".s-card__cuerpo").first();
       const nombreAlumno = (await tarjeta.locator("h3").innerText()).trim();
       await tarjeta.getByRole("button", { name: "Asignar Rutina" }).click();

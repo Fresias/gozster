@@ -1,8 +1,6 @@
 import * as React from "react";
-import type { AlertaSobrecargaProgresiva } from "@/store/use-coach-studio";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import type { AlertaSobrecargaProgresiva } from "@/lib/analitica-studio";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChipButton } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,6 +9,9 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton } from "@/components/coach/glass";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import type { LabelActividadItem } from "@/lib/alumno-actividades";
+import { fechaCorta } from "@/lib/fechas-ar";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
+import { formatearNumero } from "@/lib/formato";
 
 export interface ProgressiveOverloadFeedProps {
   alertas: AlertaSobrecargaProgresiva[];
@@ -45,22 +46,15 @@ export function ProgressiveOverloadFeed({
     return true;
   });
 
-  const getInitials = (name: string) =>
-    name
-      .split(" ")
-      .map((part) => part[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase();
 
   const getWhatsAppCongratsUrl = (alerta: AlertaSobrecargaProgresiva) => {
-    const primerNombre = alerta.alumnoNombre.split(" ")[0] ?? "Atleta";
+    const primerNombre = alerta.alumnoNombre.split(" ")[0] ?? "Alumno";
     const deltaMsg = alerta.deltaPesoKg && alerta.deltaPesoKg > 0
-      ? ` con un aumento de +${alerta.deltaPesoKg}kg (alcanzaste ${alerta.pesoMaxKg}kg)`
-      : ` alcanzando ${alerta.pesoMaxKg}kg`;
+      ? ` con un aumento de +${formatearNumero(alerta.deltaPesoKg ?? 0)} kg (alcanzaste ${formatearNumero(alerta.pesoMaxKg ?? 0)} kg)`
+      : ` alcanzando ${formatearNumero(alerta.pesoMaxKg ?? 0)} kg`;
     const recordMsg = alerta.esNuevoRecord1RM
-      ? ` ¡Además lograste un NUEVO RÉCORD de 1RM estimado en ${alerta.mejor1rmEpley}kg!`
-      : ` (1RM estimado: ${alerta.mejor1rmEpley}kg).`;
+      ? ` ¡Además lograste un NUEVO RÉCORD de 1RM estimado en ${formatearNumero(alerta.mejor1rmEpley ?? 0)} kg!`
+      : ` (1RM estimado: ${formatearNumero(alerta.mejor1rmEpley ?? 0)} kg).`;
 
     const texto = `¡Felicitaciones ${primerNombre}! Detectamos una sobrecarga progresiva en ${alerta.ejercicioNombre}${deltaMsg}.${recordMsg} ¡A seguir metiéndole con todo! ${CIERRE_MENSAJE}`;
     return `https://wa.me/?text=${encodeURIComponent(texto)}`;
@@ -73,7 +67,7 @@ export function ProgressiveOverloadFeed({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="s-t-title text-foreground">
-              Feed de Alertas de Sobrecarga Progresiva
+              Alertas de sobrecarga progresiva
             </h2>
             <StatusBadge variant="success">Activo</StatusBadge>
           </div>
@@ -83,30 +77,30 @@ export function ProgressiveOverloadFeed({
         </div>
 
         {/* Filter chips */}
-        <div className="s-barra__filtros" role="toolbar" aria-label="Filtros de sobrecarga">
-          <ChipButton pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>
-            Todas ({alertas.length})
+        <div className="s-barra__filtros flex-wrap" role="toolbar" aria-label="Filtros de sobrecarga">
+          <ChipButton count={alertas.length} pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>
+            Todas
           </ChipButton>
-          <ChipButton
+          <ChipButton count={recordsCount}
             pressed={filter === "RECORD_1RM"}
             onClick={() => setFilter("RECORD_1RM")}
             icon={<Trophy className="s-ic s-ic-16" aria-hidden="true" />}
           >
-            Récords 1RM ({recordsCount})
+            Récords 1RM
           </ChipButton>
-          <ChipButton
+          <ChipButton count={loadCount}
             pressed={filter === "CARGA"}
             onClick={() => setFilter("CARGA")}
             icon={<Flame className="s-ic s-ic-16" aria-hidden="true" />}
           >
-            Carga ({loadCount})
+            Carga
           </ChipButton>
-          <ChipButton
+          <ChipButton count={volumeCount}
             pressed={filter === "VOLUMEN"}
             onClick={() => setFilter("VOLUMEN")}
             icon={<TrendingUp className="s-ic s-ic-16" aria-hidden="true" />}
           >
-            Volumen ({volumeCount})
+            Volumen
           </ChipButton>
         </div>
       </div>
@@ -142,11 +136,7 @@ export function ProgressiveOverloadFeed({
       ) : (
         <div className="space-y-3">
           {filteredAlertas.map((alerta) => {
-            const fechaStr = new Date(alerta.fecha).toLocaleDateString("es-AR", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            });
+            const fechaStr = fechaCorta(alerta.fecha);
 
             return (
               <Card
@@ -157,14 +147,12 @@ export function ProgressiveOverloadFeed({
                 <div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Avatar size="lg" aria-hidden="true">
-                        <AvatarFallback>{getInitials(alerta.alumnoNombre)}</AvatarFallback>
-                      </Avatar>
+                      <PersonaAvatar nombre={alerta.alumnoNombre} size="lg" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <Button variant="link" onClick={() => onSelectAlumno(alerta.alumnoId)}>
+                          <StudioButton plano variant="link" onClick={() => onSelectAlumno(alerta.alumnoId)}>
                             {alerta.alumnoNombre}
-                          </Button>
+                          </StudioButton>
                           {getLabelsAlumno && <ActivityLabels labels={getLabelsAlumno(alerta.alumnoId)} />}
                         </div>
                         <p className="s-t-sec text-muted-foreground">
@@ -176,14 +164,14 @@ export function ProgressiveOverloadFeed({
                     <div className="flex flex-wrap items-center gap-1.5">
                       {alerta.esNuevoRecord1RM && (
                         <StatusBadge variant="warning" icon={<Trophy className="s-ic s-ic-16" aria-hidden="true" />}>
-                          Nuevo Récord 1RM
+                          Nuevo récord de 1RM
                         </StatusBadge>
                       )}
                       {alerta.deltaPesoKg && alerta.deltaPesoKg > 0 && (
-                        <StatusBadge variant="success" className="tabular-nums">+{alerta.deltaPesoKg} kg Carga</StatusBadge>
+                        <StatusBadge variant="success" className="tabular-nums">+{formatearNumero(alerta.deltaPesoKg ?? 0)} kg de carga</StatusBadge>
                       )}
                       {alerta.deltaVolumenKg && alerta.deltaVolumenKg > 0 && (
-                        <Badge variant="neutral" className="tabular-nums">+{alerta.deltaVolumenKg} kg Volumen</Badge>
+                        <Badge variant="neutral" className="tabular-nums">+{formatearNumero(alerta.deltaVolumenKg ?? 0)} kg de volumen</Badge>
                       )}
                       <span className="s-t-sec ml-1 tabular-nums text-subtle-foreground">
                         {fechaStr}
@@ -195,35 +183,35 @@ export function ProgressiveOverloadFeed({
                 <div className="space-y-3">
                   {/* Comparativa Metrics Box */}
                   <div className="s-bloque grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {/* Carga Máxima */}
+                    {/* Carga máxima */}
                     <div>
                       <span className="s-t-label block text-subtle-foreground">
-                        Carga Máxima
+                        Carga máxima
                       </span>
                       <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
                         <span className="s-t-num-lg text-foreground">
-                          {alerta.pesoMaxKg} kg
+                          {formatearNumero(alerta.pesoMaxKg ?? 0)} kg
                         </span>
                         {alerta.pesoPrevioKg !== null && (
                           <span className="s-t-sec text-subtle-foreground">
-                            (ant: {alerta.pesoPrevioKg} kg)
+                            (ant: {formatearNumero(alerta.pesoPrevioKg ?? 0)} kg)
                           </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Volumen del Ejercicio */}
+                    {/* Volumen del ejercicio */}
                     <div>
                       <span className="s-t-label block text-subtle-foreground">
-                        Volumen del Ejercicio
+                        Volumen del ejercicio
                       </span>
                       <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
                         <span className="s-t-num-lg text-foreground">
-                          {alerta.volumenEjercicioKg.toLocaleString()} kg
+                          {formatearNumero(alerta.volumenEjercicioKg)} kg
                         </span>
                         {alerta.volumenPrevioKg !== null && (
                           <span className="s-t-sec text-subtle-foreground">
-                            (ant: {alerta.volumenPrevioKg.toLocaleString()} kg)
+                            (ant: {formatearNumero(alerta.volumenPrevioKg)} kg)
                           </span>
                         )}
                       </div>
@@ -232,14 +220,14 @@ export function ProgressiveOverloadFeed({
                     {/* 1RM Estimado */}
                     <div>
                       <span className="s-t-label block text-subtle-foreground">
-                        1RM Estimado (Epley / Brzycki)
+                        1RM estimado (Epley / Brzycki)
                       </span>
                       <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
                         <span className="s-t-num-lg text-foreground" data-testid="overload-1rm">
-                          {alerta.mejor1rmEpley} kg
+                          {formatearNumero(alerta.mejor1rmEpley ?? 0)} kg
                         </span>
                         <span className="s-t-sec text-subtle-foreground">
-                          / {alerta.mejor1rmBrzycki} kg
+                          / {formatearNumero(alerta.mejor1rmBrzycki ?? 0)} kg
                         </span>
                       </div>
                     </div>
@@ -247,14 +235,15 @@ export function ProgressiveOverloadFeed({
 
                   {/* Actions buttons */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2.5 pt-1">
-                    <Button
+                    <StudioButton
+                      plano
                       type="button"
                       variant="outline"
                       onClick={() => onOpenHistoricalLoads(alerta.alumnoId)}
                     >
                       <BarChart3 className="s-ic s-ic-16" aria-hidden="true" />
-                      Ver Cargas Históricas
-                    </Button>
+                      Ver historial de cargas
+                    </StudioButton>
                     <a
                       href={getWhatsAppCongratsUrl(alerta)}
                       target="_blank"

@@ -80,8 +80,8 @@ vi.mock("@/lib/supabase/client", () => ({
   },
 }));
 
-vi.mock("@/services/alumnos-service", async (orig) => {
-  const actual = await orig<typeof import("@/services/alumnos-service")>();
+vi.mock("@/services/plan-alumno-service", async (orig) => {
+  const actual = await orig<typeof import("@/services/plan-alumno-service")>();
   return {
     ...actual,
     fetchPlanAlumno: vi.fn(async () => planActualRef.current),

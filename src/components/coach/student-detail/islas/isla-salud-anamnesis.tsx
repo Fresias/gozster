@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertTriangle, Check } from "@/components/ui/icons";
+import { AlertTriangle, ArrowRightLeft, Check } from "@/components/ui/icons";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import {
   actualizarEstadoDolor,
@@ -18,6 +18,7 @@ import {
 } from "@/lib/dolor";
 import { cn } from "@/lib/utils";
 import { tiempoRelativoAr } from "@/lib/fechas-ar";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 export interface AnamnesisData {
   objetivo?: string;
@@ -48,6 +49,8 @@ export interface IslaSaludAnamnesisProps {
   onQuickSwap?: () => void;
   alumnoId?: string;
   anamnesisData?: AnamnesisData;
+  /** Una línea con el estado del cuestionario («Cuestionario inicial sin respuestas») cuando no hay datos sueltos. */
+  estadoCuestionario?: string;
   onEstadoChange?: (nuevoEstado: EstadoDolor) => Promise<boolean | void> | void;
   onSaveNota?: (nota: string) => Promise<void> | void;
   onMoveUp?: () => void;
@@ -93,6 +96,7 @@ export function IslaSaludAnamnesis({
   onQuickSwap,
   alumnoId = "",
   anamnesisData,
+  estadoCuestionario = "Cuestionario inicial",
   onEstadoChange,
   onSaveNota,
   onMoveUp,
@@ -285,12 +289,12 @@ export function IslaSaludAnamnesis({
       });
       if (!res.ok) {
         success = false;
-        errMessage = res.error || "No se pudo guardar. Reintentá.";
+        errMessage = res.error || "No pudimos guardar. Reintentá.";
       } else if (onEstadoChange) {
         const cbRes = await onEstadoChange(nextVal);
         if (cbRes === false) {
           success = false;
-          errMessage = "Error de red al actualizar estado";
+          errMessage = "No pudimos actualizar el estado. Revisá tu conexión.";
         }
       }
 
@@ -300,7 +304,7 @@ export function IslaSaludAnamnesis({
         if (hasNewUnsavedNota) {
           lastSavedNotaRef.current = prevSavedNota;
         }
-        setErrorMsg(errMessage || "Error de red al actualizar el estado de molestia.");
+        setErrorMsg(errMessage || "No pudimos actualizar la molestia. Revisá tu conexión.");
       } else {
         if (typeof window !== "undefined" && window.localStorage) {
           try {
@@ -318,7 +322,7 @@ export function IslaSaludAnamnesis({
       if (hasNewUnsavedNota) {
         lastSavedNotaRef.current = prevSavedNota;
       }
-      setErrorMsg(err?.message || "Error inesperado de red al conectar con el servidor.");
+      setErrorMsg(mensajeDeError(err, "No pudimos actualizar la molestia. Revisá tu conexión.", "coach.ficha.molestia"));
     } finally {
       setIsUpdating(false);
     }
@@ -352,7 +356,7 @@ export function IslaSaludAnamnesis({
         });
         if (!res.ok) {
           lastSavedNotaRef.current = prevSavedNota;
-          setErrorMsg(res.error || "No se pudo guardar. Reintentá.");
+          setErrorMsg(res.error || "No pudimos guardar. Reintentá.");
           return;
         }
       }
@@ -366,10 +370,13 @@ export function IslaSaludAnamnesis({
       }, 2000);
     } catch (err: any) {
       lastSavedNotaRef.current = prevSavedNota;
-      setErrorMsg(err?.message || "No se pudo guardar. Reintentá.");
+      setErrorMsg(mensajeDeError(err, "No pudimos guardar. Reintentá.", "coach.ficha.molestia"));
     }
   };
 
+  const hayAnamnesis = Boolean(
+    anamnesisData?.objetivo || anamnesisData?.frecuencia || anamnesisData?.molestiaPrevia || anamnesisData?.cirugias,
+  );
   const isPainResolved = estado === "RESUELTO";
 
   return (
@@ -383,6 +390,7 @@ export function IslaSaludAnamnesis({
             variant={estado === "RESUELTO" ? "success" : estado === "ATENDIDO" ? "secondary" : "warning"}
             data-testid="red-flags-alert"
           >
+            {estado === "PENDIENTE" && <AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
             {estado === "RESUELTO" ? "Resuelta" : estado === "ATENDIDO" ? "Atendida" : `Dolor en ${effectiveZona.toLowerCase()}`}
           </Badge>
         ) : null
@@ -422,7 +430,7 @@ export function IslaSaludAnamnesis({
         </div>
       }
     >
-      <div className="p-4 space-y-4">
+      <div className="s-isla-cuerpo space-y-3">
         {/* Alert de Salud (P07): "Dolor {nivel} · {zona} · EVA {n}" + estado + Cambiar ejercicio */}
         {hasActiveDolor ? (
           <Alert
@@ -457,7 +465,7 @@ export function IslaSaludAnamnesis({
               size="sm"
               aria-label="Estado de intervención"
               disabled={isUpdating}
-              className="w-full [&>button]:flex-1"
+              className="s-salud-estado w-full [&>button]:flex-1"
             />
 
             {onQuickSwap && !isPainResolved && (
@@ -467,7 +475,9 @@ export function IslaSaludAnamnesis({
                 size="sm"
                 block
                 onClick={onQuickSwap}
+                className="gap-2"
               >
+                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
                 Cambiar ejercicio
               </StudioButton>
             )}
@@ -516,9 +526,10 @@ export function IslaSaludAnamnesis({
               >
                 <Check className="s-ic s-ic-16" aria-hidden="true" /> Guardado
               </span>
-            ) : undefined
+            ) : (
+              <span className="s-t-sec text-subtle-foreground">Se guarda al salir del campo.</span>
+            )
           }
-          help="Se guarda al salir del campo."
         >
           <Textarea
             id={`nota-intervencion-${alumnoId}`}
@@ -527,14 +538,16 @@ export function IslaSaludAnamnesis({
             onChange={handleCoachLogChange}
             onBlur={handleSaveCoachLog}
             disabled={!notaEditable}
-            rows={3}
+            rows={2}
+            className="!min-h-16"
             placeholder="Pauta o ajuste indicado para este caso"
             aria-label="Nota de intervención"
           />
         </Field>
 
         {/* Resumen de anamnesis (cuestionario inicial) */}
-        <div data-testid="anamnesis-summary-collapsible" className="space-y-3 border-t border-border pt-4">
+        <div data-testid="anamnesis-summary-collapsible" className="space-y-3">
+          {hayAnamnesis && (
           <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3">
             {[
               { k: "Objetivo", v: anamnesisData?.objetivo },
@@ -548,17 +561,22 @@ export function IslaSaludAnamnesis({
               </div>
             ))}
           </dl>
-
-          {cuestionarioNode && (
-            <StudioButton
-              variant="link"
-              size="default"
-              onClick={() => setAnamnesisCollapsed((prev) => !prev)}
-              aria-expanded={!anamnesisCollapsed}
-            >
-              {anamnesisCollapsed ? "Ver cuestionario inicial completo" : "Ocultar cuestionario"}
-            </StudioButton>
           )}
+
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="s-t-sec text-muted-foreground">{estadoCuestionario}</span>
+            {cuestionarioNode && (
+              <StudioButton
+                variant="link"
+                size="sm"
+                onClick={() => setAnamnesisCollapsed((prev) => !prev)}
+                aria-expanded={!anamnesisCollapsed}
+                aria-label={anamnesisCollapsed ? "Ver cuestionario inicial completo" : undefined}
+              >
+                {anamnesisCollapsed ? "Ver cuestionario" : "Ocultar cuestionario"}
+              </StudioButton>
+            )}
+          </div>
 
           {!anamnesisCollapsed && cuestionarioNode && (
             <div className="pt-2 border-t border-border">{cuestionarioNode}</div>

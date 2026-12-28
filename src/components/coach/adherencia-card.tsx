@@ -5,7 +5,7 @@ import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-bad
 import { Card, CardContent } from "@/components/ui/card";
 import { AlertCircle } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StudioButton } from "@/components/coach/glass";
+import { StudioButton, StudioKpi } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import {
   badgeAdherencia,
@@ -135,18 +135,24 @@ function Leyenda() {
 }
 
 function Resumen({ data }: { data: Adherencia }) {
-  const num = (s: string) => <span className="font-mono tabular-nums text-foreground">{s}</span>;
+  const conObjetivo = data.objetivo !== null && data.semanasCumplidas !== null;
   return (
-    <p className="s-t-sec mt-1 text-xs text-muted-foreground">
-      Promedio 12 sem.: {num(formatearPromedio(data.promedio12))} ses/sem
-      {data.objetivo !== null && <> (obj. {data.objetivo})</>}
-      {data.objetivo !== null && data.semanasCumplidas !== null && (
-        <>
-          <span aria-hidden="true"> · </span>
-          Semanas con objetivo cumplido: {num(`${data.semanasCumplidas} de ${data.semanasEvaluadas}`)}
-        </>
+    <div className="grid grid-cols-2 gap-3" data-testid="adherencia-resumen">
+      <StudioKpi
+        compact
+        label="Promedio 12 sem."
+        value={formatearPromedio(data.promedio12)}
+        subtitle={data.objetivo !== null ? `ses/sem (obj. ${data.objetivo})` : "ses/sem"}
+      />
+      {conObjetivo && (
+        <StudioKpi
+          compact
+          label="Objetivo cumplido"
+          value={`${data.semanasCumplidas} de ${data.semanasEvaluadas}`}
+          subtitle="semanas"
+        />
       )}
-    </p>
+    </div>
   );
 }
 
@@ -184,10 +190,7 @@ export function AdherenciaCard({ estado, data, onReintentar }: AdherenciaCardPro
     <Card data-testid="adherencia-card">
       <CardContent className="space-y-3 p-4 lg:p-5">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <Titulo />
-            {estado === "listo" && data && !data.nuncaEntreno && <Resumen data={data} />}
-          </div>
+          <Titulo />
           {badge && (
             <StatusBadge variant={varianteFicha(badge)} data-testid="adherencia-badge">
               {badge.texto}
@@ -196,21 +199,26 @@ export function AdherenciaCard({ estado, data, onReintentar }: AdherenciaCardPro
         </div>
 
         {estado === "cargando" && (
-          // Con la forma del gráfico (meses 16 + grilla 136 + cifras 20) para que no salte (P21).
-          <Skeleton className="h-44 w-full" data-testid="adherencia-cargando" />
+          // Con la forma de los dos indicadores y del gráfico (meses 16 + grilla 136 + cifras 20) para que no salte (P21).
+          <div className="space-y-3" data-testid="adherencia-cargando">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-44 w-full" />
+          </div>
         )}
 
         {estado === "error" && (
           <div className="space-y-3" data-testid="adherencia-error">
             <p className="s-t-body flex items-center gap-2 text-sm text-muted-foreground">
               <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
-              No se pudo cargar la adherencia.
+              No pudimos cargar la adherencia.
             </p>
             <StudioButton variant="outline" size="sm" onClick={onReintentar}>
               Reintentar
             </StudioButton>
           </div>
         )}
+
+        {estado === "listo" && data && !data.nuncaEntreno && <Resumen data={data} />}
 
         {estado === "listo" && data && (data.nuncaEntreno ? <Vacio /> : <Grilla data={data} />)}
 

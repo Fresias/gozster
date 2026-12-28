@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { FORMATO_MONTO, formatearMesAnioAr } from "@/components/coach/cobros-panel";
+import { mesAnio } from "@/lib/fechas-ar";
+import { formatearDinero, formatearPorcentaje } from "@/lib/formato";
 import { StudioKpi } from "@/components/coach/glass";
 import { MontoOculto } from "@/components/coach/monto-oculto";
 import { Card } from "@/components/ui/card";
@@ -16,14 +17,14 @@ const SIN_DATO = "…";
 const Cuerpo = React.memo(function Cuerpo({ kpis, ocultarMontos }: { kpis: KpisNegocio | null; ocultarMontos: boolean }) {
   const monto = (n: number | null | undefined) => {
     if (ocultarMontos) return <MontoOculto />;
-    return n == null ? SIN_DATO : `$${FORMATO_MONTO.format(n)}`;
+    return n == null ? SIN_DATO : formatearDinero(n);
   };
   // Mismas cuentas que `CobrosPanel`, solo con los tres importes conocidos.
   const { cobrado = null, porCobrar = null, vencido = null } = kpis ?? {};
   const alDia = kpis?.alumnos_al_dia ?? 0;
   const completo = !ocultarMontos && cobrado !== null && porCobrar !== null && vencido !== null;
   const facturado = completo ? cobrado + porCobrar + vencido : 0;
-  const tasa = completo ? `${facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0}%` : SIN_DATO;
+  const tasa = completo ? formatearPorcentaje(facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0) : SIN_DATO;
   return (
     <>
       {/* Alto del selector de período: las tarjetas no se corren cuando entra el panel. */}
@@ -31,7 +32,7 @@ const Cuerpo = React.memo(function Cuerpo({ kpis, ocultarMontos }: { kpis: KpisN
       <div className="s-grilla-kpi" data-testid="cobros-previa-kpis">
         <StudioKpi destacado label="Cobrado" value={monto(cobrado)} subtitle="este mes" />
         <StudioKpi label="Por cobrar" value={monto(porCobrar)} subtitle={SIN_DATO} />
-        <StudioKpi label="Vencido" tone="danger" value={monto(vencido)} subtitle={SIN_DATO} />
+        <StudioKpi label="Cuotas vencidas" tone="danger" value={monto(vencido)} subtitle={SIN_DATO} />
         <StudioKpi
           label="Tasa de cobro"
           value={ocultarMontos ? <MontoOculto /> : tasa}
@@ -60,7 +61,7 @@ export function CobrosPrevia({ kpis, ocultarMontos }: { kpis: KpisNegocio | null
     <div className="space-y-6" data-testid="seccion-armazon-cargando" aria-busy={visible || undefined} inert={!visible}>
       <PageHeader
         title="Cobros"
-        description={<span suppressHydrationWarning>{formatearMesAnioAr()} · recibos internos, no fiscales.</span>}
+        description={<span suppressHydrationWarning>{mesAnio()} · recibos internos, no fiscales.</span>}
         headingLevel={visible ? 1 : 2}
       />
       <Cuerpo kpis={kpis} ocultarMontos={ocultarMontos} />

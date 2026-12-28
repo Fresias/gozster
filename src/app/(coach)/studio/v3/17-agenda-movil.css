@@ -1,0 +1,222 @@
+/* Studio v3 · 17 · Agenda en el celular (GOZS-1740, opción C)
+   Lista agrupada por día: fila de clase de 56 pt (hora · color de la actividad · nombre completo · alumnos ›),
+   días vacíos en una línea. Mismos tokens que la grilla (--s-act-*), sin lenguaje nuevo. */
+
+.theme-studio[data-v3] .s-agenda-lista { display: grid; margin: 0 -16px; }
+.theme-studio[data-v3] .s-agenda-lista__filas { margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-agenda-lista__dia,
+.theme-studio[data-v3] .s-agenda-lista__vacio {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px;
+  margin: 0; padding: 10px 16px 8px;
+  font-size: 0.9375rem; font-weight: 700; line-height: 1.25rem; color: var(--s-fg);
+}
+.theme-studio[data-v3] .s-agenda-lista__dia { border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-agenda-lista__vacio { font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-lista__cuenta {
+  font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.8125rem; font-weight: 500;
+  letter-spacing: 0.04em; color: var(--s-fg-3);
+}
+.theme-studio[data-v3] .s-agenda-lista__hoy {
+  display: inline-flex; align-items: center; padding: 1px 10px; border-radius: var(--s-r-full);
+  background: var(--s-primary); color: var(--s-on-primary); font-weight: 700;
+}
+
+/* La fila es K29 (`s-fila`): acá solo su medida y lo propio de la agenda. */
+.theme-studio[data-v3] .s-fila.s-agenda-lista__fila {
+  --s-act: var(--s-fg-3);
+  gap: 14px; width: 100%; min-height: 56px; padding: 8px 16px; border-radius: 0;
+  border-bottom: 1px solid var(--s-line-soft); text-align: left;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.theme-studio[data-v3] .s-agenda-lista__fila[data-actividad="funcional"] { --s-act: var(--s-act-funcional); }
+.theme-studio[data-v3] .s-agenda-lista__fila[data-actividad="boxeo"] { --s-act: var(--s-act-boxeo); }
+.theme-studio[data-v3] .s-agenda-lista__hora {
+  flex: none; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.9375rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.theme-studio[data-v3] .s-agenda-lista__marca { flex: none; align-self: stretch; width: 3px; min-height: 32px; border-radius: var(--s-r-full); background: var(--s-act); }
+/* El nombre de la clase no se corta: si no entra, baja de renglón. */
+.theme-studio[data-v3] .s-agenda-lista__fila .s-fila__tit,
+.theme-studio[data-v3] .s-agenda-lista__fila .s-fila__det { overflow: visible; white-space: normal; text-overflow: clip; }
+.theme-studio[data-v3] .s-agenda-lista__nombre { font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-agenda-lista__nota { font-size: 0.8125rem; color: var(--s-fg-2); overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-agenda-lista__alumnos { font-size: 0.875rem; color: var(--s-fg-2); white-space: nowrap; }
+.theme-studio[data-v3] .s-agenda-lista__fila[data-estado="cancelada"] .s-agenda-lista__nombre { text-decoration: line-through; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-lista__fila[data-estado="cancelada"] .s-agenda-lista__marca { background: transparent; border: 1px dashed var(--s-line-control); }
+
+/* Un solo control de rango: Día/Semana/Mes y las flechas en la misma fila. */
+.theme-studio[data-v3] .s-agenda-rango { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.theme-studio[data-v3] .s-agenda-rango > :first-child { flex: 1 1 auto; min-width: 0; }
+.theme-studio[data-v3] .s-agenda-rango__flecha { flex: none; min-width: 44px; min-height: 44px; }
+
+/* GOZS-1748 · Vista Día en el celular, según la spec GOZS-1750 (§1 Día, §2 hoja, §3 estados, §5 motion).
+   Línea de tiempo posicional: 1,2 px/min y mínimo 72 px por clase; huecos de 2 h o más plegados en 36 px (48 de
+   tramo); «ahora» detrás de los bloques. Sin tokens nuevos: los colores de disciplina salen de --s-act-*. */
+.theme-studio[data-v3] .s-agenda-linea { display: grid; }
+.theme-studio[data-v3] .s-agenda-linea__cab { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.theme-studio[data-v3] .s-agenda-linea__titulos { flex: 1 1 auto; min-width: 0; }
+.theme-studio[data-v3] .s-agenda-linea__titulo { margin: 0; font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; letter-spacing: -0.015em; }
+.theme-studio[data-v3] .s-agenda-linea__sub { margin: 0; font-size: 0.875rem; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-linea__hoy { flex: none; min-width: 44px; min-height: 44px; border-radius: var(--s-r-sm); touch-action: manipulation; }
+
+/* Franja fija: Día/Semana/Mes + tira de días. Fondo sólido, sin blur (rendimiento). */
+.theme-studio[data-v3] .s-agenda-linea__fija {
+  position: sticky; top: calc(48px + var(--s-safe-top, 0px)); z-index: var(--s-z-pegado);
+  display: grid; gap: 8px; margin: 0 -16px; padding: 4px 16px 8px;
+  background: var(--s-bg); border-bottom: 1px solid var(--s-line-soft);
+}
+.theme-studio[data-v3] .s-agenda-linea__fija [role="tablist"][aria-label="Vistas de agenda"] { min-height: 44px; }
+.theme-studio[data-v3] .s-agenda-linea__fija [role="tablist"][aria-label="Vistas de agenda"] [role="tab"] { min-height: 44px; flex: 1 1 0; }
+
+.theme-studio[data-v3] .s-tira-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; }
+.theme-studio[data-v3] .s-tira-dias__dia {
+  display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 64px; padding: 4px 0;
+  border: 0; border-radius: var(--s-r-md); background: transparent; color: var(--s-fg); font: inherit;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.theme-studio[data-v3] .s-tira-dias__letra { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-tira-dias__num {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--s-r-full);
+  font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-tira-dias__dia[aria-current="date"] .s-tira-dias__num { box-shadow: inset 0 0 0 2px var(--s-fg); }
+.theme-studio[data-v3] .s-tira-dias__dia[aria-selected="true"] { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-tira-dias__dia[aria-selected="true"] .s-tira-dias__letra { color: inherit; }
+.theme-studio[data-v3] .s-tira-dias__dia[aria-selected="true"] .s-tira-dias__num { box-shadow: none; }
+.theme-studio[data-v3] .s-tira-dias__dia[data-feriado="true"] .s-tira-dias__num { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-tira-dias__puntos { display: flex; gap: 4px; min-height: 6px; }
+.theme-studio[data-v3] .s-tira-dias__punto { width: 6px; height: 6px; border-radius: var(--s-r-full); background: var(--s-act-funcional); }
+.theme-studio[data-v3] .s-tira-dias__punto[data-actividad="boxeo"] { background: var(--s-act-boxeo); }
+
+.theme-studio[data-v3] .s-agenda-linea__offline,
+.theme-studio[data-v3] .s-agenda-linea__feriado {
+  display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 8px 0 0; padding: 0 12px;
+  border-radius: var(--s-r-sm); background: var(--s-aviso-bg); color: var(--s-aviso-fg); font-size: 0.875rem; font-weight: 600;
+}
+
+/* Línea de tiempo. El cambio de día entra con un fundido corto (la lista remonta con `key`). */
+.theme-studio[data-v3] .s-agenda-linea__lista { touch-action: pan-y; padding-top: 12px; animation: s-linea-entra var(--s-mo-efecto-rapido); }
+@keyframes s-linea-entra { from { opacity: 0; } }
+.theme-studio[data-v3] .s-agenda-linea__lienzo { position: relative; margin-right: 0; }
+.theme-studio[data-v3] .s-agenda-linea__hora { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--s-line-soft); margin-left: 60px; }
+.theme-studio[data-v3] .s-agenda-linea__hora > span {
+  position: absolute; right: calc(100% + 8px); top: -8px; width: 52px; text-align: right;
+  font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--s-fg-3);
+}
+.theme-studio[data-v3] .s-agenda__hueco.s-agenda-linea__plegado {
+  position: absolute; left: 60px; right: 0; height: 36px; margin-top: 6px; padding: 0 12px; justify-content: center; gap: 8px;
+  border: 1px dashed var(--s-line-control); border-radius: var(--s-r-sm); background: none;
+  font-size: 0.8125rem; color: var(--s-fg-3); touch-action: manipulation;
+}
+/* El área táctil incluye el aire del tramo: 48 px de alto. */
+.theme-studio[data-v3] .s-agenda-linea__plegado::after { content: ""; position: absolute; inset: -6px 0; }
+
+/* «Ahora»: detrás de los bloques, de la columna de horas al borde. Se mueve cada minuto, sin animación. */
+.theme-studio[data-v3] .s-agenda-linea__ahora { position: absolute; left: 52px; right: 0; height: 2px; margin-top: -1px; background: var(--s-error); pointer-events: none; }
+.theme-studio[data-v3] .s-agenda-linea__ahora::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: var(--s-r-full); background: var(--s-error); }
+.theme-studio[data-v3] .s-agenda-linea__ahora-hora {
+  position: absolute; right: calc(100% + 6px); top: -10px; height: 20px; padding: 0 6px; display: grid; place-items: center;
+  border-radius: var(--s-r-xs); background: var(--s-error); color: #FFFFFF; font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+/* Bloque de clase: K29 (`s-fila`) posicionado. Barra izquierda de 4 px con el color de la disciplina. */
+.theme-studio[data-v3] .s-fila.s-agenda-linea__bloque {
+  position: absolute; left: 60px; right: 0; width: auto; min-height: 72px; align-items: flex-start; gap: 8px;
+  padding: 8px 12px 8px 16px; border: 1px solid color-mix(in srgb, var(--s-act, var(--s-fg-3)) 45%, transparent); border-radius: var(--s-r-sm);
+  background: color-mix(in srgb, var(--s-act, var(--s-fg-3)) 16%, var(--s-surface)); color: var(--s-fg); text-align: left; overflow: hidden;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+  transition: transform var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-actividad="funcional"] { --s-act: var(--s-act-funcional); }
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-actividad="boxeo"] { --s-act: var(--s-act-boxeo); }
+.theme-studio[data-v3] .s-agenda-linea__bloque::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--s-act, var(--s-fg-3)); }
+.theme-studio[data-v3] .s-agenda-linea__bloque:active { transform: scale(0.97); }
+.theme-studio[data-v3] .s-agenda-linea__bloque .s-fila__tit,
+.theme-studio[data-v3] .s-agenda-linea__bloque .s-fila__det { overflow: visible; white-space: normal; text-overflow: clip; }
+.theme-studio[data-v3] .s-agenda-linea__nombre { font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-agenda-linea__hora-clase { font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-agenda-linea__cupos { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Finalizada: fondo de la página y texto apagado; la barra sigue. Sin opacidad (rompe el contraste). */
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-estado="finalizada"] { background: var(--s-bg); border-color: var(--s-line-soft); color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-estado="finalizada"] .s-agenda-linea__hora-clase { color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-estado="en-curso"] { box-shadow: 0 0 0 2px var(--s-act, var(--s-fg-3)); }
+/* Cancelada (GOZS-1703): discontinua, tachada, barra gris discontinua. */
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-estado="cancelada"] { background: var(--s-bg); border: 1px dashed var(--s-line-control); color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-estado="cancelada"]::before { background: none; border-left: 2px dashed var(--s-line-control); width: 0; }
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-estado="cancelada"] .s-agenda-linea__nombre { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--s-fg-3); }
+/* Seleccionada (hoja abierta): invertida, como el bloque activo de la grilla. */
+.theme-studio[data-v3] .s-agenda-linea__bloque[aria-pressed="true"] { background: var(--s-fg); color: var(--s-bg); }
+.theme-studio[data-v3] .s-agenda-linea__bloque[aria-pressed="true"] .s-agenda-linea__hora-clase { color: inherit; }
+/* Solape: dos columnas iguales (gap 4); contenido compacto en renglones. */
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-columnas="2"] { right: auto; width: calc((100% - 60px - 4px) / 2); flex-direction: column; gap: 2px; }
+.theme-studio[data-v3] .s-agenda-linea__bloque[data-columnas="2"][data-columna="1"] { left: calc(60px + (100% - 60px + 4px) / 2); }
+.theme-studio[data-v3] .s-agenda-linea__mas { position: absolute; right: 8px; z-index: var(--s-z-encima); min-height: 44px; }
+
+.theme-studio[data-v3] .s-agenda-linea__esqueleto { display: grid; gap: 24px; padding-left: 60px; }
+.theme-studio[data-v3] .s-agenda-linea__esq { height: 72px; border-radius: var(--s-r-sm); }
+.theme-studio[data-v3] .s-agenda-linea__esq:nth-child(2) { height: 96px; }
+.theme-studio[data-v3] .s-agenda-linea__vacio { display: grid; justify-items: center; gap: 8px; padding: 48px 16px; text-align: center; }
+.theme-studio[data-v3] .s-agenda-linea__vacio-ic { display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--s-r-full); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-agenda-linea__vacio-tit { margin: 8px 0 0; font-size: 1.25rem; font-weight: 600; }
+.theme-studio[data-v3] .s-agenda-linea__vacio-txt { margin: 0 0 8px; font-size: 0.9375rem; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-linea__vacio .s-btn { min-height: 48px; }
+
+/* ───────── Hoja de la clase (§2): asomada 250 px sin velo, expandida 85dvh con velo ───────── */
+.theme-studio[data-v3] .s-hoja-dia__velo { position: fixed; inset: 0; z-index: var(--s-z-capas); background: rgb(0 0 0 / 0.6); animation: s-linea-entra var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-hoja-dia {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--s-z-capas);
+  display: flex; flex-direction: column; height: 250px; max-height: 85dvh;
+  border: 1px solid var(--s-line); border-bottom: 0; border-radius: var(--s-r-lg) var(--s-r-lg) 0 0;
+  background: var(--s-surface-dialog); color: var(--s-fg); box-shadow: 0 -12px 32px rgb(0 0 0 / 0.6);
+  animation: s-hoja-entra var(--s-mo-espacial-rapido);
+  transition: height var(--s-mo-espacial-rapido);
+}
+.theme-studio[data-v3] .s-hoja-dia[data-snap="expandido"] { height: 85dvh; }
+.theme-studio[data-v3] .s-hoja-dia[data-arrastrando="true"] { transition: none; }
+.theme-studio[data-v3] .s-hoja-dia__agarre { flex: none; display: grid; place-items: center; height: 28px; touch-action: none; }
+.theme-studio[data-v3] .s-hoja-dia__asa { width: 100%; height: 28px; border-radius: 0; }
+.theme-studio[data-v3] .s-hoja-dia__asa-barra { display: block; width: 40px; height: 5px; border-radius: var(--s-r-full); background: var(--s-line-control); }
+.theme-studio[data-v3] .s-hoja-dia__cab { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 0 16px 12px; touch-action: none; }
+.theme-studio[data-v3] .s-hoja-dia__cab-txt { flex: 1 1 auto; min-width: 0; }
+.theme-studio[data-v3] .s-hoja-dia__titulo-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.theme-studio[data-v3] .s-hoja-dia__marca { width: 6px; height: 22px; border-radius: var(--s-r-full); background: var(--s-act-funcional); }
+.theme-studio[data-v3] .s-hoja-dia__marca[data-actividad="boxeo"] { background: var(--s-act-boxeo); }
+.theme-studio[data-v3] .s-hoja-dia__titulo { margin: 0; font-size: 1.25rem; font-weight: 600; outline: none; }
+.theme-studio[data-v3] .s-hoja-dia__sub { margin: 2px 0 0; font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-hoja-dia__cerrar { flex: none; width: 44px; height: 44px; border: 1px solid var(--s-line); border-radius: var(--s-r-sm); }
+.theme-studio[data-v3] .s-hoja-dia__cupos { flex: none; display: grid; gap: 8px; padding: 0 16px 12px; }
+.theme-studio[data-v3] .s-hoja-dia__cupos-fila { display: flex; justify-content: space-between; gap: 8px; font-size: 0.875rem; }
+.theme-studio[data-v3] .s-hoja-dia__cupos-txt { font-weight: 600; }
+.theme-studio[data-v3] .s-hoja-dia__libres { color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-hoja-dia__lista { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 16px; }
+.theme-studio[data-v3] .s-hoja-dia__seccion { display: block; }
+.theme-studio[data-v3] .s-hoja-dia__seccion-tit {
+  display: flex; justify-content: space-between; margin: 12px 0 4px;
+  font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--s-fg-3);
+}
+.theme-studio[data-v3] .s-hoja-dia__filas { margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-hoja-dia__fila { display: flex; align-items: center; gap: 12px; min-height: 56px; border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-hoja-dia__avatar {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--s-r-full);
+  background: var(--s-surface-2); font-size: 0.8125rem; font-weight: 600; user-select: none;
+}
+.theme-studio[data-v3] .s-hoja-dia__nombre { flex: 1 1 auto; min-width: 0; font-size: 1rem; font-weight: 500; overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-hoja-dia__vacio { margin: 8px 0; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-hoja-dia__pie {
+  flex: none; margin-top: auto; display: grid; gap: 6px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--s-line-soft); background: var(--s-surface-dialog);
+}
+.theme-studio[data-v3] .s-hoja-dia__ayuda { margin: 0; font-size: 0.8125rem; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-hoja-dia__acciones { display: flex; gap: 8px; }
+.theme-studio[data-v3] .s-hoja-dia__acciones > * { min-height: 48px; height: 48px; border-radius: var(--s-r-sm); font-size: 1rem; touch-action: manipulation; }
+.theme-studio[data-v3] .s-hoja-dia__editar-ic { flex: none; width: 48px; border: 1px solid var(--s-line-control); }
+.theme-studio[data-v3] .s-hoja-dia__lista-btn { flex: 1 1 0; }
+.theme-studio[data-v3] .s-hoja-dia__pie[data-snap="expandido"] .s-hoja-dia__editar { flex: 1 1 0; }
+.theme-studio[data-v3] .s-hoja-dia__pie[data-snap="expandido"] .s-hoja-dia__lista-btn { flex: 2 1 0; }
+/* Movimiento reducido: cambio instantáneo (el fundido de día y la escala al tocar usan un token que no escala). */
+@media (prefers-reduced-motion: reduce) {
+  .theme-studio[data-v3] .s-agenda-linea__lista,
+  .theme-studio[data-v3] .s-hoja-dia,
+  .theme-studio[data-v3] .s-hoja-dia__velo { animation: none; transition: none; }
+  .theme-studio[data-v3] .s-agenda-linea__bloque { transition: none; }
+}

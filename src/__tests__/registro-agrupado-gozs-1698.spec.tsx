@@ -133,7 +133,7 @@ describe("RegistroAgrupado (vidrio apagado)", () => {
     const filas = [...abierto.querySelectorAll('[data-testid="registro-sesion-fila"]')].map((f) => f.textContent ?? "");
     expect(filas).toHaveLength(2);
     expect(filas[0]).toContain("70×8");
-    expect(filas[1]).toContain("67.5×8");
+    expect(filas[1]).toContain("67,5×8");
   });
 
   it("con muchas sesiones muestra 5 (3 en móvil) y «Ver N más» las abre en el mismo lugar", () => {

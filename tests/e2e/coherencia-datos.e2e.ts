@@ -10,6 +10,7 @@ import {
 import { calcularProgresion, estimar1RM } from "@/lib/progresion";
 import { claveDia } from "@/lib/clases";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { esperarPestanaElegida, pestana } from "./helpers/vidrio";
 
 /**
  * GOZS-377 / GOZS-1240: Suite Automatizada de Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
@@ -696,16 +697,9 @@ async function prepararCoherencia(
   return estado;
 }
 
-async function expandirDirectorioSiCerrado(page: Page) {
-  const dir = page.getByTestId("alumnos-directory");
-  await expect(dir).toBeVisible({ timeout: 60_000 });
-  const toggleBtn = dir.locator("button[aria-expanded]").first();
-  if ((await toggleBtn.count()) > 0) {
-    const expanded = await toggleBtn.getAttribute("aria-expanded");
-    if (expanded === "false") {
-      await toggleBtn.click();
-    }
-  }
+/** El directorio de Inicio está siempre abierto (ya no se pliega). */
+async function esperarDirectorio(page: Page) {
+  await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 60_000 });
 }
 
 function filaDirectorio(page: Page, nombre: string) {
@@ -721,8 +715,11 @@ async function irACobrosEsperandoHidratacion(page: Page, esperado: { pendientes:
   await esperarSeccionRevelada(page);
   await expect(page.getByTestId("cobros-kpis")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("filtro-pendientes-btn")).toHaveText(new RegExp(`Por vencer\\s*${esperado.pendientes}$`));
-  await expect(page.getByTestId("filtro-vencidos-btn")).toHaveText(new RegExp(`Vencidos\\s*${esperado.vencidos}$`));
+  await expect(page.getByTestId("filtro-vencidos-btn")).toHaveText(new RegExp(`Vencidas\\s*${esperado.vencidos}$`));
 }
+
+/** Debajo de 768 px Inicio es la variante móvil (GOZS-1742, GOZS-1746). */
+const esCelular = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
 
 async function verificarC1CobradoYMutacion(page: Page) {
   const estado = await prepararCoherencia(page);
@@ -731,7 +728,10 @@ async function verificarC1CobradoYMutacion(page: Page) {
   // 1. Leer Cobrado en Inicio (/studio)
   await page.goto("/studio");
   await esperarSeccionRevelada(page);
-  const kpiCobradoInicioLoc = page.getByTestId("kpi-cobrado").or(page.getByTestId("kpi-ingresos-total")).first();
+  // GOZS-1746: en el celular el cobrado del mes es el héroe de Inicio (exacto hasta 6 cifras).
+  const kpiCobradoInicioLoc = esCelular(page)
+    ? page.getByTestId("inicio-dinero-monto")
+    : page.getByTestId("kpi-cobrado").or(page.getByTestId("kpi-ingresos-total")).first();
   await expect(kpiCobradoInicioLoc).toBeVisible({ timeout: 60_000 });
   await expect(kpiCobradoInicioLoc).toContainText(iniciales.cobrado.toLocaleString("es-AR"));
   const cobradoInicio = parsearMontoArs(await kpiCobradoInicioLoc.innerText());
@@ -787,16 +787,30 @@ async function verificarC2AlumnosAlDia(page: Page) {
   // 1. Inicio (/studio): KPI de alumnos al día
   await page.goto("/studio");
   await esperarSeccionRevelada(page);
-  const kpiActivosLoc = page.getByTestId("kpi-alumnos-al-dia");
-  await expect(kpiActivosLoc).toBeVisible({ timeout: 60_000 });
-  await expect(kpiActivosLoc).toContainText(String(esperado.alumnosAlDia));
-  const alDiaInicio = Number((await kpiActivosLoc.innerText()).match(/\b(\d+)\b/)?.[1] ?? "NaN");
+  // GOZS-1742: en el celular la ficha «Al día» muestra el porcentaje; el conteo va en `data-conteo`.
+  let alDiaInicio: number;
+  if (esCelular(page)) {
+    const fichaAlDia = page.getByTestId("inicio-ficha-al_dia");
+    await expect(fichaAlDia).toBeVisible({ timeout: 60_000 });
+    await expect(fichaAlDia).toHaveAttribute("data-conteo", String(esperado.alumnosAlDia));
+    await expect(fichaAlDia).toContainText(/\d+%/);
+    alDiaInicio = Number(await fichaAlDia.getAttribute("data-conteo"));
+  } else {
+    const kpiActivosLoc = page.getByTestId("kpi-alumnos-al-dia");
+    await expect(kpiActivosLoc).toBeVisible({ timeout: 60_000 });
+    await expect(kpiActivosLoc).toContainText(String(esperado.alumnosAlDia));
+    alDiaInicio = Number((await kpiActivosLoc.innerText()).match(/\b(\d+)\b/)?.[1] ?? "NaN");
+  }
 
-  // 2. Directorio (/studio): contador del chip "Al día N"
-  await expandirDirectorioSiCerrado(page);
-  const chipAlDia = page.getByTestId("chip-filtro-al-dia");
-  await expect(chipAlDia).toBeVisible();
-  const alDiaDirectorio = Number((await chipAlDia.innerText()).match(/(\d+)\s*$/)?.[1] ?? "NaN");
+  // 2. Directorio (/studio): contador del chip "Al día N". GOZS-1746: en el celular Inicio ya no trae el
+  // directorio; el chip se sigue comparando en escritorio y acá queda la píldora «Al día» del Inicio.
+  let alDiaDirectorio = alDiaInicio;
+  if (!esCelular(page)) {
+    await esperarDirectorio(page);
+    const chipAlDia = page.getByTestId("chip-filtro-al-dia");
+    await expect(chipAlDia).toBeVisible();
+    alDiaDirectorio = Number((await chipAlDia.innerText()).match(/(\d+)\s*$/)?.[1] ?? "NaN");
+  }
 
   // 3. Cobros (/studio/cobros): texto "<N> alumnos al día" en cobros-kpis
   await irACobrosEsperandoHidratacion(page, {
@@ -927,7 +941,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await page.getByTestId("filtro-pagados-btn").click();
     const filaPagada = filaCobros(page, CONCEPTO_PENDIENTE_PRINCIPAL);
     await expect(filaPagada).toBeVisible();
-    await expect(filaPagada).toContainText(/Pagado/i);
+    await expect(filaPagada).toContainText(/Pagada/i);
 
     // Coherencia cruzada tras el pago: Inicio refleja exactamente el nuevo Cobrado
     await page.goto("/studio");
@@ -966,8 +980,8 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(itemMolestia).toContainText(/EVA\s*8/i);
 
     // 2. Directorio de Alumnos: Camila Sintética muestra badge de molestia en Rodilla (alto)
-    await expandirDirectorioSiCerrado(page);
-    await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill(ALUMNA_DOLOR_NOMBRE);
+    await esperarDirectorio(page);
+    await page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true }).fill(ALUMNA_DOLOR_NOMBRE);
     const filaAlumna = filaDirectorio(page, ALUMNA_DOLOR_NOMBRE);
     await expect(filaAlumna).toBeVisible();
     await expect(filaAlumna).toContainText(/Rodilla\s*·\s*alto/i);
@@ -983,7 +997,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(alertSalud).toContainText(/Rodilla/i);
     await expect(alertSalud).toContainText(/alto|Agudo/i);
     await expect(alertSalud).toContainText(/EVA\s*8/i);
-    await expect(islaSalud.getByRole("tab", { name: "Pendiente" })).toHaveAttribute("aria-selected", "true");
+    await esperarPestanaElegida(pestana(islaSalud, "Pendiente"));
   });
 
   test("C6: Transición de dolor a Atendida se refleja de inmediato en Ficha y Bandeja", async ({ page }) => {
@@ -1002,17 +1016,17 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(islaSalud).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("alert-salud")).toBeVisible();
 
-    const tabPendiente = islaSalud.getByRole("tab", { name: "Pendiente" });
-    const tabAtendida = islaSalud.getByRole("tab", { name: "Atendida" });
-    await expect(tabPendiente).toHaveAttribute("aria-selected", "true");
-    await expect(tabAtendida).toHaveAttribute("aria-selected", "false");
+    const tabPendiente = pestana(islaSalud, "Pendiente");
+    const tabAtendida = pestana(islaSalud, "Atendida");
+    await esperarPestanaElegida(tabPendiente);
+    await esperarPestanaElegida(tabAtendida, false);
 
     await tabAtendida.click();
-    await expect(tabAtendida).toHaveAttribute("aria-selected", "true");
-    await expect(tabPendiente).toHaveAttribute("aria-selected", "false");
+    await esperarPestanaElegida(tabAtendida);
+    await esperarPestanaElegida(tabPendiente, false);
 
     // Volver al inicio y verificar que 'Para revisar hoy' ya no muestra la molestia pendiente
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
+    await page.getByTestId("student-detail-header").getByTestId("ficha-volver-btn").click();
     await expect(bandeja).toBeVisible({ timeout: 30_000 });
     await expect(bandeja.getByTestId("revisar-item-molestia").filter({ hasText: ALUMNA_DOLOR_NOMBRE })).toHaveCount(0);
   });
@@ -1035,7 +1049,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     // 2. Verificación E2E en la Isla de Fuerza y Progreso de la Ficha de Alumno
     await page.goto("/studio");
     await esperarSeccionRevelada(page);
-    await expandirDirectorioSiCerrado(page);
+    await esperarDirectorio(page);
     const filaFuerza = filaDirectorio(page, ALUMNO_FUERZA_NOMBRE);
     await expect(filaFuerza).toBeVisible();
     await filaFuerza.getByRole("button", { name: new RegExp(ALUMNO_FUERZA_NOMBRE, "i") }).first().click();
@@ -1078,8 +1092,8 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(bandeja).not.toContainText(ALUMNO_SIN_DOLOR_NOMBRE);
 
     // 2. Directorio: la fila del alumno sin dolor no tiene ningún badge de molestia ni alerta
-    await expandirDirectorioSiCerrado(page);
-    await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill(ALUMNO_SIN_DOLOR_NOMBRE);
+    await esperarDirectorio(page);
+    await page.getByTestId("alumnos-directory").getByLabel("Buscar alumno", { exact: true }).fill(ALUMNO_SIN_DOLOR_NOMBRE);
     const filaSinDolor = filaDirectorio(page, ALUMNO_SIN_DOLOR_NOMBRE);
     await expect(filaSinDolor).toBeVisible();
     await expect(filaSinDolor).not.toContainText(/Rodilla|Hombro|Lumbar|Molestia/i);

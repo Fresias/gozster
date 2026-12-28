@@ -1,4 +1,5 @@
 import React from "react";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
@@ -159,21 +160,18 @@ describe("GOZS-394: Coach Studio - Directorio de Alumnos: Toolbar, Filtros en UR
     });
   });
 
-  describe("Criterio 4: Uso de primitivas StatusBadge y DropdownMenu de src/components/ui/", () => {
-    it("CoachStudioView importa y utiliza StatusBadge y DropdownMenu de src/components/ui/", async () => {
+  describe("Criterio 4: Uso de StatusBadge de src/components/ui/ y del menú de los envoltorios", () => {
+    it("CoachStudioView importa y utiliza StatusBadge y StudioMenu plano", async () => {
       const fs = await import("fs");
       const path = await import("path");
-      const code = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-        "utf-8",
-      );
+      const code = fuenteInicio();
 
-      expect(code).toContain('from "@/components/ui/dropdown-menu"');
+      expect(code).toContain('from "@/components/coach/glass"');
       expect(code).toContain('from "@/components/ui/status-badge"');
-      expect(code).toContain("<DropdownMenu");
-      expect(code).toContain("<DropdownMenuTrigger");
-      expect(code).toContain("<DropdownMenuContent");
-      expect(code).toContain("<DropdownMenuItem");
+      expect(code).toContain("<StudioMenu plano");
+      expect(code).toContain("<StudioMenuTrigger");
+      expect(code).toContain("<StudioMenuContent");
+      expect(code).toContain("<StudioMenuItem");
       expect(code).toContain("<StatusBadge");
     });
   });

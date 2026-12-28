@@ -68,7 +68,7 @@ describe("GOZS-1592 · «También entreno…» no reaparece", () => {
 
   it("GIVEN un entrenador ya habilitado como alumno WHEN vuelve a Perfil o recarga THEN «También entreno…» no aparece", () => {
     const html = menuCuenta(true);
-    expect(html).toMatch(/Cerrar\s+Sesión/); // el menú de cuenta está dibujado
+    expect(html).toMatch(/Cerrar\s+sesión/); // el menú de cuenta está dibujado
     expect(html).not.toContain('data-testid="menu-tambien-entrena"');
     expect(html).not.toContain("También entreno…");
   });

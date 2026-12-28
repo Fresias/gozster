@@ -194,9 +194,13 @@ describe("GOZS-186: cobros, anotar_alumno_coach y RLS por coach (PGlite)", () =>
   describe("registrar_pago", () => {
     it("marca el cobro como pagado y registra confirmado_por", async () => {
       const cobro = await crearCobro(ALU_A1, 14000, -3, "2026-10-01");
+      // GOZS-1768: el coach con finanzas habilitadas solo lee; registrar el pago es del head coach.
+      await expect(
+        como("authenticated", COACH_A, `SELECT * FROM public.registrar_pago('${cobro}', 14000, 'TRANSFERENCIA', NULL)`)
+      ).rejects.toMatchObject({ code: "42501" });
       const r = await como<{ estado: string }>(
         "authenticated",
-        COACH_A,
+        ADMIN,
         `SELECT * FROM public.registrar_pago('${cobro}', 14000, 'TRANSFERENCIA', NULL)`
       );
       expect(r.rows[0]!.estado).toBe("PAGADO");
@@ -211,32 +215,36 @@ describe("GOZS-186: cobros, anotar_alumno_coach y RLS por coach (PGlite)", () =>
          FROM public.pagos WHERE cobro_id = '${cobro}'`
       );
       expect(pago.rows).toEqual([
-        { confirmado_por: COACH_A, medio_pago: "TRANSFERENCIA", estado: "CONFIRMADO", monto: 14000, monto_lista: 14000 },
+        { confirmado_por: ADMIN, medio_pago: "TRANSFERENCIA", estado: "CONFIRMADO", monto: 14000, monto_lista: 14000 },
       ]);
     });
 
     it("rechaza pagar dos veces, métodos inválidos, montos <= 0 / NULL y coach ajeno", async () => {
       const cobro = await crearCobro(ALU_A2, 30000, 5, "2026-11-01");
       await expect(
-        como("authenticated", COACH_A, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'TARJETA', NULL)`)
+        como("authenticated", ADMIN, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'TARJETA', NULL)`)
       ).rejects.toMatchObject({ code: "22023" });
       for (const montoInvalido of ["0", "-100", "NULL"]) {
         await expect(
-          como("authenticated", COACH_A, `SELECT * FROM public.registrar_pago('${cobro}', ${montoInvalido}, 'EFECTIVO', NULL)`)
+          como("authenticated", ADMIN, `SELECT * FROM public.registrar_pago('${cobro}', ${montoInvalido}, 'EFECTIVO', NULL)`)
         ).rejects.toMatchObject({ code: "22023" });
       }
       await expect(
         como("authenticated", COACH_B, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'EFECTIVO', NULL)`)
       ).rejects.toMatchObject({ code: "42501" });
+      // GOZS-1768: tampoco el coach titular con finanzas habilitadas.
+      await expect(
+        como("authenticated", COACH_A, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'EFECTIVO', NULL)`)
+      ).rejects.toMatchObject({ code: "42501" });
 
       const pagado = await como<{ estado: string }>(
         "authenticated",
-        COACH_A,
+        ADMIN,
         `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'EFECTIVO', NULL)`
       );
       expect(pagado.rows[0]!.estado).toBe("PAGADO");
       await expect(
-        como("authenticated", COACH_A, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'EFECTIVO', NULL)`)
+        como("authenticated", ADMIN, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'EFECTIVO', NULL)`)
       ).rejects.toMatchObject({ code: "GZ020" });
     });
 
@@ -327,16 +335,18 @@ describe("GOZS-186: cobros, anotar_alumno_coach y RLS por coach (PGlite)", () =>
       );
       expect(Number(admin.rows[0]!.ingresos)).toBe(44000);
 
-      // GOZS-1412: con permiso financiero el entrenador ve el mismo total que el ADMIN; sin permiso, NULL.
-      const kpisCoach = () =>
+      // GOZS-1768: con finanzas habilitadas el coach ve los montos solo de sus alumnos asignados (los dos pagos
+      // del mes son de alumnos de A: A ve 44000 y B ve 0, no el total del negocio); sin permiso, NULL.
+      const kpisCoach = (coach: string) =>
         como<{ ingresos: string | null }>(
           "authenticated",
-          COACH_B,
+          coach,
           `SELECT ingresos::text FROM public.obtener_kpis_negocio(${rangoMesActual})`
         );
-      expect(Number((await kpisCoach()).rows[0]!.ingresos)).toBe(44000);
+      expect(Number((await kpisCoach(COACH_A)).rows[0]!.ingresos)).toBe(44000);
+      expect((await kpisCoach(COACH_B)).rows[0]!.ingresos).toBe("0");
       await db.exec(`UPDATE public.perfiles SET acceso_financiero = false WHERE id = '${COACH_B}'`);
-      expect((await kpisCoach()).rows[0]!.ingresos).toBeNull();
+      expect((await kpisCoach(COACH_B)).rows[0]!.ingresos).toBeNull();
       await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id = '${COACH_B}'`);
 
       await expect(

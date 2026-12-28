@@ -1,3 +1,4 @@
+import { fuentePantalla, rutasPantalla } from "@/__tests__/helpers/fuente-pantallas";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,10 +33,9 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topbar y Barra Inferior Móvil", () => {
-  const shellSource = fs.readFileSync(
-    path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
-    "utf-8"
-  );
+  // Los destinos de la navegación viven en el registro de secciones, no en el armazón.
+  const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
+  const shellSource = fuentePantalla("studio-shell.tsx");
   const chatFabSource = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/chat-fab.tsx"),
     "utf-8"
@@ -76,31 +76,34 @@ describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topba
 
     it("no existen botones 'Cerrar sesión' sueltos en el topbar o en el header móvil", () => {
       // El header no debe contener Cerrar sesión duplicado
-      expect(shellSource).not.toMatch(/<header[^>]*>[\s\S]*?aria-label="Cerrar sesión"[\s\S]*?<\/header>/);
+      // Archivo por archivo: el armazón está partido y un encabezado no puede «cerrar» en el de otra parte.
+      for (const ruta of rutasPantalla("studio-shell.tsx")) {
+        expect(fs.readFileSync(ruta, "utf-8"), ruta).not.toMatch(/<header[^>]*>[\s\S]*?aria-label="Cerrar sesión"[\s\S]*?<\/header>/);
+      }
     });
   });
 
   describe("Criterio 2: Sidebar agrupado en secciones lógicas y Tooltips cuando está colapsado", () => {
     it("el sidebar expone las 3 secciones lógicas: Alumnos, Operación y Negocio", () => {
-      expect(shellSource).toContain("Alumnos");
-      expect(shellSource).toContain("Operación");
-      expect(shellSource).toContain("Negocio");
+      expect(secciones).toContain('grupo: "Alumnos"');
+      expect(secciones).toContain('grupo: "Operación"');
+      expect(secciones).toContain('grupo: "Negocio"');
 
       // Sección Alumnos contiene Inicio, Alumnos y Rutinas & Constructor
-      expect(shellSource).toContain('href="/studio"');
-      expect(shellSource).toContain('href="/studio/rutinas"');
-      expect(shellSource).toContain('data-testid="sidebar-routine-builder-btn"');
+      expect(secciones).toContain('ruta: "/studio"');
+      expect(secciones).toContain('ruta: "/studio/rutinas"');
+      expect(secciones).toContain('testId: "sidebar-routine-builder-btn"');
 
       // Sección Operación contiene Agenda y Ranking
-      expect(shellSource).toContain('href="/studio/agenda"');
-      expect(shellSource).toContain('href="/studio/ranking-funcional"');
-      expect(shellSource).toContain('data-testid="sidebar-ranking-link"');
+      expect(secciones).toContain('ruta: "/studio/agenda"');
+      expect(secciones).toContain('ruta: "/studio/ranking-funcional"');
+      expect(secciones).toContain('testId: "sidebar-ranking-link"');
 
       // Sección Negocio contiene Cobros y Métricas & Retención
-      expect(shellSource).toContain('href="/studio/cobros"');
-      expect(shellSource).toContain('data-testid="sidebar-cobros-link"');
-      expect(shellSource).toContain('href="/studio/dashboard"');
-      expect(shellSource).toContain('data-testid="sidebar-metricas-link"');
+      expect(secciones).toContain('ruta: "/studio/cobros"');
+      expect(secciones).toContain('testId: "sidebar-cobros-link"');
+      expect(secciones).toContain('ruta: "/studio/dashboard"');
+      expect(secciones).toContain('testId: "sidebar-metricas-link"');
     });
 
     it("GIVEN el sidebar colapsado WHEN el cursor o foco llega a un ítem THEN se anuncia su nombre y se despliega su Tooltip", () => {
@@ -110,13 +113,13 @@ describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topba
       expect(shellSource).toContain('side="right"');
 
       // Cada ítem tiene aria-label y TooltipContent asociado
-      expect(shellSource).toContain('aria-label="Inicio"');
-      expect(shellSource).toContain('aria-label="Alumnos"');
-      expect(shellSource).toContain('aria-label="Rutinas"');
-      expect(shellSource).toContain('aria-label="Agenda"');
-      expect(shellSource).toContain('aria-label="Ranking"');
-      expect(shellSource).toContain('aria-label="Cobros"');
-      expect(shellSource).toContain('aria-label="Métricas"');
+      expect(secciones).toContain('rotulo: "Inicio"');
+      expect(secciones).toContain('rotulo: "Alumnos"');
+      expect(secciones).toContain('rotulo: "Rutinas"');
+      expect(secciones).toContain('rotulo: "Agenda"');
+      expect(secciones).toContain('rotulo: "Ranking"');
+      expect(secciones).toContain('rotulo: "Cobros"');
+      expect(secciones).toContain('rotulo: "Métricas"');
     });
   });
 

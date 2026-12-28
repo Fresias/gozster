@@ -4,6 +4,9 @@ import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StudioButton } from "@/components/coach/glass";
+import { frecuenciaSemanal, ordenarSesiones } from "@/components/coach/student-detail/calculos-ficha";
+import { fechaCorta } from "@/lib/fechas-ar";
+import { formatearNumero } from "@/lib/formato";
 
 export interface IslaTimelineRibbonProps {
   historialCargas?: HistoricalLoadEntry[];
@@ -66,25 +69,11 @@ export function IslaTimelineRibbon({
   canMoveLeft,
   canMoveRight,
 }: IslaTimelineRibbonProps) {
-  const sortedSessions = React.useMemo(() => {
-    return [...historialCargas].sort(
-      (a, b) => new Date(a.sesion.fecha).getTime() - new Date(b.sesion.fecha).getTime()
-    );
-  }, [historialCargas]);
+  const sortedSessions = React.useMemo(() => ordenarSesiones(historialCargas), [historialCargas]);
 
   // OPT-03: con el total del servidor, "N en total" y la frecuencia salen de todo el historial.
   const totalReal = totalSesiones ?? sortedSessions.length;
-  const frecuenciaSemanal = React.useMemo(() => {
-    if (totalReal < 2) return null;
-    const first = sortedSessions[0];
-    const last = sortedSessions[sortedSessions.length - 1];
-    if (!first || !last) return null;
-    const desde = totalSesiones !== undefined && primeraSesionFecha ? primeraSesionFecha : first.sesion.fecha;
-    const primera = new Date(desde).getTime();
-    const ultima = new Date(last.sesion.fecha).getTime();
-    const semanas = Math.max(1, (ultima - primera) / (1000 * 60 * 60 * 24 * 7));
-    return (totalReal / semanas).toFixed(1).replace(".", ",");
-  }, [sortedSessions, totalReal, totalSesiones, primeraSesionFecha]);
+  const frecuencia = frecuenciaSemanal(sortedSessions, totalSesiones, primeraSesionFecha);
 
   // Detección biomecánica de récord personal (PR) por ejercicio en orden cronológico
   const prSessionMap = React.useMemo(() => {
@@ -164,7 +153,7 @@ export function IslaTimelineRibbon({
       meta={
         <>
           {totalReal} en total
-          {frecuenciaSemanal ? ` · ${frecuenciaSemanal} por semana` : ""}
+          {frecuencia ? ` · ${frecuencia} por semana` : ""}
         </>
       }
       isCollapsed={isCollapsed}
@@ -192,12 +181,9 @@ export function IslaTimelineRibbon({
         <div className="flex items-center justify-between gap-2">
           <span>
             {sortedSessions.length > 0 && ultimaSesion
-              ? `Última sesión: ${new Date(ultimaSesion.sesion.fecha).toLocaleDateString("es-AR", {
-                  day: "2-digit",
-                  month: "short",
-                })}${
+              ? `Última sesión: ${fechaCorta(ultimaSesion.sesion.fecha)}${
                   ultimaSeriePico
-                    ? ` · ${ultimaSeriePico.ejercicioNombre} ${ultimaSeriePico.peso_kg} kg × ${ultimaSeriePico.reps_hechas} (${ultimaSesion.series.length} series)`
+                    ? ` · ${ultimaSeriePico.ejercicioNombre} ${formatearNumero(ultimaSeriePico.peso_kg)} kg × ${ultimaSeriePico.reps_hechas} (${ultimaSesion.series.length} series)`
                     : ` · ${ultimaSesion.series.length} series registradas`
                 }`
               : "Sin sesiones previas registradas"}
@@ -213,7 +199,7 @@ export function IslaTimelineRibbon({
         </div>
       }
     >
-      <div className="p-4">
+      <div className="s-isla-cuerpo">
         {/* Franja horizontal, la sesión más reciente primero (objetivo Ficha.html) */}
         <div className="flex items-stretch gap-3 overflow-x-auto pb-1">
           {sortedSessions.length === 0 ? (
@@ -223,10 +209,6 @@ export function IslaTimelineRibbon({
               .map((entry, index) => ({ entry, index }))
               .reverse()
               .map(({ entry, index }) => {
-                const fecha = new Date(entry.sesion.fecha);
-                const fechaCorta = `${String(fecha.getDate()).padStart(2, "0")} ${fecha
-                  .toLocaleDateString("es-AR", { month: "short" })
-                  .replace(".", "")}`;
                 const seriePico = entry.series?.length
                   ? [...entry.series].sort((a, b) => b.peso_kg - a.peso_kg)[0]
                   : null;
@@ -244,7 +226,7 @@ export function IslaTimelineRibbon({
                     className="s-bloque flex min-w-[168px] shrink-0 flex-col gap-1"
                   >
                     <div className="s-t-sec flex items-center justify-between gap-2">
-                      <span className="tabular-nums text-subtle-foreground">{fechaCorta}</span>
+                      <span className="tabular-nums text-subtle-foreground">{fechaCorta(entry.sesion.fecha)}</span>
                       {esPR && (
                         <Badge
                           variant="success"

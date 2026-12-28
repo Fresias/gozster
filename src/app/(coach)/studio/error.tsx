@@ -40,7 +40,7 @@ export default function StudioError({ error, reset }: StudioErrorProps) {
 
         <h2 className="s-t-title text-foreground">No pudimos cargar la vista</h2>
         <p className="s-t-body s-error-ruta__texto">
-          Ocurrió un error al cargar el contenido de Coach Studio. Podés volver a intentarlo ahora.
+          No pudimos cargar esta sección de Studio. Volvé a intentar.
         </p>
 
         <StudioButton

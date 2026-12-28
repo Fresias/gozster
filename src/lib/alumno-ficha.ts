@@ -1,5 +1,6 @@
 import type { Contratacion, Perfil, PlanEntrenamiento, PlanMembresia } from "@/types/database.types";
 import type { CobroItem } from "@/store/use-cobros-store";
+import { formatearDinero } from "@/lib/formato";
 
 export interface ActividadFrecuenciaInfo {
   tipo: "FUNCIONAL" | "BOXEO" | "PASE_LIBRE" | "RUTINA";
@@ -20,14 +21,6 @@ export interface MontoSuscripcionInfo {
   montoLista?: number;
   descuento?: number;
   formateado: string;
-}
-
-// GOZS-1581: el mismo formato que `toLocaleString("es-AR")`, con un solo `Intl.NumberFormat` (las tablas de
-// Cobros lo llaman por celda).
-const FORMATO_DINERO = new Intl.NumberFormat("es-AR");
-
-export function formatearDinero(valor: number): string {
-  return `$ ${FORMATO_DINERO.format(valor)}`;
 }
 
 export function derivarActividadFrecuencia(params: {
@@ -148,14 +141,14 @@ export function derivarEstadoPagoAlumno(params: {
         pago: false,
         estado: "VENCIDO",
         etiquetaPrincipal: "No pagó",
-        etiquetaDetalle: "Vencido",
+        etiquetaDetalle: "Vencida",
       };
     }
     return {
       pago: false,
       estado: "PENDIENTE",
       etiquetaPrincipal: "No pagó",
-      etiquetaDetalle: "Pendiente de pago",
+      etiquetaDetalle: "Por vencer",
     };
   }
 
@@ -165,7 +158,7 @@ export function derivarEstadoPagoAlumno(params: {
       pago: false,
       estado: "VENCIDO",
       etiquetaPrincipal: "No pagó",
-      etiquetaDetalle: "Vencido",
+      etiquetaDetalle: "Vencida",
     };
   }
 
@@ -174,7 +167,7 @@ export function derivarEstadoPagoAlumno(params: {
       pago: false,
       estado: "PENDIENTE",
       etiquetaPrincipal: "No pagó",
-      etiquetaDetalle: "Pendiente de pago",
+      etiquetaDetalle: "Por vencer",
     };
   }
 

@@ -129,7 +129,7 @@ describe("OPT-03 · «Registros (N)» con el total del servidor", () => {
         onTabChange={vi.fn()}
       />,
     );
-    expect(r.getByTestId("tab-registros-sesiones").textContent).toContain("Registros (15)");
+    expect(r.getByTestId("tab-registros-sesiones").textContent).toMatch(/^Registros\s*15$/);
   });
 });
 
@@ -171,7 +171,7 @@ describe("OPT-03 · la ficha usa el total del servidor en todas sus pestañas «
     );
     const pestanas = [...r.container.querySelectorAll('[data-testid="tab-registros-sesiones"]')].map((el) => el.textContent);
     expect(pestanas.length).toBeGreaterThan(0);
-    expect(pestanas.every((t) => t?.includes("Registros (15)"))).toBe(true);
+    expect(pestanas.every((t) => /^Registros\s*15$/.test(t ?? ""))).toBe(true);
     expect(r.container.textContent).toContain("15 en total");
   });
 });

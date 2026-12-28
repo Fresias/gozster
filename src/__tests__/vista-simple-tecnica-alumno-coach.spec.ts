@@ -5,6 +5,7 @@ import * as path from "path";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { SINT_ALUMNOS } from "@/__tests__/helpers/datos-sinteticos";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import { supabase } from "@/lib/supabase/client";
 
 describe("GH #123 / GOZS-111: Vista SIMPLE vs TÉCNICA - Elección del Alumno vs Recomendación del Coach", () => {
@@ -156,7 +157,7 @@ describe("GH #123 / GOZS-111: Vista SIMPLE vs TÉCNICA - Elección del Alumno vs
 
       // Toast de error/advertencia registrado
       const toast = useCoachStudioStore.getState().toast;
-      expect(toast?.message).toBe("No se pudo guardar, intentá de nuevo");
+      expect(toast?.message).toBe("Intentá de nuevo.");
     });
   });
 
@@ -174,12 +175,11 @@ describe("GH #123 / GOZS-111: Vista SIMPLE vs TÉCNICA - Elección del Alumno vs
     });
 
     it("Coach Studio (student-detail.tsx) titula el bloque 'Vista recomendada' y expone contenedor de error", () => {
-      const studentDetailPath = path.resolve(__dirname, "../components/coach/student-detail.tsx");
-      const content = fs.readFileSync(studentDetailPath, "utf-8");
+      const content = fuenteFicha();
 
       expect(content).toContain("Vista recomendada");
       expect(content).toContain('data-testid="coach-nivel-vista-error"');
-      expect(content).toContain("No se pudo guardar, intentá de nuevo");
+      expect(content).toContain("Intentá de nuevo.");
       expect(content).toContain('data-testid="coach-nivel-vista-card"');
       expect(content).toContain('data-testid="coach-toggle-vista-simple"');
       expect(content).toContain('data-testid="coach-toggle-vista-tecnica"');

@@ -150,7 +150,7 @@ describe("GOZS-1696 · Cobros: «Renovar» directo en cuotas vencidas", () => {
     const ficha = renderToStaticMarkup(
       <IslaAdministrativa isCollapsed={false} onToggleCollapse={() => {}} planActivo={pagado.servicioNombre} estadoCobro={estado.estado} />,
     );
-    expect(ficha.match(/data-testid="badge-estado-cobro"[^>]*>([^<]+)</)?.[1]).toBe("Al día");
+    expect(ficha.match(/data-testid="badge-estado-cobro"[^>]*><span>([^<]+)</)?.[1]).toBe("Al día");
     expect(ficha).not.toContain("Cuota vencida");
   });
 });

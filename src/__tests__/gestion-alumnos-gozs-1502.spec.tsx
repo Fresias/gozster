@@ -37,6 +37,7 @@ const h = vi.hoisted(() => {
       if (f.pestana === "activos" && baja) return false;
       if (f.pestana === "inactivos" && (baja || (a.ultimo_entreno_at && Date.parse(a.ultimo_entreno_at) > Date.now() - 7 * 86_400_000))) return false;
       if (f.cuota === "debe" && a.cuota !== "VENCIDA") return false;
+      if (f.cuota === "pendiente" && !["PENDIENTE", "VENCIDA"].includes(a.cuota)) return false;
       if (f.cuota === "al_dia" && a.cuota !== "AL_DIA") return false;
       if (f.actividad && !a.actividades.includes(f.actividad)) return false;
       if (f.q && !a.nombre_completo.toLowerCase().includes(String(f.q).toLowerCase())) return false;
@@ -63,6 +64,12 @@ const h = vi.hoisted(() => {
 });
 const { COACH, id, llamadas, nav } = h;
 
+// GOZS-1768: el único next/dynamic de GestionAlumnos es el modal de alta; acá se usa el componente real
+// (en SSR el diferido no se resuelve) para verificar qué le ofrece el alta a cada rol.
+vi.mock("next/dynamic", async () => {
+  const real = await import("@/components/coach/invite-student-modal");
+  return { default: () => real.InviteStudentModal };
+});
 vi.mock("@/lib/supabase/client", () => ({ supabase: h.cliente, createClient: () => h.cliente }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: () => h.cliente }));
 vi.mock("next/navigation", () => ({
@@ -114,13 +121,35 @@ describe("GOZS-1502 · Gestión de alumnos", () => {
     vi.unstubAllGlobals();
   });
 
+  // GOZS-1768: el alta desde Alumnos ofrece el cobro inicial solo al head coach; el coach con finanzas
+  // habilitadas (solo lectura) no lo ve, porque asignar_suscripcion_y_cobro se lo rechaza.
+  for (const [rol, veFinanzas, conCobro] of [
+    ["ENTRENADOR", true, false],
+    ["ENTRENADOR", false, false],
+    ["ADMIN", true, true],
+  ] as const) {
+    it(`GOZS-1768: alta de alumno como ${rol}${veFinanzas ? " con finanzas" : " sin finanzas"} ${conCobro ? "ofrece" : "no ofrece"} el cobro inicial`, async () => {
+      nav.params = new URLSearchParams("");
+      const vista = render(<GestionAlumnos userId={COACH} rol={rol} veFinanzas={veFinanzas} />);
+      montada = vista;
+      await vaciar();
+      fireEvent.click(vista.getByTestId("gestion-alta-alumno"));
+      await vaciar();
+      const html = vista.container.innerHTML;
+      expect(html).toContain('data-testid="alta-alumno-sheet"');
+      await vaciar();
+      expect(html.includes('data-testid="alta-monto-suscripcion"')).toBe(conCobro);
+      if (rol === "ENTRENADOR" && veFinanzas) expect(html).toContain('data-testid="alta-cobro-sin-permiso"');
+    });
+  }
+
   it("abre en Activos con cada fila mostrando modalidad, estado de cuota y días sin entrenar", async () => {
     const { container, getByTestId } = await montar();
     expect(filasVisibles(container)).toEqual(["Ana Aldia", "Beto Debe", "Caro Pendiente"]);
     const beto = getByTestId(`gestion-fila-${id(2)}`);
     expect(beto.textContent).toContain("Boxeo");
-    expect(beto.textContent).toContain("Debe");
-    expect(beto.textContent).toContain("12 días");
+    expect(beto.querySelector('[data-testid="gestion-cuota"]')?.textContent).toBe("Vencida");
+    expect(beto.querySelector('[data-testid="gestion-ultimo-entreno"]')?.textContent).toBe("Hace 12 días");
     expect(getByTestId(`gestion-fila-${id(3)}`).textContent).toContain("Nunca entrenó");
     // Pestañas con sus contadores de la base.
     expect(getByTestId("gestion-tab-inactivos").textContent).toContain("2");
@@ -158,6 +187,23 @@ describe("GOZS-1502 · Gestión de alumnos", () => {
     expect(filasVisibles(container)).toEqual(["Ana Aldia", "Beto Debe", "Caro Pendiente"]);
   });
 
+  it("«Por vencer» muestra solo las cuotas por vencer: la base manda también las vencidas y acá se separan", async () => {
+    const { container, getByTestId } = await montar();
+    expect(getByTestId("gestion-pago-pendiente").textContent).toBe("Por vencer 1");
+    expect(getByTestId("gestion-pago-debe").textContent).toBe("Vencida 1");
+    fireEvent.click(getByTestId("gestion-pago-pendiente"));
+    await vaciar();
+    expect(llamadas.at(-1)!.args.p_filtro.cuota).toBe("pendiente");
+    expect(filasVisibles(container)).toEqual(["Caro Pendiente"]);
+    expect(getByTestId("directorio-mostrando").textContent).toBe("Mostrando 1 de 1");
+  });
+
+  it("el encabezado lleva las cuentas de la base y el alta", async () => {
+    const { getByTestId } = await montar();
+    expect(getByTestId("gestion-cuentas").textContent).toBe("3 activos · 2 inactivos · 1 baja");
+    expect(getByTestId("gestion-alta-alumno").textContent).toContain("Alta de alumno");
+  });
+
   it("GIVEN un alumno dado de baja THEN aparece en Bajas y no en Activos", async () => {
     const { container, getByTestId } = await montar();
     expect(filasVisibles(container)).not.toContain("Dani Baja");
@@ -187,7 +233,7 @@ describe("GOZS-1502 · Gestión de alumnos", () => {
     ventana.location = new URL(`http://localhost/studio?alumno=${id(4)}`);
     const push = vi.fn();
     volverDeFicha(push);
-    expect(push).toHaveBeenCalledWith("/studio/alumnos?estado=bajas&pago=debe");
+    expect(push).toHaveBeenCalledWith("/studio/alumnos?estado=bajas&pago=debe", { scroll: false });
     expect(leerFiltroGestion(new URLSearchParams("estado=bajas&pago=debe"))).toEqual({ estado: "bajas", pago: "debe", modalidad: null, q: "" });
     cerrarFichaEnUrl();
   });

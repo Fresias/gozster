@@ -1,4 +1,5 @@
 import React from "react";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import fs from "node:fs";
@@ -105,7 +106,7 @@ describe("QA Edge Cases & Mathematical Robustness Audit (GOZS-351)", () => {
       const aviso = useCobrosStore.getState().aviso;
       expect(aviso).toBeDefined();
       expect(aviso).toContain("Florencia Peña");
-      expect(aviso).toContain("Liquidado");
+      expect(aviso).toContain("pagada");
     });
   });
 
@@ -185,7 +186,7 @@ describe("QA Edge Cases & Mathematical Robustness Audit (GOZS-351)", () => {
   // --------------------------------------------------------------------------
   describe("4. CoachStudioView - Manejo de Alumnos Estancados", () => {
     it("el código fuente de CoachStudioView integra estancadosMap y el badge +30d sin PR", () => {
-      const studioCode = read("../components/coach/coach-studio-view.tsx");
+      const studioCode = fuenteInicio();
 
       expect(studioCode).toContain("estancadosMap");
       // El estancamiento se muestra una sola vez, en la columna Alertas ("30 d sin récord", objetivo Inicio.html)

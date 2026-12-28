@@ -1,9 +1,11 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { proxy as middleware, config as middlewareConfig } from "@/proxy";
-import { fetchAlumnosParaAgenda, fetchPlanAlumno, syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { fetchAlumnosParaAgenda, syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { fetchPlanAlumno } from "@/services/plan-alumno-service";
 import { clientePlanFalso } from "./helpers/plan-alumno-postgrest-falso";
 import {
   calculateBrzycki1RM,
@@ -711,8 +713,7 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
 
     it("debe verificar en invite-student-modal.tsx el tratamiento de estados 201, 400, 403, 409, 500", () => {
-      const modalPath = path.resolve(__dirname, "../components/coach/invite-student-modal.tsx");
-      const content = fs.readFileSync(modalPath, "utf-8");
+      const content = fuentePantalla("invite-student-modal.tsx");
 
       // Alta directa (#55): el modal invoca alta-alumno-directa, no el obsoleto invitar-alumno.
       expect(content).toContain('"alta-alumno-directa"');
@@ -764,13 +765,12 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
 
     it("debe verificar que los layouts de studio y athlete no renderizan ModeSwitcher ni 'Volver a Coach Studio' y que middleware permite acceso directo a ADMIN (GH #551)", async () => {
-      const studioShellPath = path.resolve(__dirname, "../components/coach/studio-shell.tsx");
       const athleteShellPath = path.resolve(__dirname, "../components/athlete/athlete-shell.tsx");
       const modeSwitcherPath = path.resolve(__dirname, "../components/navigation/mode-switcher.tsx");
       const useRolActualPath = path.resolve(__dirname, "../lib/use-rol-actual.ts");
       const middlewarePath = path.resolve(__dirname, "../proxy.ts");
 
-      const studioContent = fs.readFileSync(studioShellPath, "utf-8");
+      const studioContent = fuentePantalla("studio-shell.tsx");
       const athleteContent = fs.readFileSync(athleteShellPath, "utf-8");
       const middlewareContent = fs.readFileSync(middlewarePath, "utf-8");
 

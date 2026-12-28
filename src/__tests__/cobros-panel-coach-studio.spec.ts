@@ -186,7 +186,7 @@ describe("Panel de Cobros en Coach Studio (GOZS-184 / GH #181)", () => {
       expect(actualizado?.notaDescuento).toBe(notaDescuento);
     });
 
-    it("GIVEN cuotas con descuento WHEN se consultan THEN permite filtrar montos menores a la sub y recuperar el monto original de lista", () => {
+    it("GIVEN cuotas con descuento WHEN se consultan THEN permite filtrar montos menores a la sub", () => {
       const store = useCobrosStore.getState();
 
       // Consulta de montos menores a la sub
@@ -200,15 +200,6 @@ describe("Panel de Cobros en Coach Studio (GOZS-184 / GH #181)", () => {
       // Filtro de estado DESCUENTOS
       store.setFiltroEstado("DESCUENTOS");
       expect(useCobrosStore.getState().filtroEstado).toBe("DESCUENTOS");
-
-      // Recuperar monto original de suscripción (volver a 40k)
-      store.recuperarMontoOriginal(sofiaEnDescuentos!.contratacionId);
-      const sofiaRecuperada = useCobrosStore
-        .getState()
-        .cobros.find((c) => c.alumnoId === "demo-alumno-sofia");
-      expect(sofiaRecuperada?.monto).toBe(40000);
-      expect(sofiaRecuperada?.descuento).toBe(0);
-      expect(useCobrosStore.getState().aviso).toContain("40.000");
     });
   });
 });

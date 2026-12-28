@@ -45,7 +45,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
@@ -56,7 +56,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
@@ -67,7 +67,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
@@ -94,6 +94,39 @@
             "type": "command",
             "command": "node harness-kit/core/scripts/harness-stop-tests.mjs",
             "timeout": 300
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/guard.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/guard.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/guard.sh",
+            "timeout": 10
           }
         ]
       }

@@ -12,8 +12,8 @@ vi.mock("@/lib/supabase/browser", () => ({
   SUPABASE_ANON_KEY: "x",
 }));
 
-vi.mock("@/services/alumnos-service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/services/alumnos-service")>()),
+vi.mock("@/services/plan-alumno-service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/plan-alumno-service")>()),
   fetchPlanAlumno: vi.fn(async () => null),
 }));
 

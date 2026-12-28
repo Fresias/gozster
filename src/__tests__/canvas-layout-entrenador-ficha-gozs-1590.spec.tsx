@@ -47,7 +47,7 @@ import type { Perfil } from "@/types/database.types";
 
 const COACH_A = "coach-a-1590";
 const COACH_B = "coach-b-1590";
-// Caché local previa de la ficha (`gozster_canvas_layout_v2_<entrenador_id del alumno | "default">`).
+// Caché local previa de la ficha (`gozster_canvas_layout_v2_<id de quien mira | "default" sin sesión>`).
 const CLAVE_CACHE = "gozster_canvas_layout_v2_default";
 
 const alumno: Perfil = {
@@ -135,9 +135,9 @@ describe("GOZS-1590 · Ficha del alumno: el canvas persiste por entrenador en la
     await vi.advanceTimersByTimeAsync(0);
     expect(ordenColumna(ficha, "left")).toEqual(["isla-routine-workbench", "isla-metricas-1rm"]);
 
-    fireEvent.click(ficha.getByRole("button", { name: "Personalizar el orden de las islas" }));
+    fireEvent.click(ficha.getByRole("button", { name: "Personalizar el orden de los paneles" }));
     const isla1rm = within(ficha.getByTestId("isla-metricas-1rm"));
-    fireEvent.keyDown(isla1rm.getByRole("button", { name: /^Arrastrar isla/ }), { key: "ArrowUp" });
+    fireEvent.keyDown(isla1rm.getByRole("button", { name: /^Arrastrar panel/ }), { key: "ArrowUp" });
     expect(ordenColumna(ficha, "left")).toEqual(["isla-metricas-1rm", "isla-routine-workbench"]);
 
     // Debounce: se guarda una vez, después de la pausa.
@@ -192,5 +192,17 @@ describe("GOZS-1590 · Ficha del alumno: el canvas persiste por entrenador en la
     await Promise.resolve();
     expect(ordenColumna(ficha, "left")).toEqual(["isla-metricas-1rm", "isla-routine-workbench"]);
     expect(db.filas.size).toBe(0);
+  });
+
+  it("GIVEN la caché de otra persona en el mismo navegador WHEN abro la ficha THEN no veo su orden ni se guarda en mi cuenta", async () => {
+    const ajeno = JSON.stringify(layout(["metricas_1rm", "routine_workbench"], ["salud_anamnesis", "activity_feed", "administracion"]));
+    storage = { [CLAVE_CACHE]: ajeno, [`gozster_canvas_layout_v2_${COACH_A}`]: ajeno };
+    vi.useFakeTimers();
+    db.uid = COACH_B;
+    const ficha = render(<StudentDetail {...props} currentUserId={COACH_B} currentUserRole="ADMIN" />);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(db.lecturas).toBe(1);
+    expect(ordenColumna(ficha, "left")).toEqual(["isla-routine-workbench", "isla-metricas-1rm"]);
+    expect(db.upserts).toBe(0);
   });
 });

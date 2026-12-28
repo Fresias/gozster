@@ -206,7 +206,7 @@ describe("GOZS-1247 · Agenda: feriados_en_rango sin bucle infinito por ahoraMs"
 
     await flushMicrotasks();
 
-    expect(container.querySelector("#agenda-titulo")?.textContent).toBe("Mayo 2026");
+    expect(container.querySelector("#agenda-titulo")?.textContent).toBe("Mayo de 2026");
     const bloques = getAllByTestId("class-block-card");
     expect(bloques).toHaveLength(2);
     // La clase de las 10:00 finalizó antes de las 15:00 (testAhora); la de las 18:00 no.
@@ -216,9 +216,9 @@ describe("GOZS-1247 · Agenda: feriados_en_rango sin bucle infinito por ahoraMs"
 
     // Navegar otra semana y presionar "Hoy" debe regresar a Mayo 2026 (fecha fija de testAhora)
     fireEvent.click(getByTestId("next-week-btn"));
-    expect(container.querySelector("#agenda-titulo")?.textContent).toBe("Junio 2026");
+    expect(container.querySelector("#agenda-titulo")?.textContent).toBe("Junio de 2026");
     fireEvent.click(getByTestId("today-btn"));
-    expect(container.querySelector("#agenda-titulo")?.textContent).toBe("Mayo 2026");
+    expect(container.querySelector("#agenda-titulo")?.textContent).toBe("Mayo de 2026");
     unmount();
   });
 

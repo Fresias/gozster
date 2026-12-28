@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { COLOR_ACTIVIDAD } from "@/components/ui/days-strip";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
 
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
@@ -10,7 +11,7 @@ describe("GOZS-190 / GOZS-191 · Agenda de clases: tokens, cabecera y grilla hor
   const globalsCss = readSource("../app/globals.css");
   const tailwindConfig = readSource("../../tailwind.config.ts");
   const daysStripSource = readSource("../components/ui/days-strip.tsx");
-  const classAgendaSource = readSource("../components/coach/class-agenda.tsx");
+  const classAgendaSource = fuenteAgenda();
 
   describe("Sección 2: Tokens de actividad deportiva y Tailwind", () => {
     it("globals.css define tokens día y noche para Funcional y Boxeo con contraste AA/AAA", () => {

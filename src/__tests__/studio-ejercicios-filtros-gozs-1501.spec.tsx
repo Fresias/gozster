@@ -173,7 +173,7 @@ describe("GOZS-1501 · pestaña Ejercicios en modo servidor", () => {
     expect(nombresVisibles(vista)).toEqual(["Peso muerto rumano"]);
   });
 
-  it("la lista es paginada: muestra la primera página y 'Mostrar más' pide la siguiente con offset", async () => {
+  it("la lista es paginada: muestra la primera página y «Ver más ejercicios» pide la siguiente con offset", async () => {
     const muchos = Array.from({ length: 5 }, (_, i) =>
       ej(`p${i}`, `Potencia ${i}`, { bloque_num: 8, bloque: "Potencia", patron_movimiento: "Balísticos", enfoque: "Potencia" }),
     );
@@ -208,7 +208,7 @@ describe("GOZS-1501 · pestaña Ejercicios en modo servidor", () => {
       <EjerciciosLibraryTab ejercicios={[]} ejerciciosEnRutina={[]} buscarPagina={buscarPagina} />,
     );
     await flush();
-    expect(getByTestId("ejercicios-load-error").textContent).toContain("No se pudo cargar");
+    expect(getByTestId("ejercicios-load-error").textContent).toContain("No pudimos cargar");
   });
 
   it("solo muestra Editar/Eliminar en lo que se puede editar (propio); el catálogo global no", async () => {

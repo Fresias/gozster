@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -39,18 +40,16 @@ const mockDataset: LiveSupabaseDataset = {
 describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordatorio de Peso", () => {
   describe("1. Rutinas 2x1 en Pantalla Completa & Sidebar Unificado", () => {
     it("elimina el botón modal flotante aislado del sidebar y deja una única sección 'Rutinas & Constructor'", () => {
-      const shellSource = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
-        "utf-8",
-      );
+      const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
+      const shellSource = fuentePantalla("studio-shell.tsx");
 
       // No debe existir el botón aislado con setRoutineBuilderOpen(true)
       expect(shellSource).not.toContain("setRoutineBuilderOpen(true)");
 
       // Debe existir el enlace unificado a /studio/rutinas con Rutinas
-      expect(shellSource).toContain('href="/studio/rutinas"');
-      expect(shellSource).toContain('aria-label="Rutinas"');
-      expect(shellSource).toContain('data-testid="sidebar-routine-builder-btn"');
+      expect(secciones).toContain('ruta: "/studio/rutinas"');
+      expect(secciones).toContain('rotulo: "Rutinas"');
+      expect(secciones).toContain('testId: "sidebar-routine-builder-btn"');
     });
 
     it("RutinasLibrary renderiza los tabs principales 2x1 (Tab 1 Biblioteca & Plantillas, Tab 2 Constructor Visual)", () => {
@@ -64,7 +63,7 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
       expect(html).toContain("Constructor visual");
       expect(html).toContain('data-testid="tab-biblioteca-plantillas"');
       expect(html).toContain('data-testid="tab-constructor-visual"');
-      expect(html).toMatch(/Plantillas <span[^>]*>\d+<\/span>/);
+      expect(html).toMatch(/plantillas <span[^>]*>\d+<\/span>/);
     });
   });
 
@@ -86,7 +85,7 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
 
       // Banner superior con el texto exacto requerido
       expect(html).toContain('data-testid="banner-modo-entrenador"');
-      expect(html).toContain("Modo Entrenador: Vista previa de");
+      expect(html).toContain("Ver como alumno");
       expect(html).toContain("Alumno Sintetico 1");
       expect(html).toContain("Volver a Studio");
       expect(html).toContain('data-testid="return-to-studio-btn"');
@@ -103,10 +102,7 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
     });
 
     it("CoachStudioView incluye control de vista previa rápida de alumno", () => {
-      const viewSource = fs.readFileSync(
-        path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-        "utf-8",
-      );
+      const viewSource = fuentePantalla("coach-studio-view.tsx");
 
       expect(viewSource).toContain('data-testid="preview-athlete-control"');
       expect(viewSource).toContain('data-testid="preview-athlete-select"');

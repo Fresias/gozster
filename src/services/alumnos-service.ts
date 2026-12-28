@@ -22,10 +22,7 @@ import type {
   PlanCompartido,
   PlanEntrenamiento,
   PlanMembresia,
-  RegistroSerie,
-  RegistroSesion,
 } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/types/historial";
 import { EJERCICIOS_DATASET_COLUMNS } from "@/services/ejercicios-columnas";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
@@ -162,38 +159,6 @@ async function fetchTodosLosEjercicios(
   }
 
   return { data: acumulado, error: null };
-}
-
-/**
- * Lee las reglas de sustitutos por molestia (58) y avisos por bloque (11) desde Supabase.
- * Si la tabla aún no responde o está mockeada vacía, devuelve null para usar el catálogo v1.2 local.
- */
-export async function fetchSustitutosYAvisosMolestia(
-  clientParam?: SupabaseClient<Database>,
-): Promise<{
-  reglas: Array<{ bloque_num: number; bloque: string; zona_molestia: string; opciones_codigos: string[] }>;
-  avisos: Array<{ bloque_num: number; bloque: string; aviso: string }>;
-} | null> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  try {
-    const [reglasRes, avisosRes] = await Promise.all([
-      client
-        .from("ejercicios_sustitutos_molestia")
-        .select("bloque_num, bloque, zona_molestia, opciones_codigos")
-        .order("bloque_num", { ascending: true }),
-      client
-        .from("ejercicios_avisos_bloque")
-        .select("bloque_num, bloque, aviso")
-        .order("bloque_num", { ascending: true }),
-    ]);
-    if (reglasRes?.error || avisosRes?.error) return null;
-    return {
-      reglas: Array.isArray(reglasRes?.data) ? (reglasRes.data as any[]) : [],
-      avisos: Array.isArray(avisosRes?.data) ? (avisosRes.data as any[]) : [],
-    };
-  } catch {
-    return null;
-  }
 }
 
 const ALUMNO_ACTIVIDADES_DATASET_COLUMNS =
@@ -355,7 +320,7 @@ export async function fetchAlumnosParaAgenda(
       console.warn("Aviso cargando alumnos para agenda:", alumnosRes.error.message);
       return {
         alumnos: [],
-        datasetError: "No se pudieron cargar los alumnos.",
+        datasetError: "No pudimos cargar los alumnos.",
       };
     }
 
@@ -367,7 +332,7 @@ export async function fetchAlumnosParaAgenda(
     console.warn("Excepción al cargar alumnos para agenda:", err?.message || err);
     return {
       alumnos: [],
-      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
+      datasetError: "No pudimos cargar los alumnos. Revisá tu conexión.",
     };
   }
 }
@@ -402,16 +367,16 @@ export async function fetchAlumnosYEjerciciosParaRanking(
     return {
       alumnos: alumnosFallo ? [] : ((alumnosRes.data as Perfil[]) || []),
       ejercicios: ejerciciosFallo ? [] : ((ejerciciosRes.data as Ejercicio[]) || []),
-      datasetError: alumnosFallo ? "No se pudieron cargar los alumnos." : null,
-      ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
+      datasetError: alumnosFallo ? "No pudimos cargar los alumnos." : null,
+      ejerciciosError: ejerciciosFallo ? "No pudimos cargar la biblioteca de ejercicios." : null,
     };
   } catch (err: any) {
     console.warn("Excepción al cargar alumnos y ejercicios para ranking:", err?.message || err);
     return {
       alumnos: [],
       ejercicios: [],
-      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
-      ejerciciosError: "No se pudo cargar la biblioteca de ejercicios: error de conexión.",
+      datasetError: "No pudimos cargar los alumnos. Revisá tu conexión.",
+      ejerciciosError: "No pudimos cargar la biblioteca de ejercicios. Revisá tu conexión.",
     };
   }
 }
@@ -490,7 +455,7 @@ export function mapearSyncStudioRpc(
         ...emptyDataset(),
         currentUserId: fallbackUserId,
         currentUserRol: fallbackRole,
-        datasetError: "No se pudieron cargar los alumnos.",
+        datasetError: "No pudimos cargar los alumnos.",
         planesError: null,
         arbolRutinasPendiente: true,
         planesPendientes: true,
@@ -585,7 +550,7 @@ export async function syncStudioDesdeSupabase(
   } catch (err: unknown) {
     console.warn("sync_studio:", err);
     const res = mapearSyncStudioRpc(null, usuario);
-    res.dataset.datasetError = "No se pudieron cargar los alumnos: error de conexión.";
+    res.dataset.datasetError = "No pudimos cargar los alumnos. Revisá tu conexión.";
     return res;
   }
 }
@@ -642,7 +607,7 @@ export async function fetchPlanesYCompartidosLazy(
       return {
         planes: [],
         planesCompartidos: [],
-        planesError: "No se pudieron cargar las rutinas.",
+        planesError: "No pudimos cargar las rutinas.",
       };
     }
     return {
@@ -657,7 +622,7 @@ export async function fetchPlanesYCompartidosLazy(
     return {
       planes: [],
       planesCompartidos: [],
-      planesError: "No se pudieron cargar las rutinas: error de conexión.",
+      planesError: "No pudimos cargar las rutinas. Revisá tu conexión.",
     };
   }
 }
@@ -829,7 +794,7 @@ export async function fetchEstadosAlumno(
   }
 }
 
-const ERROR_CATALOGO = "No se pudo cargar la biblioteca de ejercicios.";
+const ERROR_CATALOGO = "No pudimos cargar la biblioteca de ejercicios.";
 
 /** Ruta que sirve la biblioteca global desde la caché remota (ADR-007 T07, GOZS-1545). */
 export const RUTA_CATALOGO_GLOBAL = "/api/catalogo-ejercicios";
@@ -884,7 +849,7 @@ export async function fetchCatalogoEjercicios(
     if (res.error || !Array.isArray(res.data)) return { ejercicios: [], error: ERROR_CATALOGO };
     return { ejercicios: res.data, error: null };
   } catch {
-    return { ejercicios: [], error: `${ERROR_CATALOGO.slice(0, -1)}: error de conexión.` };
+    return { ejercicios: [], error: `${ERROR_CATALOGO.slice(0, -1)}. Revisá tu conexión.` };
   }
 }
 
@@ -892,7 +857,7 @@ export async function fetchCatalogoEjercicios(
  * Versión del catálogo visible para el usuario (GOZS-1565 / OPT-10): `version_catalogo_ejercicios`
  * la lee de una fila que mantienen triggers, sin contar la tabla; respeta la RLS de cada usuario.
  * Lleva delante la cantidad de columnas que lee la app, para invalidar copias de otro formato.
- * Sirve para saber si una copia guardada del catálogo sigue vigente. null si no se pudo leer.
+ * Sirve para saber si una copia guardada del catálogo sigue vigente. null si no pudimos leer.
  */
 export async function fetchVersionCatalogoEjercicios(
   clientParam?: SupabaseClient<Database>,
@@ -972,7 +937,7 @@ export async function fetchPlanesYArbolAfectado(
         planes: [],
         arbolAfectado,
         planIdsAfectados,
-        planesError: "No se pudieron cargar las rutinas.",
+        planesError: "No pudimos cargar las rutinas.",
       };
     }
 
@@ -1003,117 +968,7 @@ export async function fetchAlumnosEstancados(clientParam?: SupabaseClient<Databa
   return data.map((f) => ({ alumnoId: f.alumno_id, diasSinPR: f.dias_sin_pr }));
 }
 
-type EjercicioEnRutinaAnidado = EjercicioEnRutina & { ejercicios: Ejercicio | null };
-type DiaAnidado = DiaRutina & { ejercicios_en_rutina: EjercicioEnRutinaAnidado[] | null };
-
-const DIAS_ANIDADOS_SELECT = "*, ejercicios_en_rutina(*, ejercicios(*))";
-
-/**
- * Plan del alumno en 1 lectura de PostgREST con relaciones anidadas (GOZS-1255). Trae el perfil,
- * todos sus planes (sin días) y el árbol del plan ACTIVO más reciente. RLS limita todo a lo propio:
- * con el id de otro alumno no hay perfil visible y devuelve `null`.
- */
-export const PLAN_ALUMNO_SELECT = `*, planes:planes_entrenamiento!alumno_id(*), activo:planes_entrenamiento!alumno_id(id, dias_rutina(${DIAS_ANIDADOS_SELECT}))`;
-
-function aplanarDias(diasAnidados: DiaAnidado[]) {
-  const dias: DiaRutina[] = [];
-  const ejerciciosEnRutina: EjercicioEnRutina[] = [];
-  const ejercicios = new Map<string, Ejercicio>();
-  for (const { ejercicios_en_rutina, ...dia } of diasAnidados) {
-    dias.push(dia as DiaRutina);
-    for (const { ejercicios: ejercicio, ...er } of ejercicios_en_rutina ?? []) {
-      ejerciciosEnRutina.push(er as EjercicioEnRutina);
-      if (ejercicio && !ejercicios.has(ejercicio.id)) ejercicios.set(ejercicio.id, ejercicio);
-    }
-  }
-  // Mismo orden que la lectura anterior aunque PostgREST no respete el orden anidado; sort estable.
-  dias.sort((a, b) => a.orden - b.orden);
-  ejerciciosEnRutina.sort((a, b) => a.orden - b.orden);
-  return { dias, ejerciciosEnRutina, ejercicios: [...ejercicios.values()] };
-}
-
-/**
- * Plan real del alumno (GOZS-285, GOZS-1255). La identidad la resuelve el que llama. Sin
- * fallback a datos demo. Devuelve `null` si no hay perfil visible o falla la lectura (el
- * llamador conserva lo cacheado); un alumno sin plan devuelve el dataset con `planes: []`.
- * 1 petición; 2 solo si el alumno no tiene plan ACTIVO y se usa el más reciente.
- */
-export async function fetchPlanAlumno(
-  alumnoId: string,
-  clientParam?: SupabaseClient<Database>,
-): Promise<LiveSupabaseDataset | null> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  if (!alumnoId) return null;
-  const res = await client
-    .from("perfiles")
-    .select(PLAN_ALUMNO_SELECT)
-    .eq("id", alumnoId)
-    .order("created_at", { referencedTable: "planes", ascending: false })
-    .eq("activo.estado", "ACTIVO")
-    .order("created_at", { referencedTable: "activo", ascending: false })
-    .limit(1, { referencedTable: "activo" })
-    .order("orden", { referencedTable: "activo.dias_rutina", ascending: true })
-    .maybeSingle();
-  if (res.error || !res.data) return null;
-  const { planes: planesRaw, activo, ...perfil } = res.data as unknown as Perfil & {
-    planes: PlanEntrenamiento[] | null;
-    activo: { id: string; dias_rutina: DiaAnidado[] | null }[] | null;
-  };
-  const alumno = perfil as Perfil;
-  const vacio = { alumnos: [alumno], planes: [], dias: [], ejerciciosEnRutina: [], ejercicios: [] };
-
-  const planes = planesRaw ?? [];
-  const plan = planes.find((p) => p.estado === "ACTIVO") ?? planes[0];
-  if (!plan) return vacio;
-
-  let diasAnidados = activo?.[0]?.id === plan.id ? activo[0].dias_rutina : null;
-  if (!diasAnidados) {
-    // Sin plan ACTIVO: se muestra el más reciente; sus días van en una 2.ª lectura.
-    const diasRes = await client
-      .from("dias_rutina")
-      .select(DIAS_ANIDADOS_SELECT)
-      .eq("plan_id", plan.id)
-      .order("orden", { ascending: true });
-    if (diasRes.error) return null;
-    diasAnidados = (diasRes.data as unknown as DiaAnidado[]) ?? [];
-  }
-  if (diasAnidados.length === 0) return { ...vacio, planes: [plan] };
-
-  return { alumnos: [alumno], planes: [plan], ...aplanarDias(diasAnidados) };
-}
-
-/**
- * Historial de cargas real de un alumno para la ficha del Coach (GOZS-1095, B1).
- * Sesiones + series (con nombre de ejercicio) desde Supabase; RLS limita a los
- * alumnos del coach. Devuelve `null` si falla la lectura (el llamador conserva lo cacheado).
- */
-export async function fetchHistorialCargasAlumno(
-  alumnoId: string,
-  clientParam?: SupabaseClient<Database>,
-): Promise<HistoricalLoadEntry[] | null> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  try {
-    if (!alumnoId) return null;
-    const { data, error } = await client
-      .from("registro_sesiones")
-      .select("*, registro_series(*, ejercicios(nombre))")
-      .eq("alumno_id", alumnoId)
-      .order("fecha", { ascending: false })
-      .limit(200);
-    if (error || !Array.isArray(data)) return null;
-    type SerieConEjercicio = RegistroSerie & { ejercicios: { nombre: string } | null };
-    return (data as unknown as (RegistroSesion & { registro_series: SerieConEjercicio[] | null })[]).map(
-      ({ registro_series, ...sesion }) => ({
-        sesion: sesion as RegistroSesion,
-        series: (registro_series ?? [])
-          .map(({ ejercicios, ...serie }) => ({ ...serie, ejercicioNombre: ejercicios?.nombre ?? "Ejercicio" }))
-          .sort((a, b) => a.numero_serie - b.numero_serie),
-      }),
-    );
-  } catch {
-    return null;
-  }
-}
-
 // GOZS-1664: la lectura de sesiones del alumno vive en `sesion-alumno-service` (fuera del JS de /studio).
 export type { SesionEnCursoRemota, SesionFechaResumen } from "@/services/sesion-alumno-service";
+// Por lo mismo, el plan del alumno vive en `plan-alumno-service` y los sustitutos por molestia en
+// `sustitutos-molestia-service`. Se importan de ahí: reexportarlos acá los vuelve a meter en /studio.

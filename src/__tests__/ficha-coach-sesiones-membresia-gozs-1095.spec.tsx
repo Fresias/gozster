@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { formatearFechaSaludo } from "@/components/coach/coach-studio-view";
-import { fetchHistorialCargasAlumno } from "@/services/alumnos-service";
+import { fetchHistorialCargasAlumno } from "@/services/historial-cargas-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { loadHistorialCargasAlumno } from "@/store/acciones-rutina-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useChatStore } from "@/store/use-chat-store";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
@@ -132,7 +133,7 @@ describe("GOZS-1095 B2: membresía sin cobro/contratación real", () => {
     expect(header).toContain('data-testid="badge-sin-plan"');
     expect(header).not.toContain("Al día");
     expect(html).not.toMatch(/Pagó\s*•\s*Al día/);
-    expect(html).not.toMatch(/>Pagado(?: · vence[^<]*)?</);
+    expect(html).not.toMatch(/>Pagada(?: · vence[^<]*)?</);
   });
 });
 
@@ -149,7 +150,7 @@ describe("GOZS-1095 A2: saludo de fecha determinista entre SSR (UTC) y navegador
 describe("GOZS-1095 B1: store hidrata historialCargas del alumno seleccionado", () => {
   it("loadHistorialCargasAlumno no consulta fuera de modo en vivo", async () => {
     useCoachStudioStore.setState({ isLiveDatabase: false, historialCargas: {} });
-    await useCoachStudioStore.getState().loadHistorialCargasAlumno(ALUMNO_ID);
+    await loadHistorialCargasAlumno(ALUMNO_ID);
     expect(useCoachStudioStore.getState().historialCargas[ALUMNO_ID]).toBeUndefined();
   });
 });

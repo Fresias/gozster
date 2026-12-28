@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { construirFixturesStudio } from "./helpers/studio-fixtures";
 
 // GOZS-1576 (C5): una sesión revocada en otro navegador (401) lleva a /login con «Tu sesión expiró» y purga
 // el snapshot; un 403 real (entrenador con sesión vigente y sin permiso) sigue mostrando el mensaje de permisos.
@@ -30,8 +31,11 @@ async function responder(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 
-async function prepararCoach(page: Page) {
-  await page.request.put(`${STUB_URL}/__e2e/fixtures`, { data: { rol: "ADMIN", alumnos: [], contrataciones: [] } });
+/** Sin alumnos, Inicio pide los KPI aparte; con los datos completos vienen en `sync_studio`. */
+const SIN_ALUMNOS = { rol: "ADMIN", alumnos: [], contrataciones: [] };
+
+async function prepararCoach(page: Page, data: unknown = construirFixturesStudio().fixtures) {
+  await page.request.put(`${STUB_URL}/__e2e/fixtures`, { data });
   await page.context().addCookies([{ name: "sb-localhost-auth-token", value: `base64-${b64url(SESSION)}`, url: APP_URL }]);
 }
 
@@ -48,15 +52,53 @@ async function intentarAlta(page: Page) {
 }
 
 const CLAVE_PREPINTADO = "gozs:studio-prepintado";
+/** Cachés del service worker: el documento de Studio sin datos (ADR-007), sus archivos y los íconos. No son de la cuenta. */
+const CACHE_DEL_SW = /^gozs-(shell|static)-/;
 
-/** Lo que queda persistido de la cuenta: claves con su id, el prepintado de Studio y la Cache API (snapshot). */
+/**
+ * Todo lo que el navegador guarda y nombra a la cuenta: su id, su correo o alguno de sus alumnos. Lee el contenido
+ * de localStorage, sessionStorage, las cookies, cada entrada de la Cache API (también las del service worker) e IndexedDB.
+ */
 async function restosDeLaCuenta(page: Page) {
+  const alumnos = construirFixturesStudio().fixtures.alumnos as { id: string; nombre_completo: string }[];
+  const marcas = [COACH_ID, SESSION.user.email, ...alumnos.flatMap((a) => [a.id, a.nombre_completo])];
   return page.evaluate(
-    async ({ id, prepintado }) => ({
-      claves: Object.keys(localStorage).filter((k) => k.includes(id) || k === prepintado),
-      cachesAbiertas: typeof caches === "undefined" ? [] : await caches.keys(),
-    }),
-    { id: COACH_ID, prepintado: CLAVE_PREPINTADO },
+    async ({ marcas, prepintado }) => {
+      const donde: string[] = [];
+      const revisar = (lugar: string, texto: string) => {
+        if (marcas.some((m) => texto.includes(m))) donde.push(lugar);
+      };
+      for (const [nombre, almacen] of [["localStorage", localStorage], ["sessionStorage", sessionStorage]] as const) {
+        for (const k of Object.keys(almacen)) revisar(`${nombre} ${k}`, `${k} ${almacen.getItem(k)}`);
+      }
+      if (localStorage.getItem(prepintado) !== null) donde.push(`localStorage ${prepintado}`);
+      if (/sb-[^=;]*auth-token/.test(document.cookie)) donde.push("cookie de sesión");
+      const cachesAbiertas = await caches.keys();
+      for (const nombre of cachesAbiertas) {
+        const cache = await caches.open(nombre);
+        for (const pedido of await cache.keys()) {
+          revisar(`caché ${nombre}`, `${pedido.url} ${await (await cache.match(pedido))!.text()}`);
+        }
+      }
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise<IDBDatabase>((ok, mal) => {
+          const pedido = indexedDB.open(name!);
+          pedido.onsuccess = () => ok(pedido.result);
+          pedido.onerror = () => mal(pedido.error);
+        });
+        for (const tabla of db.objectStoreNames) {
+          const filas = await new Promise<unknown[]>((ok, mal) => {
+            const pedido = db.transaction(tabla).objectStore(tabla).getAll();
+            pedido.onsuccess = () => ok(pedido.result);
+            pedido.onerror = () => mal(pedido.error);
+          });
+          revisar(`IndexedDB ${name}/${tabla}`, JSON.stringify(filas));
+        }
+        db.close();
+      }
+      return { donde: [...new Set(donde)], cachesAbiertas };
+    },
+    { marcas, prepintado: CLAVE_PREPINTADO },
   );
 }
 
@@ -64,7 +106,10 @@ async function restosDeLaCuenta(page: Page) {
 async function esperarLoginSinSnapshot(page: Page) {
   await page.waitForURL(/\/login\?sesionExpirada=1/, { timeout: 30_000 });
   await expect(page.getByTestId("login-sesion-expirada")).toContainText("Tu sesión expiró");
-  expect(await restosDeLaCuenta(page)).toEqual({ claves: [], cachesAbiertas: [] });
+  const { donde, cachesAbiertas } = await restosDeLaCuenta(page);
+  expect(donde, "datos de la cuenta que sobreviven al cierre").toEqual([]);
+  // El service worker sigue vivo y vuelve a guardar el armazón y los archivos de /login: nada más puede quedar.
+  expect(cachesAbiertas.filter((c) => !CACHE_DEL_SW.test(c))).toEqual([]);
 }
 
 test.describe("GOZS-1576 · sesión vencida vs. falta de permiso", () => {
@@ -77,8 +122,8 @@ test.describe("GOZS-1576 · sesión vencida vs. falta de permiso", () => {
     // El snapshot de la cuenta existe antes del cierre: la purga se verifica sobre algo real.
     await page.evaluate((id) => localStorage.setItem(`gozster-cobros:${id}`, "{}"), COACH_ID);
     await expect
-      .poll(async () => (await restosDeLaCuenta(page)).cachesAbiertas.length, { timeout: 15_000 })
-      .toBeGreaterThan(0);
+      .poll(async () => (await restosDeLaCuenta(page)).donde, { timeout: 15_000 })
+      .toEqual(expect.arrayContaining(["caché gozs-studio-snapshot-v1", "cookie de sesión", `localStorage gozster-cobros:${COACH_ID}`]));
 
     await intentarAlta(page);
     await esperarLoginSinSnapshot(page);
@@ -96,12 +141,12 @@ test.describe("GOZS-1576 · sesión vencida vs. falta de permiso", () => {
   });
 
   test("KPI con el JWT revocado (PGRST301) → «Tu sesión expiró» en /login, no «No se pudieron cargar los datos»", async ({ page }) => {
-    await prepararCoach(page);
+    await prepararCoach(page, SIN_ALUMNOS);
     await page.route("**/rest/v1/rpc/obtener_kpis_negocio*", (route) =>
       responder(route, 401, { code: "PGRST301", message: "JWT expired", details: null, hint: null }),
     );
     await page.goto("/studio");
     await esperarLoginSinSnapshot(page);
-    await expect(page.getByText("No se pudieron cargar los datos")).toHaveCount(0);
+    await expect(page.getByText("No pudimos cargar los datos")).toHaveCount(0);
   });
 });

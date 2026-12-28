@@ -1338,7 +1338,8 @@
     {
       "id": "L-004",
       "title": "Menos tokens desperdiciados: gate medido y en cola, guard calibrado y relevo entre sesiones, medido contra L-003B (GOZS-1600)",
-      "status": "blocked",
+      "status": "completed",
+      "closed_at": "2026-12-25T14:42:01Z",
       "hypothesis": "Con el gate por etapas detrás de una cola de 2 corridas, el guard calibrado (git.repo-rewire con el matcher anterior y sin bloquear la lectura de core.hooksPath ni el texto que es un dato, corregido en GOZS-1622; db.append-only contra origin/main y, desde GOZS-1629, también contra develop; mensajes de shell.rm-rf que apuntan a harness-clean), el aviso de sesión inflada (remediate.session-bloat) y el relevo con harness-resume, claude-code baja las sesiones con 3 o más verificaciones completas a ≤ 15 % y C4 a ≤ 0,9, sin aflojar los límites de seguridad. Queda observado ship p90. El gasto de fullstack-eng en corridas de 10 M o más de cache read tiene meta ≤ 50 % y en corridas de 20 M o más ≤ 25 % (decisión de Gabriel, 2026-12-18).",
       "start_condition": "Cierre de ADR-007 (GOZS-1537); merge en origin/main de los PRs de GOZS-1601, GOZS-1602 y GOZS-1603, y de GOZS-1622, GOZS-1623, GOZS-1628 y GOZS-1629. GOZS-1628 (session y model en gate-runs.jsonl) tiene que entrar antes: si entra después, M5 por runtime se pierde para toda L-004. Además: reinstalación del instalador de claude-code desde main con --check en código 0; y los cambios de modelo de Multica ya aplicados (quedan anotados con fecha y hora en EXPERIENCE-L-004.md). La ventana empieza en ese momento (after.start se registra en un PR posterior de solo docs) y dura 7 días corridos. Medición: node harness-kit/core/scripts/harness-telemetry.mjs --deep --since <inicio> --until <fin> --idle-min 15 --min-schema 3 --compare <deep-dive de L-003B> --targets docs/harness-library/L-004-targets.json; tiempos del gate con harness-gate-runner.mjs --summary --since <inicio> --until <fin>.",
       "caveat": "Las metas se calibran con datos reales antes de registrar after.start: tiempos por etapa del gate medidos con gate-runs.jsonl desde el merge del PR de GOZS-1601, y el consumo por agente de multica. Los cambios de modelo (PM-GOZster y QA) mueven el gasto por su cuenta: se aplican antes de la ventana y el cierre separa su efecto del efecto del arnés. Los tokens por sesión del esquema v4 (campo tok) existen solo en Claude Code; Antigravity queda como observada. La línea base L-003B no tiene eventos v4, así que las métricas nuevas (inyecciones de session-bloat, eventos resume y quota-hit, tiempos por etapa) no tienen valor anterior. La mejora del build de GOZS-1604 (next build sin repetir el chequeo de tipos) no entra en la medición de L-004 y queda para cuando salga GOZS-1604 (en backlog, depende de ADR-007, sin fecha). Costo: durante la ventana el gate sigue chequeando tipos dos veces, así que la etapa build y el piso de ship no reflejan ese ahorro.",
@@ -1355,10 +1356,10 @@
         },
         "after": {
           "start": "2026-12-18T15:56:54Z",
-          "end": "2026-12-25T15:56:54Z",
+          "end": "2026-12-25T14:42:01Z",
           "plannedEnd": "2026-12-25T15:56:54Z",
-          "durationDays": 7,
-          "durationHours": 168
+          "durationDays": 6.95,
+          "durationHours": 166.75
         }
       },
       "metrics": {
@@ -1446,9 +1447,221 @@
           "noValue": {
             "fullVerifGe3PctClaudeCode": "session y model vienen en null en gate-runs.jsonl hasta GOZS-1628."
           }
+        },
+        "after": {
+          "source": "harness-telemetry.mjs --deep --since 2026-12-18T15:56:54Z --until 2026-12-25T14:42:01Z --idle-min 15 --min-schema 3 --compare <deep-dive de L-003B regenerado> --targets docs/harness-library/L-004-targets.json; tiempos del gate con harness-gate-runner.mjs --summary; corridas de agentes con multica agent tasks y multica runtime usage. Informe final adjunto a GOZS-1728, Parte 1.",
+          "totalEvents": 15929,
+          "totalActions": 7927,
+          "totalSessions": 170,
+          "byRuntime": {
+            "claude-code": {
+              "sessions": 170,
+              "callsP50": 28,
+              "callsBeforeFirstEditP50": 20,
+              "comparableBlocksPerSession": 0.41
+            }
+          },
+          "comparableBlocks": {
+            "total": 69,
+            "perSession": 0.41
+          },
+          "comparison": {
+            "c4_claude_code": {
+              "runtime": "claude-code",
+              "baseline": 1.09,
+              "candidate": 0.41,
+              "deltaPct": -62.4,
+              "target": "≤ 0,9",
+              "status": "cumplida"
+            },
+            "full_verif_ge3_pct": {
+              "runtime": "(todas)",
+              "baseline": 19.8,
+              "candidate": 43.3,
+              "deltaPct": 118.7,
+              "target": "≤ 15",
+              "status": "no cumplida"
+            },
+            "ship_p90": {
+              "runtime": "(todas)",
+              "baseline": 350703,
+              "candidate": 520770,
+              "deltaPct": 48.5,
+              "target": "observada",
+              "status": "observada"
+            },
+            "full_verif_ge3_pct_claude_code": {
+              "runtime": "claude-code",
+              "baseline": 21.3,
+              "candidate": 43.3,
+              "deltaPct": 103.3,
+              "target": "observada",
+              "status": "observada"
+            },
+            "calls_p50_claude_code": {
+              "runtime": "claude-code",
+              "baseline": 44,
+              "candidate": 28,
+              "deltaPct": -36.4,
+              "target": "observada",
+              "status": "observada"
+            }
+          },
+          "gate": {
+            "runs": 196,
+            "green": 116,
+            "red": 60,
+            "noTurn75": 20,
+            "totalGreenMs": {
+              "p50": 383186,
+              "p90": 479382,
+              "max": 541735
+            },
+            "lockWaitMs": {
+              "p50": 3,
+              "p90": 90005,
+              "max": 90145
+            },
+            "stagesMs": {
+              "typecheck": {
+                "p50": 12548,
+                "p90": 30761,
+                "max": 45014
+              },
+              "build": {
+                "p50": 17908,
+                "p90": 45289,
+                "max": 57538
+              },
+              "test": {
+                "p50": 343141,
+                "p90": 435210,
+                "max": 485474
+              }
+            },
+            "shipCalls": 239,
+            "shipSessions": 65,
+            "shipP50Ms": 346000,
+            "shipP90Ms": 525000,
+            "prSessions": 66,
+            "gateRunsInPrSessions": {
+              "total": 159,
+              "p50": 2,
+              "p90": 5,
+              "max": 10
+            }
+          },
+          "blocks": {
+            "total": 85,
+            "comparable": 69,
+            "shellRmRf": 8,
+            "gitRepoRewire": 0,
+            "byRule": {
+              "read.oversize": 20,
+              "shell.polling": 16,
+              "shell.oversize-cat": 13,
+              "shell.rm-rf": 8,
+              "pr.requires-seal": 5,
+              "harness.authorized-only": 5,
+              "shell.env-leak": 5,
+              "git.force-push": 4,
+              "read.guard-installed": 3,
+              "git.branch-force-delete": 2,
+              "git.reset-hard": 2,
+              "shell.interpreter-evasion": 1,
+              "pr.merge-check": 1
+            }
+          },
+          "injections": {
+            "total": 236,
+            "sessionBloat": 49,
+            "sessionBloatSessions": 38,
+            "nativeRead": 130,
+            "oversizeOutput": 23,
+            "cwdLost": 17,
+            "migrationTestReminder": 17
+          },
+          "observe": {
+            "preferCtx": 0
+          },
+          "planUsage": {
+            "outputTokensPerSession": 31514,
+            "outputTokensPerSessionClaude": 31514,
+            "claudeSharePct": 100,
+            "outputTokensPerSessionGemini": null
+          },
+          "byModel": {
+            "claude-opus-5-5": {
+              "sessions": 110,
+              "actions": 6634,
+              "blocks": 60
+            },
+            "claude-sonnet-5-5": {
+              "sessions": 60,
+              "actions": 1293,
+              "blocks": 25
+            }
+          },
+          "multicaRuns": {
+            "total": 497,
+            "issues": 92,
+            "agents": {
+              "PM-GOZster": {
+                "runs": 199,
+                "hours": 3.7,
+                "output": 273615,
+                "cacheRead": 114668009
+              },
+              "qa-eng": {
+                "runs": 44,
+                "hours": 2.2,
+                "output": 144827,
+                "cacheRead": 23617305
+              },
+              "qa-eng-high": {
+                "runs": 66,
+                "hours": 6.4,
+                "output": 677317,
+                "cacheRead": 132927862
+              },
+              "fullstack-eng": {
+                "runs": 173,
+                "hours": 39.6,
+                "output": 3488430,
+                "cacheRead": 796224841
+              },
+              "UI/UX & Art Director": {
+                "runs": 7,
+                "hours": 0.2,
+                "output": 61114,
+                "cacheRead": 4677382
+              },
+              "dogfood-user": {
+                "runs": 8,
+                "hours": 1.0,
+                "output": 170323,
+                "cacheRead": 39125144
+              }
+            }
+          },
+          "github": {
+            "mergedPrs": 78,
+            "intoDevelop": 75,
+            "intoMain": 3,
+            "openToMergeHoursP50": 1.5,
+            "openToMergeHoursP90": 8.0,
+            "linesAdded": 177368,
+            "linesDeleted": 86951,
+            "filesPerPrP50": 8
+          },
+          "cuts": {
+            "minSchema4": {
+              "note": "Excluye 0 sesiones y 0 eventos; idéntico al corte principal."
+            }
+          }
         }
       },
-      "notes": "Apertura en GOZS-1605 (padre GOZS-1600). Cambios del arnés en GOZS-1601 (telemetría v4, gate por etapas y cola de 2), GOZS-1602 (guard, harness-clean, harness-base-wt, remediate.session-bloat) y GOZS-1603 (harness-ship sin PRs duplicadas, harness-approve, harness-resume y rastro local en .harness/). Metas aprobadas por Gabriel (@Fresias), 2026-12-17, y recalculadas en GOZS-1627. Los PR #1125, #1127 y #1130 los aprobó y mergeó Gabriel directo en main, por decisión suya. Ventana abierta en GOZS-1635: after.start 2026-12-18T15:56:54Z (OK de Gabriel, con ADR-007 cerrado en GOZS-1537 y el resto de la condición de inicio cumplida); cierre previsto 2026-12-25T15:56:54Z, 7 días corridos. status sigue en blocked hasta el cierre, como L-003B durante su ventana: el esquema del LEDGER (harness-render.spec) solo acepta blocked y completed."
+      "notes": "Apertura en GOZS-1605 (padre GOZS-1600). Cambios del arnés en GOZS-1601 (telemetría v4, gate por etapas y cola de 2), GOZS-1602 (guard, harness-clean, harness-base-wt, remediate.session-bloat) y GOZS-1603 (harness-ship sin PRs duplicadas, harness-approve, harness-resume y rastro local en .harness/). Metas aprobadas por Gabriel (@Fresias), 2026-12-17, y recalculadas en GOZS-1627. Los PR #1125, #1127 y #1130 los aprobó y mergeó Gabriel directo en main, por decisión suya. Ventana abierta en GOZS-1635: after.start 2026-12-18T15:56:54Z (OK de Gabriel, con ADR-007 cerrado en GOZS-1537 y el resto de la condición de inicio cumplida); cierre previsto 2026-12-25T15:56:54Z, 7 días corridos. status sigue en blocked hasta el cierre, como L-003B durante su ventana: el esquema del LEDGER (harness-render.spec) solo acepta blocked y completed. Cierre anticipado en GOZS-1728 (a pedido de Gabriel, 2026-12-25, para empezar el análisis post mortem): ventana medida 2026-12-18T15:56:54Z a 2026-12-25T14:42:01Z, 1 h 14 min antes del plannedEnd (166,75 h, 99,3 % de las 168 h). Resultados de metas, registrados tal cual y sin recalibrar: C4 de claude-code 1,09 → 0,41 (meta ≤ 0,9, cumplida); sesiones con 3 o más verificaciones completas 19,8 % → 43,3 % (meta ≤ 15 %, no cumplida). Observadas: ship p90 351 s → 521 s (+48,5 %); llamadas p50 claude-code 44 → 28; shell.rm-rf 139 → 8; git.repo-rewire 27 → 0. Gate de la ventana: 196 corridas (116 verdes, 60 rojas, 20 sin turno). Detalle en EXPERIENCE-L-004.md. Las inferencias van aparte, en esa misma ficha."
     }
   ]
 }

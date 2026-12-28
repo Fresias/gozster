@@ -109,7 +109,7 @@ function abrirCobros(ingresos: IngresosMensuales | null = AGREGADO) {
   );
 }
 
-const pesos = (n: number) => `$${n.toLocaleString("es-AR")}`;
+const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
 
 describe("OPT-12 · Cobros sin recorrer las páginas de pagos", () => {
   beforeEach(() => {

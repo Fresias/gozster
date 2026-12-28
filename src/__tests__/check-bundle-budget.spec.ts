@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", () => {
-  it("pasa cuando el shell HTML y analyze.data existen y están bajo el techo de 851 KB (T07, GOZS-1699)", () => {
+  it("pasa cuando el shell HTML y analyze.data existen y están bajo el techo de 853 KB (T07, GOZS-1773)", () => {
     const dir = crearNextFixture({
       scripts: ["static/chunks/a.js", "static/chunks/b.js", "static/chunks/a.js"],
       tamanoPorChunkBytes: 400 * 1024,
@@ -119,18 +119,18 @@ describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", 
     expect(() => ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true })).toThrow(/analyze\.data/i);
   });
 
-  it("ESCENARIO TRAMPA 5: falla si la suma de chunks excede el techo de 851 KB", () => {
+  it("ESCENARIO TRAMPA 5: falla si la suma de chunks excede el techo de 853 KB", () => {
     const dir = crearNextFixture({ scripts: ["static/chunks/gordo.js"], tamanoPorChunkBytes: 1500 * 1024 });
     const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
     expect(res.ok).toBe(false);
     expect(res.errores[0]).toMatch(/excede presupuesto/i);
   });
 
-  it("GOZS-1545: 860 KB de JS inicial ya no entran (techo T07 de 851 KB desde GOZS-1699, antes 1300)", () => {
+  it("GOZS-1545: 860 KB de JS inicial ya no entran (techo T07 de 853 KB desde GOZS-1773, antes 851 y 1300)", () => {
     const dir = crearNextFixture({ scripts: ["static/chunks/c.js"], tamanoPorChunkBytes: 860 * 1024 });
     const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
     expect(res.ok).toBe(false);
-    expect(res.errores[0]).toMatch(/860 KB excede presupuesto de 851 KB/);
+    expect(res.errores[0]).toMatch(/860 KB excede presupuesto de 853 KB/);
   });
 
   it("GOZS-1545: los <script noModule> (polyfills legacy) no cuentan, pero se informan aparte", () => {
@@ -161,6 +161,69 @@ describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", 
     expect(res.ok).toBe(false);
     expect(res.errores.join("\n")).toMatch(/'routine-builder' está en el JS inicial/);
     expect(res.errores.join("\n")).toMatch(/'@supabase\/realtime-js' está en el JS inicial/);
+  });
+
+  it("GOZS-1770 TRAMPA: el Inicio móvil y el diagnóstico de zona segura no pueden volver al JS inicial", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": [
+          "[project]/src/components/coach/studio-shell.tsx",
+          "[project]/src/components/coach/inicio/inicio-movil-conectado.tsx",
+          "[project]/src/components/coach/armazon/diagnostico-zona-segura.tsx",
+        ],
+      },
+    });
+    const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
+    expect(res.ok).toBe(false);
+    expect(res.errores.join("\n")).toMatch(/'coach\/inicio\/inicio-movil' está en el JS inicial/);
+    expect(res.errores.join("\n")).toMatch(/'diagnostico-zona-segura' está en el JS inicial/);
+  });
+
+  it("GOZS-1770: diferidos (fuera del shell), el Inicio móvil y el diagnóstico no cuentan", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": ["[project]/src/components/coach/studio-shell.tsx"],
+        "static/chunks/movil.js": ["[project]/src/components/coach/inicio/inicio-movil.tsx"],
+        "static/chunks/diag.js": ["[project]/src/components/coach/armazon/diagnostico-zona-segura.tsx"],
+      },
+    });
+    expect(ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true }).ok).toBe(true);
+  });
+
+  it("GOZS-1773 TRAMPA: el selector de organización, su panel y el servicio multi-org no pueden volver al JS inicial", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": [
+          "[project]/src/components/coach/studio-shell.tsx",
+          "[project]/src/components/coach/organizacion/selector-organizacion-panel.tsx",
+          "[project]/src/services/organizacion-service.ts",
+        ],
+      },
+    });
+    const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
+    expect(res.ok).toBe(false);
+    expect(res.errores.join("\n")).toMatch(/'coach\/organizacion\/selector-organizacion' está en el JS inicial/);
+    expect(res.errores.join("\n")).toMatch(/'services\/organizacion-service' está en el JS inicial/);
+  });
+
+  it("GOZS-1773: el store y los permisos de organización sí pueden estar en el shell (filtran la navegación)", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": [
+          "[project]/src/components/coach/studio-shell.tsx",
+          "[project]/src/store/use-organizacion.ts",
+          "[project]/src/lib/permisos-org.ts",
+          "[project]/src/components/coach/organizacion/use-secciones-visibles.ts",
+          "[project]/src/components/coach/organizacion/use-cargar-contexto-org.ts",
+        ],
+        "static/chunks/org.js": ["[project]/src/components/coach/organizacion/selector-organizacion.tsx"],
+      },
+    });
+    expect(ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true }).ok).toBe(true);
   });
 
   it("GOZS-1545: un modal pesado en un chunk diferido (no listado en el shell) no cuenta", () => {

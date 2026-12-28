@@ -21,7 +21,7 @@ describe("UI Coach Studio / Cobros: Botones y diálogos para crear/modificar pla
     expect(html).toContain("Planes y precios");
     // Objetivo Cobros.html: dos acciones en la cabecera; crear plan vive en "Planes y precios"
     expect(html).toContain('data-testid="btn-registrar-pago-cabecera"');
-    expect(html).toContain("Crear Nuevo Plan");
+    expect(html).toContain("Crear plan");
   });
 
   it("GIVEN el diálogo de gestión de planes THEN incluye aviso de vigencia futura y tabla de planes", () => {
@@ -111,13 +111,17 @@ describe("GOZS-1639: «Planes y precios» solo para quien puede guardar planes y
     expect(html).not.toContain("Planes y precios");
   });
 
-  it("GIVEN un ENTRENADOR con acceso financiero o un ADMIN THEN ve «Planes y precios»", () => {
-    for (const html of [
-      renderToStaticMarkup(<CobrosPanel currentUserId={COACH} userRole="ENTRENADOR" accesoFinanciero />),
-      renderToStaticMarkup(<CobrosPanel currentUserId={COACH} userRole="ADMIN" accesoFinanciero={false} />),
-    ]) {
-      expect(html).toContain('data-testid="btn-gestionar-planes"');
-      expect(html).toContain("Planes y precios");
-    }
+  // GOZS-1768: el ENTRENADOR con acceso financiero ve montos en solo lectura; guardar planes y precios es del
+  // head coach (la base se lo rechaza con 42501).
+  it("GIVEN un ENTRENADOR con acceso financiero THEN tampoco se le ofrece «Planes y precios»", () => {
+    const html = renderToStaticMarkup(<CobrosPanel currentUserId={COACH} userRole="ENTRENADOR" accesoFinanciero />);
+    expect(html).not.toContain('data-testid="btn-gestionar-planes"');
+    expect(html).not.toContain("Planes y precios");
+  });
+
+  it("GIVEN un ADMIN (head coach) THEN ve «Planes y precios»", () => {
+    const html = renderToStaticMarkup(<CobrosPanel currentUserId={COACH} userRole="ADMIN" accesoFinanciero={false} />);
+    expect(html).toContain('data-testid="btn-gestionar-planes"');
+    expect(html).toContain("Planes y precios");
   });
 });

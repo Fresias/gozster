@@ -340,6 +340,7 @@ describe("ADR-007 T04 (GOZS-1541) · Proyección incremental private.directorio_
       "inactivos",
       "nuevos",
       "pendiente",
+      "sin_rutina",
       "todos",
     ]);
     expect(c.debe).toBeGreaterThanOrEqual(1);

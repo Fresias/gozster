@@ -5,25 +5,34 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // Origen de Supabase (REST, Storage, Edge Functions) y su Realtime (ws en http local, wss en https).
 let supabaseOrigins = "https://*.supabase.co wss://*.supabase.co";
+// Storage de Supabase para img-src (sin ws/wss).
+let supabaseHttpOrigins = "https://*.supabase.co";
 try {
   const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
   const wsProtocol = url.protocol === "http:" ? "ws:" : "wss:";
   supabaseOrigins += ` ${url.origin} ${wsProtocol}//${url.host}`;
+  supabaseHttpOrigins += ` ${url.origin}`;
 } catch {
   // Sin URL válida: queda el comodín de *.supabase.co.
 }
+
+// GOZS-1719: imágenes solo de Storage, miniaturas de YouTube y las fotos de la landing (Unsplash).
+const imgOrigins = `${supabaseHttpOrigins} https://img.youtube.com https://i.ytimg.com https://images.unsplash.com`;
+
+// GOZS-1720: hCaptcha (login y recuperación) carga script, estilos, iframe y llamadas a su API.
+const hcaptchaOrigins = "https://hcaptcha.com https://*.hcaptcha.com";
 
 // Next.js App Router inyecta scripts/estilos inline, por eso 'unsafe-inline'.
 // 'unsafe-eval' solo en desarrollo (React Refresh).
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${hcaptchaOrigins}`,
+  `style-src 'self' 'unsafe-inline' ${hcaptchaOrigins}`,
+  `img-src 'self' data: blob: ${imgOrigins}`,
   "media-src 'self' blob: https://*.supabase.co",
   "font-src 'self' data:",
-  `connect-src 'self' ${supabaseOrigins}${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
-  "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
+  `connect-src 'self' ${supabaseOrigins} ${hcaptchaOrigins}${isDev ? " ws://localhost:* http://localhost:*" : ""}`,
+  `frame-src https://www.youtube-nocookie.com https://www.youtube.com ${hcaptchaOrigins}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -34,6 +43,7 @@ const csp = [
 
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {

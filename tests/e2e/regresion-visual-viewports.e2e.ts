@@ -5,6 +5,7 @@ import {
   DEMO_KPIS_NEGOCIO,
 } from "@/__tests__/fixtures/coach-demo-dataset";
 import { generarDemoPlanesIniciales } from "@/__tests__/fixtures/store-seeders";
+import { construirFixturesStudio } from "./helpers/studio-fixtures";
 
 /**
  * GOZS-388 (QA-02): Auditoría de Regresión E2E y Capturas Visuales Multi-Viewport (1440, 1366, 768, 390)
@@ -68,6 +69,8 @@ const SESSION_COOKIE = {
 };
 
 async function prepararAmbiente(page: Page) {
+  // La Agenda lee las clases de la base: se siembran las de la semana en curso.
+  const { clases, clases_profesores } = construirFixturesStudio().fixtures;
   // 1. Cargar fixtures completos en el stub de Supabase
   await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
     data: {
@@ -77,6 +80,8 @@ async function prepararAmbiente(page: Page) {
       dias_rutina: DEMO_GIMNASIO.dias,
       ejercicios_en_rutina: DEMO_GIMNASIO.ejerciciosEnRutina,
       ejercicios: DEMO_GIMNASIO.ejercicios,
+      clases,
+      clases_profesores,
       kpis_negocio: [
         {
           ingresos: 800_000,
@@ -168,7 +173,9 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
         if (
           !txt.includes("webpack-hmr") &&
           !txt.includes("favicon.ico") &&
-          !txt.includes("Failed to load resource")
+          !txt.includes("Failed to load resource") &&
+          // El stub no implementa Realtime
+          !/WebSocket connection to 'ws:\/\/localhost:\d+\/realtime\//.test(txt)
         ) {
           erroresConsola.push(`[console] ${txt.slice(0, 160)}`);
         }
@@ -244,17 +251,18 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
         await page.goto("/studio");
         await page.waitForLoadState("domcontentloaded");
 
-        if (vpSize && vpSize.width < 1024) {
-          // En viewports < lg (tablet 768 y móvil 390) está activa la barra de navegación inferior
+        if (vpSize && vpSize.width < 768) {
+          // En viewports < md (móvil 390) está activa la barra de navegación inferior
           await expect(
             page.getByTestId("studio-mobile-bottom-nav")
           ).toBeVisible({ timeout: 15_000 });
         } else {
-          // En viewports >= lg (desktop 1440 y desktop-1366) está activo el sidebar lateral
+          // Desde 768 (tablet, desktop-1366 y desktop 1440) está activo el sidebar lateral
           await expect(
             page
               .getByTestId("sidebar-ranking-link")
               .or(page.getByTestId("sidebar-toggle-btn"))
+              .locator("visible=true")
               .first()
           ).toBeVisible({ timeout: 15_000 });
         }
@@ -286,18 +294,21 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
     // ─── UX-D: Directorio de Alumnos ───────────────────────────────────────
     await ejecutarEscenario(
       "UX-D",
-      "Directorio (DataTable de 15 Filas y Paginación)",
+      "Directorio (8 filas y «Ver todos los alumnos»)",
       async () => {
-        await page.goto("/studio");
+        // GOZS-1746: en el celular la lista de alumnos vive solo en la pestaña Alumnos.
+        const celular = (vpSize?.width ?? 1440) < 768;
+        await page.goto(celular ? "/studio/alumnos" : "/studio");
         await page.waitForLoadState("domcontentloaded");
 
-        const dir = page.getByTestId("alumnos-directory");
+        const dir = page.getByTestId(celular ? "gestion-movil" : "alumnos-directory");
         await expect(dir).toBeVisible({ timeout: 15_000 });
         await dir.scrollIntoViewIfNeeded();
 
         // Verificar que hay filas de alumnos renderizadas en el directorio abierto por defecto
-        const filas = dir.locator("tbody tr, [data-testid^='btn-ver-ficha-']");
+        const filas = dir.getByRole("button", { name: /^Ver ficha de / });
         await expect(filas.first()).toBeVisible({ timeout: 15_000 });
+        if (!celular) await expect(dir.getByTestId("directorio-ver-todos")).toBeVisible();
       }
     );
 
@@ -306,13 +317,15 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
       "UX-F",
       "Ficha (Cabecera Limpia e Islas Modulares de Salud, Rutina y 1RM)",
       async () => {
-        await page.goto("/studio");
+        const celular = (vpSize?.width ?? 1440) < 768;
+        await page.goto(celular ? "/studio/alumnos" : "/studio");
         await page.waitForLoadState("domcontentloaded");
 
-        // Localizar el botón de ver ficha del primer alumno en el directorio
+        // Localizar el botón de ver ficha del primer alumno en el directorio (en el celular, en Alumnos)
         const btnFicha = page
-          .getByTestId("btn-ver-ficha-demo-alumno-01-lucas")
-          .or(page.locator("[data-testid^='btn-ver-ficha-']").first());
+          .getByTestId(celular ? "gestion-movil" : "alumnos-directory")
+          .getByRole("button", { name: /^Ver ficha de / })
+          .first();
 
         await expect(btnFicha).toBeVisible({ timeout: 15_000 });
         await btnFicha.scrollIntoViewIfNeeded();

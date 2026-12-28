@@ -15,7 +15,7 @@ export interface MembresiaActividad {
 const NOMBRE_ACTIVIDAD: Record<string, string> = {
   FUNCIONAL: "Funcional",
   BOXEO: "Boxeo",
-  RUTINAS: "Rutinas Online",
+  RUTINAS: "Rutina online",
 };
 
 /**

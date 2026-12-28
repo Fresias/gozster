@@ -18,12 +18,25 @@ vi.mock("@/store/use-coach-studio", async (importOriginal) => {
   return { ...mod, useCoachStudioStore: hook };
 });
 
+// GOZS-1769: el rol de organización también se lee con `getState()` en SSR.
+vi.mock("@/store/use-organizacion", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/store/use-organizacion")>();
+  const hook = Object.assign(
+    (sel?: (s: any) => unknown) =>
+      typeof sel === "function" ? sel(mod.useOrganizacion.getState()) : mod.useOrganizacion.getState(),
+    mod.useOrganizacion,
+  );
+  // `usePermisosStudio` usa el hook interno del módulo: también se lee con `getState()`.
+  return { ...mod, useOrganizacion: hook, usePermisosStudio: () => mod.permisosDe(mod.useOrganizacion.getState()) };
+});
+
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
 import { DarDeBajaDialog, IMPLICANCIAS_BAJA, ubicarPanelAyuda } from "@/components/coach/student-detail/dar-de-baja";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
+import { useOrganizacion } from "@/store/use-organizacion";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
@@ -291,6 +304,23 @@ describe("GOZS-1374 · Diálogo «¿Dar de baja a Juan?» con el «?»", () => {
   });
 });
 
+describe("GOZS-1769 · ficha con rol COACH", () => {
+  afterEach(() => useOrganizacion.setState(useOrganizacion.getInitialState(), true));
+
+  it("Gherkin: un COACH abre la ficha → no ve «Dar de baja» ni «Editar perfil» (el head coach sí)", () => {
+    const contexto = { esSuperadmin: false, veFinanzas: false, organizacionId: "org-gozs", organizacionNombre: "GOZS" };
+    useOrganizacion.setState({ estado: "listo", contexto: { ...contexto, rol: "HEAD_COACH" } });
+    const head = renderToStaticMarkup(<StudentDetail {...fichaProps(alumnoBase())} />);
+    expect(head).toContain('data-testid="student-menu-dar-de-baja"');
+    expect(head).toContain('data-testid="student-menu-editar-perfil"');
+    useOrganizacion.setState({ contexto: { ...contexto, rol: "COACH" } });
+    const coach = renderToStaticMarkup(<StudentDetail {...fichaProps(alumnoBase())} />);
+    expect(coach).not.toContain('data-testid="student-menu-dar-de-baja"');
+    expect(coach).not.toContain('data-testid="student-menu-editar-perfil"');
+    expect(coach).toContain('data-testid="student-header-menu-trigger"');
+  });
+});
+
 describe("GOZS-1374 · Baja y reactivación", () => {
   it("Gherkin: confirmar la baja → «De baja desde» con «Reactivar», sin «Dar de baja» en el menú y con el historial intacto", async () => {
     const htmlActivo = renderToStaticMarkup(<StudentDetail {...fichaProps(alumnoBase())} />);
@@ -307,7 +337,7 @@ describe("GOZS-1374 · Baja y reactivación", () => {
 
     const html = renderToStaticMarkup(<StudentDetail {...fichaProps(deBaja)} />);
     expect(html).toContain('data-testid="aviso-baja"');
-    expect(html).toMatch(/De baja desde \d{2}\/\d{2}/);
+    expect(html).toMatch(/De baja desde \d{1,2} [a-z]{3} \d{4}/);
     expect(html).toContain('data-testid="btn-reactivar"');
     expect(html).not.toContain('data-testid="student-menu-dar-de-baja"');
 
@@ -353,7 +383,7 @@ describe("GOZS-1374 · Baja y reactivación", () => {
     }
   });
 
-  it("Directorio: pestañas «Activos N · De baja N»; el alumno de baja sale de Activos", () => {
+  it("Directorio: el alumno de baja no está en Inicio ni en su cuenta; se ve en Alumnos, pestaña «Bajas»", () => {
     const otro = alumnoBase({ id: "alumno-1374-b", nombre_completo: "Ana Activa", email: "ana@ficticio.ar" });
     const deBaja = alumnoBase({ estado_cuenta: "BAJA_ADMINISTRATIVA", estado_membresia: "BAJA", fecha_baja: "2026-12-03T12:00:00Z" });
     const dataset = {
@@ -367,11 +397,13 @@ describe("GOZS-1374 · Baja y reactivación", () => {
     const html = renderToStaticMarkup(<CoachStudioView initialDataset={dataset} coachName="Coach" />);
     const texto = (id: string) =>
       (html.match(new RegExp(`data-testid="${id}"[^>]*>([\\s\\S]*?)</button>`))?.[1] ?? "").replace(/<[^>]+>/g, "").trim();
-    expect(texto("tab-activos")).toBe("Activos1");
-    expect(texto("tab-de-baja")).toBe("De baja1");
+    expect(texto("chip-filtro-todos")).toBe("Todos 1");
     const cuerpo = html.slice(html.indexOf('id="directorio-alumnos-body"'));
     expect(cuerpo).toContain("Ana Activa");
     expect(cuerpo).not.toContain("Juan Pérez");
+    expect(cuerpo).toContain("Mostrando 1 de 1");
+    // La salida a Alumnos está a la vista (la lista de Bajas y su cuenta: gestion-alumnos-gozs-1502.spec.tsx).
+    expect(texto("directorio-ver-todos")).toBe("Ver todos los alumnos");
   });
 });
 

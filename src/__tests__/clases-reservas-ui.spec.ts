@@ -12,6 +12,8 @@ import {
   DEMO_CONTRATACIONES_CLASES,
   DEMO_PLANES_MEMBRESIA,
 } from "@/__tests__/fixtures/coach-demo-dataset";
+import { fuenteAgenda } from "./helpers/fuente-agenda";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 
 const readSource = (relPath: string) => fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
 
@@ -177,8 +179,8 @@ describe("Flujos de reserva sobre el dataset demo (Gherkin GH #122)", () => {
 
 describe("Vistas y detalles de alumnos (#113 / GH #122)", () => {
   const athlete = readSource("../components/athlete/athlete-classes.tsx");
-  const agenda = readSource("../components/coach/class-agenda.tsx");
-  const studentDetail = readSource("../components/coach/student-detail.tsx");
+  const agenda = fuenteAgenda();
+  const studentDetail = fuenteFicha();
 
   it("Athlete App v7: cupo semanal, semana y mes, botones con motivo, filtro por actividad y cupos con plural", () => {
     expect(athlete).toContain("clases usadas");
@@ -221,7 +223,10 @@ describe("Vistas y detalles de alumnos (#113 / GH #122)", () => {
     expect(agenda).toContain("s-asist");
     expect(agenda).toContain("cupos");
     expect(agenda).toContain("minLength={MOTIVO_MINIMO}");
-    expect(agenda).toContain("<dialog");
+    // Etapa 4: las ventanas de la Agenda son `Dialog` (ui/), que dibuja el <dialog> nativo.
+    expect(agenda).toContain('data-testid="create-class-dialog"');
+    expect(agenda).toContain('data-testid="cancel-class-dialog"');
+    expect(agenda).not.toContain("<dialog");
   });
 
   it("Student Detail: muestra Plan de Membresía y Actividad de la contratación", () => {
@@ -253,6 +258,6 @@ describe("Vistas y detalles de alumnos (#113 / GH #122)", () => {
     expect(fs.existsSync(path.resolve(__dirname, "../app/(coach)/studio/agenda/page.tsx"))).toBe(true);
     expect(readSource("../components/athlete/athlete-bottom-nav.tsx")).toContain('href: "/athlete/clases"');
     expect(readSource("../components/athlete/athlete-shell.tsx")).toContain("AthleteBottomNav");
-    expect(readSource("../components/coach/studio-shell.tsx")).toContain('href="/studio/agenda"');
+    expect(readSource("../lib/secciones-studio.ts")).toContain('ruta: "/studio/agenda"');
   });
 });

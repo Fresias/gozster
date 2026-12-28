@@ -167,8 +167,8 @@ describe("GOZS-1586 · Membresía por actividad con vencimientos", () => {
 
   it.each([
     ["AL_DIA", "Al día"],
-    ["VENCIDO", "Vencido"],
-    ["PENDIENTE", "Pendiente"],
+    ["VENCIDO", "Vencida"],
+    ["PENDIENTE", "Por vencer"],
   ])(
     "GIVEN el encabezado (estado %s) WHEN se renderiza THEN los badges de cada actividad van a la derecha de la píldora «%s»",
     (estadoCobro, pildora) => {

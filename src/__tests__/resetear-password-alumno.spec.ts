@@ -78,6 +78,20 @@ describe("GOZS-692 · Edge Function resetear-password-alumno", () => {
     expect((await crearHandler(d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(200);
   });
 
+  it("GOZS-1765: un admin de otra org recibe 403; el de la misma org resetea", async () => {
+    const conOrg: Record<string, PerfilResumen> = {
+      [ADMIN]: { rol: "ADMIN", profesor_asignado_id: null, organizacion_id: "org-pirulo" },
+      [OTRO_COACH]: { rol: "ADMIN", profesor_asignado_id: null, organizacion_id: "org-gozs" },
+      [ALUMNO]: { rol: "ALUMNO", profesor_asignado_id: COACH, organizacion_id: "org-gozs" },
+    };
+    const perfil = vi.fn(async (id: string) => conOrg[id] ?? null);
+    const ajeno = deps(ADMIN, { perfil });
+    expect((await crearHandler(ajeno.d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(403);
+    expect(ajeno.d.cambiarPassword).not.toHaveBeenCalled();
+    const propio = deps(OTRO_COACH, { perfil });
+    expect((await crearHandler(propio.d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(200);
+  });
+
   it("GIVEN un coach WHEN resetea a un alumno ajeno THEN 403 y no toca la clave", async () => {
     const { d } = deps(OTRO_COACH);
     const res = await crearHandler(d, "*")(post({ alumno_id: ALUMNO }));

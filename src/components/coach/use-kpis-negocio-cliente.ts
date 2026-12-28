@@ -21,7 +21,7 @@ export function useKpisNegocioCliente(
   rol: string,
   mensajeError: string,
 ): { kpis: KpisNegocio | null; error: string | null; reintentar: () => void } {
-  // GOZS-1560: misma clave que Inicio (del día 1 a hoy): navegar entre las dos no repite el pedido.
+  // GOZS-1560: misma clave que Inicio (el mes en curso): navegar entre las dos no repite el pedido.
   const clave = claveKpisMesEnCurso(userId, rol);
   const kpis = useKpisNegocioCache((s) => s.porClave[clave] ?? null);
   const guardar = useKpisNegocioCache((s) => s.guardar);

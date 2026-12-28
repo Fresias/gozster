@@ -32,7 +32,11 @@ export const PRESUPUESTOS_RUTAS_DEFAULT = {
     analyzeData: "studio/analyze.data",
     // GOZS-1699: 850 → 851 KB (decisión del PM). La cabecera de Studio no tenía margen en `develop`
     // (850,0 KB) y el ícono de novedades suma +0,4 KB con todo diferido (el `import()` y el hueco).
-    limiteKb: 851,
+    // GOZS-1773: 851 → 853 KB. La UI multi-org (GOZS-1769) llevó /studio a 890,2 KB; con el selector, su
+    // panel de superadmin y el servicio diferidos queda en 852,3 KB. Lo que sigue en el shell (store
+    // `use-organizacion`, `permisos-org` y los hooks de secciones visibles, ~4 KB) filtra la navegación por
+    // rol y no se puede diferir sin cambiar el contrato del store.
+    limiteKb: 853,
     // GOZS-1545: módulos que no pueden aparecer en los chunks iniciales del shell (con --require-analyze).
     modulosProhibidos: [
       "@supabase/realtime-js",
@@ -40,6 +44,13 @@ export const PRESUPUESTOS_RUTAS_DEFAULT = {
       "routine-builder",
       "studio-sankey",
       "whatsapp-template",
+      // GOZS-1770: solo celular / solo dev con ?debug=zona-segura; se cargan con next/dynamic.
+      "coach/inicio/inicio-movil",
+      "diagnostico-zona-segura",
+      // GOZS-1773: multi-org que no se usa en el primer render (selector, panel del superadmin, servicio, Equipo).
+      "coach/organizacion/selector-organizacion",
+      "services/organizacion-service",
+      "coach/organizacion/equipo-studio",
     ],
   },
 };

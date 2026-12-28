@@ -4,7 +4,28 @@
 // `npm test` is unchanged. One vitest process keeps a single startup; the split by project comes from here.
 //   sum_ms   test-file durations added up (worker time: grows with the number of files, not with the wall clock)
 //   span_ms  wall clock between the first file of the project starting and its last file ending
+// Telemetría v5: also which spec files failed (paths only, capped), the total of failed tests and whether the
+// run ended with the worker RPC error `Timeout calling "onTaskUpdate"` (a red run with no failed test).
 import { writeFileSync } from "node:fs";
+import path from "node:path";
+
+/** Spec paths kept in the report (and in the gate-runs.jsonl row). */
+export const MAX_FAILED_FILES = 20;
+/** Vitest's worker RPC timeout: the run goes red although no test failed. */
+export const RPC_TIMEOUT_RE = /Timeout calling "onTaskUpdate"/;
+
+function modulePath(testModule) {
+  try {
+    const rel = testModule?.relativeModuleId;
+    if (typeof rel === "string" && rel) return rel.replace(/\\/g, "/");
+    const id = testModule?.moduleId;
+    if (typeof id !== "string" || !id) return "";
+    const out = path.isAbsolute(id) ? path.relative(process.cwd(), id) : id;
+    return out.replace(/\\/g, "/");
+  } catch {
+    return "";
+  }
+}
 
 export default class StageReporter {
   constructor(options = {}) {
@@ -12,6 +33,8 @@ export default class StageReporter {
     this.projects = new Map();
     this.started = Date.now();
     this.workers = null;
+    this.failedFiles = [];
+    this.failedFilesTotal = 0;
   }
 
   entry(testModule) {
@@ -47,20 +70,42 @@ export default class StageReporter {
       duration = 0;
     }
     e.sum_ms += duration;
+    let failedHere = 0;
     try {
       for (const test of testModule.children.allTests()) {
         e.tests += 1;
         const state = test.result?.().state;
-        if (state === "failed") e.failed += 1;
-        else if (state === "skipped") e.skipped += 1;
+        if (state === "failed") {
+          e.failed += 1;
+          failedHere += 1;
+        } else if (state === "skipped") e.skipped += 1;
       }
     } catch {
       // API drift between vitest versions: keep the timings, drop the counts.
     }
+    try {
+      // A file fails with failed tests or on its own (import error, failed hook): both are real failures.
+      if (failedHere > 0 || testModule.state?.() === "failed") {
+        this.failedFilesTotal += 1;
+        const file = modulePath(testModule);
+        if (file && this.failedFiles.length < MAX_FAILED_FILES && !this.failedFiles.includes(file)) this.failedFiles.push(file);
+      }
+    } catch {
+      // telemetry only
+    }
   }
 
-  onTestRunEnd() {
+  onTestRunEnd(_testModules, unhandledErrors) {
     if (!this.file) return;
+    let unhandled = 0;
+    let rpcTimeout = false;
+    try {
+      const errors = Array.isArray(unhandledErrors) ? unhandledErrors : [];
+      unhandled = errors.length;
+      rpcTimeout = errors.some((e) => RPC_TIMEOUT_RE.test(`${e?.message || ""}\n${e?.stack || ""}`));
+    } catch {
+      // telemetry only
+    }
     const projects = {};
     for (const [name, e] of this.projects) {
       projects[name] = {
@@ -75,7 +120,17 @@ export default class StageReporter {
     try {
       writeFileSync(
         this.file,
-        JSON.stringify({ v: 1, workers: this.workers, total_ms: Date.now() - this.started, projects }) + "\n",
+        JSON.stringify({
+          v: 1,
+          workers: this.workers,
+          total_ms: Date.now() - this.started,
+          projects,
+          failed_tests: Object.values(projects).reduce((n, p) => n + p.failed, 0),
+          failed_files: this.failedFiles,
+          failed_files_total: this.failedFilesTotal,
+          unhandled_errors: unhandled,
+          rpc_timeout: rpcTimeout,
+        }) + "\n",
         "utf8",
       );
     } catch {

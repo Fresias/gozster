@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -246,7 +247,7 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
 
     const store = fuente("src/store/use-coach-studio.ts");
     expect(store).toContain("syncStudioDesdeSupabase(");
-    const biblioteca = fuente("src/components/coach/rutinas-library.tsx");
+    const biblioteca = fuentePantalla("rutinas-library.tsx");
     expect(biblioteca).toContain("fetchPlanesYCompartidosLazy(");
     // GOZS-1591: Rutinas ya no relee el catálogo (lo edita la sección Ejercicios).
     expect(biblioteca).not.toContain("fetchCatalogoEjercicios");
@@ -278,7 +279,7 @@ describe("Carga de Studio · lectura y versión del catálogo", () => {
     red.estado.falla.catalogo = true;
     const fallo = await fetchCatalogoEjercicios(red.cliente as any);
     expect(fallo.ejercicios).toEqual([]);
-    expect(fallo.error).toBe("No se pudo cargar la biblioteca de ejercicios.");
+    expect(fallo.error).toBe("No pudimos cargar la biblioteca de ejercicios.");
   });
 });
 
@@ -381,7 +382,7 @@ describe("Carga de Studio · cargarCatalogoEjercicios", () => {
 
     await cargarCatalogoEjercicios();
     expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
-    expect(useRestoDatasetStudio.getState().resto?.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
+    expect(useRestoDatasetStudio.getState().resto?.ejerciciosError).toBe("No pudimos cargar la biblioteca de ejercicios.");
     expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false);
     expect(await leerCatalogoGuardado(COACH)).toBeNull();
 

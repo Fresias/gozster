@@ -3317,7 +3317,7 @@ export function detectGhPrCommands(rawCmd, depth = 0) {
  * Commands in real command position (L-003 #7): clauses split like `shell.polling`, data heredocs
  * stripped, leading control keywords / `VAR=x` / PowerShell `$x =` peeled. Quoted text is never a command.
  */
-function commandPositionClauses(cmd) {
+export function commandPositionClauses(cmd) {
   const out = [];
   for (const clause of splitPollingClauses(stripHeredocBodies(String(cmd || "")))) {
     const tokens = tokenizeShellSegment(clause);
@@ -3354,7 +3354,7 @@ function isHelpClause(tokens) {
 }
 
 /** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included), help excluded. */
-function multicaInvocations(cmd) {
+export function multicaInvocations(cmd) {
   return commandPositionClauses(cmd)
     .filter((t) => (programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0])) && !isHelpClause(t))
     .map((t) => positionalArgs(t.slice(1), 3));

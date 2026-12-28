@@ -10,7 +10,7 @@ import type {
 } from "@/types/database.types";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
-const MENSAJE_GENERICO = "No pudimos asignar la rutina. Intenta de nuevo.";
+const MENSAJE_GENERICO = "No pudimos asignar la rutina. Intentá de nuevo.";
 
 /**
  * Clona la rutina al alumno y archiva su ACTIVA anterior en una sola transacción
@@ -159,7 +159,7 @@ export async function activarRutina(
   if (error) {
     // GZ010 (negocio) y 42501 (sin autoridad sobre el alumno) traen un mensaje humano de la RPC.
     const conMensaje = error.code === "GZ010" || error.code === "42501";
-    throw new Error(conMensaje ? error.message : "No pudimos activar la rutina. Intenta de nuevo.");
+    throw new Error(conMensaje ? error.message : "No pudimos activar la rutina. Intentá de nuevo.");
   }
   const planes = (data as unknown as { planes?: PlanEntrenamiento[] | null } | null)?.planes;
   return Array.isArray(planes) ? planes : [];
@@ -172,7 +172,7 @@ export async function archivarRutina(planId: string, clientParam?: SupabaseClien
     .from("planes_entrenamiento")
     .update({ estado: "INACTIVO", fecha_fin: new Date().toISOString() })
     .eq("id", planId);
-  if (error) throw new Error("No pudimos archivar la rutina. Intenta de nuevo.");
+  if (error) throw new Error("No pudimos archivar la rutina. Intentá de nuevo.");
 }
 
 /** Lista los entrenadores/admins activos (solo id y nombre_completo) vía RPC segura. */
@@ -182,7 +182,7 @@ export async function listarEntrenadoresStaff(
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("listar_entrenadores_staff");
   if (error) {
-    throw new Error("No pudimos cargar el listado de entrenadores. Intenta de nuevo.");
+    throw new Error("No pudimos cargar el listado de entrenadores. Intentá de nuevo.");
   }
   return Array.isArray(data) ? (data as EntrenadorStaff[]) : [];
 }
@@ -220,7 +220,7 @@ export async function compartirPlantillaConEntrenador(
     if (error?.code === "23505") {
       throw new Error("Esta plantilla ya está compartida con ese entrenador.");
     }
-    throw new Error("No pudimos compartir la plantilla. Intenta de nuevo.");
+    throw new Error("No pudimos compartir la plantilla. Intentá de nuevo.");
   }
   return data as PlanCompartido;
 }
@@ -239,7 +239,7 @@ export async function revocarPlantillaCompartida(
     .eq("profesor_id", profesorId);
 
   if (error) {
-    throw new Error("No pudimos revocar el acceso. Intenta de nuevo.");
+    throw new Error("No pudimos revocar el acceso. Intentá de nuevo.");
   }
 }
 
@@ -255,7 +255,7 @@ export async function duplicarPlantillaAMisPlantillas(
     p_nuevo_nombre: nuevoNombre,
   });
   if (error || !data) {
-    throw new Error("No pudimos duplicar la plantilla. Intenta de nuevo.");
+    throw new Error("No pudimos duplicar la plantilla. Intentá de nuevo.");
   }
   return data as string;
 }
@@ -283,7 +283,7 @@ export async function guardarRutinaComoPlantilla(
   const mensaje =
     error?.code === "GZ010"
       ? error.message
-      : "No pudimos guardar la rutina como plantilla. Intenta de nuevo.";
+      : "No pudimos guardar la rutina como plantilla. Intentá de nuevo.";
   throw new Error(mensaje);
 }
 
@@ -298,6 +298,6 @@ export async function eliminarPlantillaPropia(
     .delete()
     .eq("id", planId);
   if (error) {
-    throw new Error("No pudimos eliminar la plantilla. Intenta de nuevo.");
+    throw new Error("No pudimos eliminar la plantilla. Intentá de nuevo.");
   }
 }

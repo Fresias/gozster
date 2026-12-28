@@ -187,7 +187,7 @@ describe("GOZS-683: seguridad de perfiles, handle_new_user y RPCs de planes (PGl
       como("authenticated", ALUMNO_2, `UPDATE public.perfiles SET rol = 'ADMIN' WHERE id = auth.uid()`),
     ).rejects.toThrow(/Solo un administrador/i);
 
-    // GOZS-1412: la cuota es dato financiero; el coach asignado la cambia con el permiso que da el ADMIN.
+    // GOZS-1766 (ADR-008 §2.6): la cuota la cambia el head coach; el coach asignado no, aunque tenga permiso financiero.
     await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id = '${COACH}'`);
     await expect(
       como(
@@ -196,7 +196,16 @@ describe("GOZS-683: seguridad de perfiles, handle_new_user y RPCs de planes (PGl
         `UPDATE public.perfiles SET fecha_vencimiento_cuota = '2027-01-10' WHERE id = $1`,
         [ALUMNO_1],
       ),
-    ).resolves.toBeDefined();
+    ).rejects.toMatchObject({ code: "42501" });
+    const venc = await db.query<{ v: string | null }>(`SELECT fecha_vencimiento_cuota::text AS v FROM public.perfiles WHERE id = $1`, [ALUMNO_1]);
+    expect(venc.rows[0]!.v).not.toBe("2027-01-10");
+    const r = await como(
+      "authenticated",
+      ADMIN,
+      `UPDATE public.perfiles SET fecha_vencimiento_cuota = '2027-01-10' WHERE id = $1`,
+      [ALUMNO_1],
+    );
+    expect(r.affectedRows).toBe(1);
   });
 
   it("restringe obtener_ranking_ejercicio (podada) y protege las RPCs de planes contra anon, alumno y profesor_id NULL", async () => {

@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import * as React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,7 +62,7 @@ vi.mock("next/navigation", () => ({
 
 import { render } from "@/test-utils/no-demo-literals";
 import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
-import { AgendaStudio } from "@/components/coach/studio-secciones";
+import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import { diasDeLaSemana, diasDelMes, rangoDeClavesAgenda, rangoInicialAgenda } from "@/lib/clases";
 import { limpiarCacheFeriados } from "@/lib/feriados";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
@@ -71,6 +72,7 @@ import {
   olvidarIntencionStudio,
   pedirEnLaIntencion,
   programarIntencionHover,
+  seAdelanta,
 } from "@/lib/intencion-studio";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useClasesStore } from "@/store/use-clases-store";
@@ -81,6 +83,9 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 const COACH = "00000000-0000-4000-8000-00000000c0ac";
 const AGENDA = "rpc:obtener_agenda_rango";
 const TABLAS_AGENDA = [AGENDA, "clases_fijas"];
+// GOZS-1780: reloj de Agenda congelado en una semana y un mes que no cruzan de año. Con el reloj real,
+// a fin de diciembre la grilla abarca dos años y se piden con razón dos lecturas de feriados.
+const AHORA = "2026-06-10T15:00:00-03:00";
 
 function datosDelLayout(): DatosStudio {
   const dataset: LiveSupabaseDataset = {
@@ -124,7 +129,7 @@ beforeEach(() => {
     feedbacksPorReserva: {},
     rangoAgenda: null,
     actualizadoAt: null,
-    testAhora: null,
+    testAhora: AHORA,
     cargando: false,
     error: null,
   });
@@ -236,7 +241,7 @@ describe("Carga de Studio · pedir en la intención: Agenda encuentra la lectura
     useClasesStore.setState({ vista: "mes" });
     pedirEnLaIntencion("/studio/agenda", "/studio", router());
     await vi.waitFor(() => expect(useClasesStore.getState().rangoMes).not.toBeNull());
-    expect(useClasesStore.getState().rangoMes).toEqual(rangoInicialAgenda("mes", new Date()));
+    expect(useClasesStore.getState().rangoMes).toEqual(rangoInicialAgenda("mes", new Date(AHORA)));
 
     const vista = render(
       <StudioDatosProvider datos={datosDelLayout()}>
@@ -274,7 +279,7 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
   const fuente = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
 
   it("GIVEN el armazón de Studio THEN atiende señalar, enfocar y presionar enlaces desde la raíz, y los enlaces del riel siguen sin precarga automática", () => {
-    const shell = fuente("src/components/coach/studio-shell.tsx");
+    const shell = fuentePantalla("studio-shell.tsx");
     for (const evento of ["onPointerOver", "onFocus", "onPointerDown"]) {
       expect(shell, evento).toContain(`${evento}={adelantarDesdeEnlace}`);
     }
@@ -282,21 +287,30 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
     // GOZS-1449: la hoja «Más» del armazón vive en su propio módulo diferido; sus enlaces cuentan igual.
     const armazonCompleto = shell + fuente("src/components/coach/studio-shell-mas.tsx");
     expect(armazonCompleto).not.toMatch(/prefetch=\{true\}|prefetch="(auto|full)"/);
-    expect(armazonCompleto.match(/prefetch=\{false\}/g)?.length ?? 0).toBeGreaterThanOrEqual(16);
+    // Los destinos salen de un registro: lo que se cuenta es que todo <Link> escrito lo lleve.
+    const enlaces = armazonCompleto.match(/<Link\b[\s\S]*?>/g) ?? [];
+    expect(enlaces.length).toBeGreaterThanOrEqual(5);
+    for (const enlace of enlaces) expect(enlace).toContain("prefetch={false}");
   });
 
   it("GIVEN el riel de vidrio THEN Inicio, Rutinas, Agenda, Cobros y Auditoría avisan la intención y el botón la escucha", () => {
-    const shell = fuente("src/components/coach/studio-shell.tsx");
+    const shell = fuentePantalla("studio-shell.tsx");
     for (const href of ["/studio", "/studio/rutinas", "/studio/agenda", "/studio/cobros", "/studio/auditoria"]) {
-      expect(shell, href).toContain(`onIntencion: adelantar("${href}")`);
+      expect(seAdelanta(href), href).toBe(true);
     }
     for (const href of ["/studio/dashboard", "/studio/ranking-funcional"]) {
-      expect(shell, href).not.toContain(`onIntencion: adelantar("${href}")`);
+      expect(seAdelanta(href), href).toBe(false);
     }
+    expect(shell).toContain("onIntencion: seAdelanta(s.ruta) ? adelantar(s.ruta) : undefined");
     const armazon = fuente("src/components/coach/glass/vidrio/armazon.tsx");
+    // El destino está memorizado: escucha con `alSenalar`, que llama a la última `onIntencion` (studio-glass-riel-memo).
+    expect(armazon).toContain("const alSenalar = destino.onIntencion ? ");
     for (const evento of ["onPointerEnter", "onFocus", "onPointerDown"]) {
-      expect(armazon, evento).toContain(`${evento}={destino.onIntencion}`);
+      expect(armazon, evento).toContain(`${evento}={alSenalar}`);
     }
+    // El botón memorizado avisa por `acciones`, que llama a la última función de ese destino; sin intención no escucha.
+    expect(armazon).toContain("const alSenalar = destino.onIntencion ? (e: React.SyntheticEvent) => acciones.intencion(destino.id, e) : undefined;");
+    expect(armazon).toContain("intencion: (id, e) => ultimos.current.get(id)?.onIntencion?.(e)");
   });
 
   it("GIVEN la regla de no precargar páginas con datos THEN Studio no tiene loading.tsx y staleTimes.dynamic sigue en 0", () => {

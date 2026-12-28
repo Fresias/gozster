@@ -215,7 +215,7 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
       );
       await page.getByTestId(`input-pr-peso-${ALUMNO}`).fill("90");
       await page.getByTestId(`save-pr-btn-${ALUMNO}`).click();
-      await expect(page.getByRole("alert").filter({ hasText: /No se pudo guardar en el servidor/ })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: /No pudimos guardar la marca.*Se reintenta al reconectar/ })).toBeVisible();
       await expect(page.getByTestId(`input-pr-peso-${ALUMNO}`)).toHaveValue("90");
 
       await page.unroute("**/rest/v1/rpc/registrar_marca_funcional");

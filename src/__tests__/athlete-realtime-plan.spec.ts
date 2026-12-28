@@ -117,8 +117,8 @@ vi.mock("@/services/sesion-alumno-service", async (orig) => ({
   fetchSesionEnCursoAlumno: (...args: unknown[]) => mocks.fetchSesionEnCursoAlumno(...args),
 }));
 
-vi.mock("@/services/alumnos-service", async (orig) => {
-  const real = await orig<typeof import("@/services/alumnos-service")>();
+vi.mock("@/services/plan-alumno-service", async (orig) => {
+  const real = await orig<typeof import("@/services/plan-alumno-service")>();
   return {
     ...real,
     fetchPlanAlumno: (...args: unknown[]) => mocks.fetchPlanAlumno(...args),

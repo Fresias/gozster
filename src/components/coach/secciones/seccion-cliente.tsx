@@ -11,6 +11,8 @@ import {
   type RutaSeccionCliente,
 } from "@/lib/navegacion-studio";
 import { crearSeccionesVisibles, SeccionVisibleContext, type SeccionesVisibles } from "@/lib/seccion-visible";
+import { tituloSeccionStudio } from "@/lib/secciones-studio";
+import { ArmazonCargando } from "./armazon-cargando";
 import { ConDatosServidor } from "./base";
 import { useRutaStudio } from "./use-ruta-studio";
 
@@ -31,7 +33,15 @@ function perezosa(ruta: RutaSeccionCliente) {
 const SeccionPorRuta = React.memo(function SeccionPorRuta({ ruta }: { ruta: RutaSeccionCliente }) {
   const Seccion = seccionCargada(ruta) ?? perezosa(ruta);
   const contenido = (
-    <React.Suspense fallback={<StudioCargando />}>
+    <React.Suspense
+      fallback={
+        ruta === "/studio" || ruta === "/studio/agenda" ? (
+          <StudioCargando />
+        ) : (
+          <ArmazonCargando titulo={tituloSeccionStudio(ruta)} />
+        )
+      }
+    >
       <Seccion />
     </React.Suspense>
   );

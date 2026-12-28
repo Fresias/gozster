@@ -44,6 +44,17 @@ const handler = crearHandler(
       return data?.rol ?? null;
     },
 
+    async organizacionDe(id) {
+      const { data, error } = await admin
+        .from("organizacion_miembros")
+        .select("organizacion_id")
+        .eq("perfil_id", id)
+        .eq("estado", "ACTIVO")
+        .maybeSingle();
+      if (error) throw error;
+      return data?.organizacion_id ?? null;
+    },
+
     async crearUsuario(attrs) {
       const { data, error } = await admin.auth.admin.createUser(attrs);
       if (error || !data.user) {
@@ -60,6 +71,12 @@ const handler = crearHandler(
 
     async eliminarUsuario(id) {
       await admin.auth.admin.deleteUser(id);
+    },
+
+    async registrarAvisoAlta(alumnoId, coachId) {
+      const { data, error } = await admin.rpc("registrar_aviso_alta_alumno", { p_alumno_id: alumnoId, p_coach_id: coachId });
+      if (error) throw error;
+      return (data as number | null) ?? 0;
     },
 
     async enviarCredenciales({ email, nombre, password }) {

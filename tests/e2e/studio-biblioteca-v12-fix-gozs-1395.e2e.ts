@@ -276,7 +276,7 @@ test.describe("GOZS-1395 · Coach Studio con catálogo completo v1.2 (825 ejerci
     await abrirStudio(page, "/studio/rutinas");
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("tab-constructor-visual").click();
-    await page.getByRole("button", { name: "Agregar Día" }).first().click();
+    await page.getByRole("button", { name: "Agregar día" }).first().click();
     await expect(page.getByTestId("open-exercise-catalog-btn")).toBeVisible({ timeout: 30_000 });
     await page.getByTestId("open-exercise-catalog-btn").click();
     await expect(page.getByTestId("catalog-search-input")).toBeVisible();
@@ -367,7 +367,7 @@ test.describe("GOZS-1395 · Coach Studio con catálogo completo v1.2 (825 ejerci
     for (const vp of [VIEWPORTS[1], VIEWPORTS[2]]) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       const btnMovil = page.getByTestId("board-toggle-catalog-drawer");
-      await expect(btnMovil, `Tablero Semanal botón Biblioteca @ ${vp.nombre}`).toBeVisible();
+      await expect(btnMovil, `Tablero semanal botón Biblioteca @ ${vp.nombre}`).toBeVisible();
       await expect(btnMovil).toContainText("Biblioteca (826)");
       await expect(btnMovil).not.toContainText("Biblioteca (827)");
     }

@@ -31,7 +31,8 @@ const SEED = `
     ('${COACH}', 'c1494@t'), ('${OTRO_COACH}', 'c1495@t'),
     ('${ALUMNO}', 'a1494@t'), ('${LIBRE}', 'b1494@t'), ('${OTRO_ALUMNO}', 'd1494@t');
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, acceso_financiero) VALUES
-    ('${COACH}', 'c1494@t', 'Coach 1494', 'ENTRENADOR', NULL, 'ACTIVA', true),
+    -- GOZS-1768: asignar suscripción y registrar pagos es del head coach (rol espejo ADMIN).
+    ('${COACH}', 'c1494@t', 'Coach 1494', 'ADMIN', NULL, 'ACTIVA', false),
     ('${OTRO_COACH}', 'c1495@t', 'Otro coach', 'ENTRENADOR', NULL, 'ACTIVA', true),
     ('${ALUMNO}', 'a1494@t', 'Funcional 2x', 'ALUMNO', '${COACH}', 'ACTIVA', false),
     ('${LIBRE}', 'b1494@t', 'Pase libre', 'ALUMNO', '${COACH}', 'ACTIVA', false),

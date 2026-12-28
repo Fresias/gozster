@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
-import { fetchPlanAlumno, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+import { fetchPlanAlumno } from "@/services/plan-alumno-service";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";

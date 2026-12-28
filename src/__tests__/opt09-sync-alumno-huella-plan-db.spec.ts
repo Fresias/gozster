@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
-import { crearDbMigrada } from "./helpers/pglite-migrada";
+import { crearDbMigrada, MEMBRESIAS_SIN_TRIGGER } from "./helpers/pglite-migrada";
 
 // GOZS-1642 (OPT-09): la huella del bloque `plan` de `sync_alumno` ignora `perfiles.updated_at` y
 // `ultimo_entreno_at`, que suben con cada sesión COMPLETADA. Cualquier otro cambio real del perfil
@@ -79,6 +79,7 @@ beforeAll(async () => {
       ('${id(0x20)}', '${DIA_1}', '${EJ_1}', 1, 3, '8'),
       ('${id(0x21)}', '${DIA_2}', '${EJ_2}', 1, 3, '10');
     SET session_replication_role = origin;
+    ${MEMBRESIAS_SIN_TRIGGER}
   `);
 }, 120_000);
 

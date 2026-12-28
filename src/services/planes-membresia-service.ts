@@ -62,3 +62,72 @@ export async function actualizarPlanMembresia(
   const { error } = await supabase.from("planes_membresia").update(cambios).eq("id", planId);
   if (error) throw new Error(error.message);
 }
+
+/** Un precio del historial que todavía no rige. */
+export interface PrecioProgramado {
+  /** Vacío en modo demo: no hay fila en la base. */
+  id: string;
+  plan_membresia_id: string;
+  precio: number;
+  vigente_desde: string;
+}
+
+/** Precios con fecha posterior a `hoy` (día de Argentina, `YYYY-MM-DD`), del más cercano al más lejano. */
+export async function leerPreciosProgramados(hoy: string): Promise<PrecioProgramado[]> {
+  const { data, error } = await (await cliente())
+    .from("planes_membresia_precios")
+    .select("id, plan_membresia_id, precio, vigente_desde")
+    .gt("vigente_desde", hoy)
+    .order("vigente_desde");
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((p) => ({ ...p, precio: Number(p.precio) }));
+}
+
+/** Saca un precio que todavía no rige. Lanza el error de la base tal cual: su código dice si es de negocio. */
+export async function cancelarPrecioProgramado(precioId: string): Promise<void> {
+  const { error } = await (await cliente()).rpc("cancelar_precio_programado", { p_precio_id: precioId });
+  // Sin la migración 20261231245000 la base todavía no sabe cancelar.
+  if (error?.code === "PGRST202") {
+    throw new Error("Todavía no se puede cancelar un precio desde acá. Avisale a quien administra GOZSter.");
+  }
+  if (error) throw error;
+}
+
+/** Un cambio proporcional: `arancel × lista_despues ÷ lista_antes` da `exacto` y, redondeado, `queda`. */
+export interface CuentaArancel {
+  arancel: number;
+  lista_antes: number;
+  lista_despues: number;
+  exacto: number;
+  queda: number;
+}
+
+/** Qué pasa con quienes ya tienen el plan si cambia su precio (`impacto_precio_plan`). */
+export interface ImpactoPrecioPlan {
+  cambian: number;
+  de_otros: number;
+  especiales_de_otros: number;
+  /** Alumnos propios que hoy pagan algo distinto al precio del plan. Sin `calculado`, su arancel no cambia. */
+  especiales: Array<{
+    alumno: string;
+    arancel: number | null;
+    nuevo: number | null;
+    calculado: boolean;
+    /** Vacía si no hubo cuenta: beca de $0 o sin precio anterior. */
+    cuenta: CuentaArancel[];
+  }>;
+  /** En pausa o de baja: no pagan ahora; si vuelven, es al precio de ese momento. */
+  inactivos: number;
+}
+
+/** `null` si la base todavía no aplica los precios sola (sin la migración 20261231242000). */
+export async function leerImpactoPrecioPlan(planId: string, precio: number, desde: string): Promise<ImpactoPrecioPlan | null> {
+  const { data, error } = await (await cliente()).rpc("impacto_precio_plan", {
+    p_plan_id: planId,
+    p_precio: precio,
+    p_desde: desde,
+  });
+  if (error?.code === "PGRST202") return null;
+  if (error || !data) throw new Error(error?.message ?? "sin respuesta");
+  return data as unknown as ImpactoPrecioPlan;
+}

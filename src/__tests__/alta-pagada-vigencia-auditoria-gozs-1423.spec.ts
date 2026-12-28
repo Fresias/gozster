@@ -27,7 +27,8 @@ const SEED = `
     ('${COACH_AJENO}', 'ajeno1423@test.local'),
     ('${ALUMNO}', 'alumno1423@test.local');
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia) VALUES
-    ('${COACH}', 'coach1423@test.local', 'Coach 1423', 'ENTRENADOR', NULL, 'ACTIVA'),
+    -- GOZS-1768: asignar suscripción y registrar pagos es del head coach (rol espejo ADMIN).
+    ('${COACH}', 'coach1423@test.local', 'Coach 1423', 'ADMIN', NULL, 'ACTIVA'),
     ('${COACH_AJENO}', 'ajeno1423@test.local', 'Coach Ajeno', 'ENTRENADOR', NULL, 'ACTIVA'),
     ('${ALUMNO}', 'alumno1423@test.local', 'Alumno Alta Pagada', 'ALUMNO', '${COACH}', 'ACTIVA')
   ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id,

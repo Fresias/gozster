@@ -34,7 +34,7 @@ export async function asignarClaseFijaRpc(
     p_horario_id: horarioId,
     p_alumno_id: alumnoId,
   });
-  if (error) lanzar(error, "No pudimos fijar la clase. Intenta de nuevo.");
+  if (error) lanzar(error, "No pudimos fijar la clase. Intentá de nuevo.");
   return data;
 }
 
@@ -66,7 +66,7 @@ export async function asignarClasesFijasRpc(
     p_alumno_id: alumnoId,
     p_horario_ids: horarioIds,
   });
-  if (error) lanzar(error, "No pudimos fijar las clases. Intenta de nuevo.");
+  if (error) lanzar(error, "No pudimos fijar las clases. Intentá de nuevo.");
   const r = (data ?? {}) as Partial<ResultadoClasesFijasLote>;
   return { asignadas: r.asignadas ?? [], fallidas: r.fallidas ?? [] };
 }
@@ -77,7 +77,7 @@ export async function quitarClaseFijaRpc(
 ): Promise<void> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { error } = await client.rpc("quitar_clase_fija", { p_clase_fija_id: claseFijaId });
-  if (error) lanzar(error, "No pudimos quitar la clase fija. Intenta de nuevo.");
+  if (error) lanzar(error, "No pudimos quitar la clase fija. Intentá de nuevo.");
 }
 
 export async function listarHorariosActivos(

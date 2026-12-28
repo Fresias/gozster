@@ -32,6 +32,9 @@ const DEFINER_EXPUESTAS = [
   "asignar_rutina_a_alumno",
   "asignar_suscripcion_y_cobro",
   "cancelar_clase_con_aviso",
+  // El historial de precios no admite DELETE desde la app: borra solo un precio que todavía no rige ni se aplicó,
+  // exige acceso financiero y deja registro (aplicar-precios-vigentes.db.spec.ts).
+  "cancelar_precio_programado",
   "cancelar_reserva",
   "clonar_plan_entrenamiento",
   "completar_onboarding_alumno",
@@ -39,6 +42,12 @@ const DEFINER_EXPUESTAS = [
   "eliminar_clase_vacia",
   "extender_contratacion_excepcional",
   "guardar_rutina",
+  // El precio de un plan alcanza a alumnos de otros entrenadores y la RLS no dejaría contarlos. Exige acceso
+  // financiero y nombra solo a los alumnos que quien pregunta ya puede ver (aplicar-precios-vigentes.db.spec.ts).
+  "impacto_precio_plan",
+  // GOZS-1766: valida rol (COACH solo ALUMNO) y org adentro; el cruce de mails entre orgs lo hace un helper que
+  // solo ejecuta org_definer. Dueño org_definer, sin BYPASSRLS (multi-org-invitaciones-gozs-1766.db.spec.ts).
+  "invitar_miembro_org",
   "listar_entrenadores_staff",
   "marcar_ausente",
   "marcar_mensajes_leidos",
@@ -63,6 +72,18 @@ const DEFINER_EXPUESTAS = [
   "reservar_clase",
   "revocar_consentimiento_datos",
   "transferir_conversacion_gozs",
+  // GOZS-1767: baja de head coach por mayoría y cambio de rol. Escriben membresías (la RLS solo deja al
+  // superadmin); validan rol y org adentro y toman FOR UPDATE sobre los head coach de la org. Dueño
+  // org_definer, sin BYPASSRLS (multi-org-baja-head-coach-gozs-1767.db.spec.ts, dos orgs por función).
+  "baja_directa_head_coach",
+  "cambiar_rol_miembro",
+  "cancelar_pedido_baja",
+  "pedir_baja_head_coach",
+  "votar_baja_head_coach",
+  // GOZS-1768: el head coach habilita "ve finanzas" (solo lectura) a un coach de su org. Escribe la membresía
+  // (la RLS solo deja al superadmin); valida rol y org adentro. Dueño org_definer, sin BYPASSRLS
+  // (multi-org-definer-gozs-1765 y multi-org-finanzas-catalogo-gozs-1768, dos orgs).
+  "fijar_ve_finanzas_coach",
 ].sort();
 
 const HELPERS_RLS = [
@@ -115,11 +136,11 @@ async function codigo(promesa: Promise<unknown>): Promise<string> {
   }
 }
 
-/** Alta real por RPC: el coach asignado crea contratación + cobro PENDIENTE de su alumno. */
-async function altaCobro(coach: string, alumno: string) {
+/** Alta real por RPC: el head coach crea contratación + cobro PENDIENTE del alumno (GOZS-1768: el coach es solo lectura). */
+async function altaCobro(operador: string, alumno: string) {
   const r = await como<{ contratacion_id: string; cobro_id: string }>(
     "authenticated",
-    coach,
+    operador,
     `SELECT contratacion_id, cobro_id FROM public.asignar_suscripcion_y_cobro(
        p_alumno_id => $1::uuid, p_plan_id => $2::uuid, p_actividad => 'FUNCIONAL',
        p_monto => 25000, p_pagado => false)`,
@@ -139,8 +160,8 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
     await db.exec(SEED);
     // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
     await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
-    cobroA1 = await altaCobro(C1, A1);
-    cobroA2 = await altaCobro(C2, A2);
+    cobroA1 = await altaCobro(ADMIN, A1);
+    cobroA2 = await altaCobro(ADMIN, A2);
   }, 60_000);
 
   describe("Triage lint 0029", () => {
@@ -225,7 +246,7 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
     });
   });
 
-  describe("Cobros, contrataciones y transferencias: alumno → error, coach asignado → OK", () => {
+  describe("Cobros, contrataciones y transferencias: alumno → error, coach (aun con permiso) → error, head coach → OK", () => {
     it("ESCENARIO TRAMPA: alumno A llama a registrar_pago sobre el cobro del alumno B → 42501 y el cobro sigue pendiente", async () => {
       const sql = `SELECT public.registrar_pago($1, 25000, 'EFECTIVO', 'trampa')`;
       expect(await codigo(como("authenticated", A1, sql, [cobroA2.cobro_id]))).toBe("42501");
@@ -236,8 +257,9 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
          FROM public.cobros c WHERE c.id = $1`,
         [cobroA2.cobro_id],
       );
+      expect(await codigo(como("authenticated", C2, sql, [cobroA2.cobro_id]))).toBe("42501");
       expect(estado.rows[0]).toEqual({ estado: "PENDIENTE", pagos: 0 });
-      expect(await codigo(como("authenticated", C2, sql, [cobroA2.cobro_id]))).toBe("OK");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA2.cobro_id]))).toBe("OK");
     });
 
     it("asignar_suscripcion_y_cobro", async () => {
@@ -245,28 +267,32 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
         p_actividad => 'FUNCIONAL', p_monto => 1000, p_pagado => false, p_es_adicional => true)`;
       expect(await codigo(como("authenticated", A1, sql, [A1, PLAN]))).toBe("42501");
       expect(await codigo(como("authenticated", A1, sql, [A2, PLAN]))).toBe("42501");
-      expect(await codigo(como("authenticated", C1, sql, [A1, PLAN]))).toBe("OK");
+      expect(await codigo(como("authenticated", C1, sql, [A1, PLAN]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [A1, PLAN]))).toBe("OK");
     });
 
     it("renovar_contratacion", async () => {
       const sql = `SELECT * FROM public.renovar_contratacion($1, 25000, 'EFECTIVO', $2)`;
       expect(await codigo(como("authenticated", A1, sql, [cobroA1.contratacion_id, "k-1369-a1"]))).toBe("42501");
       expect(await codigo(como("authenticated", A2, sql, [cobroA1.contratacion_id, "k-1369-a2"]))).toBe("42501");
-      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id, "k-1369-c1"]))).toBe("OK");
+      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id, "k-1369-c1"]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA1.contratacion_id, "k-1369-hc"]))).toBe("OK");
     });
 
     it("registrar_y_confirmar_renovacion", async () => {
       const sql = `SELECT * FROM public.registrar_y_confirmar_renovacion($1, 25000, 'EFECTIVO', $2)`;
       expect(await codigo(como("authenticated", A2, sql, [cobroA2.contratacion_id, "k-1369-rc-a2"]))).toBe("42501");
       expect(await codigo(como("authenticated", A1, sql, [cobroA2.contratacion_id, "k-1369-rc-a1"]))).toBe("42501");
-      expect(await codigo(como("authenticated", C2, sql, [cobroA2.contratacion_id, "k-1369-rc-c2"]))).toBe("OK");
+      expect(await codigo(como("authenticated", C2, sql, [cobroA2.contratacion_id, "k-1369-rc-c2"]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA2.contratacion_id, "k-1369-rc-hc"]))).toBe("OK");
     });
 
     it("extender_contratacion_excepcional", async () => {
       const sql = `SELECT * FROM public.extender_contratacion_excepcional($1, CURRENT_DATE + 400, 'lesión')`;
       expect(await codigo(como("authenticated", A1, sql, [cobroA1.contratacion_id]))).toBe("42501");
       expect(await codigo(como("authenticated", A2, sql, [cobroA1.contratacion_id]))).toBe("42501");
-      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id]))).toBe("OK");
+      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA1.contratacion_id]))).toBe("OK");
     });
 
     it("transferir_conversacion_gozs", async () => {
@@ -283,12 +309,18 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
   describe("push_cola y políticas (lint 0008 / 0006)", () => {
     it("push_cola: sin políticas y sin privilegios para anon/authenticated; documentada", async () => {
       const r = await db.query<{ politicas: number; anon: boolean; auth: boolean; comentario: string | null }>(
-        `SELECT (SELECT count(*)::int FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola') AS politicas,
+        // GOZS-1765: la única política es la de org_definer (dueño de las RPC); ninguna para roles de la API.
+        `SELECT (SELECT count(*)::int FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola'
+                   AND roles <> '{org_definer}') AS politicas,
                 has_table_privilege('anon', 'public.push_cola', 'SELECT,INSERT,UPDATE,DELETE') AS anon,
                 has_table_privilege('authenticated', 'public.push_cola', 'SELECT,INSERT,UPDATE,DELETE') AS auth,
                 obj_description('public.push_cola'::regclass) AS comentario`,
       );
       expect(r.rows[0]).toMatchObject({ politicas: 0, anon: false, auth: false });
+      const def = await db.query<{ policyname: string; roles: string[] }>(
+        `SELECT policyname, roles FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola'`,
+      );
+      expect(def.rows).toEqual([{ policyname: "push_cola_org_definer", roles: ["org_definer"] }]);
       expect(r.rows[0]!.comentario).toMatch(/service_role/);
     });
 

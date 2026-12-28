@@ -10,14 +10,14 @@ import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 describe("GOZS-137: Conectar la franja de KPIs a datos reales (promoción)", () => {
-  describe("1. Período: del día 1 del mes en curso a hoy en hora de Argentina", () => {
-    it("calcula día 1 a hoy y label del mes anterior completo", () => {
+  describe("1. Período: el mes en curso entero en hora de Argentina", () => {
+    it("calcula día 1 a fin de mes y label del mes anterior completo", () => {
       // 23 de octubre de 2026 a las 15:00 UTC (12:00 en Argentina)
       const fecha = new Date("2026-10-23T15:00:00Z");
       const periodo = calcularPeriodoMesEnCurso(fecha);
 
       expect(periodo.p_desde).toBe("2026-10-01");
-      expect(periodo.p_hasta).toBe("2026-10-23");
+      expect(periodo.p_hasta).toBe("2026-10-31");
       expect(periodo.mesAnteriorLabel).toMatch(/sep/i);
     });
 
@@ -27,7 +27,7 @@ describe("GOZS-137: Conectar la franja de KPIs a datos reales (promoción)", () 
       const periodo = calcularPeriodoMesEnCurso(fechaPeligrosa);
 
       expect(periodo.p_desde).toBe("2026-10-01");
-      expect(periodo.p_hasta).toBe("2026-10-22");
+      expect(periodo.p_hasta).toBe("2026-10-31");
     });
 
     it("maneja cruce de año en enero (el mes anterior es diciembre)", () => {
@@ -35,7 +35,7 @@ describe("GOZS-137: Conectar la franja de KPIs a datos reales (promoción)", () 
       const periodo = calcularPeriodoMesEnCurso(primeroEnero);
 
       expect(periodo.p_desde).toBe("2026-01-01");
-      expect(periodo.p_hasta).toBe("2026-01-05");
+      expect(periodo.p_hasta).toBe("2026-01-31");
       expect(periodo.mesAnteriorLabel).toMatch(/dic/i);
     });
   });
@@ -120,7 +120,7 @@ describe("GOZS-137: Conectar la franja de KPIs a datos reales (promoción)", () 
       const clean = html.replace(/<!--.*?-->/g, "");
       // Ingresos: $20.000 y variación +186% vs sept.
       expect(clean).toContain("$20.000");
-      expect(clean).toContain("186% vs sept.");
+      expect(clean).toContain("186 % vs sept.");
       // GOZS-238: Borrar KPI cobranza; ingresos muestra desagregado y 'a cobrar'
       expect(clean).not.toContain("data-testid=\"kpi-cobranza\"");
       expect(clean).not.toContain("Cobranza del mes");

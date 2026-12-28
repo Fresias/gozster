@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { ChipButton } from "./chip";
 import { IconButton } from "./icon-button";
-import { X } from "./icons";
+import { X } from "./icons-iniciales";
 
 export interface ToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Búsqueda (un `SearchInput`). Ocupa el primer lugar de la barra. */

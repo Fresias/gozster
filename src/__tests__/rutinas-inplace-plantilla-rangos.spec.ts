@@ -702,7 +702,7 @@ describe("GOZS-1061 (Refs #788): chk_eer_repeticiones_formato, guardar_rutina in
       });
       await expect(
         guardarRutinaComoPlantilla("plan-1", "Copia", { rpc: rpcTech } as unknown as SupabaseClient<Database>),
-      ).rejects.toThrow("No pudimos guardar la rutina como plantilla. Intenta de nuevo.");
+      ).rejects.toThrow("No pudimos guardar la rutina como plantilla. Intentá de nuevo.");
     });
   });
 });

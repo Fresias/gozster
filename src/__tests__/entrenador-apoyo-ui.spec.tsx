@@ -1,9 +1,8 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
-import * as fs from "node:fs";
-import * as path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fuenteFicha } from "@/__tests__/helpers/fuente-ficha";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
 import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
@@ -27,7 +26,7 @@ import type { Perfil } from "@/types/database.types";
 
 const mockSupabaseState = vi.hoisted(() => ({
   updateCalls: [] as Array<{ table: string; payload: Record<string, unknown>; eqCol: string; eqVal: string }>,
-  updateError: null as { message: string } | null,
+  updateError: null as { code?: string; message: string } | null,
   authUserId: "00000000-0000-4000-8000-0000000000c1",
   serverAuthUser: { id: "00000000-0000-4000-8000-0000000000c1" } as { id: string } | null,
   serverUserRol: "ENTRENADOR" as string | null,
@@ -264,11 +263,11 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(useCoachStudioStore.getState().alumnos.find((a) => a.id === APOYO_ID)?.acceso_financiero).toBe(true);
 
       // Error en Supabase (p. ej. 42501 del trigger si no es ADMIN) revierte el estado local
-      mockSupabaseState.updateError = { message: "42501 permiso denegado" };
+      mockSupabaseState.updateError = { code: "42501", message: "Solo un administrador puede cambiar este permiso." };
       const resErr = await useCoachStudioStore.getState().actualizarPermisoFinanciero(APOYO_ID, false);
 
       expect(resErr.ok).toBe(false);
-      expect(resErr.error).toContain("42501");
+      expect(resErr.error).toBe("Solo un administrador puede cambiar este permiso.");
       expect(useCoachStudioStore.getState().alumnos.find((a) => a.id === APOYO_ID)?.acceso_financiero).toBe(true);
     });
 
@@ -608,11 +607,7 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
 
   describe("5. Texto RLS obsoleto actualizado en student-detail.tsx", () => {
     it("GIVEN src/components/coach/student-detail.tsx THEN ya no menciona entrenador_alumnos, refleja responsable / entrenador de apoyo y no muestra nombres internos", () => {
-      const sourcePath = path.resolve(
-        process.cwd(),
-        "src/components/coach/student-detail.tsx",
-      );
-      const source = fs.readFileSync(sourcePath, "utf8");
+      const source = fuenteFicha();
       expect(source).not.toContain("entrenador_alumnos");
 
       const htmlSinApoyo = renderToStaticMarkup(

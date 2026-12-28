@@ -43,8 +43,8 @@ describe("GOZS-1552: Clases de hoy con capacidad nula", () => {
     expect(sinCupo).toContain("2 inscriptos");
     expect(sinCupo).not.toMatch(/null|undefined|NaN/);
     expect(sinCupo).not.toContain("/");
-    // La clase con cupo conserva el formato "ocupados / capacidad".
-    expect(conCupo).toContain("1 / 12");
+    // La clase con cupo conserva el formato "ocupados/capacidad".
+    expect(conCupo).toContain("1/12");
   });
 
   it("usa singular con un inscripto y muestra 0 inscriptos sin reservas", () => {

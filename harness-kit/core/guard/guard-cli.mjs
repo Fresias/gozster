@@ -3,11 +3,17 @@
  * guard-cli.mjs
  * CLI entry point for harness guard. Reads hook payload from stdin,
  * evaluates rules via guard-core.mjs, and prints the runtime-specific response.
+ *
+ * Telemetry v5 (record only, never a decision):
+ * - Stop / UserPromptSubmit / PreCompact / PostCompact payloads are session phases: one event, NO stdout (stdout
+ *   of UserPromptSubmit and PreCompact would reach the model) and exit 0.
+ * - Claude Code tools outside the guarded kinds (kind "other": `mcp__*`, Agent, WebFetch, …) are recorded and
+ *   allowed without evaluating any rule.
  */
 
 import { evaluateRules, findRepoRoot } from "./guard-core.mjs";
 import { normalize } from "./normalize.mjs";
-import { recordEvent } from "./telemetry.mjs";
+import { recordEvent, recordSessionHook, SESSION_HOOK_PHASES } from "./telemetry.mjs";
 
 let runtime = "";
 let phase = "";
@@ -43,6 +49,16 @@ process.stdin.on("end", () => {
     }
   }
 
+  // v5: session phases are record-only; whatever happens, they answer nothing and exit 0.
+  if ((!runtime || runtime === "claude-code") && Object.prototype.hasOwnProperty.call(SESSION_HOOK_PHASES, String(payload?.hook_event_name || ""))) {
+    try {
+      recordSessionHook(findRepoRoot(), payload);
+    } catch {
+      // Telemetry never breaks the agent.
+    }
+    process.exit(0);
+  }
+
   const isExplicitPost = phase === "post" || phase === "result";
   let normalized;
   let repoRoot = "";
@@ -50,7 +66,9 @@ process.stdin.on("end", () => {
   try {
     normalized = normalize(payload, { runtime, phase });
     repoRoot = findRepoRoot();
-    result = evaluateRules(normalized, { repoRoot, runtime: normalized.runtime });
+    // v5: Claude Code tools outside the guarded kinds are only recorded (always allowed, no rule evaluated).
+    const logOnly = normalized.runtime === "claude-code" && normalized.kind === "other" && Boolean(normalized.tool);
+    result = logOnly ? { allowed: true } : evaluateRules(normalized, { repoRoot, runtime: normalized.runtime });
     recordEvent(normalized, result, { repoRoot });
   } catch (err) {
     // Post hooks must never fail or disrupt the agent tool call.

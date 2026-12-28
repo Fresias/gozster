@@ -426,6 +426,17 @@ if (runtimes.has("claude-code")) {
 if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
 
   const stopTestsHook = { type: "command", command: "node harness-kit/core/scripts/harness-stop-tests.mjs", timeout: 300 };
+  // Telemetry v5 (core/runtimes/claude-code.json): one matcher for every tool (the ones outside `tools` are only
+  // recorded) and the session phases that are not tool calls. Stop records its `turn` in harness-stop-tests.mjs.
+  const claudeHooks = JSON.parse(readFileSync(path.join(kitDir, "core", "runtimes", "claude-code.json"), "utf8")).hooks;
+  const claudeMatcher = (kinds) => claudeHooks.log_only?.matcher || toolNames("claude-code", kinds).join("|");
+  const sessionHooks = {};
+  for (const spec of [claudeHooks.session?.prompt, ...(claudeHooks.session?.compact ?? [])]) {
+    if (!spec?.event) continue;
+    sessionHooks[spec.event] = [
+      { hooks: [{ type: "command", command: "bash .claude/hooks/guard.sh", ...(spec.timeout ? { timeout: spec.timeout } : {}) }] },
+    ];
+  }
   const claudeSettings = {
     permissions: {
       allow: [
@@ -473,7 +484,7 @@ if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
     hooks: {
       PreToolUse: [
         {
-          matcher: toolNames("claude-code", PRE_KINDS).join("|"),
+          matcher: claudeMatcher(PRE_KINDS),
           hooks: [
             {
               type: "command",
@@ -484,7 +495,7 @@ if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
       ],
       PostToolUse: [
         {
-          matcher: toolNames("claude-code", POST_KINDS).join("|"),
+          matcher: claudeMatcher(POST_KINDS),
           hooks: [
             {
               type: "command",
@@ -495,7 +506,7 @@ if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
       ],
       PostToolUseFailure: [
         {
-          matcher: toolNames("claude-code", POST_KINDS).join("|"),
+          matcher: claudeMatcher(POST_KINDS),
           hooks: [
             {
               type: "command",
@@ -507,6 +518,7 @@ if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
       // GOZS-1162: exit 2 sends the agent back when the specs related to its change fail (no build here).
       Stop: [{ hooks: [stopTestsHook] }],
       TaskCompleted: [{ hooks: [stopTestsHook] }],
+      ...sessionHooks,
     },
   };
   generatedArtifacts.set(".claude/settings.json",JSON.stringify(claudeSettings, null, 2) + "\n");

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -77,13 +78,9 @@ export function evaluateActividadSemaphore(
 }
 
 describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => {
-  const coachStudioViewPath = path.resolve(
-    __dirname,
-    "../components/coach/coach-studio-view.tsx"
-  );
   const criticalAlertsPath = path.resolve(
     __dirname,
-    "../components/coach/critical-alerts-inbox.tsx"
+    "../components/coach/para-revisar-hoy.tsx"
   );
   const retentionCardsPath = path.resolve(
     __dirname,
@@ -102,7 +99,7 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     "../../supabase/migrations/20261017100000_alertas_historial_dolor_quick_swap.sql"
   );
 
-  const viewContent = fs.readFileSync(coachStudioViewPath, "utf-8");
+  const viewContent = fuenteInicio();
   const alertsContent = fs.readFileSync(criticalAlertsPath, "utf-8");
   const alertsDataContent = fs.readFileSync(
     path.resolve(__dirname, "../components/coach/critical-alerts-data.ts"),
@@ -244,10 +241,10 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
       // En CoachStudioView: botones de WhatsApp y Quick Swap
       // Fila de 56 px con botón de ícono ⋯ de 32 px (objetivo Inicio.html)
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');
-      expect(viewContent).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
+      expect(viewContent).toMatch(/<StudioMenuTrigger\s+claseClasica="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
 
-      // En WhatsAppTemplateModal (Studio v3, S2): el alto táctil lo dan Button e IconButton del catálogo
-      expect(whatsappContent).toMatch(/<Button[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
+      // En WhatsAppTemplateModal (Studio v3, S2): el alto táctil lo dan StudioButton e IconButton del catálogo
+      expect(whatsappContent).toMatch(/<StudioButton\s+plano[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
       expect(whatsappContent).toContain("<IconButton");
 
       // Studio v3 (K1, S2): el botón de sustituir es `lg` (48 px con dedo, por --target-*).
@@ -272,11 +269,11 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
   describe("3. Semáforos Puros M3 y Ausencia de Texto Redundante", () => {
     it("comprueba que las columnas de Cuota, Vigencia y Actividad utilicen dots/pills de color puros", () => {
       // Cuota: badge con palabra + color y role='status' (regla "estado = palabra + color")
-      expect(viewContent).toContain('{isAlDia ? "Al día" : venceProntoTexto ?? "Vencida"}');
+      expect(viewContent).toContain("<CuotaBadge\n              estado={estadoVisible}");
       expect(viewContent).toContain('role="status"');
 
-      // Vigencia: micro-pill pura
-      expect(viewContent).toContain("h-2.5 w-10 rounded-full");
+      // Vigencia: el detalle sale de la fecha de la rutina
+      expect(viewContent).toContain("getRutinaVigenciaInfo(planConFechas)");
 
       // Actividad: dot puro de 12px
       expect(viewContent).toContain("recenciaDotColor");

@@ -316,7 +316,7 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
 
   it.each([
     [true, "Pendiente (pedido en el alta)"],
-    [false, "Pendiente (Opcional)"],
+    [false, "Pendiente (opcional)"],
   ])(
     "QA ronda 1: el alumno llega del dataset de Studio sin la bandera; la ficha la toma de ficha_alumno (pedido = %s)",
     async (pedido, badge) => {

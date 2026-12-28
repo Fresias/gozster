@@ -22,8 +22,8 @@ vi.mock("@/services/sesion-alumno-service", async (orig) => ({
   fetchSesionesRecientesAlumno: vi.fn(async () => null),
 }));
 
-vi.mock("@/services/alumnos-service", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("@/services/alumnos-service")>();
+vi.mock("@/services/plan-alumno-service", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/services/plan-alumno-service")>();
   return {
     ...mod,
     fetchPlanAlumno: mockFetchPlanAlumno,

@@ -109,7 +109,7 @@ test.describe("GOZS-1491 · Pie de la ficha de ejercicio en desktop", () => {
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
 
     await page.getByTestId("tab-constructor-visual").click();
-    await page.getByRole("button", { name: "Agregar Día" }).first().click();
+    await page.getByRole("button", { name: "Agregar día" }).first().click();
     await page.getByTestId("open-exercise-catalog-btn").click();
     await expect(page.getByTestId("catalog-search-input")).toBeVisible();
 

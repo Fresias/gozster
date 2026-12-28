@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import type { PlanEntrenamiento } from "@/types/database.types";
+import { esperarPestanaElegida, pestanaPorTestId } from "./helpers/vidrio";
 
 // GOZS-297: biblioteca /studio/rutinas contra el stub. El SSR lee las fixtures del stub;
 // las llamadas del navegador (RPC, errores_app, recarga) se interceptan con page.route.
@@ -89,7 +90,7 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
 
   test("asignar plantilla deja una sola ACTIVA y la anterior en Archivadas", async ({ page }) => {
     await abrirBiblioteca(page);
-    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*1/);
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis plantillas\s*1/);
     await expect(pestaña(page, "tab-archivadas")).toHaveText(/Archivadas\s*0/);
     await pestaña(page, "tab-plantillas-maestras").click();
     await expect(page.getByTestId("rutina-item").filter({ hasText: "Fuerza Base" })).toContainText("STANDARD");
@@ -174,14 +175,14 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
     await dialogo.locator("#rutinas-alumno").selectOption(BRUNO);
     await dialogo.getByRole("button", { name: "Asignar", exact: true }).click();
 
-    await expect(dialogo.getByRole("alert")).toHaveText("No pudimos asignar la rutina. Intenta de nuevo.");
+    await expect(dialogo.getByRole("alert")).toHaveText("No pudimos asignar la rutina. Intentá de nuevo.");
     await expect(page.getByText(crudo)).toHaveCount(0);
     await expect(page.getByTestId("routine-builder-modal")).toHaveCount(0);
     await expect.poll(() => enviado.errores.length).toBe(1);
     expect(enviado.errores[0]).toMatchObject({
       usuario_id: COACH,
       contexto: "asignar_rutina",
-      mensaje_humano: "No pudimos asignar la rutina. Intenta de nuevo.",
+      mensaje_humano: "No pudimos asignar la rutina. Intentá de nuevo.",
       detalle_tecnico: `42501: ${crudo}`,
       payload_resumen: { plan_id: PLANTILLA.id, alumno_id: BRUNO },
     });
@@ -213,7 +214,7 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
   test("guardar una rutina como plantilla la muestra en Mis Plantillas sin recargar", async ({ page }) => {
     const COPIA = plan({ id: "p-ana-plantilla", nombre: "Ana Octubre (copia)", alumno_id: null, tipo: "PLANTILLA", created_at: "2026-10-30T00:00:00Z" });
     await abrirBiblioteca(page);
-    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*1/);
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis plantillas\s*1/);
     await pestaña(page, "tab-de-alumnos").click();
     const deAna = page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre" });
     await expect(deAna).toBeVisible();
@@ -231,9 +232,9 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
     await deAna.getByTestId("rutina-acciones-btn").click();
     await page.getByTestId(`menu-guardar-plantilla-${ANA_VIEJA.id}`).click();
 
-    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*2/);
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis plantillas\s*2/);
     // Sin recargar ni tocar pestañas: la lista a la vista es «Mis Plantillas» y trae la copia.
-    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveAttribute("aria-selected", "true");
+    await esperarPestanaElegida(pestanaPorTestId(page, "tab-plantillas-maestras"));
     await expect(page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre (copia)" })).toBeVisible();
     expect(enviado).toHaveLength(1);
   });

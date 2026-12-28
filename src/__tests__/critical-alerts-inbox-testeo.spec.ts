@@ -6,27 +6,18 @@ import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critic
 
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
-describe("GOZS-133: bandeja de alertas de una línea", () => {
-  const inbox = read("../components/coach/critical-alerts-inbox.tsx");
+describe("GOZS-133: las alertas de dolor de «Para revisar hoy»", () => {
+  const bandeja = read("../components/coach/para-revisar-hoy.tsx");
   const pain = read("../components/coach/student-pain-alerts.tsx");
 
   beforeEach(() => useDemoAlertEstados.setState({ estados: {} }));
 
-  it("la bandeja lista solo las alertas PENDIENTES y no tiene pestañas de filtro", () => {
-    expect(inbox).toContain('return estado === "PENDIENTE" && a.type === "DOLOR";');
-    expect(inbox).not.toContain("alerts-status-filter-container");
-  });
-
-  it("fila de una línea con ListRow/StatusBadge y click a onSelectAlumno", () => {
-    expect(inbox).toContain("<ListRow");
-    expect(inbox).toContain("onSelectAlumno?.(alert.alumnoId)");
-    expect(inbox).toContain("Síntoma de alarma");
-    expect(inbox).toContain("Dolor moderado");
-    expect(inbox).toContain("<StatusBadge");
+  it("la bandeja lista solo las alertas de dolor PENDIENTES", () => {
+    expect(bandeja).toContain('a.type === "DOLOR" && (demoEstados[a.id] || a.estado || "PENDIENTE") === "PENDIENTE"');
   });
 
   it("bandeja y ficha comparten el store: Atendido en la ficha saca la alerta de pendientes", () => {
-    expect(inbox).toContain("useDemoAlertEstados");
+    expect(bandeja).toContain("useDemoAlertEstados");
     expect(pain).toContain("setEstado(alertId, nuevoEstado)");
     const demo = DEMO_CRITICAL_ALERTS;
     const target = demo[0]!;

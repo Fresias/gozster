@@ -35,7 +35,7 @@ describe("GOZS-340 UI: Botón y accesibilidad de Cerrar Sesión en Studio, Athle
 
     // Botón visible y accesible en header y mobile
     expect(html).toContain('aria-label="Cerrar sesión"');
-    expect(html).toContain("Cerrar Sesión");
+    expect(html).toContain("Cerrar sesión");
   });
 
   it("GIVEN un alumno en Athlete App (/athlete) THEN visualiza botón accesible de Cerrar Sesión", () => {
@@ -46,7 +46,7 @@ describe("GOZS-340 UI: Botón y accesibilidad de Cerrar Sesión en Studio, Athle
     );
 
     expect(html).toContain('aria-label="Cerrar sesión"');
-    expect(html).toContain("Cerrar Sesión");
+    expect(html).toContain("Cerrar sesión");
   });
 
   it("GIVEN la nueva Landing SaaS (HomePage) THEN incluye la cápsula de sesión para detección y logout", () => {
@@ -66,6 +66,6 @@ describe("GOZS-340 UI: Botón y accesibilidad de Cerrar Sesión en Studio, Athle
     expect(html).toContain('data-testid="landing-session-capsule"');
     expect(html).toContain("Atleta Pro");
     expect(html).toContain('aria-label="Cerrar sesión"');
-    expect(html).toContain("Cerrar Sesión");
+    expect(html).toContain("Cerrar sesión");
   });
 });

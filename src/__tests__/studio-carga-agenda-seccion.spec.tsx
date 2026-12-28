@@ -59,7 +59,7 @@ import { renderToString } from "react-dom/server";
 import { ConDatosServidor } from "@/components/coach/secciones/base";
 import { render } from "@/test-utils/no-demo-literals";
 import { DatosStudioContext, StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
-import { AgendaStudio } from "@/components/coach/studio-secciones";
+import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { limpiarCacheFeriados } from "@/lib/feriados";
 import { useClasesStore } from "@/store/use-clases-store";

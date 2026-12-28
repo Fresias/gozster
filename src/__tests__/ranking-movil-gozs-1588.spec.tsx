@@ -238,7 +238,7 @@ describe("GOZS-1588 · Ranking móvil por actividad", () => {
   });
 
   it("GIVEN el servidor rechaza el récord WHEN guardo THEN la hoja muestra el error y no se encola", async () => {
-    m.respuestaMarca = { data: null, error: { message: "No autorizado para asignar suscripciones o cobros a este alumno" } };
+    m.respuestaMarca = { data: null, error: { code: "42501", message: "No autorizado para asignar suscripciones o cobros a este alumno" } };
     const { getByTestId } = await abrir();
     fireEvent.click(getByTestId("ranking-actividad-boxeo"));
     await esperar();

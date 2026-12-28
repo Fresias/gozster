@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { type PGlite } from "@electric-sql/pglite";
-import { crearDbMigrada } from "./helpers/pglite-migrada";
+import { crearDbMigrada, MEMBRESIAS_SIN_TRIGGER } from "./helpers/pglite-migrada";
 
 // GOZS-1705: `sparring_box` guarda rounds y sensación (1..5) por reserva de una clase de Boxeo.
 // RLS: el alumno ve y edita lo suyo; su entrenador lo lee (solo lectura); otro entrenador u otro
@@ -77,6 +77,7 @@ describe("GOZS-1705: sparring_box (RLS y reglas de dominio)", () => {
         ('${R_A_CANCELADA}', '${CLASE_BOX_CANCELADA}', '${ALUMNO_A}', 'ANOTADO'),
         ('${R_B_BOX}', '${CLASE_BOX}', '${ALUMNO_B}', 'ANOTADO');
       SET session_replication_role = origin;
+      ${MEMBRESIAS_SIN_TRIGGER}
     `);
   });
 

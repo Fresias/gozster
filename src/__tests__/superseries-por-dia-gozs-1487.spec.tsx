@@ -136,9 +136,9 @@ describe("GOZS-1487 · constructor: numeración por día", () => {
     fireEvent.click(r.getByTestId("superserie-toggle-e7")); // cierra el circuito
 
     expect(r.queryByText("Superserie A1")).not.toBeNull();
-    expect(r.queryByText(/Bloque de Superserie A1 /)).not.toBeNull();
+    expect(r.queryByText(/Bloque de superserie A1 /)).not.toBeNull();
     expect(r.queryByText("Superserie A4")).toBeNull();
-    expect(r.queryByText(/Bloque de Superserie A4/)).toBeNull();
+    expect(r.queryByText(/Bloque de superserie A4/)).toBeNull();
   });
 });
 

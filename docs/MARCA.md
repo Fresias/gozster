@@ -68,7 +68,7 @@ La marca en producto es **tinta, plata y tres colores de estado**. El color no d
 | Producto | Versión | Estado |
 | :--- | :--- | :--- |
 | Athlete App (`/athlete`) | v7.2 | En `develop` |
-| Coach Studio (`/studio`) | v3 | En `develop`. Todas las pantallas sobre el ámbito `.theme-studio[data-v3]` y los componentes de `src/components/ui/` (`docs/DESIGN_SYSTEM.md` §2.4 y §4). Las diferencias con Athlete son las de §4.4 y ninguna más |
+| Coach Studio (`/studio`) | v3 | En `develop`. Todas las pantallas sobre el ámbito `.theme-studio[data-v3]` y los componentes de `src/components/ui/` (`docs/DESIGN_SYSTEM.md`). Las diferencias con Athlete son las de §4.4 y ninguna más |
 | Landing, ingreso e invitación | — | Fuera de esta unificación. Siguen sobre los tokens globales de `globals.css` (zinc neutro), que no contradicen la paleta |
 
 ### 4.1 Dónde vive cada cosa

@@ -202,6 +202,50 @@ describe("GOZS-769: analyzeDeep con campos v2 (GOZS-768) y cruce obligatorio con
     expect(report.json.reads.truncatedPaths).toBe(1);
     expect(report.crossCheck.matches).toBe(true);
   });
+
+  it("telemetría v5: las secciones 0–15 no cambian sus cifras, con o sin eventos v5 que no son acciones", () => {
+    const fixture = buildV2Fixture();
+    const opts = { since: "2026-11-24T15:00:00.000Z", until: "2026-11-24T16:00:00.000Z", idleMin: 15, ledgerPath: null };
+    const t = (sec: number) => new Date(Date.parse(opts.since) + sec * 1000).toISOString();
+    const v5Only = [
+      { v: 5, ts: t(2), session: "s1", runtime: "claude-code", phase: "prompt", kind: "session", chars: 90, agent: "dev" },
+      { v: 5, ts: t(3), session: "s1", runtime: "claude-code", phase: "pre", kind: "other", tool: "mcp__x__y", decision: "allow", cmd: "", id: "o1" },
+      { v: 5, ts: t(4), session: "s1", runtime: "claude-code", phase: "post", kind: "other", tool: "mcp__x__y", decision: "allow", cmd: "", id: "o1", ok: true },
+      { v: 5, ts: t(90), session: "s1", runtime: "claude-code", phase: "turn", kind: "session", tok: { in: 1, out: 1, cr: 500, cw: 100, api: 3, tools: 9, ctx: 200, ctx0: 150 } },
+      { v: 5, ts: t(91), session: "s1", runtime: "claude-code", phase: "compact", kind: "session", when: "pre", trigger: "auto" },
+    ];
+    const base = analyzeDeep(fixture, opts);
+    const withV5 = analyzeDeep([...fixture, ...v5Only], opts);
+
+    // Cifras de esta fixture contadas a mano: 13 pre y 11 post en 2 sesiones, 1 canario y 1 evento fuera de ventana.
+    expect(base.json.coverage).toMatchObject({ events: 24, actions: 13, post: 11, sessions: 2, excluded: 1, outOfWindow: 1 });
+    expect(base.crossCheck.matches).toBe(true);
+    expect(withV5.crossCheck.matches).toBe(true);
+
+    const legacyKeys = Object.keys(base.json).filter((k) => !["generatedAt", "scriptAdoption", "apiContext", "windowCut", "sessionsRuns", "afterBloat", "gateTypes", "signals", "orchestration", "coverageV5", "observeRules"].includes(k));
+    expect(legacyKeys).toContain("coverage");
+    expect(legacyKeys).toContain("observe");
+    for (const key of legacyKeys) {
+      if (key === "coverage") {
+        // Lo único que ve los eventos nuevos es el conteo de líneas del archivo.
+        expect({ ...withV5.json.coverage, validLines: 0 }, key).toEqual({ ...base.json.coverage, validLines: 0 });
+        expect(withV5.json.coverage.validLines).toBe(base.json.coverage.validLines + v5Only.length);
+      } else {
+        expect(withV5.json[key], key).toEqual(base.json[key]);
+      }
+    }
+    const legacyMarkdown = (md: string) => md.slice(md.indexOf("## 0."), md.indexOf("## 16.")).replace(/líneas JSON válidas: \d+/, "");
+    expect(legacyMarkdown(withV5.markdown)).toBe(legacyMarkdown(base.markdown));
+
+    // Las secciones nuevas sí los ven, y derivan de v2 lo que pueden.
+    expect(base.json.scriptAdoption.scripts["harness-gate"]).toEqual({ calls: 1, invocations: 1, sessions: 1, help: 0, asMain: 1, blocked: 0 });
+    expect(base.json.orchestration.orch.subcommands["issue get"]).toEqual({ calls: 2, sessions: 1 });
+    expect(base.json.observeRules.byRule["remediate.cwd-lost"]).toMatchObject({ observeHits: 0, injections: 1, injectionSessions: 1 });
+    expect(base.json.coverageV5.sessionEvents).toEqual({ turn: 0, prompt: 0, compact: 0 });
+    expect(withV5.json.coverageV5.sessionEvents).toEqual({ turn: 1, prompt: 1, compact: 1 });
+    expect(withV5.json.coverageV5.byKind.other).toBe(2);
+    expect(withV5.json.windowCut.inWindow).toMatchObject({ cr: 500, api: 3 });
+  });
 });
 
 describe("GOZS-769: runDeepDive escritura en disco, ruta por defecto y --no-examples", () => {

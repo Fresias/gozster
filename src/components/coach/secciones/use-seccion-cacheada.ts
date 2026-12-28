@@ -45,6 +45,12 @@ export function olvidarSeccionesCacheadas(): void {
   entradas.clear();
 }
 
+/** Da por vencida la última lectura de una sección: la próxima vez que se pida, se lee de nuevo. */
+export function vencerSeccionCacheada(clave: string): void {
+  const e = entradas.get(clave);
+  if (e) entradas.set(clave, { ...e, leidoEn: -Infinity });
+}
+
 /**
  * Devuelve los datos de la sección (`undefined` mientras llega la primera lectura de esta sesión).
  * `cargar` no debería rechazar: los errores van dentro del valor, como hacía la página de servidor.

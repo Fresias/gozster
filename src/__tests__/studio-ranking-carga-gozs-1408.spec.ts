@@ -213,7 +213,7 @@ describe("GOZS-1408 / GOZS-1448 · Ranking: una vista_ranking por clase y ejerci
 
     await useRankingStore.getState().cargarVistaRanking(CLASE, EJERCICIO, { forzar: true });
 
-    expect(useRankingStore.getState().syncError).toContain("boom");
+    expect(useRankingStore.getState().syncError).toBe("No pudimos actualizar el ranking.");
     expect(marcas(CLASE)).toHaveLength(2);
     expect(useRankingStore.getState().cargando).toBe(false);
   });

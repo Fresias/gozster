@@ -6,16 +6,8 @@ import path from "node:path";
 
 import { ActionBar } from "@/components/ui/action-bar";
 import { ButtonGroup, ButtonGroupItem } from "@/components/ui/button-group";
-import {
-  ChartDataTable,
-  ChartFrame,
-  ChartLegend,
-  ChartTooltip,
-  type ChartLegendItem,
-} from "@/components/ui/chart-frame";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { CopyField } from "@/components/ui/copy-field";
-import { Delta } from "@/components/ui/delta";
 import { DescriptionItem, DescriptionList, DescriptionTotal } from "@/components/ui/description-list";
 import { Check, ChevronLeft, ChevronRight, Eye } from "@/components/ui/icons";
 import { ListRow } from "@/components/ui/list-row";
@@ -36,10 +28,8 @@ const ARCHIVOS = [
   "timeline",
   "progress",
   "stepper",
-  "chart-frame",
   "number-field",
   "combobox",
-  "delta",
   "option-card",
   "setting-row",
   "copy-field",
@@ -70,11 +60,6 @@ const PASOS: StepperStep[] = [
   { id: "plan", label: "Plan", status: "incomplete" },
   { id: "salud", label: "Salud", status: "skipped" },
   { id: "resumen", label: "Resumen" },
-];
-
-const LEYENDA: ChartLegendItem[] = [
-  { id: "actual", label: "2026", series: "ink", shape: "line" },
-  { id: "anterior", label: "2025", series: "other", shape: "line" },
 ];
 
 const EJERCICIOS: ComboboxOption[] = [
@@ -303,141 +288,6 @@ describe("Studio v3 · componentes de datos, proceso y apoyo", () => {
     });
   });
 
-  describe("K22 ChartFrame", () => {
-    const tabla = (
-      <ChartDataTable
-        caption="Alumnos activos por mes"
-        columns={["Mes", "2026", "2025"]}
-        rows={[
-          ["nov", 37, 29],
-          ["dic", 40, 30],
-        ]}
-      />
-    );
-    const marcado = html(
-      <ChartFrame
-        title="Alumnos activos"
-        description="Este año contra el anterior"
-        legend={LEYENDA}
-        table={tabla}
-        data-testid="graf-activos"
-      >
-        <svg viewBox="0 0 560 200" />
-      </ChartFrame>,
-    );
-
-    it("es una <figure> nombrada por su título, con figcaption y lienzo", () => {
-      const raiz = una(marcado, /^<figure/);
-      expect(raiz).toContain('class="s-graf"');
-      expect(raiz).toContain('data-testid="graf-activos"');
-      expect(raiz).toContain('data-entra="true"');
-      expect(raiz).toContain('data-estado="listo"');
-      const id = /aria-labelledby="([^"]+)"/.exec(raiz)?.[1];
-      expect(id).toBeTruthy();
-      expect(marcado).toContain(`<h2 id="${id}" class="s-t-bs">Alumnos activos</h2>`);
-      expect(marcado).toContain('<figcaption class="s-graf__cab">');
-      expect(marcado).toContain('<div class="s-graf__sub">Este año contra el anterior</div>');
-      expect(marcado).toContain('<div class="s-graf__lienzo"><svg viewBox="0 0 560 200"></svg></div>');
-    });
-
-    it("la leyenda es una lista con una marca por serie", () => {
-      expect(marcado).toContain(
-        '<ul class="s-leyenda"><li><i class="s-leyenda--linea s-serie-tinta" aria-hidden="true"></i>2026</li>',
-      );
-      expect(marcado).toContain('<i class="s-leyenda--linea s-serie-otros" aria-hidden="true"></i>2025</li></ul>');
-      expect(marcado.indexOf("s-leyenda")).toBeLessThan(marcado.indexOf("</figcaption>"));
-    });
-
-    it("la leyenda que filtra usa fichas con aria-pressed y un data-testid por serie", () => {
-      const leyenda = html(
-        <ChartLegend
-          data-testid="series"
-          onToggle={noop}
-          items={[
-            { id: "funcional", label: "Funcional", series: "1" },
-            { id: "boxeo", label: "Boxeo", series: "2", active: false },
-          ]}
-        />,
-      );
-      expect(leyenda).toMatch(/^<ul class="s-leyenda" data-testid="series">/);
-      const funcional = una(leyenda, /data-testid="series-funcional"/);
-      expect(funcional).toMatch(/^<button type="button" class="s-chip s-chip--accion" aria-pressed="true"/);
-      expect(una(leyenda, /data-testid="series-boxeo"/)).toContain('aria-pressed="false"');
-      expect(leyenda).toContain('<i class="s-serie-1" aria-hidden="true"></i>Funcional');
-    });
-
-    it("la tabla equivalente queda detrás de «Ver como tabla», sin JavaScript", () => {
-      expect(marcado).toContain('<details><summary class="s-btn s-btn--fantasma s-btn--sm">Ver como tabla</summary>');
-      expect(marcado).toContain('<div class="s-tabla-marco"><table class="s-tabla s-tabla--compacta">');
-      expect(marcado).toContain('<caption class="s-sr">Alumnos activos por mes</caption>');
-      expect(marcado).toContain('<th scope="col">Mes</th><th scope="col" class="s-num">2026</th>');
-      expect(marcado).toContain('<tr><td>dic</td><td class="s-num">40</td><td class="s-num">30</td></tr>');
-    });
-
-    it("la tabla puede quedar solo para el lector de pantalla", () => {
-      const oculto = html(
-        <ChartFrame title="Ingresos" table={tabla} tableMode="sr-only">
-          <svg />
-        </ChartFrame>,
-      );
-      expect(oculto).not.toContain("<details>");
-      expect(oculto).toContain('<div class="s-sr"><table class="s-tabla s-tabla--compacta">');
-    });
-
-    it("con cifra o acciones en la cabecera, la leyenda baja de renglón", () => {
-      const conCifra = html(
-        <ChartFrame title="Ingresos" titleAs="h3" metric="$ 800.000" actions={<span>Período</span>} legend={LEYENDA} />,
-      );
-      expect(conCifra).toContain('class="s-t-bs">Ingresos</h3>');
-      expect(conCifra).toContain('<span class="s-t-metric-sm">$ 800.000</span><span>Período</span></figcaption>');
-      expect(conCifra.indexOf("s-leyenda")).toBeGreaterThan(conCifra.indexOf("</figcaption>"));
-    });
-
-    it("estado de carga: esqueleto en el lienzo, anunciado, sin tabla ni animación de entrada", () => {
-      const carga = html(
-        <ChartFrame title="Ingresos" state="loading" table={tabla}>
-          <svg />
-        </ChartFrame>,
-      );
-      const raiz = una(carga, /^<figure/);
-      expect(raiz).toContain('aria-busy="true"');
-      expect(raiz).toContain('data-estado="carga"');
-      expect(raiz).not.toContain("data-entra");
-      expect(carga).toContain(
-        '<div class="s-graf__lienzo" role="status"><span class="s-esq" aria-hidden="true"></span><span class="s-sr">Cargando gráfico…</span></div>',
-      );
-      expect(carga).not.toContain("<details>");
-      expect(carga).not.toContain("<svg></svg>");
-    });
-
-    it("estado vacío: mensaje compacto con textos por defecto sobreescribibles", () => {
-      const vacio = html(<ChartFrame title="Ingresos" state="empty" />);
-      expect(una(vacio, /^<figure/)).toContain('data-estado="vacio"');
-      expect(vacio).toContain('<div class="s-vacio s-vacio--compacto"><span class="s-vacio__ic">');
-      expect(vacio).toContain('<div class="s-vacio__titulo">Todavía no hay datos</div>');
-      const propio = html(<ChartFrame title="Ingresos" state="empty" emptyTitle="Sin cobros" emptyText={null} />);
-      expect(propio).toContain('<div class="s-vacio__titulo">Sin cobros</div>');
-      expect(propio).not.toContain("s-vacio__texto");
-    });
-
-    it("estado de error: alerta con acción para reintentar", () => {
-      const error = html(
-        <ChartFrame title="Ingresos" state="error" errorAction={<button type="button">Reintentar</button>} />,
-      );
-      expect(una(error, /^<figure/)).toContain('data-estado="error"');
-      expect(error).toContain('<div class="s-vacio s-vacio--compacto" role="alert">');
-      expect(error).toContain('<div class="s-vacio__titulo">No pudimos cargar el gráfico</div>');
-      expect(error).toContain('<div class="s-vacio__accion"><button type="button">Reintentar</button></div>');
-    });
-
-    it("el cuadro flotante se ubica dentro del lienzo", () => {
-      const tip = html(<ChartTooltip x={120} y={40} label="dic · 2026" value="40" data-testid="tip" />);
-      expect(tip).toBe(
-        '<div role="tooltip" class="s-graf__tip" style="left:120px;top:40px" data-testid="tip">dic · 2026<b>40</b></div>',
-      );
-    });
-  });
-
   describe("K34 NumberField", () => {
     it("es un <input> de texto con inputMode, y los atributos nativos y data-testid van al input", () => {
       const marcado = html(
@@ -590,47 +440,6 @@ describe("Studio v3 · componentes de datos, proceso y apoyo", () => {
       expect(una(html(<Combobox options={[]} size="lg" />), /^<button/)).toContain('class="s-select s-select--lg"');
       expect(una(html(<Combobox options={[]} invalid />), /^<button/)).toContain('aria-invalid="true"');
       expect(una(html(<Combobox options={[]} disabled />), /^<button/)).toContain('disabled=""');
-    });
-  });
-
-  describe("K39 Delta", () => {
-    it("sube: flecha, clase de éxito y el sentido dicho con palabras", () => {
-      const marcado = html(<Delta value={2.5} unit="kg" data-testid="var-1rm" />);
-      expect(marcado).toMatch(/^<span class="s-var s-var--sube" data-direction="up" data-testid="var-1rm">/);
-      expect(una(marcado, /^<svg/)).toContain('class="s-ic s-ic-16"');
-      expect(una(marcado, /^<svg/)).toContain('aria-hidden="true"');
-      expect(marcado).toContain('<span class="s-sr">sube </span><span>2,5 kg</span>');
-    });
-
-    it("baja: flecha, clase de peligro y valor absoluto", () => {
-      const marcado = html(<Delta value={-5} />);
-      expect(marcado).toMatch(/^<span class="s-var s-var--baja" data-direction="down">/);
-      expect(etiquetas(marcado, /^<svg/)).toHaveLength(1);
-      expect(marcado).toContain('<span class="s-sr">baja </span><span>5</span>');
-    });
-
-    it("cero: neutro, sin ícono, y se lee «sin cambios»", () => {
-      const marcado = html(<Delta value={0} />);
-      expect(marcado).toBe(
-        '<span class="s-var" data-direction="flat"><span class="s-sr">sin cambios </span><span aria-hidden="true">0</span></span>',
-      );
-      expect(html(<Delta value={Number.NaN} />)).toContain('data-direction="flat"');
-    });
-
-    it("las flechas de subir y bajar son distintas: el sentido no depende del color", () => {
-      const flecha = (valor: number) => /<svg[^>]*>(.*?)<\/svg>/.exec(html(<Delta value={valor} />))?.[1];
-      expect(flecha(1)).toBeTruthy();
-      expect(flecha(1)).not.toBe(flecha(-1));
-    });
-
-    it("invierte el color cuando bajar es lo bueno, sin cambiar flecha ni texto", () => {
-      const marcado = html(
-        <Delta value={-3} invertTone labels={{ down: "bajó" }}>
-          3 días
-        </Delta>,
-      );
-      expect(marcado).toMatch(/^<span class="s-var s-var--sube" data-direction="down">/);
-      expect(marcado).toContain('<span class="s-sr">bajó </span><span>3 días</span>');
     });
   });
 
@@ -956,7 +765,6 @@ describe("Studio v3 · componentes de datos, proceso y apoyo", () => {
       const definidas = new Set([...css.matchAll(/\.(s-[a-z0-9]+(?:(?:--|__|-)[a-z0-9]+)*)/g)].map((m) => m[1]));
       expect(definidas.size).toBeGreaterThan(100);
 
-      const tabla = <ChartDataTable caption="c" columns={["a", "b"]} rows={[["x", 1]]} />;
       const galeria = [
         <DescriptionList key="dl">
           <DescriptionItem label="a" numeric previous="1" struck>
@@ -985,28 +793,9 @@ describe("Studio v3 · componentes de datos, proceso y apoyo", () => {
         <Stepper key="st" steps={PASOS} current="actividades" />,
         <Stepper key="si" mode="index" sticky steps={PASOS} current="actividades" />,
         <StepperContent key="sc" />,
-        <ChartFrame key="c1" title="a" description="b" metric="1" legend={LEYENDA} table={tabla}>
-          <ChartTooltip x={0} y={0} label="a" value="1" />
-        </ChartFrame>,
-        <ChartFrame key="c2" title="a" state="loading" />,
-        <ChartFrame key="c3" title="a" state="empty" />,
-        <ChartFrame key="c4" title="a" state="error" errorAction="x" table={tabla} tableMode="sr-only" />,
-        <ChartFrame key="c5" title="a" table={tabla} tableMode="sr-only" />,
-        <ChartLegend
-          key="cl"
-          onToggle={noop}
-          items={(["ink", "1", "2", "3", "4", "other", "success", "warning", "error"] as const).map((series) => ({
-            id: series,
-            label: series,
-            series,
-          }))}
-        />,
         <NumberField key="n1" steppers unit="kg" align="end" invalid />,
         <Combobox key="cb1" options={EJERCICIOS} defaultValue="remo" allowNone defaultOpen size="sm" />,
         <Combobox key="cb2" options={[]} size="lg" />,
-        <Delta key="d1" value={1} />,
-        <Delta key="d2" value={-1} />,
-        <Delta key="d3" value={0} />,
         <OptionCardGroup key="og" columns={2}>
           <OptionCard title="a" description="b" checked readOnly>
             c

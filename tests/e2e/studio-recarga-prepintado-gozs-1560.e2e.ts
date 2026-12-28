@@ -18,6 +18,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { abrirStudio, APP_URL, prepararStudio } from "./helpers/studio-v3";
+import { menuCuenta } from "./helpers/vidrio";
 
 interface Medida {
   h1: number | null;
@@ -78,6 +79,10 @@ async function instalarObservador(page: Page, nombres: string[]): Promise<void> 
 
 const medida = (page: Page) => page.evaluate(() => (window as unknown as { __m: Medida }).__m);
 
+/** Nombres en el orden del directorio: Inicio muestra los primeros 8. */
+const nombresDelDirectorio = (alumnos: { nombre_completo: string | null }[]) =>
+  (alumnos.map((a) => a.nombre_completo).filter(Boolean) as string[]).sort((a, b) => a.localeCompare(b, "es"));
+
 /** Registra el SW, deja la página controlada y el documento de /studio y la pintura previa guardados. */
 async function abrirConDocumentoGuardado(page: Page, nombres: string[]) {
   await abrirStudio(page, "/studio");
@@ -100,7 +105,7 @@ async function abrirConDocumentoGuardado(page: Page, nombres: string[]) {
 test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintura previa", () => {
   test("Prueba A: 6 recargas — h1 y alumno antes de hidratar, 0 aria-busy/animate-pulse en main, 1 sync_studio", async ({ page }) => {
     const { alumnos } = await prepararStudio(page, "light");
-    const nombres = alumnos.map((a) => a.nombre_completo).filter(Boolean) as string[];
+    const nombres = nombresDelDirectorio(alumnos);
     await instalarObservador(page, nombres);
     await abrirConDocumentoGuardado(page, nombres);
 
@@ -156,7 +161,7 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
 
   test("R-01: cerrar sesión purga documento, snapshot y pintura previa; otra cuenta no ve nada de la anterior", async ({ page, context }) => {
     const { alumnos } = await prepararStudio(page, "light");
-    const nombres = alumnos.map((a) => a.nombre_completo).filter(Boolean) as string[];
+    const nombres = nombresDelDirectorio(alumnos);
     await instalarObservador(page, nombres);
     await abrirConDocumentoGuardado(page, nombres);
     // Al salir de la página queda la copia del Inicio de esta cuenta.
@@ -166,7 +171,7 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
 
     const menu = page.getByTestId("studio-account-menu").getByRole("button", { name: /Menú de cuenta/i });
     await menu.click();
-    await page.locator("#s-capas").getByRole("menuitem", { name: /Cerrar sesión/i }).click();
+    await menuCuenta(page).getByRole("menuitem", { name: /Cerrar sesión/i }).click();
     await page.waitForURL("**/login**");
     const restos = await page.evaluate(async () => ({
       prepintado: window.localStorage.getItem("gozs:studio-prepintado"),
@@ -215,7 +220,7 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
   test("presupuesto: mediana de DCL ≤ 40 ms y de UI útil ≤ 80 ms en 17 reaperturas, sin esqueletos", async ({ page }) => {
     test.setTimeout(150_000);
     const { alumnos } = await prepararStudio(page, "light");
-    const nombres = alumnos.map((a) => a.nombre_completo).filter(Boolean) as string[];
+    const nombres = nombresDelDirectorio(alumnos);
     await page.addInitScript((nombresAlumnos: string[]) => {
       const w = window as unknown as { __p: { util: number | null; ocupado: number } };
       const p = { util: null as number | null, ocupado: 0 };

@@ -11,6 +11,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export interface PerfilResumen {
   rol: string;
   profesor_asignado_id: string | null;
+  /** GOZS-1765: org de la membresía. Si el dep la informa, llamante y alumno tienen que compartirla. */
+  organizacion_id?: string | null;
 }
 
 export interface ResetearPasswordDeps {
@@ -77,7 +79,11 @@ export function crearHandler(deps: ResetearPasswordDeps, origenesPermitidos: str
     const esAdmin = llamante?.rol === "ADMIN";
     const esSuCoach =
       llamante?.rol === "ENTRENADOR" && alumno?.rol === "ALUMNO" && alumno.profesor_asignado_id === llamanteId;
-    if (!esAdmin && !esSuCoach) {
+    // GOZS-1765: un ADMIN (head coach) solo actúa sobre alumnos de su org.
+    const mismaOrg =
+      llamante?.organizacion_id === undefined ||
+      (!!llamante.organizacion_id && llamante.organizacion_id === alumno?.organizacion_id);
+    if ((!esAdmin && !esSuCoach) || !mismaOrg) {
       return json(403, { error: "Solo el entrenador asignado o un administrador puede resetear esta contraseña" });
     }
     if (alumno?.rol !== "ALUMNO") return json(404, { error: "Alumno no encontrado" });

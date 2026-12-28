@@ -9,6 +9,7 @@ import type {
   Contratacion,
   Database,
   Pago,
+  Perfil,
   PlanMembresia,
 } from "@/types/database.types";
 
@@ -80,7 +81,7 @@ async function porLotes<T>(
   const respuestas = await Promise.all(enLotes(ids, tamano).map((lote) => leer(lote)));
   const filas: T[] = [];
   for (const r of respuestas) {
-    if (r.error) throw new Error(`No se pudieron cargar ${queLee}: ${r.error.message}`);
+    if (r.error) throw new Error(`No pudimos cargar ${queLee}.`, { cause: r.error });
     filas.push(...((r.data as T[] | null) ?? []));
   }
   return filas;
@@ -106,7 +107,7 @@ export async function fetchPaginaCuotasPagadas(
     .order("fecha_vencimiento", { ascending: false })
     .order("id", { ascending: false })
     .limit(limite);
-  if (error) throw new Error(`No se pudieron cargar los cobros: ${error.message}`);
+  if (error) throw new Error("No pudimos cargar los cobros.", { cause: error });
   const filas = (data as unknown as Cobro[] | null) ?? [];
   const ultima = filas[filas.length - 1];
   return {
@@ -165,10 +166,10 @@ export async function fetchCobrosDatasetFromSupabase(
   ]);
 
   if (impagasRes.error) {
-    throw new Error(`No se pudieron cargar los cobros: ${impagasRes.error.message}`);
+    throw new Error("No pudimos cargar los cobros.", { cause: impagasRes.error });
   }
   if (planesMembresiaRes.error) {
-    throw new Error(`No se pudieron cargar los planes de membresía: ${planesMembresiaRes.error.message}`);
+    throw new Error("No pudimos cargar los planes de membresía.", { cause: planesMembresiaRes.error });
   }
   const impagas = (impagasRes.data as unknown as Cobro[] | null) ?? [];
   const cobros = [...impagas, ...pagadas.filas];
@@ -186,9 +187,8 @@ export async function fetchCobrosDatasetFromSupabase(
 }
 
 /**
- * OPT-12: pagos confirmados del período de las contrataciones pedidas, para el "último pago" de sus
- * cuotas pagadas (misma regla de siempre: el pago confirmado más nuevo de la contratación), sin recorrer
- * todas las páginas de `vista_pagos`.
+ * OPT-12: pagos confirmados del período de las contrataciones pedidas, para el pago de cada una de sus
+ * cuotas pagadas (por `cobro_id`), sin recorrer todas las páginas de `vista_pagos`.
  */
 export async function fetchPagosDeContrataciones(
   client: SupabaseClient<Database>,
@@ -216,11 +216,11 @@ export async function fetchPagosDeContrataciones(
 export async function fetchPerfilesPorIds(
   client: SupabaseClient<Database>,
   ids: string[],
-): Promise<Array<{ id: string; nombre_completo: string; email: string | null; telefono: string | null }>> {
+): Promise<Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono" | "estado_membresia">>> {
   return porLotes(
     unicos(ids),
     IDS_POR_LOTE,
-    (lote) => client.from("perfiles").select("id, nombre_completo, email, telefono").in("id", lote),
+    (lote) => client.from("perfiles").select("id, nombre_completo, email, telefono, estado_membresia").in("id", lote),
     "los perfiles de alumnos",
   );
 }

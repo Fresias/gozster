@@ -1,3 +1,5 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -159,8 +161,7 @@ describe("GOZS-24 / Issue #40: Bimodal Theme (Modo Día Suave & Modo Noche Pulid
 
   describe("3. Presencia Obligatoria del Botón ThemeToggle en Vistas Clave", () => {
     it("verifica que Coach Studio Shell incluye ThemeToggle en su cabecera", () => {
-      const shellPath = path.resolve(__dirname, "../components/coach/studio-shell.tsx");
-      const shellContent = fs.readFileSync(shellPath, "utf-8");
+      const shellContent = fuentePantalla("studio-shell.tsx");
       expect(shellContent).toContain("ThemeToggle");
     });
 
@@ -232,8 +233,7 @@ describe("GOZS-24 / Issue #40: Bimodal Theme (Modo Día Suave & Modo Noche Pulid
     });
 
     it("verifica que coach-studio-view.tsx implementa el cuadro con filas de 48px y columna matriz", () => {
-      const viewPath = path.resolve(__dirname, "../components/coach/coach-studio-view.tsx");
-      const viewContent = fs.readFileSync(viewPath, "utf-8");
+      const viewContent = fuenteInicio();
 
       // Filas de 56 px (h-14, objetivo Inicio.html) ≥ 48 px táctiles
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');

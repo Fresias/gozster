@@ -52,7 +52,7 @@ const planMock = {
   ejercicios: [{ id: EJ_1_ID, nombre: "Sentadilla", musculos_principales: ["Cuádriceps"] }],
 };
 
-vi.mock("@/services/alumnos-service", () => ({
+vi.mock("@/services/plan-alumno-service", () => ({
   fetchPlanAlumno: vi.fn(async () => planMock),
 }));
 

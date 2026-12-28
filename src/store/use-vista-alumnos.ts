@@ -15,6 +15,7 @@ import {
   type SemillaDirectorio,
 } from "@/services/vista-alumnos-service";
 import type { Database } from "@/types/database.types";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 // GOZS-1445 (T-21a): caché de navegación del directorio de Alumnos. Por usuario y filtro guarda las
 // páginas ya vistas y los contadores; al volver antes de que venza la frescura no se pide de nuevo.
@@ -98,7 +99,7 @@ function sumarFilas(previas: AlumnoVista[], nuevas: AlumnoVista[]): AlumnoVista[
   return [...previas.filter((f) => !ids.has(f.id)), ...nuevas];
 }
 
-const mensaje = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const mensaje = (err: unknown) => mensajeDeError(err, "No pudimos leer los alumnos.", "coach.alumnos.leer");
 
 export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
   const actualizar = (clave: string, cambio: Partial<ListaVistaAlumnos>) =>

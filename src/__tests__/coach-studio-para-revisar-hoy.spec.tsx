@@ -69,7 +69,6 @@ describe("GOZS-392: Coach Studio: Vista Inicio - Bloque 'Para revisar hoy' (EVA 
     expect(container.textContent).toContain("Rodilla");
     expect(container.textContent).toContain("Dolor alto");
     expect(container.textContent).toContain("EVA 7");
-    expect(container.textContent).toContain("Alto");
 
     // Posicionamiento relativo: la molestia aparece ANTES de la cuota vencida
     const text = container.textContent ?? "";
@@ -114,9 +113,10 @@ describe("GOZS-392: Coach Studio: Vista Inicio - Bloque 'Para revisar hoy' (EVA 
     assertNoDemoLiteralsInLiveMode(container);
 
     expect(container.textContent).toContain("Martín Benítez");
-    // Objetivo Inicio.html: "Cuota vencida hace {n} días" con badge neutro "Cuota"
-    expect(container.textContent).toContain("Cuota vencida");
-    expect(container.textContent).toContain("Cuota");
+    // Insignia «Cuota vencida» y, en el detalle, el monto y desde cuándo.
+    const fila = container.querySelector('[data-testid="revisar-item-cuota"]')!;
+    expect(fila.textContent).toContain("Cuota vencida");
+    expect(fila.textContent).toContain("$28.000 · venció hace");
   });
 
   it("GIVEN 0 alertas o cuotas vencidas pendientes THEN se renderiza el EmptyState con el texto exacto 'Nada urgente por hoy.'", () => {
@@ -165,7 +165,7 @@ describe("GOZS-392: Coach Studio: Vista Inicio - Bloque 'Para revisar hoy' (EVA 
     expect(posModerado).toBeGreaterThan(-1);
     expect(posCritico).toBeLessThan(posModerado);
 
-    expect(text).toContain("Alto");
-    expect(text).toContain("Moderado");
+    expect(text).toContain("Dolor alto");
+    expect(text).toContain("Dolor moderado");
   });
 });

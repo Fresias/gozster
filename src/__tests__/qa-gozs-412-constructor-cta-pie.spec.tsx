@@ -38,7 +38,7 @@ const mockPlan: PlanEntrenamiento = {
   id: "plan-412",
   profesor_id: "prof-1",
   alumno_id: "alum-1",
-  nombre: "Plan Fuerza y Acondicionamiento",
+  nombre: "Plan Fuerza y acondicionamiento",
   comentarios: "Rutina de torso",
   estado: "ACTIVO",
   fecha_inicio: "2026-11-01",
@@ -93,11 +93,11 @@ describe("GOZS-412: Constructor - CTA '+ Añadir Ejercicio' al pie del día y bo
 
     // Botón superior existente en cabecera
     expect(html).toContain('data-testid="open-exercise-catalog-btn"');
-    expect(html).toContain("Añadir Ejercicio del Catálogo");
+    expect(html).toContain("Agregar ejercicio del catálogo");
 
     // Nuevo CTA al pie de la lista de ejercicios
     expect(html).toContain('data-testid="add-another-exercise-btn"');
-    expect(html).toContain("Añadir otro ejercicio");
+    expect(html).toContain("Agregar otro ejercicio");
 
     // Studio v3 (K1, I8): amplio y de contorno por variante del componente (a todo el ancho, alto lg), con el «+» como ícono
     const match = html.match(/<button[^>]*data-testid="add-another-exercise-btn"[^>]*>[\s\S]*?<\/button>/);
@@ -107,7 +107,7 @@ describe("GOZS-412: Constructor - CTA '+ Añadir Ejercicio' al pie del día y bo
     expect(btnHtml).toContain("s-btn--bloque");
     expect(btnHtml).toContain("s-btn--lg");
     expect(btnHtml).toContain('aria-hidden="true"');
-    expect(btnHtml).toContain("Añadir otro ejercicio");
+    expect(btnHtml).toContain("Agregar otro ejercicio");
     expect(btnHtml).not.toContain("+ Añadir");
   });
 

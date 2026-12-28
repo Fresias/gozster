@@ -5,9 +5,10 @@
 //   - copies dispatch.mjs to <home>/.claude/hooks/harness-dispatch.mjs and the kit (core + adapters) to
 //     <home>/.claude/hooks/harness-kit/: the dispatcher runs THAT guard and then keeps it equal to origin/main
 //     on its own (shared/kit.mjs syncKit), so run install.mjs from main once
-//   - adds PreToolUse/PostToolUse/PostToolUseFailure hooks (Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill) and
-//     SessionStart (startup|clear|compact: harness-context as additionalContext, L-003 #6) and Stop/TaskCompleted
-//     (related specs, exit 2 blocks: GOZS-1162) to <home>/.claude/settings.json
+//   - adds PreToolUse/PostToolUse/PostToolUseFailure hooks for every tool (".*": the guarded ones are evaluated, the
+//     rest only recorded: telemetry v5), SessionStart (startup|clear|compact: harness-context as additionalContext,
+//     L-003 #6), Stop/TaskCompleted (related specs, exit 2 blocks: GOZS-1162) and the record-only session phases
+//     UserPromptSubmit/PreCompact/PostCompact (telemetry v5) to <home>/.claude/settings.json
 //   - --check: exit 1 if not installed or out of date (no writes)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -24,7 +25,8 @@ const hooksDir = path.join(home, ".claude", "hooks");
 const target = path.join(hooksDir, "harness-dispatch.mjs");
 const settingsPath = path.join(home, ".claude", "settings.json");
 const command = `node "${target.replace(/\\/g, "/")}"`;
-const ALL_TOOLS = "Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill";
+// Every tool (core/runtimes/claude-code.json hooks.log_only): the regex form, which the specs can compile.
+const ALL_TOOLS = ".*";
 const MATCHERS = {
   PreToolUse: ALL_TOOLS,
   PostToolUse: ALL_TOOLS,
@@ -33,9 +35,13 @@ const MATCHERS = {
   // GOZS-1162: related specs before ending (matcher ignored by these events).
   Stop: "",
   TaskCompleted: "",
+  // Telemetry v5, record only (no matcher support, or "" = manual and auto for the compact pair).
+  UserPromptSubmit: "",
+  PreCompact: "",
+  PostCompact: "",
 };
 // SessionStart runs harness-context (git/Multica/gh): its own timeout, above the dispatcher's internal 20 s.
-const TIMEOUTS = { SessionStart: 30, Stop: 300, TaskCompleted: 300 };
+const TIMEOUTS = { SessionStart: 30, Stop: 300, TaskCompleted: 300, UserPromptSubmit: 10, PreCompact: 10, PostCompact: 10 };
 
 const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
 const kitDir = path.resolve(here, "..", "..", "..");

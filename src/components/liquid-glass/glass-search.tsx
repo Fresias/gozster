@@ -104,10 +104,11 @@ export type GlassSearchProps = {
   tempo?: GlassTempo
   /** Sizes the field: its width is yours (`w-96`, `w-full max-w-xl`). */
   className?: string
+  /** Studio: the field's height and its droplets', in px (default 48). */
+  height?: number
 }
 
-// The field is 48 px tall and so are its droplets. The engine draws four droplets at most.
-const HEIGHT = 48
+// The engine draws four droplets at most.
 const DROPLETS = 4
 
 /**
@@ -252,6 +253,7 @@ export function GlassSearch({
   optics,
   tempo,
   className = '',
+  height: HEIGHT = 48,
 }: GlassSearchProps) {
   const { gap: GAP, bodyMin: BODY_MIN, meltMs: MELT_MS } = SEARCH
   const quick = useGlassTempo(tempo) === 'quick'

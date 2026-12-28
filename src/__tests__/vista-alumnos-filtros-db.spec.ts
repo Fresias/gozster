@@ -229,6 +229,10 @@ function cliente(d: Dataset, viewer: string, filtro: Filtro) {
       pendiente: conPestana.filter((a) => financiero && ["PENDIENTE", "VENCIDA"].includes(cuota(a))).length,
       debe: conPestana.filter((a) => financiero && cuota(a) === "VENCIDA").length,
       nuevos: conPestana.filter((a) => esAlumnoNuevo(a.created_at, ahora)).length,
+      // Inicio (20261231241000): membresía activa sin rutina activa.
+      sin_rutina: conPestana.filter(
+        (a) => a.estado_membresia === "ACTIVA" && !d.planes.some((p) => p.alumno_id === a.id && p.estado === "ACTIVO"),
+      ).length,
       // GOZS-1672: las pestañas cuentan el total, sin el chip de cuota.
       activos: sinPestana.filter((a) => !estaDeBaja(a as never)).length,
       inactivos: sinPestana.filter(inactivo).length,

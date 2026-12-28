@@ -1,11 +1,9 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const view = fs.readFileSync(
-  path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-  "utf-8",
-);
+const view = fuentePantalla("coach-studio-view.tsx");
 
 describe("GOZS-130: email fuera de las filas", () => {
   it("la fila no renderiza el email", () => {

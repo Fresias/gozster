@@ -206,6 +206,21 @@ describe("enviar-push: procesarCola", () => {
       "Un alumno finalizó su entrenamiento. Cierre automático tras 3 horas de inactividad.",
     ]);
   });
+
+  it("GOZS-1767: BAJA_HEAD_COACH lleva a Equipo, sin nombres en el texto", async () => {
+    expect(payloadPara(1, "BAJA_HEAD_COACH")).toEqual({
+      title: "GOZSter",
+      body: "Hay novedades en un pedido de baja del equipo.",
+      url: "/studio/equipo",
+      tag: "gozs-baja-head-coach",
+    });
+    const d = deps({
+      reclamarPendientes: vi.fn().mockResolvedValue([{ id: "b1", destinatario_id: "head1", tipo: "BAJA_HEAD_COACH" }]),
+      subs: [sub("sh1", "head1")],
+    });
+    expect(await procesarCola(d)).toMatchObject({ procesados: 1, enviados: 1 });
+    expect((d.enviar as Mock).mock.calls[0]![1].url).toBe("/studio/equipo");
+  });
 });
 
 describe("enviar-push: autorizado", () => {

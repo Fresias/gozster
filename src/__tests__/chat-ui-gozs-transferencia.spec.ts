@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fuenteFicha } from "./helpers/fuente-ficha";
 import {
   useChatStore,
   STAFF_COACH_PRINCIPAL,
@@ -183,11 +184,7 @@ describe("GOZS-46: feat(chat-ui) - Identidad única 'GOZS' hacia el alumno, auto
     });
 
     it("StudentDetail renderiza el panel de Chat GOZS y control de transferencia de responsable", () => {
-      const studentDetailPath = path.resolve(
-        process.cwd(),
-        "src/components/coach/student-detail.tsx",
-      );
-      const studentDetailSource = fs.readFileSync(studentDetailPath, "utf-8");
+      const studentDetailSource = fuenteFicha();
 
       expect(studentDetailSource).toContain('data-testid="chat-responsable-panel"');
       expect(studentDetailSource).toContain('data-testid="student-chat-responsable"');

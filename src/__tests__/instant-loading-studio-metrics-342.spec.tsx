@@ -1,3 +1,4 @@
+import { fuentePantalla } from "@/__tests__/helpers/fuente-pantallas";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,8 +11,8 @@ const read = (rel: string) =>
 
 describe("GOZS-342: Instant Loading Studio, Remoción de Botón Analítica y Renombrado a Métricas & Retención", () => {
   const loadingFile = read("../app/(coach)/studio/cargando.tsx");
-  const studioView = read("../components/coach/coach-studio-view.tsx");
-  const studioShell = read("../components/coach/studio-shell.tsx");
+  const studioView = fuentePantalla("coach-studio-view.tsx");
+  const studioShell = fuentePantalla("studio-shell.tsx");
   const dashboardView = read("../components/coach/coach-dashboard-view.tsx");
 
   describe("1. Instant Loading Skeleton (loading.tsx)", () => {
@@ -46,14 +47,15 @@ describe("GOZS-342: Instant Loading Studio, Remoción de Botón Analítica y Ren
 
   describe("3. Renombrado de Métricas & Retención", () => {
     it("studio-shell.tsx nombra la sección como 'Métricas' en la barra lateral", () => {
-      expect(studioShell).toContain('aria-label="Métricas"');
-      expect(studioShell).toContain("sidebar-metricas-link");
+      const secciones = fs.readFileSync(path.resolve(__dirname, "../lib/secciones-studio.ts"), "utf-8");
+      expect(secciones).toContain('rotulo: "Métricas"');
+      expect(secciones).toContain("sidebar-metricas-link");
       expect(studioShell).not.toContain("Dashboard &amp; Analíticas");
       expect(studioShell).not.toContain("Dashboard & Analíticas");
     });
 
     it("coach-dashboard-view.tsx nombra el encabezado H1 como 'Métricas & Retención'", () => {
-      expect(dashboardView).toContain("Métricas &amp; Retención");
+      expect(dashboardView).toContain("Métricas");
       expect(dashboardView).not.toContain("Dashboard de Analíticas &amp; Retención");
       expect(dashboardView).not.toContain("Dashboard de Analíticas");
     });

@@ -59,11 +59,17 @@ vi.mock("@/lib/supabase/client", () => ({
   },
 }));
 
-vi.mock("@/services/alumnos-service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/alumnos-service")>();
+vi.mock("@/services/plan-alumno-service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/plan-alumno-service")>();
   return {
     ...actual,
     fetchPlanAlumno: vi.fn(async () => null),
+  };
+});
+vi.mock("@/services/sustitutos-molestia-service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/sustitutos-molestia-service")>();
+  return {
+    ...actual,
     fetchSustitutosYAvisosMolestia: vi.fn(async () => null),
   };
 });

@@ -99,12 +99,20 @@ describe("GOZS-1374: baja administrativa reversible (RLS, KPI y acceso a la app)
     ).rejects.toThrow(/Solo el entrenador asignado/);
   });
 
-  it("su entrenador lo da de baja: sella fecha_baja, membresía BAJA, claim en el JWT y no borra el historial", async () => {
+  it("GOZS-1766 espejo: su coach asignado NO lo da de baja (ADR-008 §2.6, solo el head coach)", async () => {
+    await expect(
+      como(COACH_A, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1`, [ALUMNO_A]),
+    ).rejects.toMatchObject({ code: "42501" });
+    expect(await perfilAlumno()).toMatchObject({ estado_cuenta: "ACTIVO", fecha_baja: null });
+    expect(await claimAlumno()).not.toBe("BAJA_ADMINISTRATIVA");
+  });
+
+  it("el head coach lo da de baja: sella fecha_baja, membresía BAJA, claim en el JWT y no borra el historial", async () => {
     expect(await ejerciciosVisiblesParaAlumno()).toBe(1);
     const bajasAntes = await bajasDelMes();
 
     const r = await como<{ id: string }>(
-      COACH_A,
+      ADMIN,
       `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1 RETURNING id`,
       [ALUMNO_A],
     );
@@ -127,9 +135,16 @@ describe("GOZS-1374: baja administrativa reversible (RLS, KPI y acceso a la app)
     expect(planes.rows).toHaveLength(1);
   });
 
-  it("reactivar vuelve a ACTIVO, limpia fecha_baja y devuelve el acceso al plan", async () => {
+  it("GOZS-1766 espejo: su coach asignado NO lo reactiva", async () => {
+    await expect(
+      como(COACH_A, `UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = $1`, [ALUMNO_A]),
+    ).rejects.toMatchObject({ code: "42501" });
+    expect((await perfilAlumno()).estado_cuenta).toBe("BAJA_ADMINISTRATIVA");
+  });
+
+  it("reactivar (head coach) vuelve a ACTIVO, limpia fecha_baja y devuelve el acceso al plan", async () => {
     const r = await como<{ id: string }>(
-      COACH_A,
+      ADMIN,
       `UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = $1 RETURNING id`,
       [ALUMNO_A],
     );
@@ -145,16 +160,24 @@ describe("GOZS-1374: baja administrativa reversible (RLS, KPI y acceso a la app)
 
   it("un alumno INACTIVA que se da de baja y se reactiva sigue INACTIVA (el trigger no lo pisa)", async () => {
     await db.query(`UPDATE public.perfiles SET estado_membresia = 'INACTIVA' WHERE id = $1`, [ALUMNO_A]);
-    await como(COACH_A, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1`, [ALUMNO_A]);
+    await como(ADMIN, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1`, [ALUMNO_A]);
     expect(await perfilAlumno()).toMatchObject({ estado_cuenta: "BAJA_ADMINISTRATIVA", estado_membresia: "INACTIVA" });
-    await como(COACH_A, `UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = $1`, [ALUMNO_A]);
+    await como(ADMIN, `UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = $1`, [ALUMNO_A]);
     expect(await perfilAlumno()).toMatchObject({ estado_cuenta: "ACTIVO", estado_membresia: "INACTIVA", fecha_baja: null });
     await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [ALUMNO_A]);
   });
 
-  it("editar perfil: el entrenador asignado cambia el teléfono; otro entrenador no", async () => {
+  it("GOZS-1766 espejo: el coach asignado NO cambia el teléfono de su alumno", async () => {
+    await expect(
+      como(COACH_A, `UPDATE public.perfiles SET telefono = '111' WHERE id = $1`, [ALUMNO_A]),
+    ).rejects.toMatchObject({ code: "42501" });
+    const t = await db.query<{ telefono: string | null }>(`SELECT telefono FROM public.perfiles WHERE id = $1`, [ALUMNO_A]);
+    expect(t.rows[0]!.telefono).not.toBe("111");
+  });
+
+  it("editar perfil: el head coach cambia el teléfono; un entrenador ajeno no", async () => {
     const ok = await como<{ id: string }>(
-      COACH_A,
+      ADMIN,
       `UPDATE public.perfiles SET telefono = '+54 9 11 5555-0000' WHERE id = $1 RETURNING id`,
       [ALUMNO_A],
     );

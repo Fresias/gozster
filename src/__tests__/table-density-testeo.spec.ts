@@ -1,11 +1,9 @@
 import fs from "node:fs";
+import { fuenteInicio } from "@/__tests__/helpers/fuente-inicio";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const view = fs.readFileSync(
-  path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"),
-  "utf-8",
-);
+const view = fuenteInicio();
 
 describe("GOZS-129: densidad fija en 48 px", () => {
   it("no hay selector de densidad", () => {

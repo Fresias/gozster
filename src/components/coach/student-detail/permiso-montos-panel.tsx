@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Alert } from "@/components/ui/alert";
+import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { DollarSign } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
 
@@ -40,7 +40,7 @@ export function PermisoMontosPanel({
     try {
       const res = await onCambiar(valor);
       if (!res.ok) {
-        setErrorMsg(res.error ?? "No se pudo guardar el permiso para ver montos.");
+        setErrorMsg(res.error ?? "No pudimos guardar el permiso para ver montos.");
       } else {
         setConfirmOpen(false);
         setStatusMsg(valor ? "Ahora puede ver montos ($)." : "Ya no puede ver montos ($).");
@@ -88,7 +88,7 @@ export function PermisoMontosPanel({
         </StudioButton>
       </div>
 
-      {errorMsg && (
+      {errorMsg && !confirmOpen && (
         <Alert variant="destructive" role="alert" data-testid="error-permiso-montos">
           {errorMsg}
         </Alert>
@@ -99,55 +99,26 @@ export function PermisoMontosPanel({
         </Alert>
       )}
 
-      <Dialog
+      <ConfirmacionStudio
         open={confirmOpen}
-        onOpenChange={(next) => {
-          if (!next && !isSaving) setConfirmOpen(false);
-        }}
-      >
-        <DialogContent
-          role="alertdialog"
-          size="sm"
-          aria-labelledby="dialog-permiso-montos-titulo"
-          data-testid="dialog-confirmar-permiso-montos"
-        >
-          <DialogHeader>
-            <span
-              aria-hidden="true"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-warning-soft-border bg-warning-soft text-warning-soft-foreground"
-            >
-              <DollarSign className="s-ic s-ic-20" />
-            </span>
-            <DialogTitle id="dialog-permiso-montos-titulo">¿Mostrarle los montos?</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <Alert variant="warning">
-              <AlertDescription>
-                <strong className="text-foreground">{nombre}</strong> va a ver cobros, cuotas y pagos de sus alumnos
-                y los totales del negocio, igual que vos, hasta que lo revoques.
-              </AlertDescription>
-            </Alert>
-          </DialogBody>
-          <DialogFooter>
-            <StudioButton
-              variant="secondary"
-              onClick={() => setConfirmOpen(false)}
-              disabled={isSaving}
-              data-testid="btn-cancelar-permiso-montos"
-            >
-              Cancelar
-            </StudioButton>
-            <StudioButton
-              variant="default"
-              onClick={() => void guardar(true)}
-              disabled={isSaving}
-              data-testid="btn-confirmar-permiso-montos"
-            >
-              {isSaving ? "Habilitando…" : "Mostrar montos"}
-            </StudioButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onOpenChange={setConfirmOpen}
+        title="¿Mostrarle los montos?"
+        titleId="dialog-permiso-montos-titulo"
+        description={
+          <>
+            <strong className="text-foreground">{nombre}</strong> va a ver cobros, cuotas y pagos de sus alumnos y los
+            totales del negocio, igual que vos, hasta que lo revoques.
+          </>
+        }
+        icon={<DollarSign className="s-ic s-ic-20" />}
+        confirmLabel="Mostrar montos"
+        busyLabel="Habilitando…"
+        busy={isSaving}
+        error={errorMsg}
+        onConfirm={() => void guardar(true)}
+        testIds={{ cancel: "btn-cancelar-permiso-montos", confirm: "btn-confirmar-permiso-montos" }}
+        data-testid="dialog-confirmar-permiso-montos"
+      />
     </div>
   );
 }

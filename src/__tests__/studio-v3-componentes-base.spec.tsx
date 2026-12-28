@@ -33,7 +33,6 @@ import {
   FilterBar,
   BulkActionsBar,
 } from "@/components/ui/toolbar";
-import { Pagination } from "@/components/ui/pagination";
 import { Collapsible } from "@/components/ui/collapsible";
 import { X } from "@/components/ui/icons";
 import { medirArchivo } from "./helpers/studio-v3-deuda";
@@ -53,7 +52,6 @@ const ARCHIVOS = [
   "confirm-dialog",
   "page-header",
   "toolbar",
-  "pagination",
   "collapsible",
 ] as const;
 
@@ -601,7 +599,7 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
       expect(atributo(ventana, "aria-labelledby")).toBeTruthy();
       expect(atributo(ventana, "aria-describedby")).toBeTruthy();
       expect(atributo(tag, "role")).toBeNull();
-      expect(clases(tag)).toEqual(expect.arrayContaining(["s-confirma", "s-dialogo--chico"]));
+      expect(clases(tag)).toEqual(expect.arrayContaining(["s-dialogo--chico"]));
 
       const tituloId = atributo(ventana, "aria-labelledby");
       const descId = atributo(ventana, "aria-describedby");
@@ -771,104 +769,6 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
     });
   });
 
-  describe("K20 · Pagination", () => {
-    it("dibuja rango, anterior, posición con aria-current y siguiente", () => {
-      const markup = html(
-        <Pagination page={1} pageSize={20} total={143} onPageChange={noop} data-testid="pag" />,
-      );
-      const raiz = etiqueta(markup, "pag");
-      expect(raiz.startsWith("<nav")).toBe(true);
-      expect(atributo(raiz, "aria-label")).toBe("Paginación");
-      expect(clases(raiz)).toEqual(["s-pag"]);
-      expect(markup).toContain('<span class="s-pag__info" data-testid="pag-info">1–20 de 143</span>');
-      expect(markup).toContain(
-        '<span class="s-t-sec" aria-current="page" data-testid="pag-pagina">Página 1 de 8</span>',
-      );
-      expect(markup).toContain('<div class="s-pag__nav">');
-
-      const anterior = etiqueta(markup, "pag-anterior");
-      const siguiente = etiqueta(markup, "pag-siguiente");
-      expect(anterior.startsWith("<button")).toBe(true);
-      expect(clases(anterior)).toEqual(["s-btn", "s-btn--contorno", "s-btn--sm"]);
-      expect(anterior).toContain("disabled");
-      expect(siguiente).not.toContain("disabled");
-      expect(markup).toMatch(/<\/svg>Anterior<\/button>/);
-      expect(markup).toMatch(/>Siguiente<svg/);
-    });
-
-    it("calcula el último tramo, acota la página y deja cambiar los textos", () => {
-      const ultima = html(<Pagination page={99} pageSize={20} total={143} data-testid="pag" />);
-      expect(ultima).toContain(">141–143 de 143</span>");
-      expect(ultima).toContain(">Página 8 de 8</span>");
-      expect(etiqueta(ultima, "pag-siguiente")).toContain("disabled");
-      expect(etiqueta(ultima, "pag-anterior")).not.toContain("disabled");
-
-      const vacia = html(<Pagination page={1} pageSize={20} total={0} data-testid="pag" />);
-      expect(vacia).toContain(">0 de 0</span>");
-      expect(vacia).toContain(">Página 1 de 1</span>");
-      expect(etiqueta(vacia, "pag-anterior")).toContain("disabled");
-      expect(etiqueta(vacia, "pag-siguiente")).toContain("disabled");
-
-      const textos = html(
-        <Pagination
-          page={2}
-          pageSize={6}
-          total={40}
-          previousLabel="Atrás"
-          nextLabel="Adelante"
-          aria-label="Páginas de alumnos"
-          formatRange={({ from, to, total }) => `Mostrando ${from}–${to} de ${total}`}
-          formatPage={({ page, pageCount }) => `${page} / ${pageCount}`}
-        />,
-      );
-      expect(textos).toContain('aria-label="Páginas de alumnos"');
-      expect(textos).toContain(">Mostrando 7–12 de 40</span>");
-      expect(textos).toContain(">2 / 7</span>");
-      expect(textos).toContain("Atrás</button>");
-      expect(textos).toContain(">Adelante<svg");
-    });
-
-    it("el tamaño de página es un Select sm real, con un data-testid por opción", () => {
-      const markup = html(
-        <Pagination
-          page={1}
-          pageSize={20}
-          total={143}
-          pageSizeOptions={[10, 20, 50]}
-          pageSizeName="filas"
-          data-testid="pag"
-        />,
-      );
-      const tamano = etiqueta(markup, "pag-tamano");
-      expect(tamano.startsWith("<select")).toBe(true);
-      expect(clases(tamano)).toEqual(["s-select", "s-select--sm"]);
-      expect(atributo(tamano, "name")).toBe("filas");
-      expect(atributo(tamano, "aria-label")).toBe("Filas por página");
-      expect(etiqueta(markup, "pag-tamano-20")).toContain("selected");
-      expect(etiqueta(markup, "pag-tamano-50")).not.toContain("selected");
-      expect(html(<Pagination page={1} pageSize={20} total={5} />)).not.toContain("<select");
-    });
-
-    it("con getPageHref anterior y siguiente son enlaces que andan sin JavaScript", () => {
-      const markup = html(
-        <Pagination
-          page={2}
-          pageSize={20}
-          total={40}
-          getPageHref={(p) => `/studio/auditoria?pagina=${p}`}
-          data-testid="pag"
-        />,
-      );
-      const anterior = etiqueta(markup, "pag-anterior");
-      const siguiente = etiqueta(markup, "pag-siguiente");
-      expect(anterior.startsWith("<a")).toBe(true);
-      expect(atributo(anterior, "href")).toBe("/studio/auditoria?pagina=1");
-      expect(clases(anterior)).toEqual(["s-btn", "s-btn--contorno", "s-btn--sm"]);
-      expect(atributo(siguiente, "href")).toBeNull();
-      expect(atributo(siguiente, "aria-disabled")).toBe("true");
-    });
-  });
-
   describe("K25 · Collapsible", () => {
     it("cerrado deja el contenido montado, con inert y aria-expanded=false", () => {
       const markup = html(
@@ -876,7 +776,7 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
           <p>Plan: Rutina online</p>
         </Collapsible>,
       );
-      expect(clases(etiqueta(markup, "seccion"))).toEqual(["s-colapsa"]);
+      expect(atributo(etiqueta(markup, "seccion"), "class")).toBeNull();
       const boton = etiqueta(markup, "seccion-disparador");
       const panel = etiqueta(markup, "seccion-panel");
       expect(boton.startsWith("<button")).toBe(true);
@@ -933,8 +833,8 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
       .map((f) => leer(`${DIR_V3}/${f}`))
       .join("\n");
 
-    it("están los 16", () => {
-      expect(fuentes).toHaveLength(16);
+    it("están los 15", () => {
+      expect(fuentes).toHaveLength(15);
       for (const { src } of fuentes) expect(src.length).toBeGreaterThan(0);
     });
 
@@ -995,8 +895,7 @@ describe("Studio v3 · componentes base (K2, K3, K7, K13, K14, K18, K19, K20, K2
       expect(usadas.size).toBeGreaterThan(40);
       const faltan = [...usadas].filter((clase) => {
         const escapada = clase.replace(/[-]/g, "\\-");
-        // La clase como tal, o como bloque de sus elementos (`s-colapsa` → `.s-colapsa__btn`).
-        return !new RegExp(`\\.${escapada}(?:__|(?![\\w-]))`).test(hojas);
+        return !new RegExp(`\\.${escapada}(?![\\w-])`).test(hojas);
       });
       expect(faltan).toEqual([]);
     });

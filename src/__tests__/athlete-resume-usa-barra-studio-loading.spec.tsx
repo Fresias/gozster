@@ -29,7 +29,7 @@ function planConUsaBarra(sentadilla: boolean, remo: boolean) {
   };
 }
 
-vi.mock("@/services/alumnos-service", () => ({
+vi.mock("@/services/plan-alumno-service", () => ({
   fetchPlanAlumno: vi.fn(async () => null),
 }));
 

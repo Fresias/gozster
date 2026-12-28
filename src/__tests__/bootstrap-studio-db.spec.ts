@@ -160,7 +160,7 @@ describe("ADR-007 T05b (GOZS-1543) · Retiro de bootstrap_studio/obtener_dataset
     expect(s.bloques.directorio_p1.filas.map((f) => f.id)).toEqual([ALUMNO_A1, ALUMNO_A2]);
     expect(s.bloques.directorio_p1.siguiente).toBeNull();
 
-    // Contadores con exactamente las 8 claves de ConteoDirectorio.
+    // Contadores con exactamente las 9 claves de ConteoDirectorio.
     expect(Object.keys(s.bloques.contadores).sort()).toEqual([
       "activos",
       "al_dia",
@@ -169,6 +169,7 @@ describe("ADR-007 T05b (GOZS-1543) · Retiro de bootstrap_studio/obtener_dataset
       "inactivos",
       "nuevos",
       "pendiente",
+      "sin_rutina",
       "todos",
     ]);
     expect(s.bloques.contadores.todos).toBe(2);

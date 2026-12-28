@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STUB_URL, abrirStudio, prepararStudio } from "./helpers/studio-v3";
+import { buscadorEncabezado, resultadoBuscador } from "./helpers/vidrio";
 
 /**
  * GOZS-947 (Entrega 1 · prerequisito de fase 3 de Studio v3, lotes GOZS-1222..1230):
@@ -59,10 +60,10 @@ test.describe("GOZS-947 · Estado útil de pantallas de Studio desde el stub", (
     const bundle = await prepararStudio(page);
     await abrirStudio(page, "/studio");
 
-    const quickSearch = page.getByTestId("studio-quick-search-input");
+    const quickSearch = buscadorEncabezado(page);
     await quickSearch.click();
     await quickSearch.fill("Lucas Giménez");
-    await page.getByTestId(`search-result-${bundle.ids.lucasId}`).first().click();
+    await resultadoBuscador(page, { id: bundle.ids.lucasId, nombre: "Lucas Giménez" }).click();
 
     await expect(page.getByTestId("student-detail-header")).toContainText("Lucas Giménez");
     await expect(page.getByTestId("student-detail-modular-canvas")).toBeVisible();

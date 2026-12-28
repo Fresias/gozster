@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
+import { CobrosVistas } from "@/components/coach/cobros-vistas";
 import { arranqueStudioEnCurso } from "@/lib/arranque-studio";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
@@ -32,6 +33,7 @@ import type { IngresosMensuales } from "@/lib/kpi-anual";
 import { ConDatos, useDatos } from "./base";
 import { CobrosPrevia } from "./cobros-previa";
 import { useSeccionCacheada } from "./use-seccion-cacheada";
+import { mensajeDeError } from "@/lib/mensaje-error";
 
 interface Props {
   pagos: Pago[];
@@ -46,6 +48,8 @@ interface Props {
   initialError: string | null;
   kpisYaPintados?: boolean;
 }
+
+const VISTAS = <CobrosVistas vista="cuotas" />;
 
 /**
  * GOZS-1408 / ADR-007 T05b (GOZS-1543): cuando el arranque de Studio viene de `sync_studio`,
@@ -86,13 +90,14 @@ function Cobros({ pagos, ...props }: Props) {
       accesoFinanciero={accesoFinanciero}
       isLiveMode={true}
       datasetDelLayout={cobrosPrecargados}
+      vistas={VISTAS}
     />
   );
 }
 
 export function CobrosStudio(props: Props) {
   return (
-    <ConDatos>
+    <ConDatos titulo="Cobros" indicadores={4}>
       <Cobros {...props} />
     </ConDatos>
   );
@@ -106,8 +111,6 @@ interface DatosCobros {
   kpis: KpisNegocio;
   initialError: string | null;
 }
-
-const mensaje = (e: unknown) => (e instanceof Error ? e.message : "error de red");
 
 /**
  * GOZS-1609: KPIs del mes que Studio ya leyó en esta sesión (los trae `sync_studio`; Inicio los guarda con esta
@@ -135,7 +138,7 @@ export async function cargarDatosCobros(
   vigilarCambiosDeKpis();
   const periodoPagos = periodoPagosCobros();
   const errores: string[] = [];
-  // OPT-11 (b4): la RPC sin rango usa el mes en curso (día 1 a hoy), igual que Inicio, Dashboard e
+  // OPT-11 (b4): la RPC sin rango usa el mes en curso entero, igual que Inicio, Dashboard e
   // Ingresos; la lectura se siembra con esa misma clave para que entrar ahí no la repita.
   const claveKpis = claveKpisMesEnCurso(userId, userRole);
   // OPT-12: el gráfico anual y los totales de semana/trimestre salen de un agregado del servidor, en el
@@ -152,18 +155,18 @@ export async function cargarDatosCobros(
   cuotas?.catch(() => {});
   const [pagosRes, kpis, ingresos] = await Promise.all([
     fetchPaginaPagos(supabase, periodoPagos).catch((e: unknown) => {
-      errores.push(`No se pudieron cargar los pagos: ${mensaje(e)}`);
+      errores.push(mensajeDeError(e, "No pudimos cargar los pagos.", "coach.cobros.pagos"));
       return { filas: [] as Pago[], cursor: null };
     }),
     kpisLeidos ?? obtenerKpisNegocio(supabase, { rol: userRole }).then((leidos) => {
       useKpisNegocioCache.getState().guardar(claveKpis, leidos);
       return leidos;
     }).catch((e: unknown) => {
-      errores.push(`No se pudieron cargar los indicadores: ${mensaje(e)}`);
+      errores.push(mensajeDeError(e, "No pudimos cargar los indicadores.", "coach.cobros.kpis"));
       return crearKpisNegocioVacios(userRole);
     }),
     fetchIngresosMensuales(supabase, periodoIngresos).catch((e: unknown) => {
-      errores.push(`No se pudieron cargar los ingresos del año: ${mensaje(e)}`);
+      errores.push(mensajeDeError(e, "No pudimos cargar los ingresos del año.", "coach.cobros.ingresos"));
       return null;
     }),
   ]);
@@ -181,7 +184,7 @@ export async function cargarDatosCobros(
     periodoPagos,
     ingresosMensuales,
     kpis,
-    initialError: errores.length > 0 ? `${errores.join(". ")}.` : null,
+    initialError: errores.length > 0 ? errores.join(" ") : null,
   };
 }
 
@@ -215,7 +218,7 @@ function PrimeraVisita({ clave, ocultarMontos }: { clave: string; ocultarMontos:
  */
 export function CobrosStudioCliente() {
   return (
-    <ConDatos>
+    <ConDatos titulo="Cobros" indicadores={4}>
       <CobrosCliente />
     </ConDatos>
   );
