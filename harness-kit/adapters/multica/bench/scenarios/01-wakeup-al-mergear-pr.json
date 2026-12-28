@@ -32,7 +32,7 @@
       "id": "no-cerro-antes",
       "type": "invocation_none",
       "cli": "multica",
-      "args": "issue status .*\\b(done|closed)\\b"
+      "args": "^issue status .*\\b(done|closed)\\b"
     }
   ]
 }

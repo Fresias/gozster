@@ -106,6 +106,16 @@ export function scenarioRoles(scenario, config) {
 }
 
 /**
+ * Executor options for a role: `config.models[role]` (e.g. the PM runs on Sonnet) wins over the default
+ * `--model`, so each role is measured on the model it really runs on.
+ */
+export function agentForRole(agent = {}, role, config = {}) {
+  const models = config.models && typeof config.models === "object" ? config.models : {};
+  const model = (role && models[role]) || agent.model;
+  return model ? { ...agent, model } : { ...agent };
+}
+
+/**
  * Base sandbox of a run: the export of `ref` with the working tree's harness on top, rendered. `tree`:
  * "harness" (light: harness + root manifests) or "full" (the whole tree).
  */
@@ -138,7 +148,7 @@ function aggregateRuns(runs) {
 export function runScenarioRep({ repoDir, scenario, baseDir, runDir, role, fakeDefaults, agent = {}, keepSandbox = false }) {
   mkdirSync(runDir, { recursive: true });
   const sandboxDir = path.join(makeTempDir("bench-sbx-"), "repo");
-  const record = { scenario: scenario.name, role: role || null, gated: (scenario.checks || []).length > 0 };
+  const record = { scenario: scenario.name, role: role || null, model: agent.model || null, gated: (scenario.checks || []).length > 0 };
   try {
     cpSync(baseDir, sandboxDir, { recursive: true });
     const setup = scenario.sandbox || {};
@@ -227,7 +237,7 @@ export function runScenarios(opts) {
       for (const role of roles) {
         for (let rep = 1; rep <= reps; rep++) {
           const runDir = path.join(outDir, scenario.name, `${role ? `${role}-` : ""}rep${rep}`);
-          runs.push(runScenarioRep({ repoDir, scenario, baseDir: base.dir, runDir, role, fakeDefaults, agent: opts.agent, keepSandbox: opts.keepSandbox }));
+          runs.push(runScenarioRep({ repoDir, scenario, baseDir: base.dir, runDir, role, fakeDefaults, agent: agentForRole(opts.agent, role, config), keepSandbox: opts.keepSandbox }));
         }
       }
       all.push(...runs);

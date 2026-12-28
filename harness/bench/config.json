@@ -1,9 +1,12 @@
 {
-  "_doc": "Configuración del benchmark de agente para este proyecto. roles: rol lógico de un escenario → nombre del agente (HARNESS_AGENT). task: comandos de las tareas de nivel 2.",
+  "_doc": "Configuración del benchmark de agente para este proyecto. roles: rol lógico de un escenario → nombre del agente (HARNESS_AGENT, el mismo que etiqueta la telemetría real). models: agente → modelo del ejecutor (gana sobre --model). task: comandos de las tareas de nivel 2.",
   "roles": {
     "implementer": "fullstack-eng",
     "qa": "qa-eng",
-    "pm": "pm"
+    "pm": "pm-gozster"
+  },
+  "models": {
+    "pm-gozster": "sonnet"
   },
   "task": {
     "spec_pattern": "\\.(spec|test)\\.[cm]?[jt]sx?$",

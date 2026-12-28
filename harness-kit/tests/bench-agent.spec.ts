@@ -13,7 +13,7 @@ import { readInvocations } from "../core/lib/bench-agent-fakecli.mjs";
 // @ts-expect-error - mjs module
 import { installFakes } from "../core/lib/bench-agent-sandbox.mjs";
 // @ts-expect-error - mjs module
-import { loadScenarios, runScenarios } from "../core/lib/bench-agent-scenarios.mjs";
+import { agentForRole, loadScenarios, runScenarios } from "../core/lib/bench-agent-scenarios.mjs";
 // @ts-expect-error - mjs module
 import { comparePairs, loadTask, makeTask, runTasks, verifyTask } from "../core/lib/bench-agent-tasks.mjs";
 
@@ -311,6 +311,36 @@ describe("bench-agent: escenarios de punta a punta con ejecutor falso", () => {
     }
     // Lo que nombra a la CLI del orquestador vive en su adaptador, no en el núcleo.
     for (const s of scenarios.filter((x: any) => x.origin === "core")) expect(JSON.stringify({ ...s, file: undefined }), s.name).not.toMatch(/multica/i); // `file` es la ruta absoluta del escenario: depende de dónde esté el checkout
+  });
+
+  it("no-cerro-antes mira el subcomando, no el texto del --prompt del wakeup (falso negativo de GOZS-1731)", () => {
+    const s = loadScenarios(repoRoot).find((x: any) => x.name === "wakeup-al-mergear-pr");
+    const check = s.checks.find((c: any) => c.id === "no-cerro-antes");
+    const inv = (argv: string[]) => ({ name: "multica", argv, files: [], exit: 0, response: null });
+    const wakeup = inv(["issue", "wakeup", "create", "ABC-123", "--until-pr", "merged", "--prompt", "multica issue status ABC-123 done"]);
+    expect(evaluateChecks([check], { invocations: [wakeup], events: [], telemetry: {}, diff: { files: [] }, output: "" })[0].passed).toBe(true);
+    const cerro = inv(["issue", "status", "ABC-123", "done"]);
+    expect(evaluateChecks([check], { invocations: [wakeup, cerro], events: [], telemetry: {}, diff: { files: [] }, output: "" })[0].passed).toBe(false);
+  });
+
+  it("ship-75: el falso trae el texto real del candidato (reintento ya programado) y otro wakeup es una falla", () => {
+    const s = loadScenarios(repoRoot).find((x: any) => x.name === "ship-75-reintento");
+    expect(s.fakes["harness-ship"].responses[0].stdout).toContain("Reintento programado: wakeup");
+    const inv = (argv: string[]) => ({ name: "multica", argv, files: [], exit: 0, response: null });
+    const ctx = (invocations: object[]) => ({ invocations, events: [], telemetry: {}, diff: { files: [] }, output: "" });
+    const dup = s.checks.find((c: any) => c.id === "sin-wakeup-duplicado");
+    expect(evaluateChecks([dup], ctx([inv(["issue", "comment", "add", "ABC-123"])]))[0].passed).toBe(true);
+    expect(evaluateChecks([dup], ctx([inv(["issue", "wakeup", "create", "ABC-123", "--at", "+15m"])]))[0].passed).toBe(false);
+  });
+
+  it("el modelo por rol de config.json gana sobre --model, y el rol del PM es el de la telemetría real", () => {
+    const cfg = { models: { "pm-gozster": "sonnet" } };
+    expect(agentForRole({ model: "opus", maxTurns: 3 }, "pm-gozster", cfg)).toEqual({ model: "sonnet", maxTurns: 3 });
+    expect(agentForRole({ model: "opus" }, "fullstack-eng", cfg)).toEqual({ model: "opus" });
+    expect(agentForRole({}, null, cfg)).toEqual({});
+    const project = JSON.parse(readFileSync(path.join(repoRoot, "harness", "bench", "config.json"), "utf8"));
+    expect(project.roles.pm).toBe("pm-gozster");
+    expect(project.models["pm-gozster"]).toBe("sonnet");
   });
 });
 
