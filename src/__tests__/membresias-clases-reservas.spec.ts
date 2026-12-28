@@ -91,7 +91,8 @@ const RELOJ = `
   CREATE SCHEMA reloj;
   CREATE FUNCTION reloj.now() RETURNS timestamptz LANGUAGE sql STABLE AS $$
     SELECT coalesce(nullif(current_setting('test.ahora', true), '')::timestamptz, pg_catalog.now()) $$;
-  GRANT USAGE ON SCHEMA reloj TO authenticated;
+  -- GOZS-1765: reservar_clase es SECURITY DEFINER de org_definer; corre con sus privilegios.
+  GRANT USAGE ON SCHEMA reloj TO authenticated, org_definer;
   ALTER FUNCTION public.reservar_clase(UUID) SET search_path = reloj, pg_catalog, public;
 `;
 

@@ -1748,12 +1748,17 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       const rlsMeta = await db.query<{ rls: boolean; politicas: number }>(`
         SELECT c.relrowsecurity AS rls,
                (SELECT count(*)::int FROM pg_policies pol
-                WHERE pol.schemaname = 'public' AND pol.tablename = 'push_cola') AS politicas
+                WHERE pol.schemaname = 'public' AND pol.tablename = 'push_cola'
+                  AND pol.roles <> '{org_definer}') AS politicas -- GOZS-1765: solo la del dueño de las RPC
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relname = 'push_cola'
       `);
       expect(rlsMeta.rows[0]).toEqual({ rls: true, politicas: 0 });
+      const soloDefiner = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola'`,
+      );
+      expect(soloDefiner.rows[0]!.n).toBe(1);
 
       const filaExistente = await db.query<{ id: string; enviado_at: string | null }>(
         `SELECT id::text, enviado_at::text FROM public.push_cola LIMIT 1`,

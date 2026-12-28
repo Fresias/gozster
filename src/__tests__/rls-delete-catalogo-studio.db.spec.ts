@@ -74,6 +74,7 @@ describe("SEC-03 · DELETE del catálogo del estudio", () => {
       { tablename: "clases", policyname: "clases_delete_admin_financiero" },
       { tablename: "clases_horario", policyname: "clases_horario_delete_admin_financiero" },
       { tablename: "feriados", policyname: "feriados_aislamiento_org_delete" },
+      { tablename: "feriados", policyname: "feriados_aislamiento_org_delete_def" },
       { tablename: "feriados", policyname: "feriados_delete_admin_financiero" },
     ]);
   });
