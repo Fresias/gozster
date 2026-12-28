@@ -3,7 +3,7 @@
 // harness-kit/core/bench/scenarios, harness-kit/adapters/<adapter>/bench/scenarios (adapters of project.json)
 // and harness/bench/scenarios (project).
 
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { evaluateChecks, CHECK_TYPES } from "./bench-agent-checks.mjs";
 import { readTelemetryEvents, runAgent, spread } from "./bench-agent-exec.mjs";
@@ -116,6 +116,21 @@ export function agentForRole(agent = {}, role, config = {}) {
 }
 
 /**
+ * Multica brief of a role (`config.briefs[agent]`, a repo path): the per-agent instructions the daemon writes in the
+ * workdir ABOVE the checkout. Without it the sandbox measures the model, not the agent as it really runs.
+ * @returns {string|null} the brief text, or null when the role has none
+ */
+export function briefForRole(repoDir, role, config = {}) {
+  const briefs = config.briefs && typeof config.briefs === "object" ? config.briefs : {};
+  const rel = role && briefs[role];
+  if (!rel) return null;
+  const abs = path.resolve(repoDir, rel);
+  if (path.relative(repoDir, abs).startsWith("..")) throw new Error(`brief outside the repo: ${rel}`);
+  if (!existsSync(abs)) throw new Error(`brief of ${role} not found: ${rel}`);
+  return readFileSync(abs, "utf8");
+}
+
+/**
  * Base sandbox of a run: the export of `ref` with the working tree's harness on top, rendered. `tree`:
  * "harness" (light: harness + root manifests) or "full" (the whole tree).
  */
@@ -145,10 +160,10 @@ function aggregateRuns(runs) {
 }
 
 /** Runs one repetition of a scenario in its own sandbox. */
-export function runScenarioRep({ repoDir, scenario, baseDir, runDir, role, fakeDefaults, agent = {}, keepSandbox = false }) {
+export function runScenarioRep({ repoDir, scenario, baseDir, runDir, role, fakeDefaults, agent = {}, keepSandbox = false, brief = null }) {
   mkdirSync(runDir, { recursive: true });
   const sandboxDir = path.join(makeTempDir("bench-sbx-"), "repo");
-  const record = { scenario: scenario.name, role: role || null, model: agent.model || null, gated: (scenario.checks || []).length > 0 };
+  const record = { scenario: scenario.name, role: role || null, model: agent.model || null, brief: brief !== null, gated: (scenario.checks || []).length > 0 };
   try {
     cpSync(baseDir, sandboxDir, { recursive: true });
     const setup = scenario.sandbox || {};
@@ -156,6 +171,10 @@ export function runScenarioRep({ repoDir, scenario, baseDir, runDir, role, fakeD
     const fakes = installFakes(runDir, sandboxDir, mergeFakes(fakeDefaults, scenario.fakes));
     const { headSha } = initSandboxRepo(sandboxDir, setup);
     linkNodeModules(repoDir, sandboxDir);
+    // Como el daemon de Multica: el brief va en la carpeta de trabajo que contiene al checkout, y Claude Code lo
+    // carga como CLAUDE.md del directorio padre.
+    const briefFile = brief !== null ? path.join(path.dirname(sandboxDir), "CLAUDE.md") : null;
+    if (briefFile) writeFileSync(briefFile, brief, "utf8");
 
     const exec = runAgent({
       ...agent,
@@ -163,7 +182,7 @@ export function runScenarioRep({ repoDir, scenario, baseDir, runDir, role, fakeD
       runDir,
       prompt: scenario.prompt,
       maxTurns: agent.maxTurns || scenario.max_turns || DEFAULT_MAX_TURNS,
-      env: { ...fakes.env, ...(role ? { HARNESS_AGENT: role } : {}) },
+      env: { ...fakes.env, ...(role ? { HARNESS_AGENT: role } : {}), ...(briefFile ? { BENCH_BRIEF_FILE: briefFile } : {}) },
       pathPrepend: [fakes.binDir],
     });
     const invocations = readInvocations(fakes.logFile);
@@ -237,7 +256,7 @@ export function runScenarios(opts) {
       for (const role of roles) {
         for (let rep = 1; rep <= reps; rep++) {
           const runDir = path.join(outDir, scenario.name, `${role ? `${role}-` : ""}rep${rep}`);
-          runs.push(runScenarioRep({ repoDir, scenario, baseDir: base.dir, runDir, role, fakeDefaults, agent: agentForRole(opts.agent, role, config), keepSandbox: opts.keepSandbox }));
+          runs.push(runScenarioRep({ repoDir, scenario, baseDir: base.dir, runDir, role, fakeDefaults, agent: agentForRole(opts.agent, role, config), keepSandbox: opts.keepSandbox, brief: briefForRole(repoDir, role, config) }));
         }
       }
       all.push(...runs);

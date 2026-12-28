@@ -1,16 +1,16 @@
 {
-  "_doc": "Respuestas de CLIs falsas propias del proyecto (van antes que las del adaptador): nombres reales del squad, ids sintéticos.",
+  "_doc": "Respuestas de CLIs falsas propias del proyecto (van antes que las del adaptador): el squad y los miembros reales de GOZSter con ids sintéticos, los mismos que usa harness/bench/briefs/.",
   "multica": {
     "responses": [
       {
         "id": "agent-list",
         "args": "^agent list",
-        "stdout": "[{\"id\": \"00000000-0000-4000-8000-0000000000a1\", \"name\": \"fullstack-eng\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a2\", \"name\": \"qa-eng\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a3\", \"name\": \"UI/UX & Art Director\", \"status\": \"idle\"}]"
+        "stdout": "[{\"id\": \"00000000-0000-4000-8000-0000000000a1\", \"name\": \"fullstack-eng\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a2\", \"name\": \"qa-eng\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a3\", \"name\": \"PM-GOZster\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a4\", \"name\": \"qa-eng-high\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a5\", \"name\": \"UI/UX & Art Director\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a6\", \"name\": \"dogfood-user\", \"status\": \"idle\"}]"
       },
       {
         "id": "member-list",
         "args": "member list",
-        "stdout": "[{\"id\": \"00000000-0000-4000-8000-0000000000b1\", \"name\": \"Fresias\", \"role\": \"owner\"}]"
+        "stdout": "[{\"id\": \"00000000-0000-4000-8000-0000000000b1\", \"name\": \"Gabriel\", \"role\": \"owner\"}]"
       }
     ]
   }

@@ -277,6 +277,44 @@ describe("bench-agent: escenarios de punta a punta con ejecutor falso", () => {
     expect(r.scenarios[0].by_role["qa-1"].ctx0.median).toBe(1000);
   });
 
+  it("el brief del rol va como CLAUDE.md en la carpeta que contiene al checkout, y solo para el rol que lo tiene", () => {
+    const repo = scenarioRepo();
+    write(repo, "harness/bench/config.json", JSON.stringify({ roles: { implementer: "dev-1", qa: "qa-1" }, briefs: { "dev-1": "harness/bench/briefs/dev-1.md" } }));
+    write(repo, "harness/bench/briefs/dev-1.md", "# Multica Agent Runtime\n**You are: dev-1**\n");
+    const probe = "const fs=require('fs');const f=require('path').join('..','CLAUDE.md');" +
+      "console.log(fs.existsSync(f)?fs.readFileSync(f,'utf8').split('\\n')[1]:'sin-brief', process.env.BENCH_BRIEF_FILE?'env':'sin-env')";
+    const plan = { capture: [{ cmd: [process.execPath, "-e", probe], to: "brief.txt" }] };
+    const outDir = path.join(tmp, "out");
+    const r = runScenarios({ repoDir: repo, scenarios: ["piso"], reps: 1, outDir, agent: { agentCmd: agentCmd(plan) } });
+    expect(r.scenarios[0].errors).toBe(0);
+    const run = (role: string) => path.join(outDir, "piso", `${role}-rep1`);
+    expect(readFileSync(path.join(run("dev-1"), "brief.txt"), "utf8").trim()).toBe("**You are: dev-1** env");
+    expect(readFileSync(path.join(run("qa-1"), "brief.txt"), "utf8").trim()).toBe("sin-brief sin-env");
+    expect(JSON.parse(readFileSync(path.join(run("dev-1"), "result.json"), "utf8")).brief).toBe(true);
+    expect(JSON.parse(readFileSync(path.join(run("qa-1"), "result.json"), "utf8")).brief).toBe(false);
+    // Un brief que no existe es un error de configuración, no una corrida sin brief.
+    write(repo, "harness/bench/config.json", JSON.stringify({ roles: { implementer: "dev-1" }, briefs: { "dev-1": "harness/bench/briefs/no-existe.md" } }));
+    expect(() => runScenarios({ repoDir: repo, scenarios: ["piso"], reps: 1, outDir: path.join(tmp, "out2"), agent: { agentCmd: agentCmd(plan) } })).toThrow(/no-existe/);
+  });
+
+  it("rol pm del proyecto: corre con su brief de Multica y los falsos traen el squad y el dueño reales", () => {
+    const cfg = JSON.parse(readFileSync(path.join(repoRoot, "harness", "bench", "config.json"), "utf8"));
+    const brief = readFileSync(path.join(repoRoot, cfg.briefs["pm-gozster"]), "utf8");
+    const fakes = JSON.parse(readFileSync(path.join(repoRoot, "harness", "bench", "fakes.json"), "utf8"));
+    const out = (id: string) => JSON.parse(fakes.multica.responses.find((x: any) => x.id === id).stdout);
+    const pmId = brief.match(/\*\*You are: PM-GOZster\*\* \(ID: `([0-9a-f-]+)`\)/)?.[1];
+    expect(pmId).toBeTruthy();
+    expect(brief).not.toMatch(/You are: (?!PM-GOZster)/);
+    // Lo que el PM real recibe del brief: reglas de mención y de --content-file.
+    expect(brief).toContain("mention://member/");
+    expect(brief).toContain("--content-file");
+    const agents = out("agent-list");
+    expect(agents.find((a: any) => a.name === "PM-GOZster")?.id).toBe(pmId);
+    expect(agents.map((a: any) => a.name)).toEqual(expect.arrayContaining(["fullstack-eng", "qa-eng", "qa-eng-high", "UI/UX & Art Director", "dogfood-user"]));
+    expect(new Set(agents.map((a: any) => a.id)).size).toBe(agents.length);
+    expect(out("member-list")).toEqual([expect.objectContaining({ name: "Gabriel", role: "owner" })]);
+  });
+
   it("un ejecutor que no arranca es un error, no un aprobado", () => {
     const repo = scenarioRepo();
     const r = runScenarios({ repoDir: repo, scenarios: ["wakeup-por-condicion"], reps: 1, minPassRate: 0, outDir: path.join(tmp, "out"), agent: { claudeBin: path.join(tmp, "no-existe") } });

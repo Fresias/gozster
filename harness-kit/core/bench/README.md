@@ -50,7 +50,10 @@ Un escenario es un JSON declarativo. Capas, en orden (la última gana por nombre
 - **Controles:** `invocation_any|none|max|first`, `event_any|none|max` (telemetría), `blocks_max` (por regla),
   `signal_absent|present`, `calls_max`, `diff_none|any`, `output_matches|not_matches` y `any_of`.
 - **Roles:** `role` es un rol lógico que el proyecto mapea a un agente en `harness/bench/config.json`;
-  `roles: "project"` corre el escenario una vez por rol (piso de contexto).
+  `roles: "project"` corre el escenario una vez por rol (piso de contexto). `models` fija el modelo de cada agente y
+  `briefs` (agente → ruta del repo) el brief de su orquestador: se escribe como `CLAUDE.md` en la carpeta que
+  contiene al sandbox, como lo hace el daemon de Multica, y su ruta va en `BENCH_BRIEF_FILE`. Sin brief, el
+  escenario mide al modelo y no al agente tal como corre.
 - **Reporte:** tasa de aprobación por escenario y llamadas, tokens y `ctx0` (mediana y rango). Un escenario sin
   controles solo reporta. `passed` exige la tasa `--min-pass-rate` (1 por defecto) y cero errores de corrida.
 
