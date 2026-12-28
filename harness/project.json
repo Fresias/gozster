@@ -14,7 +14,10 @@
         "harness/", "harness-kit/", ".claude/", ".agents/", ".github/", "AGENTS.md", "CLAUDE.md",
         "vitest.config.ts", "package.json", "package-lock.json", "tests/harness*"
       ],
-      "db": ["supabase/", "*.db.spec.*"]
+      "db": [
+        "supabase/", "*.db.spec.*",
+        "src/__tests__/helpers/", "src/lib/", "src/types/", "src/store/", "src/services/"
+      ]
     },
     "on_spec_content": {
       "harness": "\\bchild_process\\b",

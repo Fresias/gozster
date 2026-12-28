@@ -62,6 +62,19 @@ describe("L-005: selección de proyectos de test por diff (configuración real d
     expect(select(diffOf("src/__tests__/vista-pagos.db.spec.ts"))).toMatchObject({ selected: ["unit", "db"], skipped: ["harness"] });
   });
 
+  // De los 173 specs db, lo que importan de src/: helpers/ 167, lib/ 21, types/ 12, store/ 10, services/ 7 (GOZS-1732).
+  it.each([
+    "src/__tests__/helpers/pglite-migrada.ts",
+    "src/lib/rutinas/guardar.ts",
+    "src/types/database.types.ts",
+    "src/store/athlete-store.ts",
+    "src/services/pagos.ts",
+  ])("GIVEN un diff que toca %s (código que importan los specs db) THEN corre db", (file) => {
+    const plan = select(diffOf(file));
+    expect(plan.selected).toEqual(["unit", "db"]);
+    expect(plan.triggers.db).toBe(file);
+  });
+
   it("GIVEN un diff que toca arnés y base de datos THEN no filtra nada (selected null)", () => {
     expect(select(diffOf("harness-kit/VERSION", "supabase/config.toml"))).toMatchObject({ selected: null, skipped: [], why: "diff" });
   });
