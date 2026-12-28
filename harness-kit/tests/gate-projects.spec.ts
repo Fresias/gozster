@@ -105,7 +105,7 @@ describe("L-005: selección de proyectos de test por diff (configuración real d
     for (const spec of specs) {
       const src = readFileSync(path.join(repoRoot, spec), "utf8");
       for (const m of src.matchAll(/(?:from\s+|import\(\s*|vi\.mock\(\s*)["']([^"']+)["']/g)) {
-        const file = resolveSrc(spec, m[1]);
+        const file = resolveSrc(spec, m[1] ?? "");
         if (file && !realConfig.on_paths.db.some((p: string) => pathMatches(p, file))) uncovered.add(`${file} (de ${spec})`);
       }
     }
