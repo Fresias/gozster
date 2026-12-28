@@ -28,7 +28,10 @@ function clienteAceptar(respuesta: { data: unknown; error: unknown }, signInErro
   return { cliente: { functions: { invoke }, auth: { signInWithPassword } } as ClienteAceptar, invoke, signInWithPassword };
 }
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+/** Drena microtareas (invoke, json() del error y signIn son promesas ya resueltas): sin temporizadores. */
+async function flush() {
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
