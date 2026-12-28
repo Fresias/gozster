@@ -8,13 +8,14 @@
 // Authorization: Bearer <access_token del ENTRENADOR asignado o ADMIN>
 // 200 { alumno_id, password_temporal, mensaje } | 400 | 401 | 403 | 404 | 500 | 502
 //
-// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos), GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN).
+// Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (automáticos), GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN).
 // ============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parsearOrigenesPermitidos } from "../_shared/cors.ts";
 import { crearHandler } from "./handler.ts";
 import { generarPasswordTemporal } from "../alta-alumno-directa/handler.ts";
+import { leerContextoLlamante } from "../_shared/contexto-llamante.ts";
 
 // Allowlist exacta (GOZS-1086): GOZSTER_ALLOWED_ORIGINS="a,b" > GOZSTER_ALLOWED_ORIGIN > producción
 const ALLOWED_ORIGINS = parsearOrigenesPermitidos(
@@ -53,6 +54,15 @@ const handler = crearHandler(
         .maybeSingle();
       if (errOrg) throw errOrg;
       return { ...data, organizacion_id: m?.organizacion_id ?? null };
+    },
+
+    async contextoLlamante(token) {
+      // GOZS-1788: con el JWT del llamante, la org y el rol que eligió (superadmin incluido).
+      const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      return leerContextoLlamante((fn) => comoUsuario.rpc(fn));
     },
 
     async cambiarPassword(id, password) {

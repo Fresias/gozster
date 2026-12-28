@@ -7,7 +7,7 @@
 // Authorization: Bearer <access_token del ENTRENADOR o ADMIN>
 // 201 { alumno_id, email, password_temporal, email_enviado, mensaje } | 400 | 401 | 403 | 409
 //
-// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos),
+// Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (automáticos),
 // GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN), RESEND_API_KEY + GOZSTER_EMAIL_FROM (opcionales: sin
 // ellos no se envía email y el entrenador comparte las credenciales).
 // ============================================================================
@@ -15,6 +15,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parsearOrigenesPermitidos } from "../_shared/cors.ts";
 import { crearHandler, LOGIN_URL } from "./handler.ts";
+import { leerContextoLlamante } from "../_shared/contexto-llamante.ts";
 
 // Allowlist exacta (GOZS-1086): GOZSTER_ALLOWED_ORIGINS="a,b" > GOZSTER_ALLOWED_ORIGIN > producción
 const ALLOWED_ORIGINS = parsearOrigenesPermitidos(
@@ -38,21 +39,19 @@ const handler = crearHandler(
       return error || !data.user ? null : data.user.id;
     },
 
+    async contextoLlamante(token) {
+      // GOZS-1788: con el JWT de quien da el alta, la org y el rol que eligió (superadmin incluido).
+      const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      return leerContextoLlamante((fn) => comoUsuario.rpc(fn));
+    },
+
     async rolDePerfil(id) {
       const { data, error } = await admin.from("perfiles").select("rol").eq("id", id).maybeSingle();
       if (error) throw error;
       return data?.rol ?? null;
-    },
-
-    async organizacionDe(id) {
-      const { data, error } = await admin
-        .from("organizacion_miembros")
-        .select("organizacion_id")
-        .eq("perfil_id", id)
-        .eq("estado", "ACTIVO")
-        .maybeSingle();
-      if (error) throw error;
-      return data?.organizacion_id ?? null;
     },
 
     async crearUsuario(attrs) {

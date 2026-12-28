@@ -51,6 +51,7 @@ const DEFINER_EXPUESTAS = [
   "listar_entrenadores_staff",
   "marcar_ausente",
   "marcar_mensajes_leidos",
+  "mover_persona_org", // GOZS-1788: DEFINER de org_definer (sin BYPASSRLS); exige superadmin
   "obtener_kpis_negocio",
   "obtener_metricas_retencion",
   "obtener_o_crear_conversacion",

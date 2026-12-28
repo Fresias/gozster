@@ -97,10 +97,12 @@ beforeAll(async () => {
   await db.exec(`UPDATE private.plataforma_config SET valor = true WHERE clave = 'permitir_varias_organizaciones'`);
   ORG_PIRULO = (await como<{ v: string }>(SUPER, `SELECT public.crear_organizacion('PIRULO', 'pirulo') AS v`)).rows[0]!.v;
 
-  await altaUsuario(HC_G, "ADMIN", null, null);
-  await altaUsuario(CO_G, "ENTRENADOR", null, null);
-  await altaUsuario(A1, "ALUMNO", CO_G, null);
-  await altaUsuario(A2, "ALUMNO", HC_G, null);
+  // GOZS-1788: con dos orgs, un alta sin sesión ya no cae en GOZS por defecto; va con su org, como
+  // la hacen las Edge Functions (alta-alumno-directa, invitacion-miembro).
+  await altaUsuario(HC_G, "ADMIN", null, ORG_GOZS);
+  await altaUsuario(CO_G, "ENTRENADOR", null, ORG_GOZS);
+  await altaUsuario(A1, "ALUMNO", CO_G, ORG_GOZS);
+  await altaUsuario(A2, "ALUMNO", HC_G, ORG_GOZS);
   // PIRULO entra por raw_app_meta_data.organizacion_id, como lo hace la Edge Function de alta.
   await altaUsuario(HC_P, "ADMIN", null, ORG_PIRULO);
   await altaUsuario(A_P, "ALUMNO", HC_P, ORG_PIRULO);
@@ -212,6 +214,33 @@ describe("GOZS-1765 · aislamiento por org en la RLS (GOZS vs PIRULO)", () => {
        ORDER BY 1`,
     );
     expect(r.rows).toEqual([]);
+  });
+
+  // GOZS-1788 (#1): private.marcas_alumno_ejercicio tenía grant a authenticated sin RESTRICTIVE por org
+  // y vista_ranking (INVOKER) la leía. Toda tabla de private que authenticated puede tocar entra al barrido.
+  it("toda tabla de private con grant a authenticated tiene RLS y una RESTRICTIVE por mi_organizacion() por cada permiso", async () => {
+    const r = await db.query<{ t: string; priv: string }>(
+      `SELECT g.table_name AS t, g.privilege_type AS priv
+       FROM information_schema.role_table_grants g
+       JOIN pg_class c ON c.relname = g.table_name AND c.relnamespace = 'private'::regnamespace AND c.relkind = 'r'
+       WHERE g.table_schema = 'private' AND g.grantee IN ('authenticated', 'PUBLIC')
+         AND g.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
+         AND (NOT c.relrowsecurity OR NOT EXISTS (
+           SELECT 1 FROM pg_policies x
+           WHERE x.schemaname = 'private' AND x.tablename = g.table_name AND x.permissive = 'RESTRICTIVE'
+             AND x.roles && ARRAY['authenticated', 'public']::name[]
+             AND coalesce(x.qual, '') || coalesce(x.with_check, '') LIKE '%mi_organizacion()%'
+             AND (x.cmd = 'ALL' OR x.cmd = g.privilege_type)
+         ))
+       ORDER BY 1, 2`,
+    );
+    expect(r.rows).toEqual([]);
+    // El barrido no está vacío: hoy marcas_alumno_ejercicio es la tabla de private expuesta.
+    const expuestas = await db.query<{ t: string }>(
+      `SELECT DISTINCT table_name AS t FROM information_schema.role_table_grants
+       WHERE table_schema = 'private' AND grantee = 'authenticated' AND privilege_type = 'SELECT'`,
+    );
+    expect(expuestas.rows.map((x) => x.t)).toContain("marcas_alumno_ejercicio");
   });
 
   it("ninguna tabla pública queda sin RLS", async () => {
