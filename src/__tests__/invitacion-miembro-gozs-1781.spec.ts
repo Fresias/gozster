@@ -49,9 +49,11 @@ function crearDeps(over: Partial<InvitacionDeps> = {}) {
     }),
     eliminarUsuario: vi.fn(async () => {}),
     ahora: () => AHORA,
-    ...over,
   };
-  return { deps, porHash, handler: crearHandler(deps as InvitacionDeps, [ORIGEN]) };
+  // `over` reemplaza dependencias en la base falsa, pero `deps` conserva los tipos de vi.fn para los asserts.
+  const handler = crearHandler({ ...deps, ...over } as InvitacionDeps, [ORIGEN]);
+  Object.assign(deps, over);
+  return { deps, porHash, handler };
 }
 
 function post(body: unknown, jwt?: string) {
