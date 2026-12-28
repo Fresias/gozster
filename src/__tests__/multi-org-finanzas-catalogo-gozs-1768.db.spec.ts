@@ -164,6 +164,17 @@ describe("GOZS-1768 · finanzas por rol", () => {
       expect(await veFinanzas(CO_A)).toEqual({ ve: false, espejo: false });
     });
 
+    // QA ronda 1: con la GUC del espejo sin definir (sesión nueva), el chequeo daba NULL y el coach se
+    // habilitaba solo escribiendo el espejo viejo de perfiles, que copiaba a ve_finanzas.
+    it("TRAMPA: un coach no se habilita finanzas por perfiles.acceso_financiero (42501) y sigue sin ver cobros", async () => {
+      expect(await codigo(como(CO_A, `UPDATE public.perfiles SET acceso_financiero = true WHERE id = $1`, [CO_A]))).toBe("42501");
+      // Sobre otro coach la RLS de perfiles no le deja ver la fila: 0 filas, nada cambia.
+      await como(CO_A, `UPDATE public.perfiles SET acceso_financiero = true WHERE id = $1`, [CO_B]);
+      expect(await veFinanzas(CO_A)).toEqual({ ve: false, espejo: false });
+      expect(await veFinanzas(CO_B)).toEqual({ ve: false, espejo: false });
+      expect(await ids(CO_A, `SELECT id FROM public.cobros`)).toEqual([]);
+    });
+
     it("el head coach de otra org no alcanza a un coach de GOZS (P0002) ni lo cambia", async () => {
       expect(await codigo(fijarFinanzas(HC_P, CO_A, true))).toBe("P0002");
       expect(await veFinanzas(CO_A)).toEqual({ ve: false, espejo: false });

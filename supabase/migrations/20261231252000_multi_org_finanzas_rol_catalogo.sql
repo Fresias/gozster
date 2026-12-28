@@ -560,6 +560,9 @@ CREATE TRIGGER trg_perfiles_espejo_acceso_financiero AFTER UPDATE OF acceso_fina
   EXECUTE FUNCTION private.espejar_acceso_financiero_a_membresia();
 
 -- El espejo viene de una escritura de membresía que la RLS ya limitó (superadmin o RPC del head coach).
+-- Se reconoce por current_user: los triggers de espejo son SECURITY DEFINER del dueño de la migración, así que
+-- adentro current_user no es authenticated/anon/org_definer. No se usa una GUC, que la sesión puede fijar o
+-- dejar sin definir (NULL hacía que el NOT (...) no disparara el RAISE: QA ronda 1).
 CREATE OR REPLACE FUNCTION public.fn_proteger_acceso_financiero()
 RETURNS trigger LANGUAGE plpgsql SET search_path = 'public'
 AS $$
@@ -569,9 +572,10 @@ BEGIN
     OR (TG_OP = 'UPDATE' AND NEW.acceso_financiero IS DISTINCT FROM OLD.acceso_financiero)
     -- El permiso por alumno retirado tampoco se puede volver a encender.
     OR NEW.apoyo_acceso_financiero
-  ) AND NOT (
+  ) AND NOT COALESCE(
     auth.role() IS NULL OR auth.role() = 'service_role' OR public.es_admin()
-    OR current_setting('gozster.espejo_finanzas', true) = 'on'
+    OR current_user NOT IN ('authenticated', 'anon', 'org_definer'),
+    false
   ) THEN
     RAISE EXCEPTION 'Solo un administrador puede otorgar o revocar el permiso financiero'
       USING ERRCODE = '42501';
