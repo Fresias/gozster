@@ -70,6 +70,8 @@ const FAMILIAS: Record<string, string[]> = {
     "reactivar_clase", "reservar_clase", "bandeja_chat", "marcar_mensajes_leidos", "obtener_o_crear_conversacion",
     "transferir_conversacion_gozs",
   ],
+  // GOZS-1766: invitaciones con rol y superadmin que mueve personas entre orgs.
+  "invitaciones y equipo": ["invitar_miembro_org", "mover_persona_org"],
 };
 
 // Superficie RPC con acceso privilegiado: DEFINER directas o envoltorios que llaman a private (GOZS-1369).
