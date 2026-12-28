@@ -108,6 +108,9 @@ export const CONSERVAR = {
   // GOZS-1763 (ADR-008): el nombre de la organización es del negocio, no de una persona.
   organizacion_features: ["feature"],
   invitaciones: ["estado"],
+  // GOZS-1767: pedido de baja de head coach. `estado` es una categoría; bajas_head_coach_votos no tiene
+  // columnas de texto (uuid, boolean y fechas): se copia sin anonimizar nada.
+  bajas_head_coach: ["estado"],
   organizacion_miembros: ["estado"],
   organizaciones: ["nombre", "slug", "estado"],
   pagos: ["medio_pago", "estado"],

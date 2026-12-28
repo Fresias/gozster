@@ -72,6 +72,14 @@ const DEFINER_EXPUESTAS = [
   "reservar_clase",
   "revocar_consentimiento_datos",
   "transferir_conversacion_gozs",
+  // GOZS-1767: baja de head coach por mayoría y cambio de rol. Escriben membresías (la RLS solo deja al
+  // superadmin); validan rol y org adentro y toman FOR UPDATE sobre los head coach de la org. Dueño
+  // org_definer, sin BYPASSRLS (multi-org-baja-head-coach-gozs-1767.db.spec.ts, dos orgs por función).
+  "baja_directa_head_coach",
+  "cambiar_rol_miembro",
+  "cancelar_pedido_baja",
+  "pedir_baja_head_coach",
+  "votar_baja_head_coach",
 ].sort();
 
 const HELPERS_RLS = [
