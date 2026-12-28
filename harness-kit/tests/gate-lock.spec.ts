@@ -500,7 +500,7 @@ describe("gate-lock: reclamo simultáneo de un turno vencido (L-005)", () => {
         totalWinners += winners.length;
         if (winners.length === 1) {
           expect(slotExists, `ronda ${round}: el turno nuevo sigue ahí`).toBe(true);
-          expect(owner?.pid, `ronda ${round}: el dueño es el ganador`).toBe(winners[0].pid);
+          expect(owner?.pid, `ronda ${round}: el dueño es el ganador`).toBe(winners[0]?.pid);
         }
         expect(readdirSync(dir).filter((f) => f.includes(".stale-")), `ronda ${round}: sin restos`).toEqual([]);
       }
