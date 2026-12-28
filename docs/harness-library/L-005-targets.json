@@ -312,5 +312,143 @@
     "attribution": "2 sesiones con el UUID del agente en vez del nombre (PM 090ff457…, fullstack-eng 88a8cc8e…): el contexto .multica no estaba al alcance del cwd."
   },
   "approvedBy": "Gabriel (@Fresias), 2026-12-28",
-  "protocol": "node harness-kit/core/scripts/harness-telemetry.mjs <git-common-dir>/harness/telemetry/events.jsonl --deep --since <after.start> --until <after.start + 7 d> --idle-min 15 --min-schema 5 --compare <deep-dive de base L-005> --targets docs/harness-library/L-005-targets.json"
+  "protocol": "node harness-kit/core/scripts/harness-telemetry.mjs <git-common-dir>/harness/telemetry/events.jsonl --deep --since <after.start> --until <after.start + 7 d> --idle-min 15 --min-schema 5 --compare <deep-dive de base L-005> --targets docs/harness-library/L-005-targets.json",
+  "observeExtra": {
+    "_doc": "Métricas observe sin umbral (OK de Gabriel, 2026-12-28). No tocan `metrics` firmadas. computable=true: la fuente existe y el cálculo se hace al cierre (todavía sin script). computable=false: hueco declarado, con lo que falta; no se reconstruye a mano.",
+    "items": [
+      {
+        "id": "chain_latency",
+        "label": "Encadenamiento: del cierre del último blocked_by (o último hijo) a la primera corrida, y cuántas nunca arrancaron",
+        "target": {
+          "type": "observe"
+        },
+        "source": "multica issue get (blocked_by) + issue children + issue runs",
+        "computable": false,
+        "missing": "`issue runs` da la primera corrida; falta el instante de cierre de cada bloqueo (hay status, no historial con fecha) y los eventos v5 no traen el id de la corrida (solo session, agent, issue y runDir); el cruce con `multica issue runs` necesita confirmar que el sufijo del runDir es el id de la tarea, o sumar MULTICA_TASK_ID al evento"
+      },
+      {
+        "id": "triggers_no_effect",
+        "label": "Triggers sin efecto: wakeups --until-* vencidos sin disparar, menciones que no notificaron y «triggered no agent»",
+        "target": {
+          "type": "observe"
+        },
+        "source": "multica issue wakeup list/events + salida de comment add",
+        "computable": false,
+        "missing": "`wakeup events` trae vencimientos; «triggered no agent» solo está en la salida de comment add, que la telemetría no guarda (falta registrarla en multica-post)"
+      },
+      {
+        "id": "wakeup_until_fired",
+        "label": "Wakeups por condición que terminaron disparando (no solo creados)",
+        "target": {
+          "type": "observe"
+        },
+        "source": "multica issue wakeup runs/events",
+        "computable": true
+      },
+      {
+        "id": "hook_latency",
+        "label": "Latencia del hook por llamada",
+        "target": {
+          "type": "observe"
+        },
+        "source": "telemetría (pre/post por tool)",
+        "computable": false,
+        "missing": "v5 no registra la latencia del hook (ver gaps.hookLatency); falta medir t0/t1 en el despachador"
+      },
+      {
+        "id": "runs_without_next_step",
+        "label": "Corridas que terminan sin dejar hecho el siguiente paso (p. ej. «queda esperando» sin wakeup)",
+        "target": {
+          "type": "observe"
+        },
+        "source": "último comentario de la corrida + wakeup list",
+        "computable": false,
+        "missing": "necesita el texto final de la corrida y los eventos v5 no traen el id de la corrida (solo session, agent, issue y runDir); el cruce con `multica issue runs` necesita confirmar que el sufijo del runDir es el id de la tarea, o sumar MULTICA_TASK_ID al evento"
+      },
+      {
+        "id": "runs_failed_quota_75",
+        "label": "Corridas canceladas o fallidas por cuota o código 75, y cuántas se relanzan bien en una sesión nueva",
+        "target": {
+          "type": "observe"
+        },
+        "source": "eventos quota-hit + gate-runs.jsonl (exit 75) + ship-runs",
+        "computable": true
+      },
+      {
+        "id": "blocked_unowned",
+        "label": "Issues en blocked sin dueño ni wakeup que las despierte",
+        "target": {
+          "type": "observe"
+        },
+        "source": "multica issue list --status blocked + wakeup list",
+        "computable": true
+      },
+      {
+        "id": "manual_interventions",
+        "label": "Intervenciones manuales de Gabriel (mergear, etiquetar, aprobar, empujar una issue)",
+        "target": {
+          "type": "observe"
+        },
+        "source": "gh api (merged_by, label events, reviews) + autor de comentarios en Multica",
+        "computable": true
+      },
+      {
+        "id": "pm_chat_tokens",
+        "label": "Costo en tokens del PM en chat, aparte del almacén del repo",
+        "target": {
+          "type": "observe"
+        },
+        "source": "uso de Multica por agente (chat)",
+        "computable": false,
+        "missing": "el chat del PM no pasa por el almacén del repo; falta una fuente exportable del uso por chat"
+      },
+      {
+        "id": "review_rounds",
+        "label": "Rondas de revisión por PR hasta APPROVED",
+        "target": {
+          "type": "observe"
+        },
+        "source": "gh api pulls/<n>/reviews",
+        "computable": true
+      },
+      {
+        "id": "cycle_time",
+        "label": "Tiempo de ciclo todo → done, separado en espera, ejecución y revisión",
+        "target": {
+          "type": "observe"
+        },
+        "source": "multica issue get/runs + PR timeline",
+        "computable": false,
+        "missing": "falta el historial de cambios de status con fecha; con runs y PR se separa ejecución y revisión, no la espera"
+      },
+      {
+        "id": "concurrent_touch",
+        "label": "Issues lanzadas con una PR abierta o tocadas por dos agentes a la vez (L-004)",
+        "target": {
+          "type": "observe"
+        },
+        "source": "issue runs por agente + harness-ship (pr-exists)",
+        "computable": true
+      },
+      {
+        "id": "ctx0_vs_brief",
+        "label": "ctx0 de las sesiones contra el brief real (33 k sandbox contra 45,7 k)",
+        "target": {
+          "type": "observe"
+        },
+        "source": "telemetría v5 (primer snapshot tok por sesión)",
+        "computable": true
+      },
+      {
+        "id": "harness_rework",
+        "label": "Retrabajo del arnés: issues reabiertas o con fix tras merge, y cambios al arnés en la ventana (esperado 0)",
+        "target": {
+          "type": "observe"
+        },
+        "source": "git log main -- harness/ harness-kit/ en la ventana + issues reabiertas",
+        "computable": true
+      }
+    ],
+    "metric7": "wakeup_until (firmada) queda como observe; la nota «meta offline ≥ 80 %» es referencia del benchmark, no meta de la ventana. Pendiente de confirmación de Gabriel/PM para dejar una sola versión."
+  }
 }

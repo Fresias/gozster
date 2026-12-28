@@ -1747,7 +1747,7 @@
           "outsideRepoStore": "Ver metrics.observedByStore[\"~/.harness\"]"
         }
       },
-      "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo."
+      "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo. Métricas observe sin umbral (OK de Gabriel, 2026-12-28) en L-005-targets.json#observeExtra: 14 ítems, 8 con fuente y 6 huecos declarados (el principal: los eventos v5 no traen el id de la corrida)."
     }
   ]
 }
