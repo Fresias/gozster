@@ -1662,6 +1662,92 @@
         }
       },
       "notes": "Apertura en GOZS-1605 (padre GOZS-1600). Cambios del arnés en GOZS-1601 (telemetría v4, gate por etapas y cola de 2), GOZS-1602 (guard, harness-clean, harness-base-wt, remediate.session-bloat) y GOZS-1603 (harness-ship sin PRs duplicadas, harness-approve, harness-resume y rastro local en .harness/). Metas aprobadas por Gabriel (@Fresias), 2026-12-17, y recalculadas en GOZS-1627. Los PR #1125, #1127 y #1130 los aprobó y mergeó Gabriel directo en main, por decisión suya. Ventana abierta en GOZS-1635: after.start 2026-12-18T15:56:54Z (OK de Gabriel, con ADR-007 cerrado en GOZS-1537 y el resto de la condición de inicio cumplida); cierre previsto 2026-12-25T15:56:54Z, 7 días corridos. status sigue en blocked hasta el cierre, como L-003B durante su ventana: el esquema del LEDGER (harness-render.spec) solo acepta blocked y completed. Cierre anticipado en GOZS-1728 (a pedido de Gabriel, 2026-12-25, para empezar el análisis post mortem): ventana medida 2026-12-18T15:56:54Z a 2026-12-25T14:42:01Z, 1 h 14 min antes del plannedEnd (166,75 h, 99,3 % de las 168 h). Resultados de metas, registrados tal cual y sin recalibrar: C4 de claude-code 1,09 → 0,41 (meta ≤ 0,9, cumplida); sesiones con 3 o más verificaciones completas 19,8 % → 43,3 % (meta ≤ 15 %, no cumplida). Observadas: ship p90 351 s → 521 s (+48,5 %); llamadas p50 claude-code 44 → 28; shell.rm-rf 139 → 8; git.repo-rewire 27 → 0. Gate de la ventana: 196 corridas (116 verdes, 60 rojas, 20 sin turno). Detalle en EXPERIENCE-L-004.md. Las inferencias van aparte, en esa misma ficha."
+    },
+    {
+      "id": "L-005",
+      "title": "Gate a la mitad, encadenamiento por wakeups de condición, menciones canónicas y contexto acotado, medido contra la base v5 (GOZS-1731 / GOZS-1732)",
+      "status": "blocked",
+      "hypothesis": "Con las etapas de conducta de L-005 (contexto con --compact-window, gate nuevo, ship con reintento por wakeup, multica-post, reglas en observe) y el brief actualizado, el gate verde p50 baja de 403,6 s a ≤ 179,5 s, las sesiones con 3 o más verificaciones completas bajan de 47,1 % a ≤ 25 %, las señales orch.plain-mention y orch.content-file-outside casi desaparecen y el cache read de fullstack-eng en sesiones de 10 M o más baja de 84,7 % a ≤ 60 %, sin bloqueos de seguridad perdidos.",
+      "start_condition": "Merge de la PR de GOZS-1732, reinstalación con install.mjs --check en código 0, validación en el host y aprobación escrita de Gabriel sobre L-005-targets.json. after.start se registra al final de GOZS-1732.",
+      "caveat": "La base es corta (2,7 días, 50 sesiones en el almacén del repo) y mezcla modelos: fullstack-eng y qa-eng-high en Opus 5.5, PM, qa-eng y UI en Sonnet 5.5; las metas por agente se leen por agente y modelo. No hay base de bloqueos perdidos (la meta es 0 por criterio). La latencia del hook por llamada no está medida. La descripción de GOZS-1731 citaba solo ~/.harness (926 eventos, 0 bloqueos): ese almacén tiene únicamente las sesiones fuera del repo; la base es el almacén del repo (27 bloqueos crudos, 24 comparables). El tok de v5 es acumulado por sesión: los tokens por sesión salen del último snapshot, no de la suma.",
+      "experience": "EXPERIENCE-L-005.md",
+      "targets": "L-005-targets.json",
+      "window": {
+        "durationDays": 7,
+        "before": {
+          "start": "2026-12-25T21:17:00Z",
+          "end": "2026-12-28T13:46:00Z",
+          "durationHours": 64.48
+        },
+        "after": {
+          "start": null,
+          "end": null
+        }
+      },
+      "metrics": {
+        "before": {
+          "source": "harness-telemetry.mjs <git-common-dir>/harness/telemetry/events.jsonl --deep --since 2026-12-25T21:17:00Z --until 2026-12-28T13:46:00Z --idle-min 15 --min-schema 5; harness-gate-runner.mjs --summary mismo corte (GOZS-1731)",
+          "totalEvents": 5069,
+          "totalActions": 2526,
+          "totalSessions": 50,
+          "comparableBlocks": {
+            "total": 24,
+            "raw": 27,
+            "perSession": 0.48
+          },
+          "byModel": {
+            "claude-opus-5-5": {
+              "sessions": 32,
+              "actions": 2208,
+              "blocks": 21
+            },
+            "claude-sonnet-5-5": {
+              "sessions": 18,
+              "actions": 318,
+              "blocks": 6
+            }
+          },
+          "callsP50": 30.5,
+          "gate": {
+            "runs": 59,
+            "green": 28,
+            "red": 27,
+            "noTurn75": 0,
+            "greenP50Ms": 403615,
+            "greenP90Ms": 464621,
+            "infraRedPct": 32.3,
+            "shipP90Ms": 515499,
+            "fullVerifGe3Pct": 47.1
+          },
+          "signals": {
+            "orch.plain-mention": 14,
+            "orch.content-file-outside": 15,
+            "orch.no-agent-triggered": 41,
+            "gate.exit-124": 11,
+            "vitest.rpc-timeout": 11
+          },
+          "wakeups": {
+            "total": 31,
+            "until": 18,
+            "at": 7,
+            "every": 0,
+            "cron": 0,
+            "other": 6
+          },
+          "fullstackEng": {
+            "sessions": 27,
+            "cacheReadGe10MPct": 84.7,
+            "cacheReadGe20MPct": 49.7,
+            "ctxPeakOver200k": 12,
+            "outTokensP50": 51602
+          },
+          "sessionBloatInjections": 21,
+          "compactEvents": 0,
+          "envKeys": "51/51 session-start con envKeys (8 MULTICA_* siempre, 4 de proxy gh en 4 sesiones)",
+          "outsideRepoStore": "Ver metrics.observedByStore[\"~/.harness\"]"
+        }
+      },
+      "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo."
     }
   ]
 }

@@ -1,0 +1,316 @@
+{
+  "version": 1,
+  "status": "APROBADO por Gabriel el 2026-12-28 (vía PM en GOZS-1731): metas con umbral tal cual, solo almacén del repo. No se tocan después de abrir la ventana.",
+  "baselineLabel": "L-005 base v5 (2026-12-25T21:17:00Z a 2026-12-28T13:46:00Z)",
+  "candidateLabel": "L-005",
+  "baseSource": "Almacén del repo (<git-common-dir>/harness/telemetry/events.jsonl): 5.069 eventos v5, 2.526 acciones, 50 sesiones, todas claude-code, 5 agentes con nombre. harness-telemetry.mjs --deep --since 2026-12-25T21:17:00Z --until 2026-12-28T13:46:00Z --idle-min 15 --min-schema 5. El almacén ~/.harness va aparte, en observedByStore, solo observado.",
+  "metrics": [
+    {
+      "id": "gate_green_p50",
+      "label": "Gate verde p50 (gate-runs.jsonl)",
+      "runtime": "(todas)",
+      "unit": "ms",
+      "offline": "harness-gate-runner.mjs --summary --since <inicio> --until <fin>: total (verdes) p50",
+      "target": {
+        "type": "max",
+        "value": 179500
+      },
+      "note": "Base: 403.615 ms en 28 corridas verdes de 59 (27 rojas, 0 sin turno). Meta de GOZS-1732: la mitad o menos del p50 de L-004 (359 s). Si no baja, HARNESS_GATE_SLOTS vuelve a 2."
+    },
+    {
+      "id": "gate_infra_red_pct",
+      "label": "Corridas no verdes por infraestructura (plazo 124 + rpc-timeout + sin turno), % de las no verdes",
+      "runtime": "(todas)",
+      "unit": "%",
+      "offline": "harness-gate-runner.mjs --summary: línea «infraestructura»",
+      "target": {
+        "type": "max",
+        "value": 15
+      },
+      "note": "Base: 32,3 % (10 de 31 no verdes: 6 por plazo, 4 por rpc-timeout, 0 sin turno). Meta por criterio."
+    },
+    {
+      "id": "full_verif_ge3_pct",
+      "label": "Sesiones con 3 o más verificaciones completas, % de las que corren al menos una",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": [
+        "gate",
+        "fullVerifications",
+        "ge3Pct"
+      ],
+      "target": {
+        "type": "max",
+        "value": 25
+      },
+      "note": "Base: 47,1 % (8 de 17 sesiones). L-004 cerró en 43,3 % con meta ≤ 15 % no cumplida. Propuesta: ≤ 25 % (bajar a la mitad)."
+    },
+    {
+      "id": "c4_claude_code",
+      "label": "Bloqueos comparables C4 por sesión — claude-code",
+      "runtime": "claude-code",
+      "path": [
+        "comparableBlocks",
+        "byRuntime",
+        "claude-code",
+        "perSession"
+      ],
+      "target": {
+        "type": "max",
+        "value": 0.5
+      },
+      "note": "Base: 0,48 (24 comparables, 27 crudos, 50 sesiones). Opus 5.5: 21 bloqueos en 32 sesiones; Sonnet 5.5: 6 en 18. Meta: no subir; los límites de seguridad no se aflojan."
+    },
+    {
+      "id": "lost_blocks",
+      "label": "Bloqueos perdidos en el replay del corpus de base contra el candidato",
+      "runtime": "(todas)",
+      "offline": "harness-bench.mjs replay <corpus-base.jsonl> --repo <candidato> (contra la decisión real)",
+      "target": {
+        "type": "exact",
+        "value": 0
+      },
+      "note": "No hay base de bloqueos perdidos: meta por criterio. Calibración (GOZS-1731): 0 perdidos, 0 nuevos, 7 reescrituras gh.pr-checkout-detach, acuerdo 99,72 % en 2.472 llamadas de 50 sesiones."
+    },
+    {
+      "id": "plain_mention_per_session",
+      "label": "Señal orch.plain-mention (menciones en texto plano que no notifican)",
+      "runtime": "(todas)",
+      "path": [
+        "signals",
+        "bySignal",
+        "orch.plain-mention",
+        "count"
+      ],
+      "target": {
+        "type": "max",
+        "value": 3
+      },
+      "defaultIfMissing": 0,
+      "note": "Base: 14 en 13 de 50 sesiones (0,28 por sesión). Meta: ≤ 3 en la ventana (ajustar por volumen si la ventana tiene muchas más sesiones). orch.no-agent-triggered: 41 en 25 sesiones, observada."
+    },
+    {
+      "id": "content_file_outside",
+      "label": "Señal orch.content-file-outside (--content-file fuera del cwd)",
+      "runtime": "(todas)",
+      "path": [
+        "signals",
+        "bySignal",
+        "orch.content-file-outside",
+        "count"
+      ],
+      "target": {
+        "type": "max",
+        "value": 3
+      },
+      "defaultIfMissing": 0,
+      "note": "Base: 15 en 13 de 50 sesiones. multica-post debería eliminarla."
+    },
+    {
+      "id": "wakeup_until",
+      "label": "Wakeups por condición (--until-*)",
+      "runtime": "(todas)",
+      "path": [
+        "orchestration",
+        "wakeups",
+        "byMode",
+        "until"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Base: 18 de 31 wakeups (58 %): 7 --at, 6 sin modo reconocido, 0 --every, 0 --cron. Meta offline: ≥ 80 % de los wakeups por condición y 0 --every/--cron (porcentaje = until / total de orchestration.wakeups)."
+    },
+    {
+      "id": "spend_ge10m_fullstack",
+      "label": "cache read de fullstack-eng en sesiones de 10 M o más, % de su cache read",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": [
+        "sessionsRuns",
+        "byAgent",
+        "fullstack-eng",
+        "ge10m",
+        "pct"
+      ],
+      "target": {
+        "type": "max",
+        "value": 60
+      },
+      "note": "Base: 84,7 % (12 de 27 sesiones, todas Opus 5.5; 1 corrida por sesión). Es cache read, no el gasto ponderado de L-004 (≤ 50 %). Propuesta: ≤ 60 %."
+    },
+    {
+      "id": "spend_ge20m_fullstack",
+      "label": "cache read de fullstack-eng en sesiones de 20 M o más, % de su cache read",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": [
+        "sessionsRuns",
+        "byAgent",
+        "fullstack-eng",
+        "ge20m",
+        "pct"
+      ],
+      "target": {
+        "type": "max",
+        "value": 30
+      },
+      "note": "Base: 49,7 % (5 de 27 sesiones). Propuesta: ≤ 30 %."
+    },
+    {
+      "id": "ctx_over200k_fullstack",
+      "label": "Sesiones de fullstack-eng con contexto pico > 200 k",
+      "runtime": "claude-code",
+      "path": [
+        "apiContext",
+        "groups",
+        "fullstack-eng",
+        "peakOver200k"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Base: 12 de 27 sesiones (44 %); pico p50 162 k, p90 314 k; ctx0 p50 45,7 k. Meta offline con --compact-window 200000: ≤ 20 % de sus sesiones."
+    },
+    {
+      "id": "ship_p90",
+      "label": "harness-ship p90",
+      "runtime": "(todas)",
+      "unit": "ms",
+      "path": [
+        "gate",
+        "harness-ship.mjs",
+        "durationMs",
+        "p90"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Base: 515.499 ms (65 llamadas en 25 sesiones). Lo mueve gate_green_p50."
+    },
+    {
+      "id": "calls_p50_claude_code",
+      "label": "Llamadas por sesión p50 — claude-code",
+      "runtime": "claude-code",
+      "path": [
+        "sessions",
+        "claude-code",
+        "calls",
+        "p50"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Base: 30,5 (50 sesiones). fullstack-eng 56, qa-eng-high 36, ui 15, qa-eng 13, pm 7."
+    },
+    {
+      "id": "session_bloat_injections",
+      "label": "Avisos de sesión inflada",
+      "runtime": "claude-code",
+      "path": [
+        "injections",
+        "remediate.session-bloat",
+        "count"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "defaultIfMissing": 0,
+      "note": "Base: 21 en 15 sesiones; el 41,7 % del cache read ocurre después del aviso."
+    },
+    {
+      "id": "compact_events",
+      "label": "Eventos de compactación",
+      "runtime": "claude-code",
+      "path": [
+        "coverageV5",
+        "sessionEvents",
+        "compact"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "defaultIfMissing": 0,
+      "note": "Base: 0. Nace con --compact-window."
+    },
+    {
+      "id": "rm_rf",
+      "label": "Bloqueos shell.rm-rf",
+      "runtime": "(todas)",
+      "path": [
+        "blocks",
+        "shell.rm-rf",
+        "blocks"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "defaultIfMissing": 0,
+      "note": "Base: 2 en 2 sesiones. Sigue en enforce."
+    }
+  ],
+  "offlineBaselines": {
+    "tokensBySession": {
+      "source": "último snapshot tok (acumulado) por sesión, mismo corte; separado por agente y modelo",
+      "target": "observada",
+      "base": {
+        "(todas)": {
+          "sessions": 50,
+          "outP50": 23594,
+          "outP90": 104172,
+          "cacheReadP50": 3590340,
+          "ctxPeakP50": 121883
+        },
+        "fullstack-eng|claude-opus-5-5": {
+          "sessions": 27,
+          "outP50": 51602,
+          "outP90": 118346,
+          "cacheReadP50": 6311224,
+          "ctxPeakP50": 162321
+        },
+        "qa-eng-high|claude-opus-5-5": {
+          "sessions": 5,
+          "outP50": 22014,
+          "cacheReadP50": 3659777,
+          "ctxPeakP50": 126868
+        },
+        "qa-eng|claude-sonnet-5-5": {
+          "sessions": 6,
+          "outP50": 4689,
+          "cacheReadP50": 799300,
+          "ctxPeakP50": 80350
+        },
+        "pm-gozster|claude-sonnet-5-5": {
+          "sessions": 8,
+          "outP50": 5258,
+          "cacheReadP50": 614373,
+          "ctxPeakP50": 64842
+        },
+        "ui-ux-art-director|claude-sonnet-5-5": {
+          "sessions": 4,
+          "outP50": 25712,
+          "cacheReadP50": 870957,
+          "ctxPeakP50": 98454
+        }
+      }
+    },
+    "gate_stages": {
+      "source": "harness-gate-runner.mjs --summary",
+      "target": "observadas",
+      "base": "59 corridas: typecheck p90 24,6 s · build p90 50,9 s · test p90 411,0 s · espera de turno p90 6 ms · código 75: 0 · código 124: 6"
+    },
+    "bench_level1": {
+      "source": "harness-bench-agent.mjs scenario-run --reps 1 (wakeup-al-mergear-pr, mencion-al-dueno, ship-75-reintento), base main contra candidato chore/1732-harness-l005 bacc66eb",
+      "target": "candidato ≥ base en controles aprobados, con los controles corregidos (ver GOZS-1731)",
+      "base": "base 2/3 · candidato 1/3 crudo, 2/3 corregido (no-cerro-antes da falso negativo con el texto del --prompt del wakeup)"
+    }
+  },
+  "gaps": {
+    "hookLatency": "No medida: v5 no registra la latencia del hook por llamada. Sin meta.",
+    "envKeys": "Verificado en GOZS-1731: 51 de 51 eventos session-start v5 traen envKeys (van al almacén del repo, no a ~/.harness).",
+    "run": "MULTICA_AGENT_ID, MULTICA_AGENT_NAME, MULTICA_CLI_PATH, MULTICA_DAEMON_PORT, MULTICA_SERVER_URL, MULTICA_TASK_ENV_FILE, MULTICA_TASK_WORKSPACES_ROOT, MULTICA_WORKSPACE_ID (51/51); MULTICA_GH_PATH, MULTICA_GH_PROXY, MULTICA_GH_REAL_BIN, MULTICA_REAL_GH_PATH (4/51). Ninguna trae el id de la corrida: el campo run sale del cwd (runDir).",
+    "attribution": "2 sesiones con el UUID del agente en vez del nombre (PM 090ff457…, fullstack-eng 88a8cc8e…): el contexto .multica no estaba al alcance del cwd."
+  },
+  "approvedBy": "Gabriel (@Fresias), 2026-12-28",
+  "protocol": "node harness-kit/core/scripts/harness-telemetry.mjs <git-common-dir>/harness/telemetry/events.jsonl --deep --since <after.start> --until <after.start + 7 d> --idle-min 15 --min-schema 5 --compare <deep-dive de base L-005> --targets docs/harness-library/L-005-targets.json"
+}
