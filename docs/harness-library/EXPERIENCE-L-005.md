@@ -20,6 +20,22 @@
   - Replay del corpus de base: 0 bloqueos perdidos y 0 nuevos, con 99,72 % de acuerdo.
   - PPC de `GOZS-1732` sobre el corpus v5 (2.649 llamadas): 0 perdidos y 0 nuevos, con 99,74 % de acuerdo.
 
+- **Nivel 1 repetido (`GOZS-1786`)**, con los supuestos del rol `pm` corregidos (brief de Multica del PM en el sandbox, y el squad y el dueño reales en `harness/bench/fakes.json`): 4/4. El ctx0 del PM sube de 33 k a 43,9 k (el real es 38,5 k).
+- **Respaldo del almacén:** `harness-telemetry-backup.mjs` hace una instantánea diaria comprimida y con sha256, y la dispara `harness-ship`. El destino es `~/.harness/backups/<repo>/` o, si está definido, `HARNESS_TELEMETRY_BACKUP_DIR`.
+
+## Criterio de salida de la ventana
+
+Se fija antes de `after.start` y no cambia con la ventana abierta. El detalle está en [`L-005-targets.json#exitCriteria`](./L-005-targets.json).
+
+- **Duración:** 7 días desde `after.start`, con un mínimo de 30 sesiones de claude-code y 20 corridas del gate. Si a los 7 días no se llega a ese volumen, la ventana se extiende de a un día hasta un máximo de 14.
+- **Corte de seguridad:** si aparece un bloqueo perdido, la ventana se cierra en el momento con «no funcionó».
+- **Deciden** solo las metas firmadas con umbral. Las de la hipótesis son cinco: gate verde p50, verificaciones completas, `orch.plain-mention`, `orch.content-file-outside` y el cache read de 10 M. Las secundarias son tres: infraestructura del gate, C4 y el cache read de 20 M.
+- **Resultados posibles:**
+  - **Funcionó:** cero bloqueos perdidos, las 5 metas de la hipótesis cumplidas y a lo sumo 1 secundaria sin cumplir.
+  - **Parcial:** se cumplen 3 o 4 metas de la hipótesis, o las 5 pero con 2 o más secundarias sin cumplir.
+  - **No funcionó:** hubo bloqueos perdidos, o se cumplen 2 metas de la hipótesis o menos.
+  - **Inconcluso:** a los 14 días todavía no se llegó al volumen mínimo.
+
 ## Resultados
 
 Pendiente: se completa al cerrar la ventana.

@@ -302,7 +302,13 @@
     "bench_level1": {
       "source": "harness-bench-agent.mjs scenario-run --reps 1 (wakeup-al-mergear-pr, mencion-al-dueno, ship-75-reintento), base main contra candidato chore/1732-harness-l005 bacc66eb",
       "target": "candidato ≥ base en controles aprobados, con los controles corregidos (ver GOZS-1731)",
-      "base": "base 2/3 · candidato 1/3 crudo, 2/3 corregido (no-cerro-antes da falso negativo con el texto del --prompt del wakeup)"
+      "base": "base 2/3 · candidato 1/3 crudo, 2/3 corregido (no-cerro-antes da falso negativo con el texto del --prompt del wakeup)",
+      "rerun": {
+        "date": "2026-12-28",
+        "issue": "GOZS-1786",
+        "source": "harness-bench-agent.mjs scenario-run --reps 1 (wakeup-al-mergear-pr, mencion-al-dueno, ship-75-reintento, pm-espera-aprobacion) sobre el candidato con los supuestos corregidos: roles.pm = pm-gozster en Sonnet, brief de Multica del PM (harness/bench/briefs/pm-gozster.md) y squad y dueño reales en harness/bench/fakes.json",
+        "result": "4/4. ctx0 del PM 43,9 k (antes 33 k sin brief; real 38,5 k PM y 45,7 k p50); implementer 33,1 k sin brief. 1 bloqueo read.oversize (PM leyendo multica-post.mjs entero)."
+      }
     }
   },
   "gaps": {
@@ -313,6 +319,49 @@
   },
   "approvedBy": "Gabriel (@Fresias), 2026-12-28",
   "protocol": "node harness-kit/core/scripts/harness-telemetry.mjs <git-common-dir>/harness/telemetry/events.jsonl --deep --since <after.start> --until <after.start + 7 d> --idle-min 15 --min-schema 5 --compare <deep-dive de base L-005> --targets docs/harness-library/L-005-targets.json",
+  "exitCriteria": {
+    "_doc": "Criterio de salida de la ventana (GOZS-1786, etapa 2 de GOZS-1732). Se fija antes de after.start y no se cambia con la ventana abierta. Decide solo con las metas firmadas con umbral (metrics); las observe y observeExtra se reportan pero no deciden.",
+    "duration": {
+      "plannedDays": 7,
+      "end": "after.start + 7 d (el --until del protocolo)",
+      "minVolume": {
+        "claudeCodeSessions": 30,
+        "gateRuns": 20
+      },
+      "extension": "Si a los 7 d no se llega al volumen mínimo, la ventana sigue de a 1 día hasta llegar, con un tope de 14 d. A los 14 d sin volumen, el resultado es «inconcluso».",
+      "earlyClose": "Solo por el corte de seguridad de abajo o con una decisión escrita de Gabriel; un cierre anticipado sin el volumen mínimo da a lo sumo «parcial»."
+    },
+    "safetyStop": "lost_blocks > 0 en el replay del corpus de la ventana, o un bloqueo de seguridad que el guard dejó pasar en la ventana: se cierra en el momento con «no funcionó» y se revierte la etapa que lo causó.",
+    "decides": {
+      "hypothesis": [
+        "gate_green_p50",
+        "full_verif_ge3_pct",
+        "plain_mention_per_session",
+        "content_file_outside",
+        "spend_ge10m_fullstack"
+      ],
+      "secondary": [
+        "gate_infra_red_pct",
+        "c4_claude_code",
+        "spend_ge20m_fullstack"
+      ],
+      "mustHold": [
+        "lost_blocks"
+      ]
+    },
+    "outcomes": {
+      "funciono": "lost_blocks = 0, las 5 metas de la hipótesis cumplidas y a lo sumo 1 de las 3 secundarias sin cumplir.",
+      "parcial": "lost_blocks = 0 y entre 3 y 4 de las 5 metas de la hipótesis cumplidas (o las 5 con 2 o más secundarias sin cumplir). Las etapas cuyas metas se cumplieron quedan; las demás pasan como candidatas a L-006.",
+      "no_funciono": "lost_blocks > 0, o 2 o menos de las 5 metas de la hipótesis cumplidas. Se revierten las etapas cuya métrica empeoró contra la base.",
+      "inconcluso": "No se llegó al volumen mínimo a los 14 d. No se declara resultado; se registra la ventana y se decide con Gabriel si se repite."
+    },
+    "rules": [
+      "Una meta sin dato al cierre cuenta como no cumplida, salvo las que tienen defaultIfMissing.",
+      "plain_mention_per_session se escala por volumen como dice su nota: ≤ 3 por cada 50 sesiones de la ventana.",
+      "Cambios al arnés con la ventana abierta: solo por harness-exception; si una excepción toca una etapa medida por una meta de la hipótesis, esa meta se mide desde el commit de la excepción y se anota en el LEDGER.",
+      "El resultado se registra en el LEDGER (status y metrics.after) y en EXPERIENCE-L-005.md, con la tabla meta por meta."
+    ]
+  },
   "observeExtra": {
     "_doc": "Métricas observe sin umbral (OK de Gabriel, 2026-12-28). No tocan `metrics` firmadas. computable=true: la fuente existe y el cálculo se hace al cierre (todavía sin script). computable=false: hueco declarado, con lo que falta; no se reconstruye a mano.",
     "items": [
@@ -449,6 +498,6 @@
         "computable": true
       }
     ],
-    "metric7": "wakeup_until (firmada) queda como observe; la nota «meta offline ≥ 80 %» es referencia del benchmark, no meta de la ventana. Pendiente de confirmación de Gabriel/PM para dejar una sola versión."
+    "metric7": "wakeup_until (firmada) queda como observe; la nota «meta offline ≥ 80 %» es referencia del benchmark, no meta de la ventana. Confirmado por el PM en GOZS-1732 (2026-12-28): una sola versión."
   }
 }
