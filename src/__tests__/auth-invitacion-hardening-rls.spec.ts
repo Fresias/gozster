@@ -147,9 +147,20 @@ describe("Issue #49: hardening de RLS y alta de alumnos por invitación", () => 
     it("no queda ninguna política para anon ni con USING/WITH CHECK (true)", async () => {
       const r = await db.query(
         `SELECT 1 FROM pg_policies WHERE schemaname = 'public'
-           AND ('anon' = ANY (roles) OR qual = 'true' OR with_check = 'true')`
+           AND ('anon' = ANY (roles) OR ((qual = 'true' OR with_check = 'true') AND roles <> '{org_definer}'))`
       );
       expect(r.rows).toHaveLength(0);
+      // GOZS-1765: las únicas USING (true) son las de org_definer (dueño de las RPC SECURITY DEFINER,
+      // NOLOGIN y sin BYPASSRLS), una por tabla y exactamente con ese nombre.
+      const def = await db.query<{ ok: boolean }>(
+        `SELECT bool_and(roles = '{org_definer}' AND permissive = 'PERMISSIVE' AND policyname = left(tablename, 50) || '_org_definer') AS ok
+         FROM pg_policies WHERE schemaname = 'public' AND (qual = 'true' OR with_check = 'true')`
+      );
+      expect(def.rows[0]!.ok).toBe(true);
+      const login = await db.query<{ rolcanlogin: boolean; rolbypassrls: boolean; rolsuper: boolean }>(
+        `SELECT rolcanlogin, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'org_definer'`
+      );
+      expect(login.rows).toEqual([{ rolcanlogin: false, rolbypassrls: false, rolsuper: false }]);
     });
   });
 

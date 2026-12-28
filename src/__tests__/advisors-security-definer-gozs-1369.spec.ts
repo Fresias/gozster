@@ -289,12 +289,18 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
   describe("push_cola y políticas (lint 0008 / 0006)", () => {
     it("push_cola: sin políticas y sin privilegios para anon/authenticated; documentada", async () => {
       const r = await db.query<{ politicas: number; anon: boolean; auth: boolean; comentario: string | null }>(
-        `SELECT (SELECT count(*)::int FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola') AS politicas,
+        // GOZS-1765: la única política es la de org_definer (dueño de las RPC); ninguna para roles de la API.
+        `SELECT (SELECT count(*)::int FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola'
+                   AND roles <> '{org_definer}') AS politicas,
                 has_table_privilege('anon', 'public.push_cola', 'SELECT,INSERT,UPDATE,DELETE') AS anon,
                 has_table_privilege('authenticated', 'public.push_cola', 'SELECT,INSERT,UPDATE,DELETE') AS auth,
                 obj_description('public.push_cola'::regclass) AS comentario`,
       );
       expect(r.rows[0]).toMatchObject({ politicas: 0, anon: false, auth: false });
+      const def = await db.query<{ policyname: string; roles: string[] }>(
+        `SELECT policyname, roles FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola'`,
+      );
+      expect(def.rows).toEqual([{ policyname: "push_cola_org_definer", roles: ["org_definer"] }]);
       expect(r.rows[0]!.comentario).toMatch(/service_role/);
     });
 
