@@ -64,6 +64,12 @@ const h = vi.hoisted(() => {
 });
 const { COACH, id, llamadas, nav } = h;
 
+// GOZS-1768: el único next/dynamic de GestionAlumnos es el modal de alta; acá se usa el componente real
+// (en SSR el diferido no se resuelve) para verificar qué le ofrece el alta a cada rol.
+vi.mock("next/dynamic", async () => {
+  const real = await import("@/components/coach/invite-student-modal");
+  return { default: () => real.InviteStudentModal };
+});
 vi.mock("@/lib/supabase/client", () => ({ supabase: h.cliente, createClient: () => h.cliente }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: () => h.cliente }));
 vi.mock("next/navigation", () => ({
@@ -114,6 +120,28 @@ describe("GOZS-1502 · Gestión de alumnos", () => {
     montada = null;
     vi.unstubAllGlobals();
   });
+
+  // GOZS-1768: el alta desde Alumnos ofrece el cobro inicial solo al head coach; el coach con finanzas
+  // habilitadas (solo lectura) no lo ve, porque asignar_suscripcion_y_cobro se lo rechaza.
+  for (const [rol, veFinanzas, conCobro] of [
+    ["ENTRENADOR", true, false],
+    ["ENTRENADOR", false, false],
+    ["ADMIN", true, true],
+  ] as const) {
+    it(`GOZS-1768: alta de alumno como ${rol}${veFinanzas ? " con finanzas" : " sin finanzas"} ${conCobro ? "ofrece" : "no ofrece"} el cobro inicial`, async () => {
+      nav.params = new URLSearchParams("");
+      const vista = render(<GestionAlumnos userId={COACH} rol={rol} veFinanzas={veFinanzas} />);
+      montada = vista;
+      await vaciar();
+      fireEvent.click(vista.getByTestId("gestion-alta-alumno"));
+      await vaciar();
+      const html = vista.container.innerHTML;
+      expect(html).toContain('data-testid="alta-alumno-sheet"');
+      await vaciar();
+      expect(html.includes('data-testid="alta-monto-suscripcion"')).toBe(conCobro);
+      if (rol === "ENTRENADOR" && veFinanzas) expect(html).toContain('data-testid="alta-cobro-sin-permiso"');
+    });
+  }
 
   it("abre en Activos con cada fila mostrando modalidad, estado de cuota y días sin entrenar", async () => {
     const { container, getByTestId } = await montar();

@@ -14,10 +14,12 @@ export interface OpcionesColumnasCobros {
   accionEnCurso: string | null;
   menuInicialAbierto?: boolean;
   formatearDinero: (monto: number) => string;
-  onRegistrarPago: (cobro: CobroItem, disparador?: HTMLElement | null) => void;
+  /** GOZS-1768: sin esta acción (coach con finanzas en solo lectura) la fila no ofrece cobrar. */
+  onRegistrarPago?: (cobro: CobroItem, disparador?: HTMLElement | null) => void;
   onVerComprobante: (cobroId: string) => void;
   onVerHistorial: (alumnoId: string) => void;
-  onAsignarPlan: (cobro: CobroItem) => void;
+  /** GOZS-1768: asignar plan crea suscripción y cobro; sin esta acción no se ofrece. */
+  onAsignarPlan?: (cobro: CobroItem) => void;
 }
 
 /** Columnas del objetivo Cobros.html: Alumno · Plan · Vence · Monto · Estado · Último pago · acciones. */
@@ -162,55 +164,61 @@ export function columnasCobros({
               menuTestId="cobro-acciones-menu-btn"
               menuAbierto={menuInicialAbierto}
               acciones={[
-                esPagado
-                  ? {
+                ...(esPagado
+                  ? [{
                       id: "recibo",
                       etiqueta: "Ver recibo",
                       icono: <Receipt aria-hidden="true" />,
                       onSelect: () => onVerComprobante(row.id),
                       "aria-label": "Ver comprobante",
                       "data-testid": "ver-recibo-btn",
-                    }
-                  : {
+                    }]
+                  : onRegistrarPago
+                  ? [{
                       id: "pago",
                       etiqueta: esVencido ? "Renovar" : "Registrar pago",
                       icono: <CreditCard aria-hidden="true" />,
                       principal: esVencido,
                       deshabilitada: accionEnCurso === row.contratacionId,
-                      onSelect: (e) => onRegistrarPago(row, e?.currentTarget),
+                      onSelect: (e?: React.MouseEvent<HTMLElement>) => onRegistrarPago(row, e?.currentTarget),
                       "aria-label": esVencido ? `Renovar cuota de ${row.alumnoNombre}` : undefined,
                       "data-accion": esVencido ? "renovar" : "registrar",
                       "data-testid": "registrar-pago-btn",
-                    },
+                    }]
+                  : []),
               ]}
               menu={[
-                esPagado
-                  ? {
+                ...(esPagado
+                  ? [{
                       id: "comprobante",
                       etiqueta: "Ver comprobante",
                       onSelect: () => onVerComprobante(row.id),
                       "aria-label": "Ver comprobante",
                       "data-testid": "menu-item-ver-comprobante",
-                    }
-                  : {
+                    }]
+                  : onRegistrarPago
+                  ? [{
                       id: "registrar",
                       etiqueta: "Registrar pago",
                       deshabilitada: accionEnCurso === row.contratacionId,
-                      onSelect: (e) => onRegistrarPago(row, e?.currentTarget),
+                      onSelect: (e?: React.MouseEvent<HTMLElement>) => onRegistrarPago(row, e?.currentTarget),
                       "data-testid": "menu-item-registrar-pago",
-                    },
+                    }]
+                  : []),
                 {
                   id: "historial",
                   etiqueta: "Historial de cobros",
                   onSelect: () => onVerHistorial(row.alumnoId),
                   "data-testid": "ver-historial-btn",
                 },
-                {
-                  id: "plan",
-                  etiqueta: "Cambiar o asignar plan",
-                  onSelect: () => onAsignarPlan(row),
-                  "data-testid": "btn-cambiar-plan-cobros",
-                },
+                ...(onAsignarPlan
+                  ? [{
+                      id: "plan",
+                      etiqueta: "Cambiar o asignar plan",
+                      onSelect: () => onAsignarPlan(row),
+                      "data-testid": "btn-cambiar-plan-cobros",
+                    }]
+                  : []),
               ]}
             />
           </div>

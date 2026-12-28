@@ -80,7 +80,10 @@ beforeAll(async () => {
 
 describe("GOZS-1588 · registrar_marca_ranking", () => {
   it("GIVEN un alumno sin Boxeo WHEN se carga su récord de Boxeo THEN se guarda, queda inscripto en Boxeo x1 con la primera cuota becada y la nota, y cobra x1 desde el segundo mes", async () => {
-    const { r } = (await marca(COACH, MARTIN, "BOXEO"))[0]!;
+    // GOZS-1768: inscribir crea suscripción y cobro, así que es del head coach. El coach con finanzas
+    // habilitadas (solo lectura) queda como el que no las tiene: se rechaza entero.
+    await expect(marca(COACH, MARTIN, "BOXEO")).rejects.toThrow(/No autorizado/);
+    const { r } = (await marca(ADMIN, MARTIN, "BOXEO"))[0]!;
     expect(r.inscripto).toBe(true);
     expect(r.plan_nombre).toBe("Boxeo x1");
 
@@ -121,7 +124,7 @@ describe("GOZS-1588 · registrar_marca_ranking", () => {
   });
 
   it("GIVEN un alumno sin Plan WHEN se carga su récord de Plan THEN se lo inscribe en el plan mensual online", async () => {
-    const { r } = (await marca(COACH, SOFIA, "RUTINAS"))[0]!;
+    const { r } = (await marca(ADMIN, SOFIA, "RUTINAS"))[0]!;
     expect(r.inscripto).toBe(true);
     expect(r.plan_nombre).toBe("Rutinas online mensual");
     const contr = await q<{ precio_pactado: string; tipo_servicio: string }>(
@@ -163,7 +166,7 @@ describe("GOZS-1588 · registrar_marca_ranking", () => {
 
   it("GIVEN que no hay plan x1 mensual con precio WHEN se inscribe THEN se rechaza con un mensaje claro", async () => {
     await db.exec(`UPDATE public.planes_membresia SET activo = false WHERE nombre ILIKE 'rutinas%'`);
-    await expect(marca(COACH, LUCIA, "RUTINAS")).rejects.toThrow(/No hay un plan online x1 mensual/);
+    await expect(marca(ADMIN, LUCIA, "RUTINAS")).rejects.toThrow(/No hay un plan online x1 mensual/);
     await db.exec(`UPDATE public.planes_membresia SET activo = true WHERE nombre ILIKE 'rutinas%'`);
   });
 

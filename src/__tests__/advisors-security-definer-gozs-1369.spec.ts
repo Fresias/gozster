@@ -80,6 +80,10 @@ const DEFINER_EXPUESTAS = [
   "cancelar_pedido_baja",
   "pedir_baja_head_coach",
   "votar_baja_head_coach",
+  // GOZS-1768: el head coach habilita "ve finanzas" (solo lectura) a un coach de su org. Escribe la membresía
+  // (la RLS solo deja al superadmin); valida rol y org adentro. Dueño org_definer, sin BYPASSRLS
+  // (multi-org-definer-gozs-1765 y multi-org-finanzas-catalogo-gozs-1768, dos orgs).
+  "fijar_ve_finanzas_coach",
 ].sort();
 
 const HELPERS_RLS = [
@@ -132,11 +136,11 @@ async function codigo(promesa: Promise<unknown>): Promise<string> {
   }
 }
 
-/** Alta real por RPC: el coach asignado crea contratación + cobro PENDIENTE de su alumno. */
-async function altaCobro(coach: string, alumno: string) {
+/** Alta real por RPC: el head coach crea contratación + cobro PENDIENTE del alumno (GOZS-1768: el coach es solo lectura). */
+async function altaCobro(operador: string, alumno: string) {
   const r = await como<{ contratacion_id: string; cobro_id: string }>(
     "authenticated",
-    coach,
+    operador,
     `SELECT contratacion_id, cobro_id FROM public.asignar_suscripcion_y_cobro(
        p_alumno_id => $1::uuid, p_plan_id => $2::uuid, p_actividad => 'FUNCIONAL',
        p_monto => 25000, p_pagado => false)`,
@@ -156,8 +160,8 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
     await db.exec(SEED);
     // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
     await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
-    cobroA1 = await altaCobro(C1, A1);
-    cobroA2 = await altaCobro(C2, A2);
+    cobroA1 = await altaCobro(ADMIN, A1);
+    cobroA2 = await altaCobro(ADMIN, A2);
   }, 60_000);
 
   describe("Triage lint 0029", () => {
@@ -242,7 +246,7 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
     });
   });
 
-  describe("Cobros, contrataciones y transferencias: alumno → error, coach asignado → OK", () => {
+  describe("Cobros, contrataciones y transferencias: alumno → error, coach (aun con permiso) → error, head coach → OK", () => {
     it("ESCENARIO TRAMPA: alumno A llama a registrar_pago sobre el cobro del alumno B → 42501 y el cobro sigue pendiente", async () => {
       const sql = `SELECT public.registrar_pago($1, 25000, 'EFECTIVO', 'trampa')`;
       expect(await codigo(como("authenticated", A1, sql, [cobroA2.cobro_id]))).toBe("42501");
@@ -253,8 +257,9 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
          FROM public.cobros c WHERE c.id = $1`,
         [cobroA2.cobro_id],
       );
+      expect(await codigo(como("authenticated", C2, sql, [cobroA2.cobro_id]))).toBe("42501");
       expect(estado.rows[0]).toEqual({ estado: "PENDIENTE", pagos: 0 });
-      expect(await codigo(como("authenticated", C2, sql, [cobroA2.cobro_id]))).toBe("OK");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA2.cobro_id]))).toBe("OK");
     });
 
     it("asignar_suscripcion_y_cobro", async () => {
@@ -262,28 +267,32 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
         p_actividad => 'FUNCIONAL', p_monto => 1000, p_pagado => false, p_es_adicional => true)`;
       expect(await codigo(como("authenticated", A1, sql, [A1, PLAN]))).toBe("42501");
       expect(await codigo(como("authenticated", A1, sql, [A2, PLAN]))).toBe("42501");
-      expect(await codigo(como("authenticated", C1, sql, [A1, PLAN]))).toBe("OK");
+      expect(await codigo(como("authenticated", C1, sql, [A1, PLAN]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [A1, PLAN]))).toBe("OK");
     });
 
     it("renovar_contratacion", async () => {
       const sql = `SELECT * FROM public.renovar_contratacion($1, 25000, 'EFECTIVO', $2)`;
       expect(await codigo(como("authenticated", A1, sql, [cobroA1.contratacion_id, "k-1369-a1"]))).toBe("42501");
       expect(await codigo(como("authenticated", A2, sql, [cobroA1.contratacion_id, "k-1369-a2"]))).toBe("42501");
-      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id, "k-1369-c1"]))).toBe("OK");
+      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id, "k-1369-c1"]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA1.contratacion_id, "k-1369-hc"]))).toBe("OK");
     });
 
     it("registrar_y_confirmar_renovacion", async () => {
       const sql = `SELECT * FROM public.registrar_y_confirmar_renovacion($1, 25000, 'EFECTIVO', $2)`;
       expect(await codigo(como("authenticated", A2, sql, [cobroA2.contratacion_id, "k-1369-rc-a2"]))).toBe("42501");
       expect(await codigo(como("authenticated", A1, sql, [cobroA2.contratacion_id, "k-1369-rc-a1"]))).toBe("42501");
-      expect(await codigo(como("authenticated", C2, sql, [cobroA2.contratacion_id, "k-1369-rc-c2"]))).toBe("OK");
+      expect(await codigo(como("authenticated", C2, sql, [cobroA2.contratacion_id, "k-1369-rc-c2"]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA2.contratacion_id, "k-1369-rc-hc"]))).toBe("OK");
     });
 
     it("extender_contratacion_excepcional", async () => {
       const sql = `SELECT * FROM public.extender_contratacion_excepcional($1, CURRENT_DATE + 400, 'lesión')`;
       expect(await codigo(como("authenticated", A1, sql, [cobroA1.contratacion_id]))).toBe("42501");
       expect(await codigo(como("authenticated", A2, sql, [cobroA1.contratacion_id]))).toBe("42501");
-      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id]))).toBe("OK");
+      expect(await codigo(como("authenticated", C1, sql, [cobroA1.contratacion_id]))).toBe("42501");
+      expect(await codigo(como("authenticated", ADMIN, sql, [cobroA1.contratacion_id]))).toBe("OK");
     });
 
     it("transferir_conversacion_gozs", async () => {

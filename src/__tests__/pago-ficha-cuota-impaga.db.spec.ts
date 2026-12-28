@@ -47,7 +47,8 @@ describe("la ficha paga la cuota impaga y después renueva", () => {
     await db.exec(`
       INSERT INTO auth.users (id, email) VALUES ('${COACH}', 'coach@test.local'), ('${ALUMNO}', 'alumno@test.local');
       INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, acceso_financiero) VALUES
-        ('${COACH}', 'coach@test.local', 'Coach', 'ENTRENADOR', NULL, 'ACTIVA', true),
+        -- GOZS-1768: asignar suscripción y registrar pagos es del head coach (rol espejo ADMIN).
+        ('${COACH}', 'coach@test.local', 'Coach', 'ADMIN', NULL, 'ACTIVA', false),
         ('${ALUMNO}', 'alumno@test.local', 'Alumno', 'ALUMNO', '${COACH}', 'ACTIVA', false)
       ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id,
         estado_membresia = EXCLUDED.estado_membresia, acceso_financiero = EXCLUDED.acceso_financiero;`);

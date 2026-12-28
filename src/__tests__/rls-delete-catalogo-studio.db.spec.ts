@@ -1,5 +1,6 @@
 // GOZS-1713 (SEC-03) · borrar clases, horarios y feriados queda para el admin o un entrenador con
 // acceso financiero; el resto del staff los sigue creando y editando, pero no los borra.
+// GOZS-1768: el acceso financiero del coach pasa a solo lectura; borrar queda solo para el head coach (ADMIN).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { crearDbMigrada } from "./helpers/pglite-migrada";
@@ -56,10 +57,9 @@ describe("SEC-03 · DELETE del catálogo del estudio", () => {
     expect(await borrados(H.ALUMNO_A)).toEqual({ clases: 0, clases_horario: 0, feriados: 0 });
   });
 
-  it("GIVEN un coach con acceso financiero o un admin WHEN borra THEN borra las tres", async () => {
-    const todas = { clases: 1, clases_horario: 1, feriados: 1 };
-    expect(await borrados(H.COACH_FIN)).toEqual(todas);
-    expect(await borrados(H.ADMIN)).toEqual(todas);
+  it("GIVEN un coach con acceso financiero (solo lectura) WHEN borra THEN 0 filas; el admin borra las tres", async () => {
+    expect(await borrados(H.COACH_FIN)).toEqual({ clases: 0, clases_horario: 0, feriados: 0 });
+    expect(await borrados(H.ADMIN)).toEqual({ clases: 1, clases_horario: 1, feriados: 1 });
   });
 
   it("GIVEN la migración WHEN se reaplica THEN no falla y deja una sola policy DELETE por tabla", async () => {

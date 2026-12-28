@@ -27,7 +27,8 @@ const C_SIN_PRECIO = "71300000-0000-0000-0000-000000000006";
 const SEED = `
   INSERT INTO auth.users (id, email) VALUES ('${COACH}','c713@t'),('${ALUMNO}','a713@t');
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia) VALUES
-    ('${COACH}','c713@t','Coach 713','ENTRENADOR',NULL,'ACTIVA'),
+    -- GOZS-1768: renovar_contratacion es del head coach (rol espejo ADMIN).
+    ('${COACH}','c713@t','Coach 713','ADMIN',NULL,'ACTIVA'),
     ('${ALUMNO}','a713@t','Alumno 713','ALUMNO','${COACH}','ACTIVA')
   ON CONFLICT (id) DO UPDATE SET nombre_completo = EXCLUDED.nombre_completo, rol = EXCLUDED.rol,
     profesor_asignado_id = EXCLUDED.profesor_asignado_id, estado_membresia = EXCLUDED.estado_membresia;

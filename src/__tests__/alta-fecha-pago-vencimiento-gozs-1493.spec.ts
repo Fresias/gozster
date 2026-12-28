@@ -23,7 +23,8 @@ const SEED = `
     ('${COACH}', 'coach1493@test.local')
     ${ALUMNOS.map((a, i) => `, ('${a}', 'alumno1493-${i}@test.local')`).join("")};
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, acceso_financiero) VALUES
-    ('${COACH}', 'coach1493@test.local', 'Coach 1493', 'ENTRENADOR', NULL, 'ACTIVA', true)
+    -- GOZS-1768: asignar suscripción, registrar y renovar pagos es del head coach (rol espejo ADMIN).
+    ('${COACH}', 'coach1493@test.local', 'Coach 1493', 'ADMIN', NULL, 'ACTIVA', false)
     ${ALUMNOS.map((a, i) => `, ('${a}', 'alumno1493-${i}@test.local', 'Alumno ${i}', 'ALUMNO', '${COACH}', 'ACTIVA', false)`).join("")}
   ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id,
     estado_membresia = EXCLUDED.estado_membresia, acceso_financiero = EXCLUDED.acceso_financiero;
