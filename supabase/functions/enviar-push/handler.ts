@@ -4,7 +4,7 @@
 // la usan index.ts (Deno) y Vitest (Node) con dependencias inyectadas.
 // ============================================================================
 
-export type PushTipo = "MENSAJE_CHAT" | "SESION_COMPLETADA" | "ALERTA_DOLOR" | "RECORD_1RM";
+export type PushTipo = "MENSAJE_CHAT" | "SESION_COMPLETADA" | "ALERTA_DOLOR" | "RECORD_1RM" | "BAJA_HEAD_COACH";
 
 export interface PushPendiente {
   id: string;
@@ -62,6 +62,15 @@ export function payloadPara(cantidad: number, tipo: PushTipo = "MENSAJE_CHAT", c
       body: cierreAutomatico ? `${base} ${LEYENDA_CIERRE_AUTOMATICO}.` : base,
       url: "/studio",
       tag: cierreAutomatico ? "gozs-workout-auto-closed" : "gozs-workout-completed",
+    };
+  }
+  if (tipo === "BAJA_HEAD_COACH") {
+    // GOZS-1767: pedido de baja de un head coach (votar o resultado). Sin nombres en la pantalla de bloqueo.
+    return {
+      title: "GOZSter",
+      body: "Hay novedades en un pedido de baja del equipo.",
+      url: "/studio/equipo",
+      tag: "gozs-baja-head-coach",
     };
   }
   return {

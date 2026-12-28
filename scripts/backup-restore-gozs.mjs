@@ -57,6 +57,17 @@ export const TABLAS = [
     fks: { organizacion_id: "organizaciones", destinatario_id: "perfiles", coach_id: "perfiles", alumno_id: "perfiles" },
     opcional: true,
   },
+  // GOZS-1767: pedidos de baja de head coach y sus votos (historial de la decisión).
+  {
+    nombre: "bajas_head_coach",
+    fks: { organizacion_id: "organizaciones", afectado_id: "perfiles", solicitante_id: "perfiles" },
+    opcional: true,
+  },
+  {
+    nombre: "bajas_head_coach_votos",
+    fks: { baja_id: "bajas_head_coach", organizacion_id: "organizaciones", votante_id: "perfiles" },
+    opcional: true,
+  },
   { nombre: "ejercicios", fks: { organizacion_id: "organizaciones", creado_por: "perfiles" } },
   { nombre: "ejercicios_relaciones", fks: { ejercicio_id: "ejercicios", relacionado_id: "ejercicios" } },
   { nombre: "ejercicios_escaleras_progresion", fks: {} },
