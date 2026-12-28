@@ -16,7 +16,9 @@
       ],
       "db": [
         "supabase/", "*.db.spec.*",
-        "src/__tests__/helpers/", "src/lib/", "src/types/", "src/store/", "src/services/"
+        "src/__tests__/helpers/", "src/lib/", "src/types/", "src/store/", "src/services/",
+        "src/__tests__/fixtures/", "src/proxy.ts", "src/components/athlete/aviso-molestia.tsx",
+        "src/components/coach/invite-student-modal.tsx", "src/components/coach/assign-routine-preview-modal.tsx"
       ]
     },
     "on_spec_content": {

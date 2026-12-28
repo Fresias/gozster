@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,7 +62,8 @@ describe("L-005: selección de proyectos de test por diff (configuración real d
     expect(select(diffOf("src/__tests__/vista-pagos.db.spec.ts"))).toMatchObject({ selected: ["unit", "db"], skipped: ["harness"] });
   });
 
-  // De los 173 specs db, lo que importan de src/: helpers/ 167, lib/ 21, types/ 12, store/ 10, services/ 7 (GOZS-1732).
+  // Lo que más importan de src/ los specs db (conteo de GOZS-1732, sobre 173 specs): helpers/ 167, lib/ 21, types/ 12,
+  // store/ 10, services/ 7. La cobertura completa la verifica el test que recorre los specs, más abajo.
   it.each([
     "src/__tests__/helpers/pglite-migrada.ts",
     "src/lib/rutinas/guardar.ts",
@@ -73,6 +74,42 @@ describe("L-005: selección de proyectos de test por diff (configuración real d
     const plan = select(diffOf(file));
     expect(plan.selected).toEqual(["unit", "db"]);
     expect(plan.triggers.db).toBe(file);
+  });
+
+  it("GIVEN los specs db reales WHEN se resuelven sus imports de src/ THEN cada archivo importado cae en on_paths.db", () => {
+    const dbRe = new RegExp(realConfig.on_spec_content.db);
+    const specs: string[] = [];
+    const walk = (rel: string) => {
+      for (const e of readdirSync(path.join(repoRoot, rel), { withFileTypes: true })) {
+        const child = `${rel}/${e.name}`;
+        if (e.isDirectory()) {
+          if (child !== "harness-kit/tests/fixtures") walk(child);
+        } else if (/\.(test|spec)\.tsx?$/.test(e.name) && dbRe.test(readFileSync(path.join(repoRoot, child), "utf8"))) {
+          specs.push(child);
+        }
+      }
+    };
+    for (const root of ["src", "tests", "harness-kit/tests"]) if (existsSync(path.join(repoRoot, root))) walk(root);
+    expect(specs.length).toBeGreaterThan(100);
+
+    const resolveSrc = (from: string, spec: string): string | null => {
+      const base = spec.startsWith("@/") ? `src/${spec.slice(2)}` : spec.startsWith(".") ? path.posix.join(path.posix.dirname(from), spec) : null;
+      if (!base || !base.startsWith("src/")) return null;
+      for (const ext of ["", ".ts", ".tsx", ".mjs", ".js", "/index.ts", "/index.tsx"]) {
+        const cand = base + ext;
+        if (existsSync(path.join(repoRoot, cand)) && statSync(path.join(repoRoot, cand)).isFile()) return cand;
+      }
+      return base;
+    };
+    const uncovered = new Set<string>();
+    for (const spec of specs) {
+      const src = readFileSync(path.join(repoRoot, spec), "utf8");
+      for (const m of src.matchAll(/(?:from\s+|import\(\s*|vi\.mock\(\s*)["']([^"']+)["']/g)) {
+        const file = resolveSrc(spec, m[1]);
+        if (file && !realConfig.on_paths.db.some((p: string) => pathMatches(p, file))) uncovered.add(`${file} (de ${spec})`);
+      }
+    }
+    expect([...uncovered].sort()).toEqual([]);
   });
 
   it("GIVEN un diff que toca arnés y base de datos THEN no filtra nada (selected null)", () => {
