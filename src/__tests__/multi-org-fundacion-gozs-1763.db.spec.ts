@@ -8,6 +8,8 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // superadmin, features, organizacion_id y helpers. Datos sintéticos de dos orgs: GOZS y PIRULO.
 
 const MIGRACION = "20261231246000_multi_org_fundacion.sql";
+// GOZS-1788 quita a authenticated los GRANT de escritura que 1763 da: se reaplica después para volver a la base final.
+const MIGRACION_REVOKE = "20261231254000_seguridad_multi_org_auditoria.sql";
 const uid = (n: number) => `17630000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const SUPER = uid(1); // superadmin de plataforma
 const HC_G = uid(2); // head coach de GOZS
@@ -106,8 +108,9 @@ beforeAll(async () => {
     [HC_P, ORG_PIRULO, "HEAD_COACH"],
     [AL_P, ORG_PIRULO, "ALUMNO"],
   ];
+  // GOZS-1788: authenticated (ni el superadmin) ya no escribe membresías directo; las arma el dueño de la base.
   for (const [perfil, org, rol] of miembros) {
-    await como(SUPER, `INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol) VALUES ($1, $2, $3)`, [
+    await db.query(`INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol) VALUES ($1, $2, $3)`, [
       perfil,
       org,
       rol,
@@ -122,6 +125,7 @@ beforeAll(async () => {
 describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
   it("la migración es idempotente: re-aplicarla sobre la base ya migrada no falla ni duplica", async () => {
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_REVOKE), "utf-8"));
     const r = await db.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM private.plataforma_config WHERE clave = 'permitir_varias_organizaciones'`,
     );
@@ -129,9 +133,17 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
   });
 
   describe("una persona, una organización", () => {
-    it("GIVEN un usuario de GOZS WHEN el superadmin intenta darlo de alta también en PIRULO THEN la restricción UNIQUE lo impide", async () => {
-      const e = await errorDe(
+    it("GIVEN un usuario de GOZS WHEN se intenta darlo de alta también en PIRULO THEN la restricción UNIQUE lo impide", async () => {
+      // GOZS-1788: el superadmin ya no inserta membresías directo (sin privilegio).
+      const directo = await errorDe(
         como(SUPER, `INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol) VALUES ($1, $2, 'ALUMNO')`, [
+          AL_G1,
+          ORG_PIRULO,
+        ]),
+      );
+      expect(directo.code).toBe("42501");
+      const e = await errorDe(
+        db.query(`INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol) VALUES ($1, $2, 'ALUMNO')`, [
           AL_G1,
           ORG_PIRULO,
         ]),
@@ -156,8 +168,10 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
       }
     });
 
-    it("el superadmin mueve a una persona cambiando su organizacion_id (no sumando otra fila)", async () => {
-      await como(SUPER, `UPDATE public.organizacion_miembros SET organizacion_id = $2 WHERE perfil_id = $1`, [SIN_ORG, ORG_PIRULO]);
+    it("mover es cambiar organizacion_id (no sumar otra fila); el superadmin lo hace por mover_persona_org, no directo", async () => {
+      // GOZS-1788: UPDATE directo de authenticated → sin privilegio.
+      expect((await errorDe(como(SUPER, `UPDATE public.organizacion_miembros SET organizacion_id = $2 WHERE perfil_id = $1`, [SIN_ORG, ORG_PIRULO]))).code).toBe("42501");
+      await db.query(`UPDATE public.organizacion_miembros SET organizacion_id = $2 WHERE perfil_id = $1`, [SIN_ORG, ORG_PIRULO]);
       // SIN_ORG no tiene fila: el UPDATE no crea nada.
       expect((await db.query(`SELECT 1 FROM public.organizacion_miembros WHERE perfil_id = $1`, [SIN_ORG])).rows).toHaveLength(0);
     });
@@ -167,15 +181,15 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
     it("GIVEN un usuario sin bandera WHEN intenta marcarse superadmin THEN la RLS lo rechaza", async () => {
       const e = await errorDe(como(HC_G, `INSERT INTO public.platform_admins (user_id) VALUES ($1)`, [HC_G]));
       expect(e.code).toBe("42501");
-      expect(e.message).toMatch(/row-level security/i);
+      // GOZS-1788: authenticated no tiene INSERT en platform_admins (antes lo frenaba la RLS).
+      expect(e.message).toMatch(/permission denied for table platform_admins/i);
       expect(await escalar<boolean>(HC_G, `public.es_superadmin()`)).toBe(false);
     });
 
     it("tampoco puede apropiarse de la fila de otro superadmin ni borrarla", async () => {
-      const upd = await como(HC_G, `UPDATE public.platform_admins SET user_id = $1 WHERE user_id = $2`, [HC_G, SUPER]);
-      expect(upd.affectedRows).toBe(0);
-      const del = await como(HC_G, `DELETE FROM public.platform_admins WHERE user_id = $1`, [SUPER]);
-      expect(del.affectedRows).toBe(0);
+      // GOZS-1788: sin UPDATE/DELETE para authenticated (antes: 0 filas por la RLS).
+      expect((await errorDe(como(HC_G, `UPDATE public.platform_admins SET user_id = $1 WHERE user_id = $2`, [HC_G, SUPER]))).code).toBe("42501");
+      expect((await errorDe(como(HC_G, `DELETE FROM public.platform_admins WHERE user_id = $1`, [SUPER]))).code).toBe("42501");
       expect(await escalar<boolean>(SUPER, `public.es_superadmin()`)).toBe(true);
     });
 
@@ -247,11 +261,14 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
     });
 
     it("un head coach no edita miembros (escritura solo del superadmin en esta etapa): no se cambia de rol ni de org", async () => {
-      const upd = await como(HC_P, `UPDATE public.organizacion_miembros SET organizacion_id = $1 WHERE perfil_id = $2`, [
+      // GOZS-1788: sin UPDATE para authenticated (antes: 0 filas por la RLS).
+      const upd = await errorDe(como(HC_P, `UPDATE public.organizacion_miembros SET organizacion_id = $1 WHERE perfil_id = $2`, [
         ORG_GOZS,
         HC_P,
-      ]);
-      expect(upd.affectedRows).toBe(0);
+      ]));
+      expect(upd.code).toBe("42501");
+      expect((await db.query<{ org: string }>(`SELECT organizacion_id AS org FROM public.organizacion_miembros WHERE perfil_id = $1`, [HC_P])).rows)
+        .toEqual([{ org: ORG_PIRULO }]);
       const ins = await errorDe(
         como(HC_P, `INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol) VALUES ($1, $2, 'ALUMNO')`, [
           SIN_ORG,
@@ -311,10 +328,12 @@ describe("GOZS-1763 · fundación multi-org (PGlite)", () => {
     });
 
     it("ve_finanzas solo aplica a COACH", async () => {
-      const e = await errorDe(como(SUPER, `UPDATE public.organizacion_miembros SET ve_finanzas = true WHERE perfil_id = $1`, [HC_G]));
+      // GOZS-1788: la restricción se prueba como dueño; authenticated ya no escribe membresías directo.
+      const e = await errorDe(db.query(`UPDATE public.organizacion_miembros SET ve_finanzas = true WHERE perfil_id = $1`, [HC_G]));
       expect(e.code).toBe("23514");
-      await como(SUPER, `UPDATE public.organizacion_miembros SET ve_finanzas = true WHERE perfil_id = $1`, [CO_G]);
-      await como(SUPER, `UPDATE public.organizacion_miembros SET ve_finanzas = false WHERE perfil_id = $1`, [CO_G]);
+      await db.query(`UPDATE public.organizacion_miembros SET ve_finanzas = true WHERE perfil_id = $1`, [CO_G]);
+      await db.query(`UPDATE public.organizacion_miembros SET ve_finanzas = false WHERE perfil_id = $1`, [CO_G]);
+      expect((await errorDe(como(SUPER, `UPDATE public.organizacion_miembros SET ve_finanzas = true WHERE perfil_id = $1`, [CO_G]))).code).toBe("42501");
     });
   });
 

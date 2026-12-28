@@ -89,10 +89,10 @@ beforeAll(async () => {
   await db.exec(`UPDATE private.plataforma_config SET valor = true WHERE clave = 'permitir_varias_organizaciones'`);
   ORG_PIRULO = (await como<{ v: string }>(SUPER, `SELECT public.crear_organizacion('PIRULO', 'pirulo') AS v`))[0]!.v;
 
-  await altaUsuario(HC_G, "ADMIN", null, null);
-  await altaUsuario(CO_G, "ENTRENADOR", null, null);
-  await altaUsuario(A1, "ALUMNO", CO_G, null);
-  await altaUsuario(A2, "ALUMNO", HC_G, null);
+  await altaUsuario(HC_G, "ADMIN", null, ORG_GOZS);
+  await altaUsuario(CO_G, "ENTRENADOR", null, ORG_GOZS);
+  await altaUsuario(A1, "ALUMNO", CO_G, ORG_GOZS);
+  await altaUsuario(A2, "ALUMNO", HC_G, ORG_GOZS);
   await altaUsuario(HC_P, "ADMIN", null, ORG_PIRULO);
   await altaUsuario(A_P, "ALUMNO", HC_P, ORG_PIRULO, "alumno.pirulo@t1766.test");
 }, 180_000);
@@ -210,7 +210,7 @@ describe("GOZS-1766 · invitaciones por mail con rol", () => {
       const [{ id: inv }] = (await invitar(HC_P, email, "COACH")) as [{ id: string }];
       // Después de la invitación de PIRULO, GOZS da de alta a esa persona como alumna de su coach.
       const persona = uid(siguiente++);
-      await altaUsuario(persona, "ALUMNO", CO_G, null, email);
+      await altaUsuario(persona, "ALUMNO", CO_G, ORG_GOZS, email);
       expect(await membresias(persona)).toEqual([{ org: ORG_GOZS, rol: "ALUMNO", estado: "ACTIVO" }]);
 
       expect(await error(comoServicio(`SELECT public.completar_invitacion_org($1, $2)`, [inv, persona]))).toBe(

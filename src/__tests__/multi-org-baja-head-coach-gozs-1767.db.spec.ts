@@ -198,9 +198,14 @@ describe("GOZS-1767 · baja de head coach por mayoría", () => {
     await como(SUPER, `SELECT public.fijar_organizacion_activa($1)`, [org]);
     expect(await error(como(SUPER, `SELECT public.baja_directa_head_coach($1)`, [A]))).toMatch(/^22023:La organización necesita al menos un head coach/);
     expect(await error(como(SUPER, `SELECT public.cambiar_rol_miembro($1, 'COACH')`, [A]))).toMatch(/^22023:La organización necesita/);
-    // Escritura directa del superadmin sobre la membresía: el piso también la frena.
+    // GOZS-1788: el superadmin ya no escribe la membresía directo (sin privilegio)...
     expect(await error(como(SUPER, `UPDATE public.organizacion_miembros SET estado = 'BAJA', fecha_baja = now() WHERE perfil_id = $1`, [A])))
-      .toMatch(/^22023:La organización necesita/);
+      .toMatch(/^42501:/);
+    // ...y el piso sigue frenando una escritura directa con privilegios hecha con un usuario en sesión.
+    expect(await error(db.transaction(async (tx) => {
+      await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: SUPER, role: "authenticated" })]);
+      await tx.query(`UPDATE public.organizacion_miembros SET estado = 'BAJA', fecha_baja = now() WHERE perfil_id = $1`, [A]);
+    }))).toMatch(/^22023:La organización necesita/);
     // Autodegradación por perfiles.rol.
     expect(await error(como(A!, `UPDATE public.perfiles SET rol = 'ENTRENADOR' WHERE id = $1`, [A]))).toMatch(/^42501:/);
     expect(await miembro(A!)).toMatchObject({ rol: "HEAD_COACH", estado: "ACTIVO" });
