@@ -9,6 +9,8 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 
 const MIGRACION = "20261213120000_entrenador_auxiliar_acceso_financiero.sql";
 const MIGRACION_RONDA1 = "20261213130000_auxiliar_finanzas_alumnos_del_admin.sql";
+// GOZS-1768 (ADR-008 §2.7): el auxiliar (COACH) con permiso ve solo a sus asignados y en solo lectura.
+const MIGRACION_1768 = "20261231252000_multi_org_finanzas_rol_catalogo.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000001412ad";
 const AUX = "00000000-0000-0000-0000-0000001412e1";
@@ -130,6 +132,8 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_RONDA1), "utf-8"));
     // Reaplicada otra vez: la reescritura del trigger se salta si ya está hecha.
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_RONDA1), "utf-8"));
+    // Las de arriba son anteriores a multi-org y pisan los helpers de finanzas: se vuelve a la regla vigente.
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_1768), "utf-8"));
     const col = await db.query<{ is_nullable: string; column_default: string | null }>(
       `SELECT is_nullable, column_default FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'perfiles' AND column_name = 'acceso_financiero'`,
@@ -268,24 +272,29 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
     });
   });
 
-  describe("auxiliar con permiso ve lo mismo que el ADMIN", () => {
+  describe("auxiliar con permiso ve solo sus alumnos asignados, en solo lectura (GOZS-1768)", () => {
     beforeAll(async () => {
       await setPermiso(true);
     });
 
-    it("los KPIs monetarios coinciden con los del ADMIN", async () => {
+    it("los KPIs monetarios se recalculan sobre sus asignados (el ADMIN ve los de toda la org)", async () => {
       const [aux, admin] = [await kpis(AUX), await kpis(ADMIN)];
-      expect(admin.ingresos).not.toBeNull();
-      for (const campo of CAMPOS_MONETARIOS) expect(aux[campo], campo).toEqual(admin[campo]);
+      // Un pago por alumno: el auxiliar solo suma el de su alumno; el head coach, los tres de la org.
+      expect(Number(aux.ingresos)).toBe(MONTO_PAGO);
+      expect(Number(admin.ingresos)).toBe(3 * MONTO_PAGO);
+      for (const campo of CAMPOS_MONETARIOS) expect(aux[campo], campo).not.toBeNull();
     });
 
-    it("ve cobros, pagos, contrataciones y estado de sus alumnos y de todos los alumnos del ADMIN que lo creó", async () => {
-      for (const alumno of [ALUMNO, OTRO_ALUMNO]) {
-        expect(await contar(AUX, "cobros", `alumno_id = '${alumno}'`), `cobros ${alumno}`).toBe(1);
-        expect(await contar(AUX, "pagos", `alumno_id = '${alumno}'`), `pagos ${alumno}`).toBe(1);
-        expect(await contar(AUX, "contrataciones", `alumno_id = '${alumno}'`), `contrataciones ${alumno}`).toBe(1);
-        expect(await contar(AUX, "v_estado_alumno", `alumno_id = '${alumno}'`), `estado ${alumno}`).toBe(1);
+    it("ve cobros, pagos, contrataciones y estado de su alumno asignado, y nada de los alumnos del ADMIN que lo creó", async () => {
+      for (const [alumno, n] of [[ALUMNO, 1], [OTRO_ALUMNO, 0]] as const) {
+        expect(await contar(AUX, "cobros", `alumno_id = '${alumno}'`), `cobros ${alumno}`).toBe(n);
+        expect(await contar(AUX, "pagos", `alumno_id = '${alumno}'`), `pagos ${alumno}`).toBe(n);
+        expect(await contar(AUX, "contrataciones", `alumno_id = '${alumno}'`), `contrataciones ${alumno}`).toBe(n);
       }
+      // v_estado_alumno: este spec reaplica MIGRACION_RONDA1, que reescribe la vista con el helper viejo por fila.
+      // Lo que ve el coach por la vista vigente lo cubre rls-conjuntos-estado-cuota.spec.ts; acá, que no se abre
+      // el alumno del ADMIN.
+      expect(await contar(AUX, "v_estado_alumno", `alumno_id = '${OTRO_ALUMNO}'`)).toBe(0);
       // Sin abrir perfiles (ni datos de salud) del alumno del ADMIN.
       expect(await contar(AUX, "perfiles", `id = '${OTRO_ALUMNO}'`)).toBe(0);
     });
@@ -302,8 +311,13 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       expect(await contar(ADMIN_B, "cobros", `alumno_id = '${ALUMNO_B}'`)).toBe(1);
     });
 
-    it("opera cobros de su alumno (registrar_pago)", async () => {
-      await como(AUX, `SELECT public.registrar_pago($1, ${MONTO_COBRO}, 'EFECTIVO', 'k-1412-pago')`, [COBRO_ID]);
+    it("no opera cobros de su alumno (registrar_pago es del head coach)", async () => {
+      await expect(
+        como(AUX, `SELECT public.registrar_pago($1, ${MONTO_COBRO}, 'EFECTIVO', 'k-1412-pago')`, [COBRO_ID]),
+      ).rejects.toMatchObject({ code: "42501" });
+      const antes = await db.query<{ estado: string }>(`SELECT estado::text FROM public.cobros WHERE id = $1`, [COBRO_ID]);
+      expect(antes.rows[0]!.estado).toBe("PENDIENTE");
+      await como(ADMIN, `SELECT public.registrar_pago($1, ${MONTO_COBRO}, 'EFECTIVO', 'k-1412-pago')`, [COBRO_ID]);
       const r = await db.query<{ estado: string }>(`SELECT estado::text FROM public.cobros WHERE id = $1`, [COBRO_ID]);
       expect(r.rows[0]!.estado).toBe("PAGADO");
     });
@@ -338,7 +352,8 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       expect(r.rows.length).toBeGreaterThan(0);
       for (const p of r.rows) expect(p.texto, p.tabla).not.toMatch(/es_entrenador_financiero_de\(/);
       expect(r.rows.filter((p) => p.texto.includes("mis_alumnos_finanzas()")).map((p) => p.tabla).sort()).toEqual(
-        ["cobros", "cobros", "contrataciones", "contrataciones", "contrataciones", "pagos"],
+        // GOZS-1768: las escrituras (INSERT de cobros, INSERT/UPDATE de contrataciones) pasan a es_admin().
+        ["cobros", "contrataciones", "pagos"],
       );
       // GOZS-1673: la auditoría llega al mismo conjunto a través de `private.mis_contrataciones()`.
       expect(r.rows.filter((p) => p.texto.includes("mis_contrataciones()")).map((p) => p.tabla)).toEqual(["auditoria_cambios"]);
@@ -348,7 +363,7 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       expect(helper.rows[0]!.prosrc).toMatch(/alumno_id IN \(SELECT private\.mis_alumnos_finanzas\(\)\)/);
     });
 
-    it("trampa: sin acceso_financiero el auxiliar no ve ningún cobro; con el permiso, solo los de los alumnos del ADMIN que lo tiene asignado", async () => {
+    it("trampa: sin acceso_financiero el auxiliar no ve ningún cobro; con el permiso, solo los de sus alumnos asignados", async () => {
       await setPermiso(false);
       expect(await conjunto(AUX)).toEqual([]);
       expect(await contar(AUX, "cobros")).toBe(0);
@@ -356,10 +371,10 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
 
       await setPermiso(true);
       try {
-        // Mismo alcance que `es_entrenador_financiero_de`: su alumno, los del ADMIN y él mismo (perfil del ADMIN).
-        expect(await conjunto(AUX)).toEqual([ALUMNO, OTRO_ALUMNO, AUX].sort());
+        // GOZS-1768: solo sus asignados (ya no los del ADMIN que lo creó).
+        expect(await conjunto(AUX)).toEqual([ALUMNO]);
         const alumnos = await como<{ alumno_id: string }>(AUX, `SELECT DISTINCT alumno_id::text FROM public.cobros ORDER BY 1`);
-        expect(alumnos.rows.map((x) => x.alumno_id)).toEqual([ALUMNO, OTRO_ALUMNO].sort());
+        expect(alumnos.rows.map((x) => x.alumno_id)).toEqual([ALUMNO]);
         expect(await contar(AUX, "cobros", `alumno_id = '${ALUMNO_B}'`)).toBe(0);
         // El ADMIN B no ve por el conjunto del auxiliar: su conjunto no incluye alumnos del ADMIN A.
         expect(await conjunto(ADMIN_B)).not.toContain(ALUMNO);

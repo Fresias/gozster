@@ -73,6 +73,9 @@ const SEED = `
   ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, nombre_completo = EXCLUDED.nombre_completo,
     estado_membresia = EXCLUDED.estado_membresia, created_at = EXCLUDED.created_at,
     acceso_financiero = EXCLUDED.acceso_financiero;
+  -- GOZS-1768: el coach cuenta solo a sus asignados. El único alumno del negocio es titular de STAFF_FIN y
+  -- apoyo de STAFF_SIN, así los dos siguen viendo lo mismo que antes y el oráculo compara las 16 columnas.
+  UPDATE public.perfiles SET profesor_asignado_id = '${STAFF_FIN}', profesor_apoyo_id = '${STAFF_SIN}' WHERE id = '${ALUMNO}';
   INSERT INTO public.planes_membresia (id, nombre, cantidad_actividades, duracion_meses, precio)
     VALUES ('${PLAN}','Mensual 1644',1,1,10000);
   INSERT INTO public.contrataciones (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, plan_membresia_id, actividad) VALUES

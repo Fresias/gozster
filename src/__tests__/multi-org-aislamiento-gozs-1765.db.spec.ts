@@ -244,9 +244,15 @@ describe("GOZS-1765 · aislamiento por org en la RLS (GOZS vs PIRULO)", () => {
         const gozs = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.${t} WHERE organizacion_id = $1`, [ORG_GOZS])).rows[0]!.n;
         if (gozs > 0) sembradas += 1;
         const visto = (await como<{ n: number }>(HC_P, `SELECT count(*)::int AS n FROM public.${t} WHERE organizacion_id IS DISTINCT FROM $1`, [ORG_PIRULO])).rows[0]!.n;
-        // ejercicios: el catálogo global (organizacion_id NULL) es de plataforma, no de GOZS.
+        // ejercicios: el catálogo global (organizacion_id NULL) es de plataforma, no de GOZS. GOZS-1768: PIRULO no
+        // tiene la feature CATALOGO_EJERCICIOS, así que del catálogo solo ve los que ya usan sus rutinas o registros.
         const esperado = t === "ejercicios"
-          ? (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.ejercicios WHERE organizacion_id IS NULL`)).rows[0]!.n
+          ? (await db.query<{ n: number }>(
+              `SELECT count(*)::int AS n FROM public.ejercicios e WHERE e.organizacion_id IS NULL AND (
+                 EXISTS (SELECT 1 FROM public.ejercicios_en_rutina er WHERE er.ejercicio_id = e.id AND er.organizacion_id = $1)
+                 OR EXISTS (SELECT 1 FROM public.registro_series rs WHERE rs.ejercicio_id = e.id AND rs.organizacion_id = $1))`,
+              [ORG_PIRULO],
+            )).rows[0]!.n
           : 0;
         expect(visto, t).toBe(esperado);
       }

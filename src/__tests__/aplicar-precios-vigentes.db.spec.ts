@@ -134,7 +134,8 @@ describe("aplicar_precios_vigentes", () => {
 
   it("cancelar un precio programado: no se aplica, deja registro y la fecha queda libre", async () => {
     const programado = await cargar(30000, 3);
-    await como(COACH, `SELECT public.cancelar_precio_programado($1)`, [programado]);
+    // GOZS-1768: programar y cancelar precios es del head coach (rol espejo ADMIN).
+    await como(ADMIN, `SELECT public.cancelar_precio_programado($1)`, [programado]);
 
     expect(await filas(`SELECT 1 FROM public.planes_membresia_precios WHERE id = $1`, [programado])).toEqual([]);
     expect(await filas(`SELECT 1 FROM public.planes_precios_aplicacion WHERE precio_id = $1`, [programado])).toEqual([]);
@@ -145,7 +146,7 @@ describe("aplicar_precios_vigentes", () => {
         `SELECT motivo, usuario_id FROM public.auditoria_cambios WHERE entidad = 'planes_membresia' AND entidad_id = $1`,
         [PLAN],
       ),
-    ).toEqual([{ motivo: expect.stringMatching(/Se canceló el precio de \$30000 programado para el .+ «Funcional prueba»/), usuario_id: COACH }]);
+    ).toEqual([{ motivo: expect.stringMatching(/Se canceló el precio de \$30000 programado para el .+ «Funcional prueba»/), usuario_id: ADMIN }]);
 
     // La misma fecha se puede volver a usar, y ese precio sí se aplica.
     await cargar(27500, 3);
@@ -156,14 +157,16 @@ describe("aplicar_precios_vigentes", () => {
   it("TRAMPA · cancelar no abre el historial: sin permiso, ya aplicado o por DELETE directo se rechaza", async () => {
     const programado = await cargar(30000, 3);
     await expect(como(OTRO, `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/No tenés permiso/);
+    // GOZS-1768: el coach con finanzas habilitadas solo lee.
+    await expect(como(COACH, `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/No tenés permiso/);
     await expect(como(id("a1"), `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/No tenés permiso/);
     await expect(como(COACH, `DELETE FROM public.planes_membresia_precios WHERE id = $1`, [programado])).rejects.toThrow();
     await expect(db.query(`DELETE FROM public.planes_membresia_precios WHERE id = $1`, [programado])).rejects.toThrow(/inmutable/);
     await expect(db.query(`UPDATE public.planes_membresia_precios SET precio = 1 WHERE id = $1`, [programado])).rejects.toThrow(/inmutable/);
 
     await correr(3);
-    await expect(como(COACH, `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/ya se aplicó/);
-    await expect(como(COACH, `SELECT public.cancelar_precio_programado($1)`, [id("99")])).rejects.toThrow(/ya no está programado/);
+    await expect(como(ADMIN, `SELECT public.cancelar_precio_programado($1)`, [programado])).rejects.toThrow(/ya se aplicó/);
+    await expect(como(ADMIN, `SELECT public.cancelar_precio_programado($1)`, [id("99")])).rejects.toThrow(/ya no está programado/);
     expect(await plan()).toBe(30000);
   });
 
@@ -276,10 +279,10 @@ describe("aplicar_precios_vigentes", () => {
     },
   );
 
-  it("un entrenador ve cuántos alumnos ajenos cambian, sin sus nombres", async () => {
-    const [v] = await como<{ r: any }>(COACH, `SELECT public.impacto_precio_plan($1, 27500, ${HOY} + 3) AS r`, [PLAN]);
-    expect(v!.r).toMatchObject({ cambian: 3, de_otros: 0, especiales_de_otros: 1, inactivos: 2 });
-    expect(v!.r.especiales.map((e: any) => e.alumno)).toEqual(["Persona a2"]);
+  // GOZS-1768: antes el entrenador con permiso veía la vista previa (ajenos sin nombre). Ahora la vista previa
+  // es parte de cambiar el precio, que es del head coach; el coach con finanzas en solo lectura no la ve.
+  it("el coach con finanzas en solo lectura no ve la vista previa de un cambio de precio", async () => {
+    await expect(como(COACH, `SELECT public.impacto_precio_plan($1, 27500, ${HOY} + 3)`, [PLAN])).rejects.toThrow("No tenés permiso");
   });
 
   it("permisos: sin acceso financiero no ve aranceles, y nadie desde la app aplica ni confirma precios", async () => {
@@ -290,8 +293,11 @@ describe("aplicar_precios_vigentes", () => {
     expect(await como(OTRO, `SELECT 1 FROM public.planes_precios_aplicacion`)).toEqual([]);
   });
 
-  it("un entrenador con permiso financiero carga un precio y queda programado", async () => {
-    await como(COACH, `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde) VALUES ($1, 27500, ${HOY} + 3)`, [PLAN]);
+  it("el head coach carga un precio y queda programado; el coach con permiso financiero no puede", async () => {
+    await expect(
+      como(COACH, `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde) VALUES ($1, 27500, ${HOY} + 3)`, [PLAN]),
+    ).rejects.toThrow(/row-level security/);
+    await como(ADMIN, `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde) VALUES ($1, 27500, ${HOY} + 3)`, [PLAN]);
     expect((await correr(3)).planes).toBe(1);
   });
 });
