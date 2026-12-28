@@ -31,7 +31,8 @@ import { EquipoVista, type EquipoVistaProps } from "@/components/coach/organizac
 import { OpcionesMiembro, type AccionesMiembro } from "@/components/coach/organizacion/opciones-miembro";
 import { EstadoPedidoBaja } from "@/components/coach/organizacion/baja-head-coach";
 import { AvisosAltaAlumno, textoCobroPendiente } from "@/components/coach/organizacion/avisos-alta-alumno";
-import { ListaOrganizaciones, SelectorOrganizacion } from "@/components/coach/organizacion/selector-organizacion";
+import { SelectorOrganizacion } from "@/components/coach/organizacion/selector-organizacion";
+import { ListaOrganizaciones } from "@/components/coach/organizacion/selector-organizacion-panel";
 import { CatalogoNoHabilitado, useCatalogoBloqueado } from "@/components/coach/organizacion/catalogo-no-habilitado";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import type { Perfil } from "@/types/database.types";
@@ -166,6 +167,18 @@ describe("GOZS-1769 · Gherkin: el superadmin elige una organización → toda l
     expect(recargar).toHaveBeenCalledTimes(1);
     // El nombre de la org queda siempre visible en el selector.
     expect(render(<SelectorOrganizacion />).getByTestId("selector-org").textContent).toContain("PIRULO");
+  });
+
+  it("GOZS-1773: el superadmin abre el selector y la lista (diferida) aparece con sus organizaciones", async () => {
+    fijarStore({ userId: "sa-1", contexto: { ...ctx({ esSuperadmin: true }), organizacionId: null, organizacionNombre: null }, organizaciones: [ORG_GOZS, ORG_PIRULO] });
+    const r = render(<SelectorOrganizacion />);
+    expect(r.queryByTestId("selector-org-lista")).toBeNull();
+    fireEvent.click(r.getByTestId("selector-org"));
+    await vi.dynamicImportSettled();
+    await new Promise((ok) => setTimeout(ok, 0));
+    r.rerender(<SelectorOrganizacion />);
+    expect(r.getByTestId("selector-org-pirulo").textContent).toContain("11 alumnos");
+    expect(r.getByTestId("selector-org-nueva")).toBeTruthy();
   });
 
   it("una elección guardada por otra cuenta no se usa", async () => {
