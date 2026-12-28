@@ -103,7 +103,7 @@ describe("GOZS-1766 · invitaciones por mail con rol", () => {
     const pendientes = await como<{ email: string; rol: string }>(HC_G, `SELECT email, rol::text FROM public.listar_invitaciones_org($1)`, [ORG_GOZS]);
     expect(pendientes).toContainEqual({ email: "nuevo.coach@t1766.test", rol: "COACH" });
 
-    // La Edge Function crea la cuenta con app_metadata de la invitación (aunque llegara otra org, manda la invitación).
+    // La Edge Function (GOZS-1781) crea la cuenta con la org de la invitación en app_metadata; otra org se rechaza.
     const { id: perfil, rol } = await aceptar(id, "nuevo.coach@t1766.test", "ENTRENADOR", ORG_GOZS);
     expect(rol).toBe("COACH");
     expect(await membresias(perfil)).toEqual([{ org: ORG_GOZS, rol: "COACH", estado: "ACTIVO" }]);
@@ -203,6 +203,41 @@ describe("GOZS-1766 · invitaciones por mail con rol", () => {
       expect(todasP.map((x) => x.email)).not.toContain("dos.veces@t1766.test");
       const tabla = await como<{ n: number }>(HC_P, `SELECT count(*)::int AS n FROM public.invitaciones WHERE organizacion_id = $1`, [ORG_GOZS]);
       expect(tabla[0]!.n).toBe(0);
+    });
+
+    it("QA ronda 1: una persona de otra org nunca se mueve por invitación, aunque su perfil sea posterior", async () => {
+      const email = "doble.org@t1766.test";
+      const [{ id: inv }] = (await invitar(HC_P, email, "COACH")) as [{ id: string }];
+      // Después de la invitación de PIRULO, GOZS da de alta a esa persona como alumna de su coach.
+      const persona = uid(siguiente++);
+      await altaUsuario(persona, "ALUMNO", CO_G, null, email);
+      expect(await membresias(persona)).toEqual([{ org: ORG_GOZS, rol: "ALUMNO", estado: "ACTIVO" }]);
+
+      expect(await error(comoServicio(`SELECT public.completar_invitacion_org($1, $2)`, [inv, persona]))).toBe(
+        "23505:Esa persona ya pertenece a otra organización.",
+      );
+      expect(await membresias(persona)).toEqual([{ org: ORG_GOZS, rol: "ALUMNO", estado: "ACTIVO" }]);
+      const p = await db.query<{ profesor_asignado_id: string; rol: string }>(
+        `SELECT profesor_asignado_id, rol::text FROM public.perfiles WHERE id = $1`, [persona],
+      );
+      expect(p.rows[0]).toEqual({ profesor_asignado_id: CO_G, rol: "ALUMNO" });
+      const i = await db.query<{ estado: string }>(`SELECT estado FROM public.invitaciones WHERE id = $1`, [inv]);
+      expect(i.rows[0]!.estado).toBe("PENDIENTE");
+    });
+
+    it("QA ronda 1: token_hash nunca sale por la API (ni al head coach ni al coach que invitó); listar sigue andando", async () => {
+      const [{ id }] = (await invitar(CO_G, "con.token@t1766.test", "ALUMNO")) as [{ id: string }];
+      await db.query(`UPDATE public.invitaciones SET token_hash = 'HASH-SECRETO' WHERE id = $1`, [id]);
+      for (const quien of [HC_G, CO_G]) {
+        expect(await error(como(quien, `SELECT token_hash FROM public.invitaciones WHERE id = $1`, [id]))).toMatch(/^42501:/);
+        expect(await error(como(quien, `SELECT * FROM public.invitaciones WHERE id = $1`, [id]))).toMatch(/^42501:/);
+        expect(await como(quien, `SELECT id, email FROM public.invitaciones WHERE id = $1`, [id])).toEqual([
+          { id, email: "con.token@t1766.test" },
+        ]);
+        const lista = await como<{ id: string }>(quien, `SELECT id FROM public.listar_invitaciones_org(NULL)`);
+        expect(lista).toContainEqual({ id });
+        expect(JSON.stringify(lista)).not.toContain("HASH-SECRETO");
+      }
     });
 
     it("completar_invitacion_org y registrar_aviso_alta_alumno: solo service_role", async () => {

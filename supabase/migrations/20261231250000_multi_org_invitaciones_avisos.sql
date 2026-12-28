@@ -88,7 +88,10 @@ ALTER TABLE public.invitaciones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.avisos_alta_alumno ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.invitaciones, public.avisos_alta_alumno FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON public.invitaciones, public.avisos_alta_alumno TO authenticated;
+-- invitaciones: por columnas, sin token_hash (el hash del token de aceptación nunca sale por la API).
+GRANT SELECT (id, organizacion_id, email, rol, tambien_entrena, profesor_asignado_id, invitado_por, estado,
+  expira_at, aceptada_por, aceptada_at, created_at, updated_at) ON public.invitaciones TO authenticated;
+GRANT SELECT ON public.avisos_alta_alumno TO authenticated;
 -- Descartar un aviso: solo la marca (descartar_aviso_alta_alumno, INVOKER).
 GRANT UPDATE (descartado_at) ON public.avisos_alta_alumno TO authenticated;
 GRANT ALL ON public.invitaciones, public.avisos_alta_alumno TO service_role, org_definer;
@@ -355,17 +358,18 @@ BEGIN
   IF NOT FOUND OR lower(v_perfil.email) IS DISTINCT FROM v_inv.email THEN
     RAISE EXCEPTION 'La invitación es para otro mail' USING ERRCODE = '22023';
   END IF;
-  -- Una persona, una org: una cuenta previa de otra org no se mueve por invitación (lo hace el superadmin).
+  -- Una persona, una org: una membresía en otra org nunca se mueve por invitación, sea cual sea la fecha
+  -- del perfil (eso lo hace solo el superadmin con mover_persona_org). La cuenta nace con la org de la
+  -- invitación (app_metadata.organizacion_id, que fija la Edge Function de GOZS-1781).
   SELECT m.organizacion_id INTO v_org_actual FROM public.organizacion_miembros m WHERE m.perfil_id = p_perfil_id FOR UPDATE;
-  IF FOUND AND v_org_actual <> v_inv.organizacion_id AND v_perfil.created_at < v_inv.created_at THEN
+  IF FOUND AND v_org_actual IS DISTINCT FROM v_inv.organizacion_id THEN
     RAISE EXCEPTION 'Esa persona ya pertenece a otra organización.' USING ERRCODE = '23505';
   END IF;
 
   INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol)
   VALUES (p_perfil_id, v_inv.organizacion_id, v_inv.rol)
   ON CONFLICT (perfil_id) DO UPDATE
-    SET organizacion_id = EXCLUDED.organizacion_id, rol = EXCLUDED.rol,
-        estado = 'ACTIVO', fecha_baja = NULL, ve_finanzas = false;
+    SET rol = EXCLUDED.rol, estado = 'ACTIVO', fecha_baja = NULL, ve_finanzas = false;
 
   IF v_inv.rol = 'ALUMNO' THEN
     UPDATE public.perfiles SET profesor_asignado_id = v_inv.profesor_asignado_id WHERE id = p_perfil_id;
