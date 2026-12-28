@@ -71,9 +71,10 @@ describe("GOZS-222: pagos con monto de lista, cobrado y nota (PGlite)", () => {
 
   it("pago con 20% de descuento persiste lista, cobrado y nota; ingresos suma lo cobrado", async () => {
     const cobro = await crearCobro(ALU_A1, 40000, 5, "2026-10-01");
+    // GOZS-1768: registra el head coach; el coach con finanzas habilitadas solo lee (abajo, sus descuentos).
     await como(
       "authenticated",
-      COACH_A,
+      ADMIN,
       `SELECT * FROM public.registrar_pago('${cobro}', 32000, 'EFECTIVO', 'descuento 20%')`
     );
     const p = await db.query(
@@ -103,10 +104,10 @@ describe("GOZS-222: pagos con monto de lista, cobrado y nota (PGlite)", () => {
     const cobro = await crearCobro(ALU_A2, 30000, 5, "2026-11-01");
     for (const montoInvalido of ["0", "-10", "NULL"]) {
       await expect(
-        como("authenticated", COACH_A, `SELECT * FROM public.registrar_pago('${cobro}', ${montoInvalido}, 'EFECTIVO', NULL)`)
+        como("authenticated", ADMIN, `SELECT * FROM public.registrar_pago('${cobro}', ${montoInvalido}, 'EFECTIVO', NULL)`)
       ).rejects.toMatchObject({ code: "22023" });
     }
-    await como("authenticated", COACH_A, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'EFECTIVO', NULL)`);
+    await como("authenticated", ADMIN, `SELECT * FROM public.registrar_pago('${cobro}', 30000, 'EFECTIVO', NULL)`);
     const p = await db.query(`SELECT monto_lista::int AS l, monto_cobrado::int AS c FROM public.pagos WHERE cobro_id = '${cobro}'`);
     expect(p.rows).toEqual([{ l: 30000, c: 30000 }]);
     const d = await como("authenticated", COACH_A, `SELECT * FROM public.v_descuentos_otorgados`);
