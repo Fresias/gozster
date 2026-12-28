@@ -393,7 +393,10 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
         ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol;
       `);
       await vincular(TITULAR, COACH_TMP, true);
-      const borrado = await como(ADMIN, `DELETE FROM public.perfiles WHERE id = $1`, [COACH_TMP]);
+      // GOZS-1767: el DELETE de perfiles ya no es una vía de baja desde la app (sin política para
+      // authenticated); lo que se prueba acá es la FK, así que borra el dueño de la base.
+      expect((await como(ADMIN, `DELETE FROM public.perfiles WHERE id = $1`, [COACH_TMP])).affectedRows).toBe(0);
+      const borrado = await db.query(`DELETE FROM public.perfiles WHERE id = $1`, [COACH_TMP]);
       expect(borrado.affectedRows).toBe(1);
       const p = await db.query<{ apoyo: string | null; fin: boolean }>(
         `SELECT profesor_apoyo_id::text AS apoyo, apoyo_acceso_financiero AS fin FROM public.perfiles WHERE id = $1`,

@@ -71,7 +71,11 @@ const FAMILIAS: Record<string, string[]> = {
     "transferir_conversacion_gozs",
   ],
   // GOZS-1766: invitaciones con rol y superadmin que mueve personas entre orgs.
-  "invitaciones y equipo": ["invitar_miembro_org", "mover_persona_org"],
+  // GOZS-1767: baja de head coach por mayoría y cambio de rol (detalle en multi-org-baja-head-coach-gozs-1767.db.spec.ts).
+  "invitaciones y equipo": [
+    "invitar_miembro_org", "mover_persona_org", "pedir_baja_head_coach", "votar_baja_head_coach",
+    "cancelar_pedido_baja", "baja_directa_head_coach", "cambiar_rol_miembro", "listar_pedidos_baja",
+  ],
 };
 
 // Superficie RPC con acceso privilegiado: DEFINER directas o envoltorios que llaman a private (GOZS-1369).
