@@ -1647,6 +1647,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"fijar_ve_finanzas_coach":
+{ Args: { "p_habilitado": boolean,"p_perfil_id": string }; Returns: undefined
+                           },
 "ficha_alumno":
 { Args: { "p_alumno_id": string,"p_sesiones"?: Json }; Returns: Json
                            },

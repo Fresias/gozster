@@ -64,6 +64,15 @@ export function puedeVerFinanzas(viewer?: EntrenadorApoyoViewer | null): boolean
   return true;
 }
 
+/**
+ * GOZS-1768: registrar cobros (alta con cobro, pagos) es solo del head coach (ADMIN). El ENTRENADOR con
+ * finanzas habilitadas las ve en solo lectura (`es_entrenador_financiero_de` = head coach). Sin rol conocido
+ * (modo demo / render aislado) se permite, como en `puedeVerFinanzas`.
+ */
+export function puedeOperarFinanzas(rol?: string | null): boolean {
+  return rol !== "ENTRENADOR" && rol !== "ALUMNO";
+}
+
 /** GOZS-1412: solo el ADMIN habilita o revoca el permiso financiero de un entrenador. */
 export function puedeGestionarPermisoFinanciero(
   perfil: Pick<Perfil, "rol">,
