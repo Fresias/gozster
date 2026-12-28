@@ -45,6 +45,9 @@ const DEFINER_EXPUESTAS = [
   // El precio de un plan alcanza a alumnos de otros entrenadores y la RLS no dejaría contarlos. Exige acceso
   // financiero y nombra solo a los alumnos que quien pregunta ya puede ver (aplicar-precios-vigentes.db.spec.ts).
   "impacto_precio_plan",
+  // GOZS-1766: valida rol (COACH solo ALUMNO) y org adentro; el cruce de mails entre orgs lo hace un helper que
+  // solo ejecuta org_definer. Dueño org_definer, sin BYPASSRLS (multi-org-invitaciones-gozs-1766.db.spec.ts).
+  "invitar_miembro_org",
   "listar_entrenadores_staff",
   "marcar_ausente",
   "marcar_mensajes_leidos",

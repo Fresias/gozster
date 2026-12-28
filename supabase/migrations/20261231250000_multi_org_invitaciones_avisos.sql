@@ -414,8 +414,10 @@ END;
 $$;
 REVOKE ALL ON FUNCTION private.coach_solo_entrenamiento_en_perfiles() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS trg_perfiles_coach_solo_entrenamiento ON public.perfiles;
-CREATE TRIGGER trg_perfiles_coach_solo_entrenamiento BEFORE UPDATE ON public.perfiles
+-- «zz»: corre después de los BEFORE existentes (orden alfabético), así trg_perfiles_proteger_campos sigue dando
+-- su mensaje propio (rol, asignación) y este solo agrega lo que aquel permitía al coach.
+DROP TRIGGER IF EXISTS trg_perfiles_zz_coach_solo_entrenamiento ON public.perfiles;
+CREATE TRIGGER trg_perfiles_zz_coach_solo_entrenamiento BEFORE UPDATE ON public.perfiles
   FOR EACH ROW EXECUTE FUNCTION private.coach_solo_entrenamiento_en_perfiles();
 
 -- ---------------------------------------------------------------------------

@@ -10,6 +10,8 @@ const uid = (n: number) => `16560000-0000-4000-8000-${n.toString(16).padStart(12
 const COACH_FIN = uid(1); // ENTRENADOR con acceso financiero
 const COACH_SIN_FIN = uid(2); // ENTRENADOR sin acceso financiero
 const OTRO_COACH = uid(3);
+// GOZS-1766 (ADR-008 §2.6): editar datos administrativos es del head coach; el coach solo el entrenamiento.
+const HEAD = uid(4); // ADMIN → HEAD_COACH de la org
 const ALU = uid(10); // alumno de COACH_FIN
 const ALU_SIN_FIN = uid(11); // alumno de COACH_SIN_FIN
 const CONTRATO_ALU = uid(20);
@@ -67,11 +69,12 @@ beforeAll(async () => {
   await db.exec(`
     INSERT INTO auth.users (id, email) VALUES
       ('${COACH_FIN}', 'cf1656@t'), ('${COACH_SIN_FIN}', 'cs1656@t'), ('${OTRO_COACH}', 'co1656@t'),
-      ('${ALU}', 'a1656@t'), ('${ALU_SIN_FIN}', 'b1656@t');
+      ('${ALU}', 'a1656@t'), ('${ALU_SIN_FIN}', 'b1656@t'), ('${HEAD}', 'h1656@t');
     INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, acceso_financiero) VALUES
       ('${COACH_FIN}', 'cf1656@t', 'Coach Fin', 'ENTRENADOR', NULL, 'ACTIVA', true),
       ('${COACH_SIN_FIN}', 'cs1656@t', 'Coach Sin Fin', 'ENTRENADOR', NULL, 'ACTIVA', false),
       ('${OTRO_COACH}', 'co1656@t', 'Otro Coach', 'ENTRENADOR', NULL, 'ACTIVA', true),
+      ('${HEAD}', 'h1656@t', 'Head Coach', 'ADMIN', NULL, 'ACTIVA', false),
       ('${ALU}', 'a1656@t', 'Alumna Uno', 'ALUMNO', '${COACH_FIN}', 'ACTIVA', false),
       ('${ALU_SIN_FIN}', 'b1656@t', 'Alumno Dos', 'ALUMNO', '${COACH_SIN_FIN}', 'ACTIVA', false)
     ON CONFLICT (id) DO UPDATE SET
@@ -88,8 +91,8 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("GOZS-1656 · actualizar_perfil_alumno en una transacción (PGlite)", () => {
-  it("(a) GIVEN perfil, actividades y arancel WHEN el entrenador financiero guarda THEN se aplican las 3 partes y vuelven con ids reales", async () => {
-    const r = await actualizar(COACH_FIN, ALU, {
+  it("(a) GIVEN perfil, actividades y arancel WHEN el head coach guarda THEN se aplican las 3 partes y vuelven con ids reales", async () => {
+    const r = await actualizar(HEAD, ALU, {
       perfil: { nombre_completo: "Alumna Uno Editada", telefono: "+54 11 5555-0000" },
       actividades: [
         { actividad: "FUNCIONAL", veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
@@ -118,8 +121,22 @@ describe("GOZS-1656 · actualizar_perfil_alumno en una transacción (PGlite)", (
   });
 
   it("solo devuelve las partes pedidas", async () => {
-    const r = await actualizar(COACH_FIN, ALU, { perfil: { telefono: "123" } });
+    const r = await actualizar(HEAD, ALU, { perfil: { telefono: "123" } });
     expect(Object.keys(r)).toEqual(["perfil"]);
+  });
+
+  it("GOZS-1766 espejo: GIVEN el coach financiero WHEN edita perfil, actividades y arancel de su alumno THEN 42501 y ninguna tabla cambia", async () => {
+    const antes = await estado(ALU, CONTRATO_ALU);
+    await expect(
+      actualizar(COACH_FIN, ALU, {
+        perfil: { nombre_completo: "No debería quedar", telefono: "000" },
+        actividades: [{ actividad: "BOXEO", veces_por_semana: 1, pase_libre: false, sin_dias_fijos: false }],
+        arancel: { contratacion_id: CONTRATO_ALU, precio: 1 },
+      }),
+    ).rejects.toMatchObject({ code: "42501" });
+    expect(await estado(ALU, CONTRATO_ALU)).toEqual(antes);
+    await expect(actualizar(COACH_FIN, ALU, { perfil: { telefono: "000" } })).rejects.toMatchObject({ code: "42501" });
+    expect(await estado(ALU, CONTRATO_ALU)).toEqual(antes);
   });
 
   it("(b) TRAMPA: GIVEN un entrenador sin acceso financiero WHEN quita una actividad y cambia el arancel THEN 42501 y ninguna tabla cambia", async () => {
