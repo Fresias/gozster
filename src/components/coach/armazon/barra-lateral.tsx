@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cancelarIntencionPendiente } from "@/lib/intencion-studio";
 import { cerrarSesion } from "@/lib/session-scope";
 import { GRUPOS_STUDIO, type IdSeccionStudio, type SeccionStudio } from "@/lib/secciones-studio";
 import { useSeccionesVisibles } from "@/components/coach/organizacion/use-secciones-visibles";
-import { SelectorOrganizacion } from "@/components/coach/organizacion/selector-organizacion";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import {
   DropdownMenuContent,
@@ -31,6 +31,13 @@ import {
 import { cn } from "@/lib/utils";
 import { EstadoConexion, StudioNavLinkIcon } from "./piezas";
 import { ConFichaUrl } from "./ficha-url";
+
+// GOZS-1773: el selector de organización solo se ve con contexto multi-org (cargado después del arranque):
+// fuera del JS inicial de /studio.
+const SelectorOrganizacion = dynamic(
+  () => import("@/components/coach/organizacion/selector-organizacion").then((m) => m.SelectorOrganizacion),
+  { ssr: false },
+);
 
 interface PropsMenuCuenta {
   posCuenta: { left: number; top: number; width: number } | null;
