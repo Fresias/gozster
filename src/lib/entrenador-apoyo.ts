@@ -51,10 +51,10 @@ export function puedeGestionarEntrenadorApoyo(
 }
 
 /**
- * GOZS-1412: puede ver y operar dinero (cobros, cuotas, pagos, membresías y totales):
+ * GOZS-1412/1768: puede VER dinero (cobros, cuotas, pagos, membresías y totales); operar es `puedeOperarFinanzas`:
  * - ADMIN siempre;
- * - ENTRENADOR solo con el permiso financiero de su perfil, que otorga el ADMIN
- *   (en línea con `tiene_acceso_financiero` / `es_entrenador_financiero_de`);
+ * - ENTRENADOR solo con el permiso financiero que le habilita el head coach, en solo lectura y solo de sus
+ *   alumnos asignados (en línea con `tiene_acceso_financiero`);
  * - sin sesión (modo demo / render aislado) se permite, salvo rol ALUMNO.
  */
 export function puedeVerFinanzas(viewer?: EntrenadorApoyoViewer | null): boolean {

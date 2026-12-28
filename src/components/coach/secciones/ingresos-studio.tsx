@@ -7,7 +7,7 @@ import { CobrosVistas } from "@/components/coach/cobros-vistas";
 import { IngresosPanel, type DetalleIngresos } from "@/components/coach/ingresos-panel";
 import { RegistrarPagoHoja, type ValoresPago } from "@/components/coach/registrar-pago-hoja";
 import { useKpisNegocioCliente } from "@/components/coach/use-kpis-negocio-cliente";
-import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
+import { puedeOperarFinanzas, puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { formatearDinero } from "@/lib/formato";
 import { mensajeDeError } from "@/lib/mensaje-error";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -134,6 +134,8 @@ function Ingresos() {
   // GOZS-1408: los totales salen de los KPIs leídos en el navegador; sin dato todavía, esqueleto (no ceros).
   const { kpis, error, reintentar } = useKpisNegocioCliente(userId, userRole, ERROR_INGRESOS);
   const veFinanzas = puedeVerFinanzas({ userId, rol: userRole, accesoFinanciero: dataset.accesoFinanciero ?? null });
+  // GOZS-1768: el coach con finanzas habilitadas ve en solo lectura; cobrar, renovar y planes son del head coach.
+  const puedeOperar = veFinanzas && puedeOperarFinanzas(userRole);
   const detalle = useDetalleIngresos(veFinanzas);
   const { cobrar, hoja } = useCobrarCuota(reintentar);
   if (!kpis && !error) return <ArmazonCargando titulo="Cobros" />;
@@ -151,10 +153,10 @@ function Ingresos() {
         errorCarga={error}
         onReintentar={reintentar}
         vistas={VISTAS}
-        onRenovar={cobrar}
+        onRenovar={puedeOperar ? cobrar : undefined}
         onVerVencidas={enCuotas({ tipo: "vencidas" })}
-        onRegistrarPago={enCuotas({ tipo: "vencidas" })}
-        onPlanes={enCuotas({ tipo: "planes" })}
+        onRegistrarPago={puedeOperar ? enCuotas({ tipo: "vencidas" }) : undefined}
+        onPlanes={puedeOperar ? enCuotas({ tipo: "planes" }) : undefined}
       />
       {hoja}
     </>
