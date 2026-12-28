@@ -26,7 +26,9 @@ const PERFILES: Record<string, PerfilResumen> = {
 };
 
 const EN_PIRULO: ContextoLlamante = { organizacion_id: PIRULO, rol_org: "HEAD_COACH" };
-const SIN_ORG_ELEGIDA: ContextoLlamante = { organizacion_id: GOZS, rol_org: "ALUMNO" };
+// Lo que devuelve la base sin org elegida: mi_organizacion() = org de su membresía ACTIVO (GOZS) y
+// mi_rol_org() = HEAD_COACH para todo superadmin con org (20261231248000). Decisión del PM: se queda así.
+const SIN_ORG_ELEGIDA: ContextoLlamante = { organizacion_id: GOZS, rol_org: "HEAD_COACH" };
 
 function post(url: string, body: unknown) {
   return new Request(url, {
@@ -67,10 +69,12 @@ describe("GOZS-1788 · resetear-password-alumno con la org activa del llamante",
     expect(d.cambiarPassword).toHaveBeenCalledWith(ALUMNO_PIRULO, "Temporal-1788x");
   });
 
-  it("sin org elegida, el superadmin es lo que dice su membresía (ALUMNO en GOZS): 403 sobre alumnos de GOZS", async () => {
+  it("sin org elegida, el superadmin es head coach de la org de su membresía (GOZS): 200 en GOZS, 403 en PIRULO", async () => {
     const d = deps(SIN_ORG_ELEGIDA);
-    expect((await reset(d, ALUMNO_GOZS)).status).toBe(403);
+    expect((await reset(d, ALUMNO_PIRULO)).status).toBe(403);
     expect(d.cambiarPassword).not.toHaveBeenCalled();
+    expect((await reset(d, ALUMNO_GOZS)).status).toBe(200);
+    expect(d.cambiarPassword).toHaveBeenCalledWith(ALUMNO_GOZS, "Temporal-1788x");
   });
 
   it("si no se puede leer el contexto del llamante → 500 sin tocar la clave", async () => {
@@ -114,10 +118,12 @@ describe("GOZS-1788 · alta-alumno-directa con la org activa del llamante", () =
     );
   });
 
-  it("sin org elegida (ALUMNO en GOZS) no da altas aunque perfiles.rol sea ADMIN (403)", async () => {
+  it("sin org elegida es head coach de GOZS (su membresía): el alta entra a GOZS (201)", async () => {
     const d = deps(SIN_ORG_ELEGIDA);
-    expect((await alta(d, { email: "x@gozs.com" })).status).toBe(403);
-    expect(d.crearUsuario).not.toHaveBeenCalled();
+    expect((await alta(d, { email: "x@gozs.com" })).status).toBe(201);
+    expect(d.crearUsuario).toHaveBeenCalledWith(
+      expect.objectContaining({ app_metadata: { must_change_password: true, rol: "ALUMNO", organizacion_id: GOZS } }),
+    );
   });
 
   it("rol activo de coach sin org → 403", async () => {

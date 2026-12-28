@@ -2,8 +2,9 @@
 // GOZS-1788: org y rol ACTIVOS de quien llama a una Edge Function.
 // Se leen con el JWT del llamante (public.mi_organizacion() / public.mi_rol_org()), no de
 // perfiles.rol ni de su membresía: el superadmin tiene perfiles.rol = ADMIN y membresía en GOZS,
-// pero actúa como head coach de la org que eligió (superadmin_org_activa). Sin org elegida, es
-// lo que diga su membresía (ALUMNO en GOZS), nunca head coach de GOZS.
+// pero actúa como head coach de la org que eligió (superadmin_org_activa). Sin org elegida,
+// mi_organizacion() es la de su membresía ACTIVO y mi_rol_org() le da HEAD_COACH (como la RLS):
+// es head coach de esa org (GOZS) hasta que elija otra. Decisión del PM en GOZS-1788.
 // Sin dependencias: lo importan index.ts (Deno) y los tests de Vitest (Node).
 // ============================================================================
 

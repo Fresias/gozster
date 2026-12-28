@@ -184,4 +184,25 @@ describe("GOZS-1788 · seguridad multi-org (auditoría GOZS-1787)", () => {
     );
     expect(r.rows[0]!.cfg).toEqual(['search_path=""']);
   });
+
+  // #6 de la auditoría: excepción documentada con OK escrito del PM (GOZS-1788). El superadmin queda
+  // con membresía ALUMNO/ACTIVO en GOZS (20261231253000) y perfiles.rol = ADMIN por la bandera de plataforma.
+  it("superadmin: excepción documentada (membresía ALUMNO/ACTIVO, perfiles.rol ADMIN) y head coach de GOZS sin org elegida", async () => {
+    // Como lo deja 20261231253000 (no toca perfiles.rol).
+    await db.query(`UPDATE public.organizacion_miembros SET rol = 'ALUMNO', ve_finanzas = false WHERE perfil_id = $1`, [SUPER]);
+    await db.query(`DELETE FROM private.superadmin_org_activa WHERE user_id = $1`, [SUPER]);
+    const estado = await db.query<{ rol_org: string; estado: string; org: string; rol_perfil: string }>(
+      `SELECT m.rol::text AS rol_org, m.estado, m.organizacion_id::text AS org, p.rol::text AS rol_perfil
+       FROM public.organizacion_miembros m JOIN public.perfiles p ON p.id = m.perfil_id WHERE m.perfil_id = $1`,
+      [SUPER],
+    );
+    expect(estado.rows).toEqual([{ rol_org: "ALUMNO", estado: "ACTIVO", org: ORG_GOZS, rol_perfil: "ADMIN" }]);
+    // Sin org elegida: la org de su membresía, como head coach (lo que leen las Edge Functions con su JWT).
+    const ctx = await como<{ org: string; rol: string }>(SUPER, `SELECT public.mi_organizacion()::text AS org, public.mi_rol_org()::text AS rol`);
+    expect(ctx.rows).toEqual([{ org: ORG_GOZS, rol: "HEAD_COACH" }]);
+    // Con otra org elegida: head coach de esa, no de GOZS.
+    await como(SUPER, `SELECT public.fijar_organizacion_activa($1)`, [ORG_PIRULO]);
+    const elegida = await como<{ org: string; rol: string }>(SUPER, `SELECT public.mi_organizacion()::text AS org, public.mi_rol_org()::text AS rol`);
+    expect(elegida.rows).toEqual([{ org: ORG_PIRULO, rol: "HEAD_COACH" }]);
+  });
 });

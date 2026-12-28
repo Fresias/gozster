@@ -25,6 +25,13 @@
 --      BYPASSRLS) con el mismo chequeo de superadmin.
 --    - private.datos_directorio: search_path fijo.
 --    - private.mis_alumnos(): solo alumnos con membresía ACTIVO.
+-- 4) (#6) Superadmin, excepción documentada (OK escrito del PM en GOZS-1788, pedido de Gabriel):
+--    queda con perfiles.rol = ADMIN, que sale de la bandera platform_admins (espejo
+--    rol_usuario_de_org de 20261231248000), y membresía ALUMNO/ACTIVO en GOZS (20261231253000).
+--    No se alinean a propósito: Studio y varias RPC todavía miran perfiles.rol. Sin org elegida,
+--    mi_rol_org() lo trata como HEAD_COACH de la org de su membresía; con fijar_organizacion_activa,
+--    de la org elegida. Esta migración no cambia ninguno de los dos datos. Lo fija el spec
+--    seguridad-multi-org-gozs-1788 ("superadmin: excepción documentada").
 -- Rollback: recrear cada función con su cuerpo anterior (`git log -S '<nombre>' -- supabase/migrations`),
 -- DROP POLICY marcas_alumno_ejercicio_aislamiento_org, DROP FUNCTION private.miembros_de_mi_org() y
 -- GRANT INSERT, UPDATE, DELETE ON platform_admins, organizacion_miembros TO authenticated.
