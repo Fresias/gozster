@@ -457,6 +457,9 @@ async function shipFlow(argv, deps, tele) {
   // The gate records who asked for it (gate-runs.jsonl `trigger`): this is the ship flow.
   // HARNESS_SHIP_ID goes to the gate-runs.jsonl row (`ship_id`), so a ship run finds the gate row it produced.
   const shEnv = { ...process.env, HARNESS_GATE_TRIGGER: "ship", HARNESS_SHIP_ID: tele.shipId };
+  // Only this run's own pre-flight can vouch for the quick checks: an inherited value (a ship or gate
+  // further up, e.g. this spec running inside the gate) would make the gate skip them.
+  delete shEnv.HARNESS_GATE_PREFLIGHT_DONE;
   const sh = (script, ...args) => run(bash, [`${scripts}/${script}`, ...args], { cwd: repoRoot, env: shEnv });
   // gate-runs.jsonl row `preflight:<name>` for a cut of this script before the gate. Best-effort.
   const recordPreflight = (name) => {
