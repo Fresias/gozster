@@ -455,15 +455,19 @@ describe("7. Chat, transferencia y observabilidad (G4/G12)", () => {
     await como(ALUMNO, `INSERT INTO public.mensajes (conversacion_id, remitente_id, contenido) VALUES ($1, $2, 'Hola coach')`, [c.id, ALUMNO]);
 
     expect(await fallo(como(ALUMNO, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, APOYO]))).toMatch(/autorizado/i);
+    const vinculo = () =>
+      uno<{ responsable_id: string; titular: string }>(
+        `SELECT c.responsable_id, p.profesor_asignado_id AS titular FROM public.conversaciones c JOIN public.perfiles p ON p.id = c.alumno_id WHERE c.id = $1`,
+        [c.id],
+      );
+    // GOZS-1783 (ADR-008 §2.5): el coach titular solo pasa el chat; el alumno conserva su profesor asignado.
     await como(COACH, `SELECT public.transferir_conversacion_gozs($1, $2, 'vacaciones')`, [c.id, COACH2]);
-    const tras = await uno<{ responsable_id: string; titular: string }>(
-      `SELECT c.responsable_id, p.profesor_asignado_id AS titular FROM public.conversaciones c JOIN public.perfiles p ON p.id = c.alumno_id WHERE c.id = $1`,
-      [c.id],
-    );
-    expect(tras).toEqual({ responsable_id: COACH2, titular: COACH2 });
-    // la transferencia mueve al titular: el coach anterior ya no ve al alumno hasta que se la devuelvan
-    await como(COACH2, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, COACH]);
-    expect((await uno<{ titular: string }>(`SELECT profesor_asignado_id AS titular FROM public.perfiles WHERE id = $1`, [ALUMNO])).titular).toBe(COACH);
+    expect(await vinculo()).toEqual({ responsable_id: COACH2, titular: COACH });
+    // solo el head coach reasigna: la transferencia mueve al titular
+    await como(ADMIN, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, COACH2]);
+    expect(await vinculo()).toEqual({ responsable_id: COACH2, titular: COACH2 });
+    await como(ADMIN, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, COACH]);
+    expect(await vinculo()).toEqual({ responsable_id: COACH, titular: COACH });
 
     const staff = await como<Record<string, unknown>>(COACH, `SELECT * FROM public.listar_entrenadores_staff()`);
     const ids = staff.rows.map((s) => s.id);

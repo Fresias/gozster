@@ -1,6 +1,7 @@
 import { StudioButton } from "@/components/coach/glass";
 import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
 import type { ChatFicha } from "@/components/coach/student-detail/use-chat-ficha";
+import { TransferenciaAlcanceNota } from "@/components/coach/transferencia-alcance-nota";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -136,6 +137,7 @@ export function ChatResponsableCard({
                 <p className="text-xs text-muted-foreground">
                   Pasá el caso a otro profesor del equipo y dejá el cambio registrado en el historial.
                 </p>
+                <TransferenciaAlcanceNota className="text-xs text-muted-foreground mt-0.5" />
               </div>
             </div>
 
