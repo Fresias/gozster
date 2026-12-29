@@ -668,8 +668,8 @@ export function InicioMisDias() {
       ? diasRepetibles.find((d) => d.id === currentSession.dia_id)
       : undefined;
   const diaHero = repetibleEnCurso || diaActivoHoy || diaProximo || (soloRepetibles ? undefined : diasConEstado[0]);
-  // Ya entrenó hoy o cerró la semana: el héroe anuncia el próximo, no "Te toca hoy".
-  const heroEsProximo = !cambioDeDia && (semanaCompleta || yaEntrenoHoy);
+  // Ya entrenó hoy, cerró la semana o terminó la secuencia: el héroe anuncia el próximo, no "Te toca hoy".
+  const heroEsProximo = !cambioDeDia && (semanaCompleta || yaEntrenoHoy || !diaTeTocaHoy);
   const heroLabel = repetibleEnCurso
     ? "Entrenamiento en curso"
     : heroEsProximo
@@ -1129,11 +1129,11 @@ export function InicioMisDias() {
                     <span className="a-chip a-t-label" data-testid="tag-semana-completa">
                       Semana completa
                     </span>
-                  ) : (
+                  ) : yaEntrenoHoy ? (
                     <span className="a-chip a-t-label" data-testid="tag-entrenaste-hoy">
                       Entrenaste hoy
                     </span>
-                  )}
+                  ) : null}
                 </>
               ) : (
                 <span className="a-t-label a-eh">Te toca hoy</span>
@@ -1247,7 +1247,13 @@ export function InicioMisDias() {
       {/* GOZS-1711: días repetibles, aparte de la secuencia */}
       {diasRepetibles.length > 0 && (
         <>
-          <p className="a-eb a-t-label">Podés repetir</p>
+          <p className="a-eb a-t-label">
+            Podés repetir
+            {/* GOZS-1711 regla A: con todos los días repetibles, X/N va acá (no hay «Tus días»). */}
+            {soloRepetibles && (
+              <span data-testid="progreso-semana"> · {formatearProgresoSemana(progreso)}</span>
+            )}
+          </p>
           <section className="a-card a-days" aria-label="Días que podés repetir" data-testid="dias-repetibles">
             {diasRepetibles.map((dia) => (
               <button

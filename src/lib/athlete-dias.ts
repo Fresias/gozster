@@ -117,13 +117,13 @@ function sesionesUnicasDeLaSemana(
 }
 
 export interface ProgresoSemana {
-  /** X: días del plan hechos esta semana, repetibles incluidos (cada día cuenta una vez, aunque se repita). */
+  /** X: días de la secuencia hechos + sesiones de repetibles de la semana (cada repetición suma), con tope N. */
   hechos: number;
   /** N: todos los días del plan. */
   total: number;
-  /** Todos los días NO repetibles hechos: puede ser true con hechos < total si falta un repetible. */
+  /** Semana completa: X ≥ N. */
   completa: boolean;
-  /** Todos los días del plan son repetibles: no se muestra X/N. */
+  /** Todos los días del plan son repetibles: no hay «te toca», el alumno elige. */
   soloRepetibles: boolean;
   /** Sesiones de días repetibles esta semana, contando cada repetición. */
   sesionesRepetibles: number;
@@ -131,8 +131,8 @@ export interface ProgresoSemana {
 
 /**
  * GOZS-1711: ÚNICO lugar donde se decide qué cuenta como progreso semanal (Inicio y cierre del día).
- * Decisión de Gabriel: en X/N cada repetible es un día más y cuenta una sola vez; «Semana completa» sigue
- * dependiendo solo de los días NO repetibles.
+ * Regla A (decisión de Gabriel, GOZS-1707): cada sesión de un repetible suma; X = días de la secuencia
+ * hechos + sesiones de repetibles de la semana, con tope N; la semana está completa cuando X ≥ N.
  */
 export function calcularProgresoSemana(
   dias: readonly DiaRutinaItem[],
@@ -143,12 +143,16 @@ export function calcularProgresoSemana(
   const hechosSet = new Set(semana.map((s) => s.dia_id));
   const repetibles = new Set(dias.filter((d) => d.repetible).map((d) => d.id));
   const secuencia = diasDeSecuencia(dias);
+  const total = dias.length;
+  const secuenciaHecha = secuencia.filter((d) => hechosSet.has(d.id)).length;
+  const sesionesRepetibles = semana.filter((s) => repetibles.has(s.dia_id)).length;
+  const hechos = Math.min(total, secuenciaHecha + sesionesRepetibles);
   return {
-    hechos: dias.filter((d) => hechosSet.has(d.id)).length,
-    total: dias.length,
-    completa: secuencia.length > 0 && secuencia.every((d) => hechosSet.has(d.id)),
-    soloRepetibles: dias.length > 0 && secuencia.length === 0,
-    sesionesRepetibles: semana.filter((s) => repetibles.has(s.dia_id)).length,
+    hechos,
+    total,
+    completa: total > 0 && hechos >= total,
+    soloRepetibles: total > 0 && secuencia.length === 0,
+    sesionesRepetibles,
   };
 }
 
@@ -222,10 +226,10 @@ export interface CalcularEstadosDiasResult {
  * Calcula los estados de cada día de la rutina para la semana actual:
  * - DONE: día hecho esta semana.
  * - TODAY: día que se entrena hoy (el natural "Te toca hoy", o el elegido manualmente si hubo cambio).
- * - NEXT: día natural siguiente cuando el alumno ya entrenó hoy ("Próximo día").
+ * - NEXT: día natural siguiente cuando el alumno ya entrenó hoy o la semana está completa ("Próximo día").
  * - PENDING_SKIPPED: el día natural que tocaba y fue salteado temporalmente ("Pendiente · te toca el próximo").
  * - PENDING: pendiente normal.
- * - REPEATABLE: día repetible (GOZS-1711); nunca queda DONE, ni es "te toca", ni cambia el estado de los demás.
+ * - REPEATABLE: día repetible (GOZS-1711); nunca queda DONE, ni es "te toca"; sus sesiones suman a X (regla A).
  */
 export function calcularEstadosDias({
   dias,
@@ -319,8 +323,8 @@ export function calcularEstadosDias({
     }
 
     if (diaActivoHoy && dia.id === diaActivoHoy.id) {
-      // Ya entrenó hoy (sin cambio manual): el siguiente día es "Próximo", no "Te toca hoy".
-      const esProximo = !cambioValido && yaEntrenoHoy;
+      // Ya entrenó hoy o la semana está completa (sin cambio manual): es "Próximo", no "Te toca hoy".
+      const esProximo = !cambioValido && (yaEntrenoHoy || progreso.completa);
       return {
         ...dia,
         ejerciciosCount,
@@ -361,7 +365,8 @@ export function calcularEstadosDias({
   const diaHechoHoy = ultimaSesionHoy
     ? (ordenados.find((d) => d.id === ultimaSesionHoy.dia_id) ?? null)
     : null;
-  const diaProximo = diaTeTocaHoy ?? (progreso.completa ? (diasDeSecuencia(ordenados)[0] ?? null) : null);
+  // Con la secuencia terminada, el próximo es el primero de la secuencia (aunque falten repetibles para X ≥ N).
+  const diaProximo = diaTeTocaHoy ?? diasDeSecuencia(ordenados)[0] ?? null;
 
   return {
     diasConEstado,

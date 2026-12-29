@@ -64,38 +64,57 @@ describe("GOZS-1711 · secuencia y «te toca hoy»", () => {
   });
 });
 
-describe("GOZS-1711 · semana completa y progreso", () => {
-  it("GIVEN la secuencia terminada y el repetible sin hacer THEN semana completa y nada dice «Te toca hoy»", () => {
+describe("GOZS-1711 · semana completa y progreso (regla A: cada sesión de un repetible suma, tope N)", () => {
+  const FLEX = dia("flex", 3, true);
+  const PLAN_FLEX = [D1, D2, FLEX];
+
+  it("QA 1 · Flex×2 → X = 2 (cada repetición suma)", () => {
+    const p = calcularProgresoSemana(PLAN_FLEX, [sesion("flex", LUNES), sesion("flex", MARTES)], HOY);
+    expect(p).toEqual({ hechos: 2, total: 3, completa: false, soloRepetibles: false, sesionesRepetibles: 2 });
+    expect(formatearProgresoSemana(p)).toBe("2/3");
+  });
+
+  it("QA 2 · trampa: D1 + Flex×2 → 3/3 y semana completa, aunque falte D2", () => {
+    const r = calcular(PLAN_FLEX, [sesion("d1", LUNES), sesion("flex", LUNES), sesion("flex", MARTES)]);
+    expect(r).toMatchObject({ diasHechosCount: 3, totalDias: 3, semanaCompleta: true });
+    expect(formatearProgresoSemana(r.progreso)).toBe("3/3");
+    // D2 sigue siendo el próximo de la secuencia, pero con la semana completa no dice «Te toca hoy».
+    expect(estado(r, "d2")).toMatchObject({ estado: "NEXT", subtitulo: "Próximo día" });
+    expect(r.diaProximo?.id).toBe("d2");
+  });
+
+  it("QA 3 · D1 + D2 con el repetible sin hacer → 2/3, no completa y nada dice «Te toca hoy»", () => {
     const r = calcular(PLAN, [sesion("d1", LUNES), sesion("d2", MARTES)]);
-    expect(r.semanaCompleta).toBe(true);
+    expect(r.semanaCompleta).toBe(false);
+    expect(formatearProgresoSemana(r.progreso)).toBe("2/3");
     expect(r.diaTeTocaHoy).toBeNull();
     expect(r.diaActivoHoy).toBeNull();
     expect(r.diasConEstado.some((d) => d.subtitulo === "Te toca hoy" || d.estado === "TODAY")).toBe(false);
     expect(r.diaProximo?.id).toBe("d1");
-    expect(formatearProgresoSemana(r.progreso)).toBe("2/3");
   });
 
-  it("cada repetible es un día más y cuenta una vez aunque se repita: «3/3»", () => {
-    const r = calcular(PLAN, [sesion("d1", LUNES), sesion("d2", MARTES), sesion("core", LUNES), sesion("core", MARTES)]);
-    expect(r).toMatchObject({ diasHechosCount: 3, totalDias: 3, semanaCompleta: true });
-    expect(formatearProgresoSemana(r.progreso)).toBe("3/3");
+  it("QA 4 · todos repetibles, A×2 con N = 2 → 2/2 y semana completa, sin «te toca»", () => {
+    const r = calcular([dia("a", 1, true), dia("b", 2, true)], [sesion("a", LUNES), sesion("a", MARTES)]);
+    expect(r).toMatchObject({ soloRepetibles: true, diaTeTocaHoy: null, diaActivoHoy: null, diaProximo: null, semanaCompleta: true });
+    expect(formatearProgresoSemana(r.progreso)).toBe("2/2");
+    expect(r.diasConEstado.every((d) => d.estado === "REPEATABLE")).toBe(true);
   });
 
-  it("trampa: un día de la secuencia y dos veces el repetible dan 2/3 y no completan la semana", () => {
-    const p = calcularProgresoSemana(PLAN, [sesion("d1", LUNES), sesion("core", LUNES), sesion("core", MARTES)], HOY);
-    expect(p).toEqual({ hechos: 2, total: 3, completa: false, soloRepetibles: false, sesionesRepetibles: 2 });
+  it("tope N: Flex×5 → 3/3, nunca más que N", () => {
+    const sesiones = [LUNES, MARTES, HOY_ISO, LUNES, MARTES].map((f) => sesion("flex", f));
+    const p = calcularProgresoSemana(PLAN_FLEX, sesiones, HOY);
+    expect(p).toMatchObject({ hechos: 3, total: 3, completa: true, sesionesRepetibles: 5 });
+  });
+
+  it("un día de la secuencia hecho dos veces cuenta una; las sesiones de semanas viejas no suman", () => {
+    const p = calcularProgresoSemana(PLAN, [sesion("d1", LUNES), sesion("d1", MARTES), sesion("core", SEMANA_PASADA)], HOY);
+    expect(p).toMatchObject({ hechos: 1, completa: false, sesionesRepetibles: 0 });
   });
 
   it("el próximo tras completar la semana es el primero de la secuencia, no un repetible con orden 1", () => {
-    const r = calcular([dia("core", 1, true), dia("a", 2)], [sesion("a", LUNES)]);
+    const r = calcular([dia("core", 1, true), dia("a", 2)], [sesion("a", LUNES), sesion("core", LUNES)]);
     expect(r.semanaCompleta).toBe(true);
     expect(r.diaProximo?.id).toBe("a");
-  });
-
-  it("todos repetibles: sin «te toca», sin semana completa", () => {
-    const r = calcular([dia("a", 1, true), dia("b", 2, true)], [sesion("a", LUNES)]);
-    expect(r).toMatchObject({ soloRepetibles: true, diaTeTocaHoy: null, diaActivoHoy: null, diaProximo: null, semanaCompleta: false });
-    expect(r.diasConEstado.every((d) => d.estado === "REPEATABLE")).toBe(true);
   });
 
   it("desmarcar un repetible hecho 2 veces → DONE y cuenta una vez", () => {
@@ -119,15 +138,15 @@ describe("GOZS-1711 · cierre del día usa el mismo cálculo", () => {
   it("suma la sesión que se cierra una sola vez, esté o no en la lista", () => {
     const previas = [sesion("d1", LUNES)];
     const actual = { id: "cierre", dia_id: "d2" };
-    const esperado = { hechos: 2, total: 3, completa: true, soloRepetibles: false, sesionesRepetibles: 0 };
+    const esperado = { hechos: 2, total: 3, completa: false, soloRepetibles: false, sesionesRepetibles: 0 };
     expect(calcularProgresoAlCerrar(PLAN, previas, actual, HOY)).toEqual(esperado);
     expect(calcularProgresoAlCerrar(PLAN, [...previas, sesion("d2", HOY_ISO, "cierre")], actual, HOY)).toEqual(esperado);
   });
 
-  it("cerrar por segunda vez un repetible no suma otro día; las semanas viejas no cuentan", () => {
+  it("cerrar por segunda vez un repetible suma otra vez; las semanas viejas no cuentan", () => {
     const previas = [sesion("d1", SEMANA_PASADA), sesion("core", LUNES)];
     expect(calcularProgresoAlCerrar(PLAN, previas, { id: "c", dia_id: "core" }, HOY)).toMatchObject({
-      hechos: 1, total: 3, sesionesRepetibles: 2, completa: false,
+      hechos: 2, total: 3, sesionesRepetibles: 2, completa: false,
     });
   });
 

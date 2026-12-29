@@ -200,7 +200,7 @@ describe("GOZS-1711 · varias sesiones del mismo repetible", () => {
     expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, sesionesRepetibles: 0 });
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [] });
     await sincronizar([CORE], "p1", "sinCambios");
-    expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, sesionesRepetibles: 2 });
+    expect(estados().progreso).toMatchObject({ hechos: 2, total: 3, sesionesRepetibles: 2 });
     await sincronizar([], "p2", "sinCambios");
     expect(estados().diasConEstado.find((d) => d.id === CORE)?.estado).toBe("DONE");
     expect(estados().progreso).toMatchObject({ hechos: 1, total: 3, sesionesRepetibles: 0 });
@@ -255,21 +255,44 @@ describe("GOZS-1711 · Inicio", () => {
     expect(store().diaActivoId).toBe(CORE);
   });
 
-  it("GIVEN la secuencia terminada y el repetible sin hacer THEN «Semana completa» y nunca «Te toca hoy»", () => {
+  it("GIVEN la secuencia terminada y el repetible sin hacer THEN 2/3, sin «Semana completa» y nunca «Te toca hoy»", () => {
     useAthleteStore.setState({ sesionesCompletadas: [{ id: R1, dia_id: D1, fecha: LUNES }, { id: R2, dia_id: D2, fecha: MARTES }] });
     const r = render(<InicioMisDias />);
-    expect(r.getByTestId("tag-semana-completa")).toBeTruthy();
+    expect(r.getByTestId("progreso-semana").textContent).toContain("2/3");
+    expect(r.queryByTestId("tag-semana-completa")).toBeNull();
+    expect(r.queryByTestId("tag-entrenaste-hoy")).toBeNull();
     expect(texto(r)).not.toContain("Te toca hoy");
     expect(r.getByTestId("heroe-te-toca-hoy").getAttribute("aria-label")).toBe("Próximo entrenamiento");
   });
 
-  it("todos repetibles: «Elegí tu día», sin «Te toca» ni contador en cero", () => {
+  it("regla A: Día 1 y dos veces el repetible → 3/3 y «Semana completa», aunque falte el Día 2", () => {
+    useAthleteStore.setState({
+      sesionesCompletadas: [{ id: R1, dia_id: D1, fecha: LUNES }, { id: R2, dia_id: CORE, fecha: LUNES }, { id: "r3", dia_id: CORE, fecha: MARTES }],
+    });
+    const r = render(<InicioMisDias />);
+    expect(r.getByTestId("progreso-semana").textContent).toContain("3/3");
+    expect(r.getByTestId("tag-semana-completa")).toBeTruthy();
+    expect(texto(r)).not.toContain("Te toca hoy");
+    expect(r.getByTestId("empezar-dia-btn").textContent).toContain("Empezar Día 2");
+  });
+
+  it("todos repetibles: «Elegí tu día», sin «Te toca» y con X/N visible (regla A)", () => {
     useAthleteStore.setState({ planAlumno: plan([D1, D2, CORE]) });
     const r = render(<InicioMisDias />);
     expect(r.getByTestId("heroe-elegi-tu-dia")).toBeTruthy();
     expect(texto(r)).not.toMatch(/Te toca|0\/0|Tus días/);
     expect(r.queryByTestId("empezar-dia-btn")).toBeNull();
     expect(r.getByTestId("dias-repetibles").querySelectorAll("button")).toHaveLength(3);
+    expect(r.getByTestId("progreso-semana").textContent).toContain("0/3");
+  });
+
+  it("todos repetibles: cada sesión suma al X/N visible", () => {
+    useAthleteStore.setState({
+      planAlumno: plan([D1, D2, CORE]),
+      sesionesCompletadas: [{ id: R1, dia_id: D1, fecha: LUNES }, { id: R2, dia_id: D1, fecha: MARTES }],
+    });
+    const r = render(<InicioMisDias />);
+    expect(r.getByTestId("progreso-semana").textContent).toContain("2/3");
   });
 
   it("un repetible a medio hacer ocupa el héroe con «Seguir» y no deja pisarlo con otro día", () => {

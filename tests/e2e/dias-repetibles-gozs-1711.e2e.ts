@@ -61,7 +61,7 @@ for (const etiqueta of ["", "@mobile "]) test.describe(`${etiqueta}GOZS-1711 · 
     await page.getByTestId("tab-registro-dia").click();
     await page.getByTestId("terminar-entrenamiento-btn").click();
     await expect(page.getByTestId("cierre-dia-modal")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("racha-dias-valor")).toHaveText("Racha semanal: 1 de 3 días");
+    await expect(page.getByTestId("racha-dias-valor")).toHaveText("Racha semanal: 2 de 3 días");
     await evidencia(page, info, "atleta-cierre");
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
     await expect(page.getByTestId("dias-repetibles")).toContainText("Repetible · 2× esta semana");
@@ -79,9 +79,10 @@ for (const etiqueta of ["", "@mobile "]) test.describe(`${etiqueta}GOZS-1711 · 
     expect((await enServidor()).every((s) => !s.dia_sugerido_id && !s.motivo_cambio_dia)).toBe(true);
   });
 
-  test("atleta: secuencia terminada con el repetible sin hacer → «Semana completa», nunca «Te toca hoy»", async ({ page }, info) => {
+  test("atleta: secuencia terminada con el repetible sin hacer → 2/3, sin «Semana completa» ni «Te toca hoy»", async ({ page }, info) => {
     await abrirInicio(page, [CORE], [sesion(1, D1), sesion(2, D2)]);
-    await expect(page.getByTestId("tag-semana-completa")).toBeVisible();
+    await expect(page.getByTestId("heroe-te-toca-hoy")).toContainText("Próximo entrenamiento");
+    await expect(page.getByTestId("tag-semana-completa")).toHaveCount(0);
     await expect(page.getByText("Te toca hoy")).toHaveCount(0);
     await expect(page.getByTestId("progreso-semana")).toContainText("2/3");
     await expect(page.getByTestId("dias-repetibles")).toContainText("Repetible · cuando quieras");
@@ -91,14 +92,15 @@ for (const etiqueta of ["", "@mobile "]) test.describe(`${etiqueta}GOZS-1711 · 
   test("atleta: dos sesiones del mismo repetible en el servidor llegan las dos a un teléfono nuevo", async ({ page }) => {
     await abrirInicio(page, [CORE], [sesion(1, D1), sesion(2, D2), sesion(3, CORE), sesion(4, CORE)]);
     await expect(page.getByTestId("progreso-semana")).toContainText("3/3");
+    await expect(page.getByTestId("tag-semana-completa")).toBeVisible();
     await expect(page.getByTestId("dias-repetibles")).toContainText("Repetible · 2× esta semana");
   });
 
-  test("atleta: todos repetibles → «Elegí tu día»", async ({ page }, info) => {
-    await abrirInicio(page, [D1, D2, CORE]);
+  test("atleta: todos repetibles → «Elegí tu día» y cada sesión suma al X/N visible", async ({ page }, info) => {
+    await abrirInicio(page, [D1, D2, CORE], [sesion(1, D1), sesion(2, D1)]);
     await expect(page.getByTestId("heroe-elegi-tu-dia")).toContainText("Elegí tu día");
     await expect(page.getByText(/Te toca/)).toHaveCount(0);
-    await expect(page.getByTestId("progreso-semana")).toHaveCount(0);
+    await expect(page.getByTestId("progreso-semana")).toContainText("2/3");
     await evidencia(page, info, "atleta-todos-repetibles");
     const desborda = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(desborda).toBe(false);
