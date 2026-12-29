@@ -20,6 +20,8 @@ const EJ_GLOBAL = "17880000-0000-4000-8000-0000000e0001";
 const MEM_P = "17880000-0000-4000-8000-0000000c0001";
 const CONTR_AP = "17880000-0000-4000-8000-0000000b0001";
 const PRECIO_P = "17880000-0000-4000-8000-0000000b0002";
+// GOZS-1798: aplicar_precios_vigentes() usa la fecha de Buenos Aires; CURRENT_DATE (UTC en CI) no coincide entre 00 y 03 UTC.
+const HOY = `(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`;
 
 let db: PGlite;
 let ORG_GOZS: string;
@@ -102,7 +104,7 @@ describe("GOZS-1788 · seguridad multi-org (auditoría GOZS-1787)", () => {
     // Precio programado por el dueño de la base (sin sesión): con dos orgs va con su org explícita.
     await db.query(
       `INSERT INTO public.planes_membresia_precios (id, plan_membresia_id, precio, vigente_desde, organizacion_id)
-       VALUES ($1, $2, 25000, CURRENT_DATE, $3)`,
+       VALUES ($1, $2, 25000, ${HOY}, $3)`,
       [PRECIO_P, MEM_P, ORG_PIRULO],
     );
     const ap = await db.query<{ org: string }>(`SELECT organizacion_id::text AS org FROM public.planes_precios_aplicacion WHERE precio_id = $1`, [PRECIO_P]);
