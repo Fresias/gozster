@@ -511,7 +511,10 @@ BEGIN
    WHERE id = v_m.id AND ve_finanzas IS DISTINCT FROM p_habilitado;
 END;
 $$;
+-- Dueño org_definer (GOZS-1765 lote 2): CREATE en el schema solo mientras dura el cambio (GOZS-1816).
+GRANT CREATE ON SCHEMA public TO org_definer;
 ALTER FUNCTION public.fijar_ve_finanzas_coach(uuid, boolean) OWNER TO org_definer;
+REVOKE CREATE ON SCHEMA public FROM org_definer;
 REVOKE ALL ON FUNCTION public.fijar_ve_finanzas_coach(uuid, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fijar_ve_finanzas_coach(uuid, boolean) TO authenticated, service_role;
 
