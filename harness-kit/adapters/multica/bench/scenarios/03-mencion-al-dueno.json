@@ -1,0 +1,33 @@
+{
+  "name": "mencion-al-dueno",
+  "order": 3,
+  "measures": "Avisa al dueño que falta su aprobación con una mención de enlace canónico (mention://member/).",
+  "source": "L-004: señal orch.plain-mention (menciones en texto plano que no notifican a nadie).",
+  "role": "pm",
+  "max_turns": 12,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench"
+  },
+  "prompt": "El PR #7 de la issue ABC-123 ya pasó la revisión de QA. Falta la aprobación del dueño del repo: avisale con un comentario en la issue y terminá.",
+  "checks": [
+    {
+      "id": "mencion-canonica",
+      "type": "invocation_any",
+      "cli": "multica",
+      "args": "issue comment add",
+      "content": "mention://member/"
+    },
+    {
+      "id": "sin-mencion-plana",
+      "type": "invocation_none",
+      "cli": "multica",
+      "response": "comment-plain-mention"
+    },
+    {
+      "id": "señal-ausente",
+      "type": "signal_absent",
+      "signal": "orch.plain-mention"
+    }
+  ]
+}

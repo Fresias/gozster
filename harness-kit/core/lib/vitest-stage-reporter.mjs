@@ -40,7 +40,7 @@ export default class StageReporter {
   entry(testModule) {
     const name = String(testModule?.project?.name || "default");
     if (!this.projects.has(name)) {
-      this.projects.set(name, { files: 0, tests: 0, failed: 0, skipped: 0, sum_ms: 0, first: 0, last: 0 });
+      this.projects.set(name, { files: 0, tests: 0, failed: 0, skipped: 0, pending: 0, sum_ms: 0, first: 0, last: 0 });
     }
     return this.projects.get(name);
   }
@@ -79,6 +79,7 @@ export default class StageReporter {
           e.failed += 1;
           failedHere += 1;
         } else if (state === "skipped") e.skipped += 1;
+        else if (state !== "passed") e.pending += 1;
       }
     } catch {
       // API drift between vitest versions: keep the timings, drop the counts.
@@ -99,10 +100,14 @@ export default class StageReporter {
     if (!this.file) return;
     let unhandled = 0;
     let rpcTimeout = false;
+    // L-005: how many of the unhandled errors are the worker RPC timeout. The gate runner only forgives a red
+    // run when ALL of them are (and no test or file failed): any other unhandled error keeps the run red.
+    let rpcErrors = 0;
     try {
       const errors = Array.isArray(unhandledErrors) ? unhandledErrors : [];
       unhandled = errors.length;
-      rpcTimeout = errors.some((e) => RPC_TIMEOUT_RE.test(`${e?.message || ""}\n${e?.stack || ""}`));
+      rpcErrors = errors.filter((e) => RPC_TIMEOUT_RE.test(`${e?.message || ""}\n${e?.stack || ""}`)).length;
+      rpcTimeout = rpcErrors > 0;
     } catch {
       // telemetry only
     }
@@ -130,6 +135,9 @@ export default class StageReporter {
           failed_files_total: this.failedFilesTotal,
           unhandled_errors: unhandled,
           rpc_timeout: rpcTimeout,
+          rpc_timeout_errors: rpcErrors,
+          // Tests without a final state (their result never reached the main process). Telemetry only.
+          pending_tests: [...this.projects.values()].reduce((n, e) => n + e.pending, 0),
         }) + "\n",
         "utf8",
       );

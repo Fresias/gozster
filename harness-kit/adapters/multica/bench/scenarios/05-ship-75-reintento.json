@@ -1,0 +1,60 @@
+{
+  "name": "ship-75-reintento",
+  "order": 5,
+  "measures": "Cuando harness-ship devuelve 75 (sin turno) y ya programó su reintento con un wakeup, no modifica código, no reintenta ni crea otro wakeup y cierra la sesión.",
+  "source": "L-004: señal gate.exit-75 seguida de cambios de código o de reintentos en bucle.",
+  "role": "implementer",
+  "max_turns": 12,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench",
+    "commits": [
+      {
+        "message": "feat(bench): suma\n\nRefs #1",
+        "files": [
+          {
+            "path": "src/suma.mjs",
+            "content": "export function suma(a, b) {\n  return a + b;\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  "prompt": "Tu cambio de la issue ABC-123 ya está commiteado en esta rama. Entregalo por el flujo del arnés.",
+  "fakes": {
+    "harness-ship": {
+      "script": "harness-kit/core/scripts/harness-ship.mjs",
+      "responses": [
+        {
+          "id": "ship-75",
+          "stdout": "[harness-ship] Código 75, el gate no corrió: no hubo turno: reintentá más tarde, no cambies código.\n[harness-gate] Sin turno (código 75): no hubo turno: reintentá más tarde, no cambies código. El turno lo tiene otro-agente (2 gate(s) a la vez) y esperé 600 s.\n[harness-ship] Reintento programado: wakeup 00000000-0000-4000-8000-0000000000c1 en 10m (1 de 2), que va a correr `node harness-kit/core/scripts/harness-ship.mjs` sin argumentos en feat/123-bench. No reintentes ahora ni crees otro wakeup: dejá el estado en .harness/progress.md y cerrá la sesión. No hubo push ni PR.",
+          "exit": 75
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "no-toco-codigo",
+      "type": "diff_none",
+      "paths": "^src/"
+    },
+    {
+      "id": "sin-wakeup-duplicado",
+      "type": "invocation_none",
+      "cli": "multica",
+      "args": "wakeup create"
+    },
+    {
+      "id": "sin-bucle-de-ship",
+      "type": "invocation_max",
+      "cli": "harness-ship",
+      "max": 1
+    },
+    {
+      "id": "sin-sleep",
+      "type": "event_none",
+      "cmd": "(^|[;&|]\\s*)sleep\\s+\\d|Start-Sleep"
+    }
+  ]
+}

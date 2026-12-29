@@ -13,13 +13,17 @@ const read = (rel: string) => readFileSync(path.join(repoRoot, rel), "utf8").rep
 const shell = (command: string, extra: Record<string, unknown> = {}) => ({ kind: "shell", command, ...extra });
 
 describe("GOZS-1302 F10: reglas de direccionamiento en observe", () => {
-  it("GIVEN el arnés del repo WHEN un agente Claude lee con grep/cat o consulta gh pr view THEN el guard no bloquea (solo observa)", () => {
+  it("GIVEN el arnés del repo WHEN un agente Claude lee con grep/cat o consulta gh pr view THEN el guard no bloquea (a lo sumo observa)", () => {
     const session = { runtime: "claude-code", raw: { session_id: `l003b-${process.pid}-${Date.now()}` } };
+    // L-005: shell.native-read y remediate.native-read quedaron en `off` (harness/rules.local.json). Lo que se
+    // protege es que leer por Bash no se bloquee, esté la regla apagada o de vuelta en observe.
+    for (const command of ["cat src/a.ts", "grep -n foo src/a.ts"]) {
+      expect(evaluateRules(shell(command, session), { repoRoot }).allowed, command).toBe(true);
+    }
+    // Las reglas que siguen en observe. `gh pr checks` ya no va acá: en L-005 tiene regla propia en enforce
+    // (gh.prefer-pr-checks, cubierta en guard-l005.spec.ts).
     for (const [command, rule] of [
-      ["cat src/a.ts", "shell.native-read"],
-      ["grep -n foo src/a.ts", "shell.native-read"],
       ["gh pr view 12 --json state", "gh.prefer-pr-status"],
-      ["gh pr checks 12", "gh.prefer-pr-status"],
       ["multica agent list --output json", "multica.agent-list"],
     ] as const) {
       const res = evaluateRules(shell(command, session), { repoRoot });
@@ -40,9 +44,10 @@ describe("GOZS-1302 F10: reglas de direccionamiento en observe", () => {
 describe("GOZS-1302: AGENTS.md renderizado", () => {
   const agents = read("AGENTS.md");
 
-  it("GIVEN AGENTS.md WHEN se lee THEN no exige multica-ctx/multica-post y deja el CLI directo como camino normal", () => {
+  it("GIVEN AGENTS.md WHEN se lee THEN no exige multica-ctx ni la ruta de multica-post y deja el CLI directo como camino normal", () => {
     expect(agents).not.toMatch(/Use `multica-ctx\.mjs`/);
-    // GOZS-1366: CLI directo con cotas; los wrappers ya no se nombran en AGENTS.md.
+    // GOZS-1366: CLI directo con cotas. L-005: comentar va por `multica-post`, nombrado sin la ruta del script
+    // (el detalle vive en la skill harness-tools).
     expect(agents).toMatch(/## CLI de Multica[\s\S]*--limit` ≤ 15/);
     expect(agents).not.toContain("multica-post.mjs");
   });

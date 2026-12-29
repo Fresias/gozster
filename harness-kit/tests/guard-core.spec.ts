@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { checkGuard, evaluateRules, findRepoRoot, loadRules } from "../core/guard/guard-core.mjs";
+import { checkGuard, evaluateRules, findRepoRoot, loadRules, mergeRulesById } from "../core/guard/guard-core.mjs";
 // @ts-expect-error - mjs module
 import { normalize } from "../core/guard/normalize.mjs";
 // @ts-expect-error - mjs module
@@ -1059,6 +1059,8 @@ describe("GOZS-783: remediate.native-read (Claude Code lee/busca/edita por Bash)
   let telemetryDir: string;
   const prevTelemetry = process.env.HARNESS_TELEMETRY_DIR;
   const READ_MSG = "En Claude Code usá `Read` (offset/limit) y `Grep`/`Glob`";
+  // L-005: el proyecto la apaga en harness/rules.local.json (mode off); acá se ejercita el código en enforce.
+  const rules = mergeRulesById(loadRules({ repoRoot }), [{ id: "remediate.native-read", mode: "enforce" }]);
 
   beforeAll(() => {
     telemetryDir = mkdtempSync(path.join(tmpdir(), "gozs-783-"));
@@ -1080,7 +1082,7 @@ describe("GOZS-783: remediate.native-read (Claude Code lee/busca/edita por Bash)
         tool_input: { command },
         tool_response: { stdout, stderr: "", interrupted: false },
       },
-      { repoRoot },
+      { repoRoot, rules },
     );
 
   it("inyecta una sola vez por sesión ante `cat` de un archivo del repo", () => {

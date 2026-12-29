@@ -12,9 +12,12 @@ import { PART_MAX_BYTES, clip, fenced, partName, redactDeep, redactText, splitPa
 // `verificado: false` = never run against the real CLI from this code (no CLI in the container that wrote it):
 // the PM must try it on the host. Do not add flags here without seeing them work.
 // ---------------------------------------------------------------------------------------------------------------------
-export const ISSUE_LIST_LIMIT = 200;
+/** `issue list` acepta --limit de 1 a 100: más issues se piden por páginas con --offset mientras `has_more`. */
+export const ISSUE_LIST_PAGE = 100;
+/** Tope de páginas: 5000 issues; si se alcanza, la exportación lo avisa en vez de seguir. */
+export const ISSUE_LIST_MAX_PAGES = 50;
 export const COMMANDS = {
-  issueList: { args: () => ["issue", "list", "--output", "json", "--limit", String(ISSUE_LIST_LIMIT)], verificado: true, nota: "visto en uso con --limit ≤ 15; no se sabe si la CLI acepta 200 ni si pagina" },
+  issueList: { args: (offset = 0) => ["issue", "list", "--output", "json", "--limit", String(ISSUE_LIST_PAGE), "--offset", String(offset)], verificado: true, nota: "la CLI acepta --limit de 1 a 100 y pagina con --offset mientras has_more" },
   issueGet: { args: (id) => ["issue", "get", id, "--output", "json"], verificado: true },
   issueComments: { args: (id) => ["issue", "comment", "list", id, "--output", "json"], verificado: false, nota: "visto solo con --roots-only --summary --compact, que recortan respuestas y menciones; acá va sin esos flags" },
   issueRuns: { args: (id) => ["issue", "runs", id, "--output", "json"], verificado: true },
@@ -22,10 +25,14 @@ export const COMMANDS = {
   agentList: { args: () => ["agent", "list", "--output", "json"], verificado: true },
   agentTasks: { args: (agentId) => ["agent", "tasks", agentId, "--output", "json"], verificado: false, nota: "`multica agent tasks` visto en uso, pero no su forma exacta (¿id posicional?, ¿--output json?)" },
   runMessages: { args: (runId) => ["issue", "run-messages", runId, "--output", "json"], verificado: false, nota: "no visto en uso en este repo; es la fuente de las transcripciones" },
-  chatWakeups: { args: () => ["chat", "wakeup", "list", "--output", "json"], verificado: false, nota: "`multica chat wakeup list` visto en uso, pero no sus argumentos (¿id de chat?)" },
 };
+/**
+ * `multica chat wakeup list` lista solo los wakeups de la conversación en curso y fuera de un chat sale con código 5
+ * («this task is not a chat turn»). La exportación no es un turno de chat: no se llama y la parte de chats se omite.
+ */
+export const CHAT_WAKEUPS_OMITIDOS = "`multica chat wakeup list` solo lista los wakeups de la conversación en curso y fuera de un chat sale con código 5 (this task is not a chat turn); la exportación no corre en un chat, así que no se llama";
 /** Read-only allowlist: anything else is refused before reaching the CLI. */
-const READ_PREFIXES = ["issue list", "issue get", "issue comment list", "issue runs", "issue run-messages", "issue wakeup list", "agent list", "agent tasks", "chat wakeup list"];
+const READ_PREFIXES = ["issue list", "issue get", "issue comment list", "issue runs", "issue run-messages", "issue wakeup list", "agent list", "agent tasks"];
 
 export const OUTPUT_MAX = 3000;
 export const FAILED_OUTPUT_MAX = 20000;
@@ -144,12 +151,27 @@ function issueKey(issue) {
   return String(pick(issue, "identifier", "key", "id") ?? "");
 }
 
+/** Every issue `issue list` returns, page by page: --offset advances by the size of each page while `has_more`. */
+function listIssues(client, warn) {
+  const issues = [];
+  let offset = 0;
+  for (let page = 0; page < ISSUE_LIST_MAX_PAGES; page++) {
+    const raw = client.json(COMMANDS.issueList.args(offset));
+    const batch = asList(raw);
+    issues.push(...batch);
+    // Sin has_more (respuesta en array), una página llena puede tener más detrás.
+    const more = raw && !Array.isArray(raw) && typeof raw.has_more === "boolean" ? raw.has_more : batch.length >= ISSUE_LIST_PAGE;
+    if (!more || batch.length === 0) return issues;
+    offset += batch.length;
+  }
+  warn(`issue list: se cortó en ${ISSUE_LIST_MAX_PAGES} páginas (${issues.length} issues) y la CLI decía que había más: puede haber issues con actividad que no entraron.`);
+  return issues;
+}
+
 /** Issues touched since `since` that already existed before `until`, plus the ones the local telemetry names. */
 function discoverIssues(client, ctx, warn) {
   const ids = new Set();
-  const listed = asList(client.json(COMMANDS.issueList.args()));
-  if (listed.length >= ISSUE_LIST_LIMIT) warn(`issue list devolvió ${listed.length} issues (el límite pedido): puede haber issues con actividad que no entraron.`);
-  for (const issue of listed) {
+  for (const issue of listIssues(client, warn)) {
     const updated = ms(pick(issue, "updated_at", "updatedAt"));
     const created = ms(pick(issue, "created_at", "createdAt"));
     if ((updated === null || updated >= ctx.sinceMs) && (created === null || created < ctx.untilMs) && issueKey(issue)) ids.add(issueKey(issue));
@@ -343,18 +365,11 @@ function wakeupsSection(client, ctx, issueIds, out) {
       errors.push(`issue ${id}: ${oneLine(redactText(err.message, ctx.repoRoot))}`);
     }
   }
-  let chats = { estado: "generada" };
-  try {
-    for (const w of asList(client.json(COMMANDS.chatWakeups.args()))) wakeups.push(normalizeWakeup(w, "chat", null, ctx.repoRoot));
-    ok++;
-  } catch (err) {
-    chats = { estado: "omitida", motivo: oneLine(redactText(err.message, ctx.repoRoot)) };
-    errors.push(`chats: ${chats.motivo}`);
-  }
-  if (!ok) throw new Error(errors[0] || "sin fuentes de wakeups");
+  const chats = { estado: "omitida", motivo: CHAT_WAKEUPS_OMITIDOS };
+  if (issueIds.length && !ok) throw new Error(errors[0]);
   wakeups.sort((a, b) => String(a.creado ?? "").localeCompare(String(b.creado ?? "")) || a.id.localeCompare(b.id));
-  const body = { ventana: { since: ctx.since, until: ctx.until }, alcance: "todos los wakeups que la CLI lista para las issues con actividad y para los chats (no se filtran por fecha)", chats, wakeups };
-  const name = out.file("multica-wakeups.json", `${JSON.stringify(body, null, 2)}\n`, wakeups.length, "Wakeups de las issues y chats de la ventana: modo, creador, disparos y si está activo.");
+  const body = { ventana: { since: ctx.since, until: ctx.until }, alcance: "todos los wakeups que la CLI lista para las issues con actividad (no se filtran por fecha); los de chat no", chats, wakeups };
+  const name = out.file("multica-wakeups.json", `${JSON.stringify(body, null, 2)}\n`, wakeups.length, "Wakeups de las issues de la ventana: modo, creador, disparos y si está activo.");
   out.section("multica-wakeups", errors.length ? "parcial" : "generada", [name], errors.length ? errors.slice(0, 5).join(" · ") : undefined);
 }
 
@@ -496,10 +511,11 @@ function humanMessagesSection(client, ctx, issueIds, out) {
 function plan() {
   const each = { issueGet: "<ISSUE>", issueComments: "<ISSUE>", issueRuns: "<ISSUE>", issueWakeups: "<ISSUE>", agentTasks: "<AGENTE>", runMessages: "<CORRIDA>" };
   const scope = { "<ISSUE>": "una vez por issue con actividad", "<AGENTE>": "una vez por agente", "<CORRIDA>": "una vez por corrida de la ventana" };
-  const order = ["issueList", "agentList", "issueGet", "issueComments", "issueRuns", "agentTasks", "runMessages", "issueWakeups", "chatWakeups"];
+  const order = ["issueList", "agentList", "issueGet", "issueComments", "issueRuns", "agentTasks", "runMessages", "issueWakeups"];
   return order.map((key) => {
     const cmd = COMMANDS[key];
-    const tags = [each[key] && scope[each[key]], !cmd.verificado && "SIN VERIFICAR contra la CLI real"].filter(Boolean).join("; ");
+    const paginado = key === "issueList" && `páginas de ${ISSUE_LIST_PAGE}: --offset avanza mientras has_more`;
+    const tags = [paginado, each[key] && scope[each[key]], !cmd.verificado && "SIN VERIFICAR contra la CLI real"].filter(Boolean).join("; ");
     return `multica ${cmd.args(each[key]).join(" ")}${tags ? `   # ${tags}` : ""}`;
   });
 }
@@ -552,6 +568,7 @@ function collect(ctx) {
   if (runs) guarded("agentes-transcripciones", () => transcriptsSection(client, ctx, runs, out));
   else out.omit("agentes-transcripciones", "depende de multica-corridas, que no se generó");
   guarded("multica-wakeups", () => wakeupsSection(client, ctx, issueIds, out));
+  notas.push(`multica-wakeups: sin wakeups de chat: ${CHAT_WAKEUPS_OMITIDOS}.`);
   guarded("multica-issues", () => issuesSection(client, ctx, issueIds, out));
   guarded("multica-mensajes-humanos", () => humanMessagesSection(client, ctx, issueIds, out));
 
