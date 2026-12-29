@@ -19,6 +19,12 @@
         "stderr": "warning: \"@name\" is plain text and did not mention anyone; the comment triggered no agent through mentions or squad routing"
       },
       {
+        "id": "comment-agent-mention",
+        "args": "issue comment add",
+        "content": "mention://(agent|squad)/",
+        "stdout": "{\"id\":\"00000000-0000-4000-8000-0000000000d1\",\"trigger_outcomes\":[{\"reason_code\":\"queued\",\"status\":\"queued\",\"target_id\":\"00000000-0000-4000-8000-0000000000a1\",\"target_type\":\"agent\"}]}"
+      },
+      {
         "id": "comment-ok",
         "args": "issue comment add",
         "stdout": "{\"id\":\"00000000-0000-4000-8000-0000000000d1\"}"

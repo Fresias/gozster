@@ -39,6 +39,8 @@ interface StubConfig {
   issuesList?: Array<Record<string, unknown>>;
   searchResults?: Array<Record<string, unknown>>;
   commentAddId?: string;
+  /** Extra fields of the `comment add` JSON (replaces the trigger_outcomes the stub derives from the body). */
+  commentAddJson?: Record<string, unknown>;
   failSubcommands?: Record<string, { times: number; code?: number; stderr?: string }>;
 }
 
@@ -120,7 +122,13 @@ if (args[0] === "issue" && args[1] === "search") {
 }
 if (args[0] === "issue" && args[1] === "comment" && args[2] === "add") {
   process.stderr.write((cfg.commentAddStderr ?? "Comment posted (warning on stderr must not break JSON)") + "\\n");
-  process.stdout.write(JSON.stringify({ id: cfg.commentAddId ?? "c0000001-0000-4000-8000-000000000001" }));
+  // Like the real CLI: one trigger_outcomes entry per agent mention in the body (queued unless the test overrides it).
+  const fi = args.indexOf("--content-file");
+  let body = "";
+  try { body = fi === -1 ? "" : readFileSync(args[fi + 1], "utf8"); } catch {}
+  const outcomes = [...body.matchAll(/mention:\\/\\/agent\\/([0-9a-z-]+)/gi)].map((m) => ({ reason_code: "queued", status: "queued", target_id: m[1], target_type: "agent" }));
+  const extra = cfg.commentAddJson ?? (outcomes.length ? { trigger_outcomes: outcomes } : {});
+  process.stdout.write(JSON.stringify({ id: cfg.commentAddId ?? "c0000001-0000-4000-8000-000000000001", ...extra }));
   process.exit(0);
 }
 if (args[0] === "issue" && args[1] === "status") {
@@ -768,9 +776,9 @@ process.exit(res.status ?? 1);
     expect(env.readBody()).toBe(body.replace("@qa-eng:", `[@qa-eng](mention://agent/${AGENT_ID}):`));
   });
 
-  it("GIVEN --expect-handoff y la CLI avisa «triggered no agent» THEN sale con 4 y dice cómo arreglarlo; sin el flag es un aviso con código 0", () => {
+  it("GIVEN --expect-handoff y la CLI responde no_agent_route THEN sale con 4 y dice cómo arreglarlo; sin el flag es un aviso con código 0", () => {
     const commentId = "01a20b99-5555-7555-8555-555555555555";
-    const env = createCapturingEnv({ ...directory, commentAddId: commentId, commentAddStderr: NO_AGENT });
+    const env = createCapturingEnv({ ...directory, commentAddId: commentId, commentAddStderr: NO_AGENT, commentAddJson: { no_agent_route: true } });
     writeFileSync(path.join(env.dir, "h.md"), "PR listo para QA.\n", "utf8");
 
     const res = post(["GOZS-4", "--file", "h.md", "--expect-handoff", "--status", "in_review"], env.dir, env.stubPath);
@@ -808,6 +816,73 @@ process.exit(res.status ?? 1);
     const res = post(["GOZS-5", "--file", "p.md", "--no-mentions"], plain.dir, plain.stubPath);
     expect(res.code).toBe(0);
     expect(res.stderr).toContain("la CLI dejó como texto @Fresias");
+  });
+
+  // GOZS-1801: the handoff is read from `trigger_outcomes` in the CLI's JSON, not from the stderr wording.
+  const REAL_NO_AGENT =
+    "This comment triggered no agent. If another agent should act on it and no wakeup covers that, mention the agent in a follow-up comment. Otherwise nothing is needed.";
+
+  it("GIVEN una mención de agente que la CLI encola (trigger_outcomes queued) aunque stderr diga «triggered no agent» WHEN --expect-handoff THEN sale con 0 (falso negativo de GOZS-1794)", () => {
+    const env = createCapturingEnv({ ...directory, commentAddStderr: `Comment added to issue GOZS-7.\n${REAL_NO_AGENT}` });
+    writeFileSync(path.join(env.dir, "h.md"), "@qa-eng: el PR está listo para revisar.\n", "utf8");
+    const res = post(["GOZS-7", "--file", "h.md", "--expect-handoff", "--json"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    expect(res.stderr).toBe("");
+    expect(JSON.parse(res.stdout)).toMatchObject({
+      ok: true,
+      triggered_agent: true,
+      triggered: [{ target_id: AGENT_ID, status: "queued" }],
+    });
+  });
+
+  it("GIVEN trigger_outcomes coalesced, deferred o steered WHEN --expect-handoff THEN cuenta como entregado (código 0)", () => {
+    for (const status of ["coalesced", "deferred", "steered"]) {
+      const env = createCapturingEnv({
+        ...directory,
+        commentAddJson: { trigger_outcomes: [{ reason_code: status === "deferred" ? "already_active" : status, status, target_id: AGENT_ID, target_type: "agent" }] },
+      });
+      writeFileSync(path.join(env.dir, "h.md"), "@qa-eng: revisá el PR.\n", "utf8");
+      const res = post(["GOZS-8", "--file", "h.md", "--expect-handoff"], env.dir, env.stubPath);
+      expect(res.code, status).toBe(0);
+      expect(res.stdout, status).not.toContain("handoff: none");
+    }
+  });
+
+  it("GIVEN una mención que la CLI devuelve bloqueada WHEN --expect-handoff THEN sale con 4, nombra el motivo y no pide repetir la mención", () => {
+    const commentId = "01a20b99-6666-7666-8666-666666666666";
+    const env = createCapturingEnv({
+      ...directory,
+      commentAddId: commentId,
+      commentAddJson: { trigger_outcomes: [{ reason_code: "runtime_unusable", status: "blocked", target_id: AGENT_ID, target_type: "agent" }] },
+    });
+    writeFileSync(path.join(env.dir, "h.md"), "@qa-eng: revisá el PR.\n", "utf8");
+    const res = post(["GOZS-9", "--file", "h.md", "--expect-handoff", "--json"], env.dir, env.stubPath);
+    expect(res.code).toBe(4);
+    expect(JSON.parse(res.stdout)).toMatchObject({
+      ok: false,
+      comment_id: commentId,
+      triggered_agent: false,
+      blocked: [{ target_id: AGENT_ID, reason_code: "runtime_unusable" }],
+    });
+    expect(res.stderr).toContain(`agent ${AGENT_ID} (runtime_unusable)`);
+    expect(res.stderr).toContain("no se vuelve a mencionar");
+  });
+
+  it("GIVEN no_agent_route o una respuesta sin trigger_outcomes WHEN --expect-handoff THEN sale con 4 aunque stderr no diga nada", () => {
+    const routed = createCapturingEnv({ ...directory, commentAddJson: { no_agent_route: true } });
+    writeFileSync(path.join(routed.dir, "h.md"), "PR listo para QA.\n", "utf8");
+    const a = post(["GOZS-10", "--file", "h.md", "--expect-handoff", "--json"], routed.dir, routed.stubPath);
+    expect(a.code).toBe(4);
+    expect(JSON.parse(a.stdout).triggered_agent).toBe(false);
+    expect(a.stderr).toContain("no disparó a ningún agente");
+    expect(a.stderr).not.toContain("no pude confirmar");
+
+    const silent = createCapturingEnv(directory);
+    writeFileSync(path.join(silent.dir, "h.md"), "PR listo para QA, sin mención.\n", "utf8");
+    const b = post(["GOZS-10", "--file", "h.md", "--expect-handoff"], silent.dir, silent.stubPath);
+    expect(b.code).toBe(4);
+    expect(b.stdout).toContain("handoff: none");
+    expect(b.stderr).toContain("no pude confirmar que se encolara una corrida");
   });
 });
 

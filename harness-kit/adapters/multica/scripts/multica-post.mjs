@@ -4,7 +4,7 @@
 // The one way to comment (L-005): it takes a file from anywhere (a copy is staged inside the working directory,
 // which is the only place the CLI accepts), turns `@name` into the canonical mention link from the cached
 // agents and members lists, refuses to publish a mention it cannot resolve, and reports a comment that
-// triggered no agent (an error with --expect-handoff).
+// triggered no agent according to the `trigger_outcomes` of the CLI's JSON (an error with --expect-handoff).
 //
 // Switches (environment, to turn a behaviour off without reverting code):
 //   HARNESS_MULTICA_POST_MENTIONS=off  do not resolve or check mentions (the file is posted as written)
@@ -35,7 +35,7 @@ export function printHelp() {
     "                         It may live outside the current directory: a copy is staged here and removed afterwards",
     "  --parent <id>          Parent comment ID when replying inside an existing thread",
     "  --status <status>      Optional issue status to set after posting (e.g. in_review, in_progress, blocked)",
-    "  --expect-handoff       This comment hands the work to someone: exit 4 if it triggered no agent",
+    "  --expect-handoff       This comment hands the work to someone: exit 4 unless the CLI's trigger_outcomes shows a queued run",
     "  --allow-plain-mentions Publish even if an @name cannot be resolved (it stays plain text and notifies nobody)",
     "  --no-mentions          Post the file as written: @name is neither resolved nor checked",
     "  --mentions             Accepted for compatibility: @name -> mention link is now the default",
@@ -333,14 +333,53 @@ export function runCli(args, deps = {}) {
   throw wrapped;
 }
 
-/** What the CLI says about the comment it just posted (it prints these notices next to the JSON). */
+/** What the CLI says on stderr about mentions it left as plain text. */
 export function parseCliNotices(output) {
   const text = String(output ?? "");
   const plain = [];
   for (const m of text.matchAll(/"@([^"\n]+)" is plain text and did not mention anyone/g)) {
     if (!plain.includes(m[1])) plain.push(m[1]);
   }
-  return { noAgentTriggered: /triggered no agent/i.test(text), plainMentions: plain };
+  return { plainMentions: plain };
+}
+
+/** Statuses of a `trigger_outcomes` entry that mean a run was arranged (or the input reached a running one). */
+export const DELIVERED_TRIGGER_STATUSES = ["queued", "coalesced", "deferred", "steered"];
+
+/**
+ * Did the comment trigger an agent? Read from the JSON of `issue comment add --output json`, never from the
+ * stderr wording (GOZS-1801: "triggered no agent" showed up although the mentioned agent was queued).
+ * Each `trigger_outcomes` entry is `{ target_type, target_id, status, reason_code }`; `no_agent_route: true`
+ * says the comment reached no agent. `triggered` is true only when some entry was delivered.
+ * @returns {{ triggered: boolean, delivered: Array<object>, blocked: Array<object>, noAgentRoute: boolean, reported: boolean }}
+ */
+export function readTriggerOutcomes(rawStdout) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(String(rawStdout ?? "").trim());
+  } catch {
+    parsed = null;
+  }
+  const source = parsed && typeof parsed === "object" ? parsed : {};
+  const list = [source.trigger_outcomes, source.comment?.trigger_outcomes, source.data?.trigger_outcomes].find(Array.isArray);
+  const outcomes = (list ?? [])
+    .filter((o) => o && typeof o === "object")
+    .map((o) => ({
+      target_type: String(o.target_type ?? ""),
+      target_id: String(o.target_id ?? ""),
+      status: String(o.status ?? o.outcome ?? "").toLowerCase(),
+      reason_code: String(o.reason_code ?? ""),
+    }));
+  const delivered = outcomes.filter((o) => DELIVERED_TRIGGER_STATUSES.includes(o.status));
+  const blocked = outcomes.filter((o) => o.status === "blocked");
+  const noAgentRoute = source.no_agent_route === true;
+  return {
+    triggered: delivered.length > 0,
+    delivered,
+    blocked,
+    noAgentRoute,
+    reported: Array.isArray(list) || noAgentRoute,
+  };
 }
 
 function extractCommentId(rawStdout) {
@@ -442,6 +481,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     throw err;
   }
   const notices = parseCliNotices(`${commentOut.stdout}\n${commentOut.stderr}`);
+  const handoff = readTriggerOutcomes(commentOut.stdout);
 
   // Step 3: optionally update issue status in the same invocation.
   if (opts.status) {
@@ -463,16 +503,24 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     );
   }
   let code = 0;
-  if (notices.noAgentTriggered) {
+  if (!handoff.triggered) {
+    const why = handoff.blocked.length
+      ? `La CLI devolvió la mención bloqueada: ${handoff.blocked.map((o) => `${o.target_type || "agente"} ${o.target_id} (${o.reason_code || "sin motivo"})`).join(", ")}. ` +
+        "Un destino bloqueado por sí mismo (archivado, sin runtime, no invocable) no se vuelve a mencionar: reportá el motivo; " +
+        "si es `invocation_not_allowed`, revisá primero que el id sea del roster. "
+      : handoff.reported
+        ? ""
+        : "La CLI no devolvió `trigger_outcomes`, así que no pude confirmar que se encolara una corrida. ";
     const fix =
-      `El comentario ${commentId} ya está publicado: no lo repitas. Para entregar el trabajo, respondé en ese hilo con una línea que mencione al agente que sigue: ` +
+      `${why}El comentario ${commentId} ya está publicado: no lo repitas. Para entregar el trabajo, respondé en ese hilo con una línea que mencione al agente que sigue: ` +
       `escribí \`@nombre-del-agente: <qué tiene que hacer>\` en ./handoff.md y corré ` +
       `\`node harness-kit/adapters/multica/scripts/multica-post.mjs ${opts.issue} --file ./handoff.md --parent ${commentId} --expect-handoff\` ` +
       "(nombres: `node harness-kit/adapters/multica/scripts/multica-ctx.mjs --agents`).";
     if (opts.expectHandoff && !isOff(env.HARNESS_MULTICA_POST_HANDOFF)) {
       code = EXIT_NO_HANDOFF;
       warnings.push(`error: esperabas un handoff (--expect-handoff) y el comentario no disparó a ningún agente. ${fix}`);
-    } else {
+    } else if (opts.expectHandoff || handoff.blocked.length || handoff.noAgentRoute) {
+      // Without --expect-handoff a plain note stays silent: only a blocked mention or no_agent_route is worth a warning.
       warnings.push(
         "aviso: el comentario no disparó a ningún agente. Si era un cierre o una nota, está bien. " +
           `Si era un handoff, se perdió. ${fix}`,
@@ -490,7 +538,9 @@ export function main(argv = process.argv.slice(2), deps = {}) {
         comment_id: commentId,
         status: opts.status ?? null,
         file_deleted: fileDeleted,
-        triggered_agent: !notices.noAgentTriggered,
+        triggered_agent: handoff.triggered,
+        ...(handoff.delivered.length ? { triggered: handoff.delivered.map((o) => ({ target_id: o.target_id, status: o.status })) } : {}),
+        ...(handoff.blocked.length ? { blocked: handoff.blocked.map((o) => ({ target_id: o.target_id, reason_code: o.reason_code })) } : {}),
         ...(mentions ? { mentions: mentions.resolved, unknown_mentions: mentions.unknown } : {}),
         ...(notices.plainMentions.length ? { plain_mentions: notices.plainMentions } : {}),
       }),
@@ -502,7 +552,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   if (opts.status) parts.push(`status: ${opts.status}`);
   parts.push(`file: ${fileDeleted ? "deleted" : "kept"}`);
   if (mentions) parts.push(`mentions: ${mentions.resolved.join(", ") || "none"}${mentions.unknown.length ? ` (unknown: ${mentions.unknown.join(", ")})` : ""}`);
-  if (notices.noAgentTriggered) parts.push("handoff: none");
+  if (!handoff.triggered) parts.push("handoff: none");
   return { code, stdout: parts.join(" | "), stderr };
 }
 
