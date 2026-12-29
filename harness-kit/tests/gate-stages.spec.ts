@@ -49,6 +49,8 @@ function runGate(dir: string, extraEnv: Record<string, string> = {}) {
   // del entorno (un host que comparte la cola entre checkouts), estos gates competirían con los reales y entre sí.
   const baseEnv = { ...process.env };
   delete baseEnv.HARNESS_GATE_LOCK_DIR;
+  // GOZS-1805: el host define HARNESS_GATE_SLOTS=2 (GOZS-1800); los casos que no la pasan miden el valor por defecto.
+  delete baseEnv.HARNESS_GATE_SLOTS;
   const gateEnv = { ...baseEnv, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, ...extraEnv };
   const started = Date.now();
   const res = spawnSync(resolveBash(), [gateScript], { cwd: dir, encoding: "utf8", env: gateEnv });
