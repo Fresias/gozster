@@ -293,6 +293,52 @@ fi
 
 ALTERED_MIGRATIONS="$(printf '%s\n' "$MIGRATION_CHANGES" | grep -v '^[[:space:]]*$' | grep -E '^[MDR]' | sort -u || true)"
 
+# One-shot exception (`migration_append_only_exceptions` in project.json: [{ file, frozen_blob, issue }]), same
+# criterion as the guard: only an in-place edit (M) of that file, and only while every frozen ref that has it (and its
+# merge-base with HEAD) still holds exactly frozen_blob. Once the fix is merged the blob changes and it freezes again.
+if [ -n "$ALTERED_MIGRATIONS" ] && [ -f "$PROJECT_JSON" ]; then
+  KEPT_MIGRATIONS=""
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    status="$(printf '%s' "$line" | cut -f1)"
+    file="$(printf '%s' "$line" | cut -f2)"
+    blob=""
+    if [ "$status" = "M" ]; then
+      blob="$(node -e '
+        try {
+          const list = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).migration_append_only_exceptions;
+          const e = (Array.isArray(list) ? list : []).find((x) => x && x.file === process.argv[2]);
+          const b = e && typeof e.frozen_blob === "string" ? e.frozen_blob.trim().toLowerCase() : "";
+          if (/^[0-9a-f]{40}$/.test(b)) process.stdout.write(b);
+        } catch {}
+      ' "$PROJECT_JSON" "$file" 2>/dev/null || true)"
+    fi
+    excepted=false
+    if [ -n "$blob" ]; then
+      excepted=true
+      seen=false
+      for ref in "$MIGRATION_PROD_REF" "$MIGRATION_INTEGRATION_REF"; do
+        [ -n "$ref" ] || continue
+        mb="$(git merge-base "$ref" HEAD 2>/dev/null || true)"
+        for commit in "$ref" "$mb"; do
+          [ -n "$commit" ] || continue
+          found="$(git rev-parse --verify --quiet "$commit:$file" 2>/dev/null || true)"
+          [ -n "$found" ] || continue
+          seen=true
+          [ "$found" = "$blob" ] || excepted=false
+        done
+      done
+      [ "$seen" = true ] || excepted=false
+    fi
+    if [ "$excepted" = true ]; then
+      echo "Aviso: $file se edita en su lugar por la excepción única de project.json (migration_append_only_exceptions)." >&2
+    else
+      KEPT_MIGRATIONS="$(printf '%s\n%s' "$KEPT_MIGRATIONS" "$line")"
+    fi
+  done <<< "$ALTERED_MIGRATIONS"
+  ALTERED_MIGRATIONS="$(printf '%s\n' "$KEPT_MIGRATIONS" | grep -v '^[[:space:]]*$' || true)"
+fi
+
 if [ -n "$ALTERED_MIGRATIONS" ]; then
   echo "ERROR: Migrations are strictly append-only! The following migration(s) were modified or deleted:" >&2
   echo "$ALTERED_MIGRATIONS" >&2

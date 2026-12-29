@@ -4,6 +4,13 @@
   "adapters": ["multica", "supabase"],
   "issue_prefix": "GOZS",
   "default_base_branch": "develop",
+  "migration_append_only_exceptions": [
+    {
+      "file": "supabase/migrations/20261231252000_multi_org_finanzas_rol_catalogo.sql",
+      "frozen_blob": "2639fdf4c1cffeca6ef939476924fab14d2036c5",
+      "issue": "GOZS-1816"
+    }
+  ],
   "bot_noreply_email": "356475546+AgentsMultica@users.noreply.github.com",
   "authorizers": { "owner": "Fresias", "delegates": [] },
   "gate": "npm run typecheck && npm run build && npm test",
