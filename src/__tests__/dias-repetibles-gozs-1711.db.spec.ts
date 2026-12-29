@@ -58,7 +58,7 @@ beforeAll(async () => {
 describe("GOZS-1711 · migración", () => {
   it("es idempotente y los días existentes quedan en false", async () => {
     const r = await guardar({ alumno_id: ALUMNO, nombre: "Sin campo", dias: [{ nombre: "A", ejercicios }] });
-    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231253000_dias_repetibles.sql"), "utf-8"));
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231255000_dias_repetibles.sql"), "utf-8"));
     expect(await marcas(r.plan.id)).toEqual([["A", false]]);
   });
 });
