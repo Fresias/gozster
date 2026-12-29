@@ -1,0 +1,41 @@
+# L-005 — Gate a la mitad, encadenamiento por wakeups y contexto acotado (GOZS-1731 / GOZS-1732)
+
+- **Estado:** `blocked`. La ventana no está abierta: `after.start` se registra al final de `GOZS-1732`, después del merge y de la validación en el host.
+- **Hipótesis:** con las etapas de conducta de L-005 (contexto con `--compact-window`, gate nuevo, ship con reintento por wakeup, `multica-post`, reglas en `observe`) y el brief actualizado, el gate verde p50 baja de 403,6 s a ≤ 179,5 s; las sesiones con 3 o más verificaciones completas bajan de 47,1 % a ≤ 25 %; las señales `orch.plain-mention` y `orch.content-file-outside` casi desaparecen; y el cache read de `fullstack-eng` en sesiones de 10 M o más baja de 84,7 % a ≤ 60 %. Todo eso sin perder bloqueos de seguridad.
+- **Línea base:** telemetría v5 del almacén del repo (`<git-common-dir>/harness/telemetry`), del 2026-12-25T21:17Z al 2026-12-28T13:46Z (64,5 h, 50 sesiones). Bases y calibración en `GOZS-1731`.
+- **Metas:** [`L-005-targets.json`](./L-005-targets.json). Las aprobó Gabriel (@Fresias) el 2026-12-28 y se registran en `LEDGER.json` antes de `after.start`.
+- **Almacén `~/.harness`:** se quitó de `observedByStore` por decisión de Gabriel (2026-12-28). No se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo.
+- **Condición de inicio:**
+  - [ ] Merge de la PR de `GOZS-1732`.
+  - [ ] Reinstalación con `install.mjs --check` en código 0.
+  - [ ] Validación en el host.
+  - [ ] Aprobación escrita de Gabriel sobre `L-005-targets.json`.
+- **Salvedades:**
+  - La base es corta (2,7 días) y mezcla modelos: `fullstack-eng` y `qa-eng-high` corren en Opus 5.5; PM, `qa-eng` y UI, en Sonnet 5.5. Las metas por agente se leen por agente y modelo.
+  - No hay base de bloqueos perdidos: la meta es 0 por criterio.
+  - La latencia del hook por llamada no está medida.
+  - El `tok` de v5 es acumulado por sesión: los tokens de una sesión salen de su último snapshot, no de la suma.
+- **Benchmark (`GOZS-1731`):**
+  - Nivel 1, con el control `no-cerro-antes` corregido: 2/3 contra 2/3.
+  - Replay del corpus de base: 0 bloqueos perdidos y 0 nuevos, con 99,72 % de acuerdo.
+  - PPC de `GOZS-1732` sobre el corpus v5 (2.649 llamadas): 0 perdidos y 0 nuevos, con 99,74 % de acuerdo.
+
+- **Nivel 1 repetido (`GOZS-1786`)**, con los supuestos del rol `pm` corregidos (brief de Multica del PM en el sandbox, y el squad y el dueño reales en `harness/bench/fakes.json`): 4/4. El ctx0 del PM sube de 33 k a 43,9 k (el real es 38,5 k).
+- **Respaldo del almacén:** `harness-telemetry-backup.mjs` hace una instantánea diaria comprimida y con sha256, y la dispara `harness-ship`. El destino es `~/.harness/backups/<repo>/` o, si está definido, `HARNESS_TELEMETRY_BACKUP_DIR`.
+
+## Criterio de salida de la ventana
+
+Se fija antes de `after.start` y no cambia con la ventana abierta. El detalle está en [`L-005-targets.json#exitCriteria`](./L-005-targets.json).
+
+- **Duración:** 7 días desde `after.start`, con un mínimo de 30 sesiones de claude-code y 20 corridas del gate. Si a los 7 días no se llega a ese volumen, la ventana se extiende de a un día hasta un máximo de 14.
+- **Corte de seguridad:** si aparece un bloqueo perdido, la ventana se cierra en el momento con «no funcionó».
+- **Deciden** solo las metas firmadas con umbral. Las de la hipótesis son cinco: gate verde p50, verificaciones completas, `orch.plain-mention`, `orch.content-file-outside` y el cache read de 10 M. Las secundarias son tres: infraestructura del gate, C4 y el cache read de 20 M.
+- **Resultados posibles:**
+  - **Funcionó:** cero bloqueos perdidos, las 5 metas de la hipótesis cumplidas y a lo sumo 1 secundaria sin cumplir.
+  - **Parcial:** se cumplen 3 o 4 metas de la hipótesis, o las 5 pero con 2 o más secundarias sin cumplir.
+  - **No funcionó:** hubo bloqueos perdidos, o se cumplen 2 metas de la hipótesis o menos.
+  - **Inconcluso:** a los 14 días todavía no se llegó al volumen mínimo.
+
+## Resultados
+
+Pendiente: se completa al cerrar la ventana.

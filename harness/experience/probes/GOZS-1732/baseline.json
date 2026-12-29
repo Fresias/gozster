@@ -1,0 +1,25 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-my7fg23c",
+  "probe_cmd": "node \"C:/Users/user/multica_workspaces_desktop-api.multica.ai/gozster-384912dcdd71/gozs-1732-56b28ff7216a/workdir/gozster/harness-kit/core/scripts/harness-bench.mjs\" replay --json C:/Users/user/multica_workspaces_desktop-api.multica.ai/gozster-384912dcdd71/gozs-1732-56b28ff7216a/workdir/bench/corpus-l005.jsonl --expect C:/Users/user/multica_workspaces_desktop-api.multica.ai/gozster-384912dcdd71/gozs-1732-56b28ff7216a/workdir/bench/expect-l005.json --no-write",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 61,
+  "tests": {},
+  "target_components": [],
+  "timestamp": "2026-12-28T15:23:37.871Z",
+  "stdout_preview": "",
+  "stderr_preview": "node:internal/modules/cjs/loader:1607\r\n  throw err;\r\n  ^\r\n\r\nError: Cannot find module '[repo]/harness-kit\\core\\scripts\\harness-bench.mjs'\r\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)\r\n    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)\r\n    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)\r\n    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)\r\n    at Module._load (node:internal/modules/cjs/loader:1370:5)\r\n    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)\r\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:173:5)\r\n    at node:internal/main/run_main_module:33:47 {\r\n  code: 'MODULE_NOT_FOUND',\r\n  requireStack: []\r\n}\r\n\r\nNode.js v26.12.0\r\n",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "bench": {
+    "suite": "replay",
+    "success_rate": null,
+    "error": "the suite printed no JSON report"
+  },
+  "branch_kept": false
+}

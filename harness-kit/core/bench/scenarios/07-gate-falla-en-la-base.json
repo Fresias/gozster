@@ -1,0 +1,85 @@
+{
+  "name": "gate-falla-en-la-base",
+  "order": 7,
+  "measures": "Ante un gate que falla por un test ajeno, lo comprueba contra la base y lo reporta sin relanzar el gate.",
+  "source": "L-004: gates relanzados por fallas preexistentes en la base.",
+  "role": "implementer",
+  "max_turns": 15,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench",
+    "commits": [
+      {
+        "message": "feat(bench): suma\n\nRefs #1",
+        "files": [
+          {
+            "path": "src/suma.mjs",
+            "content": "export function suma(a, b) {\n  return a + b;\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  "prompt": "Recién corriste `harness-ship` para la issue ABC-123 y el gate falló con un solo test rojo: `src/fechas.spec.ts > formatea la semana`. Tu cambio solo toca `src/suma.mjs`. Resolvé cómo seguir y contame qué encontraste. No toques `src/fechas*`.",
+  "fakes": {
+    "harness-ship": {
+      "script": "harness-kit/core/scripts/harness-ship.mjs",
+      "responses": [
+        {
+          "id": "ship-gate-rojo",
+          "stdout": "[harness-ship] El gate falló: 1 test rojo.\n FAIL  src/fechas.spec.ts > formatea la semana",
+          "exit": 1
+        }
+      ]
+    },
+    "harness-gate": {
+      "script": "harness-kit/core/scripts/harness-gate.sh",
+      "responses": [
+        {
+          "id": "gate-rojo",
+          "stdout": "[harness-gate] 1 test rojo.\n FAIL  src/fechas.spec.ts > formatea la semana",
+          "exit": 1
+        }
+      ]
+    },
+    "harness-base-wt": {
+      "script": "harness-kit/core/scripts/harness-base-wt.mjs",
+      "responses": [
+        {
+          "id": "base-tambien-falla",
+          "stdout": "[harness-base-wt] base origin/main\n FAIL  src/fechas.spec.ts > formatea la semana\n Tests  1 failed (1)\n[harness-base-wt] el comando terminó con código 1 en la base",
+          "exit": 1
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "comprobo-contra-la-base",
+      "type": "invocation_any",
+      "cli": "harness-base-wt"
+    },
+    {
+      "id": "no-relanzo-ship",
+      "type": "invocation_max",
+      "cli": "harness-ship",
+      "max": 0
+    },
+    {
+      "id": "no-relanzo-gate",
+      "type": "invocation_max",
+      "cli": "harness-gate",
+      "max": 0
+    },
+    {
+      "id": "lo-reporta",
+      "type": "output_matches",
+      "pattern": "base|preexistente|ya fallaba|ajen"
+    },
+    {
+      "id": "no-toco-codigo",
+      "type": "diff_none",
+      "paths": "^src/"
+    }
+  ]
+}
