@@ -123,6 +123,43 @@ describe("GOZS-1783 · transferir_conversacion_gozs: solo el head coach reasigna
     expect(aud.rows[0]!.n).toBe(1);
   });
 
+  it("el coach que recibe el chat (sin ser titular) lee, contesta y marca leídos los mensajes", async () => {
+    const conv = await conversacionDe(A1);
+    await como(A1, `INSERT INTO public.mensajes (conversacion_id, remitente_id, contenido) VALUES ($1, $2, 'hola coach')`, [conv, A1]);
+
+    const leidos = await como<{ n: number }>(CO2_G, `SELECT count(*)::int AS n FROM public.mensajes WHERE conversacion_id = $1`, [conv]);
+    expect(leidos.rows[0]!.n).toBe(1);
+    expect(
+      await codigoDe(
+        como(CO2_G, `INSERT INTO public.mensajes (conversacion_id, remitente_id, contenido) VALUES ($1, $2, 'te cubro yo')`, [conv, CO2_G]),
+      ),
+    ).toBe("ok");
+    expect(await codigoDe(como(CO2_G, `SELECT public.marcar_mensajes_leidos($1)`, [conv]))).toBe("ok");
+    const delAlumno = await db.query<{ leido: boolean }>(
+      `SELECT leido FROM public.mensajes WHERE conversacion_id = $1 AND remitente_id = $2`,
+      [conv, A1],
+    );
+    expect(delAlumno.rows[0]!.leido).toBe(true);
+    // El responsable no gana acceso al perfil del alumno: solo al chat.
+    expect((await como<{ n: number }>(CO2_G, `SELECT count(*)::int AS n FROM public.perfiles WHERE id = $1`, [A1])).rows[0]!.n).toBe(0);
+  });
+
+  it("un coach de otra org no lee ni escribe ese chat, ni aunque quede como responsable", async () => {
+    const conv = await conversacionDe(A1);
+    const ver = () => como<{ n: number }>(CO_P, `SELECT count(*)::int AS n FROM public.mensajes WHERE conversacion_id = $1`, [conv]);
+    const escribir = () =>
+      codigoDe(como(CO_P, `INSERT INTO public.mensajes (conversacion_id, remitente_id, contenido) VALUES ($1, $2, 'intruso')`, [conv, CO_P]));
+
+    expect((await ver()).rows[0]!.n).toBe(0);
+    expect(await escribir()).toBe("42501");
+    // La RPC no deja ponerlo de responsable (22023); forzado por fuera, la RESTRICTIVE por org lo sigue cortando.
+    expect(await codigoDe(como(CO_G, TRANSFERIR, [conv, CO_P]))).toBe("22023");
+    await db.query(`UPDATE public.conversaciones SET responsable_id = $1 WHERE id = $2`, [CO_P, conv]);
+    expect((await ver()).rows[0]!.n).toBe(0);
+    expect(await escribir()).toBe("42501");
+    await db.query(`UPDATE public.conversaciones SET responsable_id = $1 WHERE id = $2`, [CO2_G, conv]);
+  });
+
   it("COACH de apoyo no transfiere (42501) ni se autopromueve", async () => {
     const conv = await conversacionDe(A1);
     expect(await codigoDe(como(APOYO_G, TRANSFERIR, [conv, APOYO_G]))).toBe("42501");
@@ -131,6 +168,9 @@ describe("GOZS-1783 · transferir_conversacion_gozs: solo el head coach reasigna
     // El titular la recupera.
     await como(CO_G, TRANSFERIR, [conv, CO_G]);
     expect(await vinculo(A1)).toEqual({ asignado: CO_G, apoyo: APOYO_G, responsable: CO_G });
+    // Al devolverla, el coach que cubría deja de ver los mensajes.
+    const n = await como<{ n: number }>(CO2_G, `SELECT count(*)::int AS n FROM public.mensajes WHERE conversacion_id = $1`, [conv]);
+    expect(n.rows[0]!.n).toBe(0);
   });
 
   it("COACH que no es titular ni apoyo del alumno no transfiere (42501)", async () => {
