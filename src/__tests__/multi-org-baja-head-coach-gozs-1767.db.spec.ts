@@ -213,7 +213,7 @@ describe("GOZS-1767 · baja de head coach por mayoría", () => {
     expect(await miembro(coach)).toMatchObject({ rol: "COACH" });
   });
 
-  it("un rechazo cierra el pedido y avisa a quien lo pidió", async () => {
+  it("con 3, un rechazo ya hace imposible la mayoría: cierra el pedido y avisa a quien lo pidió", async () => {
     const { hc: [A, B, C] } = await orgCon(3);
     const pedido = await pedir(B!, A!);
     expect(await votar(C!, pedido, false)).toBe("RECHAZADA");
@@ -223,6 +223,71 @@ describe("GOZS-1767 · baja de head coach por mayoría", () => {
     expect(await error(votar(C!, pedido, true))).toMatch(/^22023:El pedido de baja ya está cerrado/);
     // Se puede pedir de nuevo.
     expect(await pedir(C!, A!)).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  // GOZS-1822 (H2 de GOZS-1819): sin veto individual. Un "no" cierra el pedido solo cuando
+  // votantes - "no" < umbral; si la mayoría todavía es posible, sigue pendiente.
+  it("GOZS-1822 · con 4, un \"no\" deja el pedido pendiente y la siguiente aprobación lo aprueba", async () => {
+    const { hc: [A, B, C, D] } = await orgCon(4);
+    const pedido = await pedir(B!, A!);
+    expect(await votar(C!, pedido, false)).toBe("PENDIENTE");
+    expect(await estadoPedido(pedido)).toBe("PENDIENTE");
+    expect(await pushes(B!)).toBe(0);
+    expect(await votar(D!, pedido, true)).toBe("APROBADA");
+    expect(await miembro(A!)).toMatchObject({ estado: "BAJA" });
+  });
+
+  it("GOZS-1822 · con 4, el segundo \"no\" hace imposible el umbral y rechaza", async () => {
+    const { hc: [A, B, C, D] } = await orgCon(4);
+    const pedido = await pedir(B!, A!);
+    expect(await votar(C!, pedido, false)).toBe("PENDIENTE");
+    expect(await votar(D!, pedido, false)).toBe("RECHAZADA");
+    expect(await estadoPedido(pedido)).toBe("RECHAZADA");
+    expect(await pushes(B!)).toBe(1);
+    expect(await miembro(A!)).toMatchObject({ estado: "ACTIVO" });
+  });
+
+  it("GOZS-1822 · Gherkin 1: con 5, B pide, C aprueba y D rechaza → sigue pendiente y E puede votar", async () => {
+    const { org, hc: [A, B, C, D, E] } = await orgCon(5);
+    const pedido = await pedir(B!, A!);
+    expect(await votar(C!, pedido, true)).toBe("PENDIENTE");
+    expect(await votar(D!, pedido, false)).toBe("PENDIENTE");
+    const [fila] = await listar(E!, org);
+    expect(fila).toMatchObject({ id: pedido, estado: "PENDIENTE", necesarias: 3 });
+    expect(await votar(E!, pedido, true)).toBe("APROBADA");
+    expect(await miembro(A!)).toMatchObject({ estado: "BAJA" });
+  });
+
+  it("GOZS-1822 · Gherkin 2: con 5, el \"no\" que deja el umbral fuera de alcance rechaza y nadie más vota", async () => {
+    // 4 votantes (B, C, D, E), umbral 3: con 2 "no" solo quedan 2 posibles "sí".
+    const { hc: [A, B, C, D, E] } = await orgCon(5);
+    const pedido = await pedir(B!, A!);
+    expect(await votar(C!, pedido, false)).toBe("PENDIENTE");
+    expect(await votar(D!, pedido, false)).toBe("RECHAZADA");
+    expect(await estadoPedido(pedido)).toBe("RECHAZADA");
+    expect(await pushes(B!)).toBe(1);
+    expect(await error(votar(E!, pedido, true))).toMatch(/^22023:El pedido de baja ya está cerrado/);
+    expect(await miembro(A!)).toMatchObject({ estado: "ACTIVO" });
+  });
+
+  it("GOZS-1822 · con 6, dos \"no\" no cierran; el tercero sí", async () => {
+    // 5 votantes (B..F), umbral 3.
+    const { hc: [A, B, C, D, E] } = await orgCon(6);
+    const pedido = await pedir(B!, A!);
+    expect(await votar(C!, pedido, false)).toBe("PENDIENTE");
+    expect(await votar(D!, pedido, false)).toBe("PENDIENTE");
+    expect(await votar(E!, pedido, false)).toBe("RECHAZADA");
+    expect(await miembro(A!)).toMatchObject({ estado: "ACTIVO" });
+  });
+
+  it("GOZS-1822 · con 6, dos \"no\" y dos \"sí\" más el de quien pidió alcanzan el umbral", async () => {
+    const { hc: [A, B, C, D, E, F] } = await orgCon(6);
+    const pedido = await pedir(B!, A!);
+    expect(await votar(C!, pedido, false)).toBe("PENDIENTE");
+    expect(await votar(D!, pedido, false)).toBe("PENDIENTE");
+    expect(await votar(E!, pedido, true)).toBe("PENDIENTE");
+    expect(await votar(F!, pedido, true)).toBe("APROBADA");
+    expect(await miembro(A!)).toMatchObject({ estado: "BAJA" });
   });
 
   it("solo quien pidió cancela; un pedido pendiente por afectado", async () => {
