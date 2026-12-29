@@ -23,12 +23,12 @@ function revisar(file: string, sql: string): Problema[] {
   sql.split(/\r?\n/).forEach((raw, i) => {
     const text = raw.replace(/--.*$/, "");
     const grant = text.match(/GRANT\s+CREATE\s+ON\s+SCHEMA\s+([\w\s,]+?)\s+TO\s+org_definer/i);
-    if (grant) schemas(grant[1]).forEach((s) => abiertos.add(s));
+    if (grant?.[1]) schemas(grant[1]).forEach((s) => abiertos.add(s));
     const revoke = text.match(/REVOKE\s+CREATE\s+ON\s+SCHEMA\s+([\w\s,]+?)\s+FROM\s+org_definer/i);
-    if (revoke) schemas(revoke[1]).forEach((s) => abiertos.delete(s));
+    if (revoke?.[1]) schemas(revoke[1]).forEach((s) => abiertos.delete(s));
     if (!/OWNER\s+TO\s+org_definer/i.test(text)) return;
     const estatico = text.match(/ALTER\s+FUNCTION\s+(\w+)\./i);
-    const ok = estatico ? abiertos.has(estatico[1].toLowerCase()) : abiertos.size > 0;
+    const ok = estatico?.[1] ? abiertos.has(estatico[1].toLowerCase()) : abiertos.size > 0;
     if (!ok) problemas.push({ file, line: i + 1, text: raw.trim() });
   });
   if (abiertos.size > 0) problemas.push({ file, line: 0, text: `ventana sin REVOKE: ${[...abiertos].join(", ")}` });
