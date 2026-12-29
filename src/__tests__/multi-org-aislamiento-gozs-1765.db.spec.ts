@@ -14,6 +14,7 @@ const A1 = uid(4); // alumno de GOZS asignado a CO_G
 const A2 = uid(5); // alumno de GOZS asignado a HC_G
 const HC_P = uid(6);
 const A_P = uid(7); // alumno de PIRULO asignado a HC_P
+const A_M = uid(8); // GOZS-1821: alumno de PIRULO que el superadmin mueve a GOZS
 
 const EJ_GOZS = "17650000-0000-4000-8000-0000000e0001";
 const EJ_PIRULO = "17650000-0000-4000-8000-0000000e0002";
@@ -37,6 +38,8 @@ const CLASE_G = "17650000-0000-4000-8000-000000060001";
 const CLASE_P = "17650000-0000-4000-8000-000000060002";
 const RES_A1 = "17650000-0000-4000-8000-000000050001";
 const RES_AP = "17650000-0000-4000-8000-000000050002";
+const SES_AM = "17650000-0000-4000-8000-0000000d0004";
+const CONV_AM = "17650000-0000-4000-8000-000000070003";
 
 // Desde el catálogo, no a mano: una tabla nueva con organizacion_id entra sola al barrido
 // (organizacion_miembros/organizacion_features tienen su RLS propia por org, GOZS-1763).
@@ -374,6 +377,100 @@ describe("GOZS-1765 · aislamiento por org en la RLS (GOZS vs PIRULO)", () => {
       expect((await db.query<{ rol: string }>(`SELECT rol::text FROM public.organizacion_miembros WHERE perfil_id = $1`, [A2])).rows).toEqual([{ rol: "COACH" }]);
       await db.query(`UPDATE public.organizacion_miembros SET rol = 'ALUMNO' WHERE perfil_id = $1`, [A2]);
       expect((await db.query<{ rol: string }>(`SELECT rol::text FROM public.perfiles WHERE id = $1`, [A2])).rows).toEqual([{ rol: "ALUMNO" }]);
+    });
+  });
+
+  // GOZS-1821 (auditoría GOZS-1819, H1): la RESTRICTIVE deja pasar «alumno_id = auth.uid()» también en el
+  // WITH CHECK, así que el alumno podía reescribir organizacion_id de sus filas y mandar su historial
+  // (sesiones, series, chat, molestias: datos de salud) a otra org, en los dos sentidos.
+  describe("GOZS-1821 · el alumno no cambia la org de sus filas", () => {
+    const FILAS_DE = (sesion: string, conversacion: string, alumno: string) => [
+      { tabla: "registro_sesiones", where: "id = $2", param: sesion },
+      { tabla: "registro_series", where: "sesion_id = $2", param: sesion },
+      { tabla: "conversaciones", where: "id = $2", param: conversacion },
+      { tabla: "alumno_historial_dolor", where: "alumno_id = $2", param: alumno },
+    ];
+
+    // 42501 o 0 filas: cualquiera de los dos deja la fila donde estaba.
+    async function intentoMoverOrg(sub: string, tabla: string, where: string, param: string, destino: string) {
+      try {
+        const r = await como(sub, `UPDATE public.${tabla} SET organizacion_id = $1 WHERE ${where} RETURNING 1`, [destino, param]);
+        return `${r.rows.length} filas`;
+      } catch (e) {
+        return (e as { code?: string }).code ?? String(e);
+      }
+    }
+
+    const orgsDe = async (tabla: string, where: string, param: string) =>
+      (await db.query<{ o: string }>(
+        `SELECT DISTINCT organizacion_id::text AS o FROM public.${tabla} WHERE ${where.replace("$2", "$1")}`,
+        [param],
+      )).rows.map((r) => r.o);
+
+    it("toda tabla de negocio tiene el trigger que deja organizacion_id inmutable", async () => {
+      const r = await db.query<{ t: string }>(
+        `SELECT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid
+         WHERE c.relnamespace = 'public'::regnamespace AND g.tgname = 'organizacion_id_inmutable' AND NOT g.tgisinternal`,
+      );
+      const con = new Set(r.rows.map((x) => x.t));
+      expect(TABLAS_NEGOCIO.filter((t) => !con.has(t))).toEqual([]);
+    });
+
+    it("el alumno de PIRULO no pasa su sesión, serie, conversación ni molestia a GOZS", async () => {
+      for (const { tabla, where, param } of FILAS_DE(SES_AP, CONV_AP, A_P)) {
+        expect(await orgsDe(tabla, where, param), `${tabla} sembrada`).toEqual([ORG_PIRULO]);
+        expect(await intentoMoverOrg(A_P, tabla, where, param, ORG_GOZS), tabla).toMatch(/^(42501|0 filas)$/);
+        expect(await orgsDe(tabla, where, param), tabla).toEqual([ORG_PIRULO]);
+      }
+      // Sigue pudiendo editar su sesión: lo que se corta es la org, no la escritura.
+      const r = await como(A_P, `UPDATE public.registro_sesiones SET duracion_minutos = 41 WHERE id = $1 RETURNING 1`, [SES_AP]);
+      expect(r.rows.length).toBe(1);
+    });
+
+    it("tampoco en el otro sentido: el alumno de GOZS no pasa su historial a PIRULO", async () => {
+      for (const { tabla, where, param } of FILAS_DE(SES_A1, CONV_A1, A1)) {
+        expect(await intentoMoverOrg(A1, tabla, where, param, ORG_PIRULO), tabla).toMatch(/^(42501|0 filas)$/);
+        expect(await orgsDe(tabla, where, param), tabla).toEqual([ORG_GOZS]);
+      }
+    });
+
+    it("movido con mover_persona_org, no se lleva su historial: el head coach de origen lo ve completo y la org nueva no ve nada", async () => {
+      await altaUsuario(A_M, "ALUMNO", HC_P, ORG_PIRULO);
+      await db.exec(`
+        INSERT INTO public.registro_sesiones (id, alumno_id, duracion_minutos, volumen_total_kg) VALUES ('${SES_AM}', '${A_M}', 35, 700);
+        INSERT INTO public.registro_series (sesion_id, ejercicio_id, numero_serie, peso_kg, reps_hechas, completada, organizacion_id)
+          VALUES ('${SES_AM}', '${EJ_PIRULO}', 1, 50, 8, true, '${ORG_PIRULO}');
+        INSERT INTO public.alumno_historial_dolor (alumno_id, ejercicio_id, zona_articular, severidad) VALUES ('${A_M}', '${EJ_PIRULO}', 'CODO', 'LEVE');
+        INSERT INTO public.conversaciones (id, alumno_id) VALUES ('${CONV_AM}', '${A_M}');
+      `);
+      const filas = FILAS_DE(SES_AM, CONV_AM, A_M);
+      for (const { tabla, where, param } of filas) expect(await orgsDe(tabla, where, param), `${tabla} sembrada`).toEqual([ORG_PIRULO]);
+
+      await como(SUPER, `SELECT public.fijar_organizacion_activa($1)`, [ORG_PIRULO]);
+      await como(SUPER, `SELECT public.mover_persona_org($1, $2)`, [A_M, ORG_GOZS]);
+      expect(await escalar<string>(A_M, `public.mi_organizacion()::text`)).toBe(ORG_GOZS);
+
+      // Ya en GOZS, mi_organizacion() le daría GOZS: el WITH CHECK solo no alcanza, la org es inmutable.
+      for (const { tabla, where, param } of filas) {
+        expect(await intentoMoverOrg(A_M, tabla, where, param, ORG_GOZS), tabla).toMatch(/^(42501|0 filas)$/);
+        expect(await orgsDe(tabla, where, param), tabla).toEqual([ORG_PIRULO]);
+      }
+
+      expect(await ids(HC_P, `SELECT id FROM public.registro_sesiones WHERE alumno_id = $1`, [A_M])).toEqual([SES_AM]);
+      expect((await como<{ n: number }>(HC_P, `SELECT count(*)::int AS n FROM public.registro_series WHERE sesion_id = $1`, [SES_AM])).rows[0]!.n).toBe(1);
+      expect((await como<{ n: number }>(HC_P, `SELECT count(*)::int AS n FROM public.alumno_historial_dolor WHERE alumno_id = $1`, [A_M])).rows[0]!.n).toBe(1);
+      expect(await ids(HC_P, `SELECT id FROM public.conversaciones WHERE alumno_id = $1`, [A_M])).toEqual([CONV_AM]);
+
+      expect(await ids(HC_G, `SELECT id FROM public.registro_sesiones WHERE alumno_id = $1`, [A_M])).toEqual([]);
+      expect((await como<{ n: number }>(HC_G, `SELECT count(*)::int AS n FROM public.registro_series WHERE sesion_id = $1`, [SES_AM])).rows[0]!.n).toBe(0);
+      expect((await como<{ n: number }>(HC_G, `SELECT count(*)::int AS n FROM public.alumno_historial_dolor WHERE alumno_id = $1`, [A_M])).rows[0]!.n).toBe(0);
+      expect(await ids(HC_G, `SELECT id FROM public.conversaciones WHERE alumno_id = $1`, [A_M])).toEqual([]);
+    });
+
+    it("sin usuario en sesión (service_role, mantenimiento) la org se puede corregir", async () => {
+      await db.query(`UPDATE public.registro_sesiones SET organizacion_id = $1 WHERE id = $2`, [ORG_GOZS, SES_AM]);
+      expect(await orgsDe("registro_sesiones", "id = $2", SES_AM)).toEqual([ORG_GOZS]);
+      await db.query(`UPDATE public.registro_sesiones SET organizacion_id = $1 WHERE id = $2`, [ORG_PIRULO, SES_AM]);
     });
   });
 });
