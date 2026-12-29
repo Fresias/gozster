@@ -1,7 +1,7 @@
 # L-005 — Gate a la mitad, encadenamiento por wakeups y contexto acotado (GOZS-1731 / GOZS-1732)
 
 - **Estado:** `blocked`, con la ventana abierta; pasa a `completed` al cierre, como L-004.
-- **Ventana:** abierta el 2026-12-29T13:14:13Z (`GOZS-1805`, al terminar la validación en el host). Cierre previsto el 2027-01-05T13:14:13Z si hay volumen mínimo; si no, se extiende de a un día hasta el 2027-01-12T13:14:13Z. `after.start` registrado en `LEDGER.json`.
+- **Ventana:** abierta el 2026-12-29T14:31:58Z (`GOZS-1807`: al merge de `GOZS-1806` (#1266), tras la validación en el host de `GOZS-1805`). Cierre previsto el 2027-01-05T14:31:58Z si hay volumen mínimo; si no, se extiende de a un día hasta el 2027-01-12T14:31:58Z. `after.start` registrado en `LEDGER.json`.
 - **Hipótesis:** con las etapas de conducta de L-005 (contexto con `--compact-window`, gate nuevo, ship con reintento por wakeup, `multica-post`, reglas en `observe`) y el brief actualizado, el gate verde p50 baja de 403,6 s a ≤ 179,5 s; las sesiones con 3 o más verificaciones completas bajan de 47,1 % a ≤ 25 %; las señales `orch.plain-mention` y `orch.content-file-outside` casi desaparecen; y el cache read de `fullstack-eng` en sesiones de 10 M o más baja de 84,7 % a ≤ 60 %. Todo eso sin perder bloqueos de seguridad.
 - **Línea base:** telemetría v5 del almacén del repo (`<git-common-dir>/harness/telemetry`), del 2026-12-25T21:17Z al 2026-12-28T13:46Z (64,5 h, 50 sesiones). Bases y calibración en `GOZS-1731`.
 - **Metas:** [`L-005-targets.json`](./L-005-targets.json). Las aprobó Gabriel (@Fresias) el 2026-12-28 y se registran en `LEDGER.json` antes de `after.start`.

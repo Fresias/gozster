@@ -3,7 +3,7 @@
   "status": "APROBADO por Gabriel el 2026-12-28 (vía PM en GOZS-1731): metas con umbral tal cual, solo almacén del repo. No se tocan después de abrir la ventana.",
   "baselineLabel": "L-005 base v5 (2026-12-25T21:17:00Z a 2026-12-28T13:46:00Z)",
   "candidateLabel": "L-005",
-  "baseSource": "Almacén del repo (<git-common-dir>/harness/telemetry/events.jsonl): 5.069 eventos v5, 2.526 acciones, 50 sesiones, todas claude-code, 5 agentes con nombre. harness-telemetry.mjs --deep --since 2026-12-25T21:17:00Z --until 2026-12-28T13:46:00Z --idle-min 15 --min-schema 5. El almacén ~/.harness va aparte, en observedByStore, solo observado.",
+  "baseSource": "Almacén del repo (<git-common-dir>/harness/telemetry/events.jsonl): 5.069 eventos v5, 2.526 acciones, 50 sesiones, todas claude-code, 5 agentes con nombre. harness-telemetry.mjs --deep --since 2026-12-25T21:17:00Z --until 2026-12-28T13:46:00Z --idle-min 15 --min-schema 5. El almacén ~/.harness no se usa (decisión de Gabriel, 2026-12-28): 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo.",
   "metrics": [
     {
       "id": "gate_green_p50",
@@ -495,6 +495,15 @@
           "type": "observe"
         },
         "source": "git log main -- harness/ harness-kit/ en la ventana + issues reabiertas",
+        "computable": true
+      },
+      {
+        "id": "db_ci_red_after_local_green",
+        "label": "Tests (DB) en CI rojos tras un gate local verde para el mismo SHA",
+        "target": {
+          "type": "observe"
+        },
+        "source": "gate-runs.jsonl (head con ok: true, sello local) + gh api repos/Fresias/gozster/commits/<sha>/check-runs (check «Tests (DB)» de ci.yml). Caso = «Tests (DB)» con conclusion failure para ese mismo SHA; tasa = casos / PRs con sello local. Rojos de CI por timeout o infra se cuentan aparte (GOZS-1807, ítem g)",
         "computable": true
       }
     ],
