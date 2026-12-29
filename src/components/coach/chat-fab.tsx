@@ -23,6 +23,7 @@ import {
   useChatStore,
   type ChatMessage,
 } from "@/store/use-chat-store";
+import { TransferenciaAlcanceNota } from "@/components/coach/transferencia-alcance-nota";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
@@ -642,6 +643,7 @@ export function ChatFab({
                           Queda registrado en el historial de cambios
                         </span>
                       </div>
+                      <TransferenciaAlcanceNota className="s-t-sec text-muted-foreground" />
                       <Field label="Nuevo responsable" htmlFor="coach-chat-transfer-target">
                         <Select
                           id="coach-chat-transfer-target"

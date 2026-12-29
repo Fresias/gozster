@@ -211,6 +211,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // GOZS-1586: tarjetas de actividad del alta, compartidas con «Agregar actividad».
   "src/components/coach/actividades-frecuencia-selector.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
+  // GOZS-1783: nota de alcance de la transferencia del chat (ficha y chat). Nace en 0.
+  "src/components/coach/transferencia-alcance-nota.tsx": "L10",
   "src/components/coach/chat-mensajes-predeterminados.tsx": "L10",
   "src/components/coach/chat-sincronizacion.tsx": "L10",
   "src/components/coach/whatsapp-template-modal.tsx": "L10",
