@@ -333,7 +333,8 @@ describe("GOZS-1674 · duracion_minutos nula en registrar_entrenamiento_lote", (
              FROM pg_proc WHERE oid = 'public.registrar_entrenamiento_lote(jsonb)'::regprocedure`,
         )
       ).rows;
-    const antes = await definicion();
+    // GOZS-1826 cambió auth.uid()/auth.role() por los helpers de identidad: se compara sin ese cambio.
+    const antes = (await definicion()).map((r) => ({ ...r, prosrc: String(r.prosrc).replace(/private\.uid_actual\(\)/g, "auth.uid()").replace(/private\.rol_actual\(\)/g, "auth.role()") }));
     const sql = fs.readFileSync(
       path.join(MIGRATIONS_DIR, "20261231230000_registrar_entrenamiento_lote_duracion_nula.sql"),
       "utf-8",

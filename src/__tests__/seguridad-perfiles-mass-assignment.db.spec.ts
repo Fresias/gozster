@@ -66,9 +66,10 @@ describe("SEC-01 · email del perfil protegido", () => {
   });
 
   it("GIVEN la migración WHEN se reaplica sobre una base ya parcheada THEN no falla ni cambia la función", async () => {
+    // GOZS-1826 cambió auth.uid()/auth.role() por los helpers de identidad: se comparan sin ese cambio.
     const def = async () =>
       (await db.query<{ d: string }>(`SELECT pg_get_functiondef('public.fn_proteger_campos_perfil()'::regprocedure) AS d`))
-        .rows[0]!.d;
+        .rows[0]!.d.replace(/private\.uid_actual\(\)/g, "auth.uid()").replace(/private\.rol_actual\(\)/g, "auth.role()");
     const antes = await def();
     expect(await aplicarHardening(db)).toBe(true);
     expect(await def()).toBe(antes);

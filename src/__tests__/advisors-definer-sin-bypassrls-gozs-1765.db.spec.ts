@@ -12,6 +12,8 @@ const IDENTIDAD = [
   "es_admin", "es_coach_de", "es_entrenador_de", "es_entrenador_financiero_de", "es_entrenador_o_admin",
   "es_head_coach", "es_superadmin", "fijar_organizacion_activa", "mi_organizacion", "mi_rol_org", "mis_alumnos",
   "mis_alumnos_finanzas", "org_de_perfil", "org_gozs", "org_por_defecto", "org_tiene_feature", "tiene_acceso_financiero",
+  // GOZS-1826: identidad de sesión para lo que corre como org_definer (sin USAGE en auth).
+  "rol_actual", "sin_usuario", "uid_actual",
 ].sort();
 
 const EXPUESTAS_CON_BYPASS = `
