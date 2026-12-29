@@ -418,6 +418,7 @@ function RoutineBuilderEditor({
       accionesDia={accionesDia}
       renderEjercicio={renderTarjetaEjercicio}
       onAbrirCatalogo={abrirCatalogo}
+      bloqueado={soloLectura || guardado.isSaving}
     />
   );
 

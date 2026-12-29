@@ -1719,6 +1719,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         plan_id: planId,
         nombre: "Día 1: Fuerza básica y sobrecarga",
         orden: 1,
+        repetible: false,
         created_at: nowIso,
         updated_at: nowIso,
       };

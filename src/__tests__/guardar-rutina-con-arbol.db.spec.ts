@@ -12,7 +12,7 @@ const ALUMNO = uid(3);
 const EJ_A = uid(11);
 const EJ_B = uid(12);
 
-const DIAS_COLS = "id, plan_id, nombre, orden";
+const DIAS_COLS = "id, plan_id, nombre, orden, repetible";
 const EER_COLS =
   "er.id, er.dia_id, er.ejercicio_id, er.orden, er.series, er.repeticiones, er.descanso_segundos, er.descanso_max_segundos, er.rpe_objetivo, er.notas, er.es_superserie, er.grupo_superserie, er.tempo, er.force_rpe_required, er.tempo_activo, er.tipo_serie, er.tipo_medicion, er.tiempo_objetivo_segundos, er.es_unilateral";
 

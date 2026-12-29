@@ -9,6 +9,7 @@ export function crearDia(orden: number): BuilderDay {
     id: `builder-day-${Date.now()}`,
     nombre: `Día ${orden}`,
     orden,
+    repetible: false,
     ejercicios: [],
   };
 }

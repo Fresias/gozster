@@ -427,14 +427,14 @@ isOneToOne: false
                   ]
                 },"dias_rutina": {
                   Row: {
-                    "created_at": string,"id": string,"nombre": string,"orden": number,"organizacion_id": string,"plan_id": string,"updated_at": string
+                    "created_at": string,"id": string,"nombre": string,"orden": number,"organizacion_id": string,"plan_id": string,"repetible": boolean,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"nombre": string,"orden": number,"organizacion_id"?: string,"plan_id": string,"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"nombre": string,"orden": number,"organizacion_id"?: string,"plan_id": string,"repetible"?: boolean,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"nombre"?: string,"orden"?: number,"organizacion_id"?: string,"plan_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"id"?: string,"nombre"?: string,"orden"?: number,"organizacion_id"?: string,"plan_id"?: string,"repetible"?: boolean,"updated_at"?: string
                   }
                   Relationships: [
                     {

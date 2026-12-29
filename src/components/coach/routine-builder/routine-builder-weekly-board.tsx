@@ -19,6 +19,7 @@ import { useCatalogoDeRutina } from "./use-catalogo-de-rutina";
 import { useFiltrosCatalogo } from "./use-filtros-catalogo";
 import { useRenombrarDia, useTableroEdicion } from "./use-tablero-edicion";
 import { useTableroGuardado } from "./use-tablero-guardado";
+import { InterruptorRepetible } from "./dia-repetible";
 
 export interface RoutineBuilderWeeklyBoardProps {
   isOpen?: boolean;
@@ -164,6 +165,15 @@ export function RoutineBuilderWeeklyBoard(props: RoutineBuilderWeeklyBoardProps)
     <div className="space-y-4">
       {extrasPlan && <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{extrasPlan}</div>}
       <TableroDias edicion={edicion} renombrar={renombrar} accionesDia={accionesDia} />
+      {edicion.currentDay && (
+        <InterruptorRepetible
+          repetible={edicion.currentDay.repetible ?? false}
+          disabled={soloLectura || guardado.isSaving}
+          onChange={(repetible) =>
+            edicion.setDays(days.map((d, i) => (i === edicion.selectedDayIdx ? { ...d, repetible } : d)))
+          }
+        />
+      )}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <TableroEjercicios
           soloLectura={soloLectura}

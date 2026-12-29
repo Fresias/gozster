@@ -167,6 +167,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/routine-builder/confirmar-borrar-dia.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
+  "src/components/coach/routine-builder/dia-repetible.tsx": "L08",
   // Etapa 6: piezas en que se partieron la vista clásica y el tablero.
   "src/components/coach/routine-builder/chip-ejercicio-propio.tsx": "L08",
   "src/components/coach/routine-builder/constructor-comunes.tsx": "L08",
