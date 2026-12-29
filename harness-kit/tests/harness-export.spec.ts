@@ -149,7 +149,7 @@ function multicaData() {
   const longOk = "o".repeat(5000);
   const longFail = `${"f".repeat(25000)} FIN`;
   return {
-    "issue list --output json --limit 200": [
+    "issue list --output json --limit 100 --offset 0": [
       { id: "uuid-1", identifier: "ABC-1", created_at: "2026-12-10T00:00:00Z", updated_at: "2026-12-20T00:00:00Z" },
       { id: "uuid-2", identifier: "ABC-2", created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-02T00:00:00Z" }, // sin actividad
     ],
@@ -176,7 +176,8 @@ function multicaData() {
     "issue run-messages run-2 --output json": [{ seq: 1, type: "tool_result", tool: "Bash", is_error: true, output: longFail }],
     "issue run-messages run-chat --output json": { __fail: "run not found" },
     "issue wakeup list ABC-1 --output json": [{ id: "wk-1", mode: "until-pr-checks", status: "active", created_by: { name: "fullstack-eng", type: "agent" }, created_at: "2026-12-19T09:20:00Z", next_fire_at: "2026-12-19T10:20:00Z", last_fired_at: null }],
-    "chat wakeup list --output json": { __fail: "requires a chat id" },
+    // Como la CLI real fuera de un chat (GOZS-1796): si se llamara, rompería la sección de wakeups.
+    "chat wakeup list --output json": { __fail: "Invalid request: this task is not a chat turn; use `multica issue wakeup` for issue work", __code: 5 },
   };
 }
 
@@ -314,7 +315,8 @@ describe("harness-export: --dry-run y CLI", () => {
     expect(calls(sb)).toEqual([]);
     expect(printed).toContain("harness-telemetry.mjs <telemetria>/events.jsonl --deep --since 2026-12-18T00:00:00.000Z --until 2026-12-25T00:00:00.000Z");
     expect(printed).toContain("gh api repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=<página>");
-    expect(printed).toContain("multica issue list --output json --limit 200");
+    expect(printed).toContain("multica issue list --output json --limit 100 --offset 0");
+    expect(printed).not.toContain("chat wakeup list");
     expect(printed).toContain("multica issue runs <ISSUE> --output json");
     expect(printed).toContain("multica issue run-messages <CORRIDA> --output json   # una vez por corrida de la ventana; SIN VERIFICAR contra la CLI real");
     // Lo que imprime el plan del adaptador sale de la misma tabla que usa el colector.
@@ -461,11 +463,12 @@ describe("harness-export: orquestador con CLI falsa", () => {
     expect(trSection.estado).toBe("parcial");
     expect(trSection.motivo).toContain("run-chat");
 
-    // Wakeups: modo, creador, disparos y activo; los de chat fallan aislados.
+    // Wakeups: modo, creador, disparos y activo; los de chat no se piden fuera de un chat y quedan avisados.
     const wk = JSON.parse(read(sb, "multica-wakeups.json"));
     expect(wk.wakeups).toHaveLength(1);
     expect(wk.wakeups[0]).toMatchObject({ origen: "issue", issue: "ABC-1", id: "wk-1", modo: "until-pr-checks", creado_por: "fullstack-eng", creado_por_tipo: "agent", proximo_disparo: "2026-12-19T10:20:00Z", ultimo_disparo: null, activo: true });
-    expect(wk.chats).toEqual({ estado: "omitida", motivo: expect.stringContaining("requires a chat id") });
+    expect(wk.chats).toEqual({ estado: "omitida", motivo: expect.stringContaining("this task is not a chat turn") });
+    expect(manifest.secciones.find((x: { id: string }) => x.id === "multica-wakeups").estado).toBe("generada");
 
     // Issues: descripción completa (redactada), estados y comentarios sin texto, con menciones.
     const issues = JSON.parse(read(sb, "multica-issues.json")).issues;
@@ -493,15 +496,63 @@ describe("harness-export: orquestador con CLI falsa", () => {
     const run = calls(sb);
     expect(new Set(run).size).toBe(run.length);
     expect(run.sort()).toEqual([
-      "agent list --output json", "agent tasks ag-1 --output json", "chat wakeup list --output json", "issue comment list ABC-1 --output json",
-      "issue get ABC-1 --output json", "issue list --output json --limit 200", "issue run-messages run-1 --output json", "issue run-messages run-2 --output json",
+      "agent list --output json", "agent tasks ag-1 --output json", "issue comment list ABC-1 --output json",
+      "issue get ABC-1 --output json", "issue list --output json --limit 100 --offset 0", "issue run-messages run-1 --output json", "issue run-messages run-2 --output json",
       "issue run-messages run-chat --output json", "issue runs ABC-1 --output json", "issue wakeup list ABC-1 --output json",
     ]);
     expect(manifest.comandos.filter((c: string) => c.startsWith("multica ")).sort()).toEqual(run.map((c) => `multica ${c}`));
     const leeme = read(sb, "LEEME.md");
     expect(leeme).toContain("comandos sin verificar contra la CLI real");
     expect(leeme).toContain("campos crudos vistos en las corridas");
-    expect(leeme).toContain("**multica-wakeups** (parcial): chats:");
+    expect(leeme).toContain("multica-wakeups: sin wakeups de chat:");
+    expect(leeme).not.toContain("**multica-wakeups** (parcial)");
+  });
+
+  it("GOZS-1796: GIVEN más de 100 issues WHEN exporta THEN pagina `issue list` con --limit 100 y --offset mientras has_more", async () => {
+    const issue = (n: number, updated: string) => ({ id: `uuid-${n}`, identifier: `ABC-${n}`, created_at: "2026-11-01T00:00:00Z", updated_at: updated });
+    const viejo = "2026-11-02T00:00:00Z";
+    const data: Record<string, unknown> = multicaData();
+    // Formato real de la CLI: { has_more, issues }. 100 + 100 + 37 issues; la actividad está en la 2.ª y la 3.ª página.
+    data["issue list --output json --limit 100 --offset 0"] = { has_more: true, issues: Array.from({ length: 100 }, (_, i) => issue(1000 + i, viejo)) };
+    data["issue list --output json --limit 100 --offset 100"] = { has_more: true, issues: [issue(1, "2026-12-20T00:00:00Z"), ...Array.from({ length: 99 }, (_, i) => issue(2000 + i, viejo))] };
+    data["issue list --output json --limit 100 --offset 200"] = { has_more: false, issues: [issue(7, "2026-12-21T00:00:00Z"), ...Array.from({ length: 36 }, (_, i) => issue(3000 + i, viejo))] };
+    for (const cmd of ["get", "comment list", "runs", "wakeup list"]) data[`issue ${cmd} ABC-7 --output json`] = cmd === "get" ? issue(7, "2026-12-21T00:00:00Z") : [];
+    const sb = sandbox(data);
+    seedLocal(sb);
+    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec, resolveGh });
+
+    expect(calls(sb).filter((c) => c.startsWith("issue list"))).toEqual([
+      "issue list --output json --limit 100 --offset 0",
+      "issue list --output json --limit 100 --offset 100",
+      "issue list --output json --limit 100 --offset 200",
+    ]);
+    expect(calls(sb).some((c) => /--limit (?!100 )/.test(c))).toBe(false);
+    expect(JSON.parse(read(sb, "multica-issues.json")).issues.map((i: { id: string }) => i.id)).toEqual(["ABC-1", "ABC-7"]);
+    const state = Object.fromEntries(manifest.secciones.map((x: { id: string; estado: string }) => [x.id, x.estado]));
+    for (const id of ["multica-corridas", "multica-wakeups", "multica-issues"]) expect(state[id], id).toBe("generada");
+  });
+
+  it("GOZS-1796: GIVEN respuestas en array sin has_more WHEN una página viene llena THEN pide la siguiente; una incompleta corta", async () => {
+    const data: Record<string, unknown> = multicaData();
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: `u-${i}`, identifier: `OLD-${i}`, created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-02T00:00:00Z" }));
+    data["issue list --output json --limit 100 --offset 0"] = full;
+    data["issue list --output json --limit 100 --offset 100"] = multicaData()["issue list --output json --limit 100 --offset 0"];
+    const sb = sandbox(data);
+    seedLocal(sb);
+    await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec, resolveGh });
+    expect(calls(sb).filter((c) => c.startsWith("issue list"))).toEqual(["issue list --output json --limit 100 --offset 0", "issue list --output json --limit 100 --offset 100"]);
+    expect(JSON.parse(read(sb, "multica-issues.json")).issues.map((i: { id: string }) => i.id)).toEqual(["ABC-1"]);
+  });
+
+  it("GOZS-1796: GIVEN una sesión que no es chat WHEN exporta THEN no llama a `chat wakeup list`, no omite ninguna sección y avisa por qué faltan los de chat", async () => {
+    const sb = sandbox(multicaData());
+    seedLocal(sb);
+    const manifest = await runExport(baseOpts(sb, { orchestrator: true }), { env: sb.env, exec, resolveGh });
+    expect(calls(sb).some((c) => c.startsWith("chat "))).toBe(false);
+    const omitidas = manifest.secciones.filter((x: { id: string; estado: string }) => x.estado === "omitida" && /multica|transcripciones/.test(x.id));
+    expect(omitidas).toEqual([]);
+    expect(JSON.parse(read(sb, "multica-wakeups.json")).chats).toMatchObject({ estado: "omitida" });
+    expect(read(sb, "LEEME.md")).toContain("multica-wakeups: sin wakeups de chat:");
   });
 
   it("GIVEN la CLI del orquestador ausente WHEN exporta THEN omite sus secciones, lo declara y el paquete local sale igual", async () => {
