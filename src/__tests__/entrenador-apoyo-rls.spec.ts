@@ -405,7 +405,8 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
       expect(p.rows[0]).toEqual({ apoyo: null, fin: false });
     });
 
-    it("transferir_conversacion_gozs: el apoyo no se autopromueve (42501) y el titular sí lo promueve", async () => {
+    // GOZS-1783 (ADR-008 §2.5): solo el head coach reasigna. El titular COACH solo pasa el chat.
+    it("transferir_conversacion_gozs: el apoyo no se autopromueve (42501), el titular no lo promueve y el head coach sí", async () => {
       await vincular(TITULAR, APOYO, true);
       expect(
         await codigo(APOYO, `SELECT public.transferir_conversacion_gozs($1, $2, 'autopromocion')`, [CONV_ID, APOYO]),
@@ -417,6 +418,14 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
       expect(sinCambio.rows[0]!.titular).toBe(TITULAR);
 
       await como(TITULAR, `SELECT public.transferir_conversacion_gozs($1, $2, 'cobertura')`, [CONV_ID, APOYO]);
+      const tras = await db.query<{ titular: string; apoyo: string | null; responsable: string }>(
+        `SELECT p.profesor_asignado_id::text AS titular, p.profesor_apoyo_id::text AS apoyo, c.responsable_id::text AS responsable
+         FROM public.perfiles p JOIN public.conversaciones c ON c.alumno_id = p.id WHERE p.id = $1 AND c.id = $2`,
+        [ALUMNO, CONV_ID],
+      );
+      expect(tras.rows[0]).toEqual({ titular: TITULAR, apoyo: APOYO, responsable: APOYO });
+
+      await como(ADMIN, `SELECT public.transferir_conversacion_gozs($1, $2, 'cobertura')`, [CONV_ID, APOYO]);
       const p = await db.query<{ titular: string; apoyo: string | null; fin: boolean }>(
         `SELECT profesor_asignado_id::text AS titular, profesor_apoyo_id::text AS apoyo, apoyo_acceso_financiero AS fin
          FROM public.perfiles WHERE id = $1`,

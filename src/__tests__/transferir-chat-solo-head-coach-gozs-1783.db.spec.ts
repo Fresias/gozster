@@ -123,9 +123,13 @@ describe("GOZS-1783 · transferir_conversacion_gozs: solo el head coach reasigna
     expect(aud.rows[0]!.n).toBe(1);
   });
 
-  it("COACH de apoyo transfiere: tampoco reasigna", async () => {
+  it("COACH de apoyo no transfiere (42501) ni se autopromueve", async () => {
     const conv = await conversacionDe(A1);
-    await como(APOYO_G, TRANSFERIR, [conv, CO_G]);
+    expect(await codigoDe(como(APOYO_G, TRANSFERIR, [conv, APOYO_G]))).toBe("42501");
+    expect(await codigoDe(como(APOYO_G, TRANSFERIR, [conv, CO_G]))).toBe("42501");
+    expect(await vinculo(A1)).toEqual({ asignado: CO_G, apoyo: APOYO_G, responsable: CO2_G });
+    // El titular la recupera.
+    await como(CO_G, TRANSFERIR, [conv, CO_G]);
     expect(await vinculo(A1)).toEqual({ asignado: CO_G, apoyo: APOYO_G, responsable: CO_G });
   });
 

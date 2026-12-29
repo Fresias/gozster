@@ -8,7 +8,8 @@
 -- Las escrituras directas del coach ya las corta trg_perfiles_zz_coach_solo_entrenamiento (GOZS-1766).
 --
 -- 1) Quién transfiere: service_role, el HEAD_COACH (o el superadmin, que mi_rol_org() trata como
---    head coach de su org activa) o el COACH titular/apoyo del alumno (es_coach_de), como hasta hoy.
+--    head coach de su org activa) o el COACH titular del alumno (es_coach_de y profesor_asignado_id).
+--    El apoyo ya no podía transferir antes (el guard de perfiles cortaba la reasignación); sigue en 42501.
 -- 2) COACH: solo cambia conversaciones.responsable_id. No toca profesor_asignado_id ni
 --    profesor_apoyo_id: el alumno conserva su profesor asignado.
 -- 3) HEAD_COACH / superadmin / service_role: como hoy, si el destino es COACH queda además como
@@ -55,7 +56,17 @@ BEGIN
     OR private.es_head_coach()
     OR private.es_superadmin();
 
-  IF NOT (v_reasigna OR private.es_coach_de(v_conversacion.alumno_id)) THEN
+  -- El COACH tiene que ser el titular (el apoyo no transfería ni antes: el guard de perfiles lo cortaba).
+  IF NOT (
+    v_reasigna
+    OR (
+      private.es_coach_de(v_conversacion.alumno_id)
+      AND EXISTS (
+        SELECT 1 FROM public.perfiles a
+        WHERE a.id = v_conversacion.alumno_id AND a.profesor_asignado_id = auth.uid()
+      )
+    )
+  ) THEN
     RAISE EXCEPTION 'No autorizado para transferir la conversación de este alumno'
       USING ERRCODE = '42501';
   END IF;
