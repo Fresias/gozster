@@ -105,7 +105,8 @@ if (args[0] === "agent" && args[1] === "list") {
   process.stdout.write(JSON.stringify(cfg.agents ?? []));
   process.exit(0);
 }
-if (args[0] === "workspace" && args[1] === "members") {
+// Como la CLI real (GOZS-1796): "workspace member list" existe; "workspace members" no y cae en el error del final.
+if (args[0] === "workspace" && args[1] === "member" && args[2] === "list") {
   process.stdout.write(JSON.stringify(cfg.members ?? []));
   process.exit(0);
 }
@@ -686,9 +687,9 @@ process.exit(res.status ?? 1);
     expect(env.readBody()).toBe(`Listo [@qa-eng](mention://agent/${AGENT_ID}), falta @Gabriel.\n`);
   });
 
-  it("GIVEN la CLI sin `agent list` ni `workspace members` THEN una mención no se publica y el error dice qué lista faltó; sin menciones publica igual", () => {
+  it("GIVEN la CLI sin `agent list` ni `workspace member list` THEN una mención no se publica y el error dice qué lista faltó; sin menciones publica igual", () => {
     const env = createCapturingEnv({
-      failSubcommands: { "agent list": { times: 9, stderr: "offline" }, "workspace members": { times: 9, stderr: "unknown command" } },
+      failSubcommands: { "agent list": { times: 9, stderr: "offline" }, "workspace member list": { times: 9, stderr: "unknown command" } },
     });
     writeFileSync(path.join(env.dir, "a.md"), "Hola @qa-eng.\n", "utf8");
     const res = post(["GOZS-3", "--file", "a.md"], env.dir, env.stubPath);
@@ -697,6 +698,40 @@ process.exit(res.status ?? 1);
 
     writeFileSync(path.join(env.dir, "b.md"), "Sin menciones.\n", "utf8");
     expect(post(["GOZS-3", "--file", "b.md"], env.dir, env.stubPath).code).toBe(0);
+  });
+
+  it("GOZS-1796: GIVEN un comentario que menciona a Gabriel WHEN publica THEN lo resuelve con `workspace member list` (salida real de la CLI) y publica", () => {
+    // Forma exacta de `multica workspace member list --output json` en el host (GOZS-1794): id de la fila, user_id y rol.
+    const GABRIEL = "2d8b33a1-c445-4a39-bd16-b8d395b00274";
+    const env = createCapturingEnv({
+      agents: directory.agents,
+      members: [
+        {
+          avatar_url: null,
+          created_at: "2026-10-16T20:22:37Z",
+          email: "owner@example.test",
+          id: "c7899b18-af48-4ca9-b342-72d979efa25f",
+          name: "Gabriel",
+          role: "owner",
+          user_id: GABRIEL,
+          workspace_id: "f6274d5a-f79b-4c94-bf47-384912dcdd71",
+        },
+      ],
+    });
+    writeFileSync(path.join(env.dir, "g.md"), "Listo para revisar, @Gabriel.\n", "utf8");
+
+    const res = post(["GOZS-4", "--file", "g.md", "--json"], env.dir, env.stubPath);
+    expect(res.stderr).not.toContain("no publiqué nada");
+    expect(res.code).toBe(0);
+    expect(env.readBody()).toBe(`Listo para revisar, [@Gabriel](mention://member/${GABRIEL}).\n`);
+    expect(env.readCalls()).toContainEqual(["workspace", "member", "list", "--output", "json"]);
+    expect(env.readCalls().some((c) => c[0] === "workspace" && c[1] === "members")).toBe(false);
+
+    // Sin una mención resoluble sigue saliendo con 3 y sin publicar.
+    writeFileSync(path.join(env.dir, "h.md"), "Falta @Nadie.\n", "utf8");
+    const unknown = post(["GOZS-4", "--file", "h.md"], env.dir, env.stubPath);
+    expect(unknown.code).toBe(3);
+    expect(unknown.stderr).toContain("no publiqué nada: @Nadie");
   });
 
   it("GIVEN menciones dentro de bloques de código, enlaces ya hechos, emails y paquetes THEN no las toca ni las cuenta como desconocidas", async () => {

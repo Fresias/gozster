@@ -244,7 +244,7 @@ export function loadMembers(deps = {}) {
   } catch {
     // Missing or corrupt cache: refresh.
   }
-  const raw = runCli(["workspace", "members", "--output", "json"], deps).stdout.trim();
+  const raw = runCli(["workspace", "member", "list", "--output", "json"], deps).stdout.trim();
   const members = normalizeMembers(raw ? JSON.parse(raw) : []);
   mkdirSync(path.dirname(cachePath), { recursive: true });
   writeFileSync(cachePath, JSON.stringify({ cached_at: new Date(nowMs).toISOString(), members }, null, 2) + "\n", "utf8");
@@ -252,8 +252,8 @@ export function loadMembers(deps = {}) {
 }
 
 /**
- * Agents and members that can be mentioned. A list that cannot be loaded (no CLI, no network, an older CLI
- * without `workspace members`) is reported in `missing` instead of failing: the post only stops if a mention
+ * Agents and members that can be mentioned. A list that cannot be loaded (no CLI, no network, a CLI
+ * without `workspace member list`) is reported in `missing` instead of failing: the post only stops if a mention
  * then stays unresolved.
  */
 export function loadMentionDirectory(deps = {}) {
