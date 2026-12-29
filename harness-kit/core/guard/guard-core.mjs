@@ -4275,6 +4275,36 @@ function integrationBranch(repoRoot) {
 }
 
 /**
+ * One-shot exception to db.append-only (`migration_append_only_exceptions` in harness/project.json:
+ * `[{ file, frozen_blob, issue }]`), same criterion as harness-gate.sh. It applies only while every frozen ref that
+ * has the file (and its merge-base with HEAD) still holds exactly `frozen_blob`: once the fix is merged the frozen
+ * blob changes and the file is frozen again, so the exception serves a single correction.
+ */
+function appendOnlyExceptionApplies(repoRoot, rel, refs, git) {
+  try {
+    const cfg = JSON.parse(readFileSync(path.join(repoRoot, "harness", "project.json"), "utf8"));
+    const list = Array.isArray(cfg.migration_append_only_exceptions) ? cfg.migration_append_only_exceptions : [];
+    const entry = list.find((e) => e && typeof e.file === "string" && e.file.toLowerCase() === rel.toLowerCase());
+    const blob = entry && typeof entry.frozen_blob === "string" ? entry.frozen_blob.trim().toLowerCase() : "";
+    if (!/^[0-9a-f]{40}$/.test(blob)) return false;
+    let seen = false;
+    for (const ref of refs) {
+      if (git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status !== 0) continue;
+      const mergeBase = git(["merge-base", ref, "HEAD"]).stdout.trim();
+      for (const commit of [ref, mergeBase].filter(Boolean)) {
+        const found = git(["rev-parse", "--verify", "--quiet", `${commit}:${entry.file}`]);
+        if (found.status !== 0) continue;
+        if (found.stdout.trim().toLowerCase() !== blob) return false;
+        seen = true;
+      }
+    }
+    return seen;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * db.append-only: same criterion as harness-gate.sh. Append-only protects what some environment already ran:
  * production (origin/main or main) and, when the project integrates on another branch (`default_base_branch`,
  * e.g. develop, which deploys to dev), that branch too. A migration is frozen when it is in the tree of the
@@ -4308,11 +4338,13 @@ function migrationFrozenBy(repoRoot, resolved) {
     };
     const production = frozenBy(["origin/main", "main"]);
     if (production === null) return "";
-    if (production) return production.ref;
     const branch = integrationBranch(repoRoot);
+    const exceptionRefs = ["origin/main", "main", ...(branch ? [`origin/${branch}`, branch] : [])];
+    if (production) return appendOnlyExceptionApplies(repoRoot, rel, exceptionRefs, git) ? null : production.ref;
     if (!branch) return null;
     const integration = frozenBy([`origin/${branch}`, branch]);
-    return integration ? integration.ref : null;
+    if (!integration) return null;
+    return appendOnlyExceptionApplies(repoRoot, rel, exceptionRefs, git) ? null : integration.ref;
   } catch {
     // fall through: fail-closed
   }

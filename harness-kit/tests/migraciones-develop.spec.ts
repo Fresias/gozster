@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -252,5 +252,59 @@ describe("harness-gate.sh: append-only también contra la rama de integración",
     repo.git("mv", `supabase/migrations/${DEV}`, "supabase/migrations/20270201000100_en_develop.sql");
     repo.git("commit", "-m", "rename de una migracion que solo esta en develop");
     expect(gate(repo).code).toBe(0);
+  });
+});
+
+// GOZS-1816: excepción única (`migration_append_only_exceptions` en project.json) para corregir en su lugar una
+// migración de develop que no corrió en ningún entorno. Vale solo mientras develop (y main, si la tiene) guarda
+// exactamente el blob congelado: mergeado el fix, el blob cambia y la migración vuelve a quedar congelada.
+describe("db.append-only: excepción única fijada al blob congelado (guard y gate)", () => {
+  function conExcepcion(repo: Repo, file: string, blob: string): void {
+    const p = path.join(repo.dir, "harness", "project.json");
+    const cfg = JSON.parse(readFileSync(p, "utf8"));
+    cfg.migration_append_only_exceptions = [{ file: `supabase/migrations/${file}`, frozen_blob: blob, issue: "GOZS-1816" }];
+    writeFileSync(p, JSON.stringify(cfg, null, 2));
+  }
+  const blobEnDevelop = (repo: Repo, file: string) => repo.git("rev-parse", `origin/develop:supabase/migrations/${file}`).trim();
+
+  it("GIVEN la excepción con el blob de develop WHEN se edita esa migración THEN el guard lo permite y el gate pasa", () => {
+    const repo = makeRepo({ integration: "develop" });
+    conExcepcion(repo, DEV, blobEnDevelop(repo, DEV));
+    expect(edit(repo, repo.mig(DEV)).ruleId).not.toBe("db.append-only");
+    writeFileSync(repo.mig(DEV), "-- develop\n-- corregida\n");
+    const res = gate(repo);
+    expect(res.code).toBe(0);
+  });
+
+  it("GIVEN la excepción WHEN se toca otra migración congelada o se borra la exceptuada THEN se bloquea igual", () => {
+    const repo = makeRepo({ integration: "develop" });
+    conExcepcion(repo, DEV, blobEnDevelop(repo, DEV));
+    expect(edit(repo, repo.mig(PROD))).toMatchObject({ allowed: false, ruleId: "db.append-only" });
+    writeFileSync(repo.mig(PROD), "-- cambiada\n");
+    expect(gate(repo).code).toBe(1);
+    repo.git("checkout", "-q", "--", `supabase/migrations/${PROD}`);
+    repo.git("rm", "-q", `supabase/migrations/${DEV}`);
+    const res = gate(repo);
+    expect(res.code).toBe(1);
+    expect(res.out).toContain(DEV);
+  });
+
+  it("GIVEN el fix ya mergeado a develop (blob distinto) WHEN se vuelve a editar THEN guard y gate la congelan otra vez", () => {
+    const repo = makeRepo({ integration: "develop" });
+    const blob = blobEnDevelop(repo, DEV);
+    squashIntoDevelop(repo, { [DEV]: "-- develop\n-- corregida\n" });
+    repo.git("checkout", "-q", "-b", "feat/12-otra-vez", "develop");
+    conExcepcion(repo, DEV, blob);
+    expect(edit(repo, repo.mig(DEV))).toMatchObject({ allowed: false, ruleId: "db.append-only" });
+    writeFileSync(repo.mig(DEV), "-- develop\n-- corregida dos veces\n");
+    expect(gate(repo).code).toBe(1);
+  });
+
+  it("GIVEN una excepción con un blob que no coincide THEN no exceptúa nada", () => {
+    const repo = makeRepo({ integration: "develop" });
+    conExcepcion(repo, DEV, "0".repeat(40));
+    expect(edit(repo, repo.mig(DEV))).toMatchObject({ allowed: false, ruleId: "db.append-only" });
+    writeFileSync(repo.mig(DEV), "-- cambiada\n");
+    expect(gate(repo).code).toBe(1);
   });
 });
