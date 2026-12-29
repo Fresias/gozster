@@ -84,7 +84,8 @@ const SUPERFICIE_SQL = `
   WHERE p.pronamespace = 'public'::regnamespace AND p.prokind = 'f'
     AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
     AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
-    AND (p.prosecdef OR p.prosrc ~ 'private\\.')
+    -- GOZS-1826: llamar a los helpers de identidad de sesión (uid_actual, rol_actual) no da acceso privilegiado.
+    AND (p.prosecdef OR regexp_replace(p.prosrc, 'private\\.(uid_actual|rol_actual)\\(\\)', '', 'g') ~ 'private\\.')
     AND p.proname NOT IN ('es_admin', 'es_entrenador_o_admin', 'es_entrenador_de', 'es_entrenador_financiero_de',
       'mis_alumnos', 'mis_alumnos_finanzas', 'tiene_acceso_financiero', 'es_superadmin', 'mi_organizacion', 'org_actual',
       'mi_rol_org', 'es_head_coach', 'es_coach_de', 'org_tiene_feature', 'fijar_organizacion_activa', 'crear_organizacion')
