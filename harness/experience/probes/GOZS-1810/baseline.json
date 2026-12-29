@@ -1,0 +1,30 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-my8s9rr3",
+  "probe_cmd": "npx vitest run harness-kit/tests/gate-stages.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 41443,
+  "tests": {
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz GIVEN un gate `a && b` verde THEN el sello conserva gate === project.gate y suma run_id y tiempos por etapa": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz GIVEN un gate verde THEN queda una fila en gate-runs.jsonl y el log completo en gate-logs/": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz GIVEN la segunda etapa en rojo THEN corta ahí, muestra un extracto acotado con la ruta del log y no sella": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz GIVEN un gate que no se puede partir (usa `;`) THEN corre entero como una sola etapa": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia GIVEN 2 gates vivos WHEN llega un tercero THEN espera lo configurado, sale con 75 sin correr nada y lo deja registrado": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia GOZS-1624: GIVEN HARNESS_GATE_WAIT_S sin definir WHEN un gate espera turno THEN espera como máximo 240 s (L-005) y sale con 75": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia GIVEN un turno de un proceso muerto THEN lo recupera y corre; al terminar libera su turno": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia GIVEN HARNESS_GATE_SLOTS=0 THEN no hay cola: corre aunque los turnos estén tomados": "passed",
+    "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia GIVEN una etapa que excede el plazo THEN la corta, sale con 124, libera el turno y no sella": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-29T14:11:07.876Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/gate-stages.spec.ts (9 tests) 36594ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate `a && b` verde THEN el sello conserva gate === project.gate y suma run_id y tiempos por etapa  4955ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate verde THEN queda una fila en gate-runs.jsonl y el log completo en gate-logs/  4274ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN la segunda etapa en rojo THEN corta ahí, muestra un extracto acotado con la ruta del log y no sella  3540ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate que no se puede partir (usa `;`) THEN corre entero como una sola etapa  4408ms\n   ✓ L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia > GIVEN 2 gates vivos WHEN llega un tercero THEN espera lo configurado, sale con 75 sin correr nada y lo deja registra",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/gate-stages.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-baseline-my8s9tkt.json\n",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
