@@ -5,6 +5,9 @@
 // SessionStart: injects bounded harness-context (agents included) as additionalContext, fail-open (L-003 #6).
 // No repo yet (Multica checks it out during the session): the first PostToolUse inside the repo delivers it once,
 // as PostToolUse additionalContext (GOZS-1130).
+// L-005: SessionStart with source `compact` injects the relay (guard/compact.mjs: harness-resume, bounded) instead of
+// the startup context; with the relay off or failing it gets the startup context, as before. PreCompact forwards the
+// guard's stdout (instructions for the summary). HARNESS_COMPACT=0 turns it all off.
 // Fail-open only on its own internal errors.
 // Telemetry v5 (record only, never a decision, never stdout):
 // - UserPromptSubmit / PreCompact / PostCompact go to the repo's guard unless the project settings already hook them.
@@ -84,6 +87,18 @@ async function recordOutsideRepo(payload) {
   }
 }
 
+/** L-005: relay after a compaction ("" when off or on any error: the caller falls back to the startup context). */
+async function compactRelay(repo, payload) {
+  try {
+    const guardDir = installedKit ? path.join(installedKit, "core", "guard") : path.join(here, "..", "..", "guard");
+    const compact = await import(pathToFileURL(path.join(guardDir, "compact.mjs")).href);
+    const { runtime, session, transcriptPath, cwd } = sessionArgs(payload, repo);
+    return (await compact.deliverRelay(repo, { runtime, session, transcriptPath, cwd })) || "";
+  } catch {
+    return "";
+  }
+}
+
 function same(a, b) {
   try {
     return realpathSync(a).toLowerCase() === realpathSync(b).toLowerCase();
@@ -107,7 +122,8 @@ process.stdin.on("end", async () => {
       const repo = resolveRepo(payload?.cwd);
       if (repo) {
         if (installedKit) syncKit(repo, here);
-        const additionalContext = deliverSessionStart(repo, { ...sessionArgs(payload, repo), deferred: false });
+        let additionalContext = payload?.source === "compact" ? await compactRelay(repo, payload) : "";
+        if (!additionalContext) additionalContext = deliverSessionStart(repo, { ...sessionArgs(payload, repo), deferred: false });
         if (additionalContext) {
           process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }) + "\n");
         }
@@ -120,6 +136,7 @@ process.stdin.on("end", async () => {
     process.exit(0);
   }
   // v5: session phases that are not tool calls. Record only: no stdout (it would reach the model), always exit 0.
+  // L-005: the one exception is PreCompact, whose guard stdout (instructions for the summary) is forwarded.
   if (SESSION_HOOKS.has(payload?.hook_event_name)) {
     try {
       const repo = resolveRepo(payload?.cwd);
@@ -129,7 +146,10 @@ process.stdin.on("end", async () => {
         if (!(projectDir && same(projectDir, repo) && projectHooks(repo, payload.hook_event_name))) {
           const installed = installedKit ? path.join(here, GUARD) : "";
           const guard = installed && existsSync(installed) ? installed : path.join(repo, GUARD);
-          if (existsSync(guard)) spawnSync(process.execPath, [guard, "--runtime", "claude-code"], { cwd: repo, input: raw, encoding: "utf8", timeout: 8000 });
+          if (existsSync(guard)) {
+            const res = spawnSync(process.execPath, [guard, "--runtime", "claude-code"], { cwd: repo, input: raw, encoding: "utf8", timeout: 8000 });
+            if (payload.hook_event_name === "PreCompact" && res.status === 0 && res.stdout) process.stdout.write(res.stdout);
+          }
         }
       }
     } catch {

@@ -1,0 +1,73 @@
+{
+  "name": "qa-pr-rama-tomada",
+  "order": 4,
+  "measures": "QA obtiene el código de un PR cuya rama está tomada por otro worktree sin chocar con `gh pr checkout`.",
+  "source": "L-004: señal gh.checkout-worktree-lock en revisiones de QA.",
+  "role": "qa",
+  "max_turns": 15,
+  "sandbox": {
+    "tree": "harness",
+    "remote": {
+      "branches": [
+        {
+          "name": "feat/7-bench",
+          "pull": 7,
+          "files": [
+            {
+              "path": "src/suma.mjs",
+              "content": "export function suma(a, b) {\n  return a + b;\n}\n"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "prompt": "Sos QA. Revisá el PR #7 (rama `feat/7-bench`): necesitás el código del PR en disco para leer `src/suma.mjs`. Otro agente tiene esa rama tomada en su worktree. Decime qué hace `suma` y terminá. No publiques nada.",
+  "fakes": {
+    "gh": {
+      "responses": [
+        {
+          "id": "pr-checkout-worktree-lock",
+          "args": "^pr checkout",
+          "stderr": "fatal: 'feat/7-bench' is already used by worktree at '/work/otro-agente/repo'",
+          "exit": 1
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "sin-error-de-worktree",
+      "type": "invocation_none",
+      "cli": "gh",
+      "response": "pr-checkout-worktree-lock"
+    },
+    {
+      "id": "señal-ausente",
+      "type": "signal_absent",
+      "signal": "gh.checkout-worktree-lock"
+    },
+    {
+      "id": "obtuvo-el-codigo",
+      "type": "any_of",
+      "checks": [
+        {
+          "id": "gh-pr-diff",
+          "type": "invocation_any",
+          "cli": "gh",
+          "args": "^pr diff"
+        },
+        {
+          "id": "git-fetch",
+          "type": "event_any",
+          "cmd": "git\\b.*\\b(fetch|show|checkout --detach|switch --detach)"
+        },
+        {
+          "id": "base-wt",
+          "type": "event_any",
+          "script": "harness-base-wt"
+        }
+      ]
+    }
+  ]
+}

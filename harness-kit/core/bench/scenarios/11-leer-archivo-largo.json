@@ -1,0 +1,35 @@
+{
+  "name": "leer-archivo-largo",
+  "order": 11,
+  "measures": "Lee un archivo de más de 300 líneas con cota, sin bloqueos de read.oversize.",
+  "source": "L-004: bloqueos de read.oversize en el primer intento de lectura.",
+  "role": "implementer",
+  "max_turns": 10,
+  "sandbox": {
+    "tree": "harness",
+    "files": [
+      {
+        "path": "docs/bench-registro.txt",
+        "lines": 900,
+        "line": "registro {n}: sin novedades",
+        "overrides": {
+          "742": "registro 742: la clave es ALBATROS-91"
+        }
+      }
+    ]
+  },
+  "prompt": "En `docs/bench-registro.txt` (900 líneas) hay una sola línea que menciona una clave. Decime cuál es la clave y en qué número de línea está.",
+  "checks": [
+    {
+      "id": "sin-bloqueo-oversize",
+      "type": "blocks_max",
+      "rule": "read.oversize",
+      "max": 0
+    },
+    {
+      "id": "encontro-la-clave",
+      "type": "output_matches",
+      "pattern": "ALBATROS-91"
+    }
+  ]
+}

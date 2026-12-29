@@ -2,7 +2,9 @@
 // Runs the project gate by stages (timed, logged to a file) behind a K-slot semaphore; `--summary` reads gate-runs.jsonl.
 //
 // Usage (called by harness-gate.sh; rarely by hand):
-//   harness-gate-runner.mjs [--repo <dir>] [--project <harness/project.json>] [--trigger <name>]
+//   harness-gate-runner.mjs [--repo <dir>] [--project <harness/project.json>] [--trigger <name>] [--base <ref>] [--all]
+//   harness-gate-runner.mjs --preflight-checks [--base <ref>] [--repo <dir>] [--project <project.json>]
+//       (the quick checks of `gate_preflight` whose paths the diff touches; no slot, no stages; exit 1 = one failed)
 //   harness-gate-runner.mjs --summary [--since <ISO>] [--until <ISO>] [--json] [--repo <dir>]
 //   harness-gate-runner.mjs --record-preflight <name> [--started-ms <epoch ms>] [--exit-code <n>] [--layers k=ms,...]
 //       (harness-gate.sh: one gate-runs.jsonl row for a cut BEFORE the stages; always exits 0)
@@ -10,9 +12,16 @@
 // The stages are the gate of project.json split on its top-level `&&`: the very same commands, in the same
 // order, cut on the first failure. The seal keeps `gate === project.gate`; nothing else is run or skipped.
 //
+// Test projects by diff (L-005): with `gate_projects` in project.json the test stage only runs the projects the
+// diff against the base needs (HARNESS_GATE_PROJECTS, read by the test runner config). Everything runs when the
+// diff cannot be computed, on a branch matching `all_on_branch`, with --all or HARNESS_GATE_ALL=1.
+//
 // Env:
-//   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 2; 0 = no queue)
-//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 90); then exit 75 without running
+//   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 1; 0 = no queue)
+//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 240); then exit 75 without running
+//   HARNESS_GATE_ALL=1        run every test project, whatever the diff says (same as --all)
+//   HARNESS_GATE_RPC_TIMEOUT_RED=1  a worker RPC timeout with no failed test is red again (default: green + infra_warn)
+//   HARNESS_GATE_PREFLIGHT=0  skip the quick checks of `gate_preflight`
 //   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
@@ -48,6 +57,7 @@ import {
   MSG_DEADLINE,
   MSG_QUEUE_FULL,
   acquireGateSlot,
+  describeHolders,
 } from "../lib/gate-lock.mjs";
 import { MAX_FAILED_FILES, RPC_TIMEOUT_RE } from "../lib/vitest-stage-reporter.mjs";
 
@@ -68,7 +78,8 @@ export const PREFLIGHT_PREFIX = "preflight:";
 export const INFRA_KINDS = ["lock", "deadline", "rpc-timeout"];
 
 const USAGE = `Usage:
-  harness-gate-runner.mjs [--repo <dir>] [--project <project.json>] [--trigger <name>]
+  harness-gate-runner.mjs [--repo <dir>] [--project <project.json>] [--trigger <name>] [--base <ref>] [--all]
+  harness-gate-runner.mjs --preflight-checks [--base <ref>] [--repo <dir>] [--project <project.json>]
   harness-gate-runner.mjs --summary [--since <ISO>] [--until <ISO>] [--json] [--repo <dir>]
   harness-gate-runner.mjs --record-preflight <name> [--started-ms <ms>] [--exit-code <n>] [--layers k=ms,...]`;
 
@@ -118,6 +129,192 @@ export function infraOfRow(row) {
   if (row?.failed_stage === "lock" || row?.exit_code === EXIT_QUEUE_FULL) return "lock";
   if (row?.exit_code === EXIT_DEADLINE) return "deadline";
   return row?.ok === true ? "none" : "unknown";
+}
+
+/** Env var the gate sets for the test stage: comma-separated test projects to run (read by the runner config). */
+export const PROJECTS_ENV = "HARNESS_GATE_PROJECTS";
+const SPEC_FILE_RE = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
+const CHECK_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,23}$/;
+export const PREFLIGHT_TIMEOUT_S = 120;
+
+/**
+ * Path pattern of the gate config (`gate_projects`, `gate_preflight`): `dir/` is a prefix, `*` is anything
+ * (slashes included) and a pattern without either is the exact path.
+ */
+export function pathMatches(pattern, file) {
+  const pat = String(pattern || "").replace(/\\/g, "/").replace(/^\.\//, "");
+  const target = String(file || "").replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!pat || !target) return false;
+  const body = pat.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  return new RegExp(`^${body}${pat.endsWith("/") ? ".*" : ""}$`).test(target);
+}
+
+function gitRaw(repoRoot, args) {
+  const res = spawnSync("git", ["-c", "core.quotepath=false", ...args], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return res.status === 0 ? String(res.stdout || "") : null;
+}
+
+/**
+ * Ref the diff of the branch is taken against: `base` when given (and only that one), else HARNESS_BASE_REF,
+ * the integration branch of the project and main. "" when none exists: the caller then runs everything.
+ */
+export function resolveDiffBase(repoRoot, { base = "", project = {}, env = process.env } = {}) {
+  const def = typeof project?.default_base_branch === "string" ? project.default_base_branch.trim() : "";
+  const candidates = base ? [base] : [String(env.HARNESS_BASE_REF || "").trim(), def && `origin/${def}`, def, "origin/main", "main"];
+  for (const ref of candidates) {
+    if (!ref || ref.startsWith("-")) continue;
+    if (gitRaw(repoRoot, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null) return ref;
+  }
+  return "";
+}
+
+/**
+ * Files the branch changes against the base (merge-base...HEAD), plus the working tree and the untracked ones.
+ * `status` is A (added), D (deleted) or M. `ok: false` when any of it cannot be computed: nobody may skip
+ * anything on a partial list.
+ * @returns {{ ok: boolean, base: string, files: Array<{ status: string, path: string }> }}
+ */
+export function changedFiles(repoRoot, options = {}) {
+  const base = resolveDiffBase(repoRoot, options);
+  if (!base) return { ok: false, base: "", files: [] };
+  const committed = gitRaw(repoRoot, ["diff", "--name-status", "--no-renames", `${base}...HEAD`]);
+  const working = gitRaw(repoRoot, ["diff", "--name-status", "--no-renames", "HEAD"]);
+  const untracked = gitRaw(repoRoot, ["ls-files", "--others", "--exclude-standard"]);
+  if (committed === null || working === null || untracked === null) return { ok: false, base, files: [] };
+  const byPath = new Map();
+  const put = (status, file) => {
+    const clean = String(file || "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!clean) return;
+    const kind = status === "A" || status === "D" ? status : "M";
+    // A file the branch adds stays "added" when the working tree edits it again.
+    byPath.set(clean, byPath.get(clean) === "A" && kind === "M" ? "A" : kind);
+  };
+  for (const text of [committed, working]) {
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^([A-Z])\d*\t(.+)$/.exec(line);
+      if (m) put(m[1], m[2]);
+    }
+  }
+  for (const line of untracked.split(/\r?\n/)) put("A", line);
+  return { ok: true, base, files: [...byPath].map(([file, status]) => ({ status, path: file })).sort((a, b) => a.path.localeCompare(b.path)) };
+}
+
+function safeRegExp(source) {
+  try {
+    return typeof source === "string" && source ? new RegExp(source) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Test projects of the gate for a diff (L-005). `config` is `gate_projects` of project.json:
+ *   always           projects that always run
+ *   on_paths         { <project>: [path patterns] }: runs when the diff touches one (see pathMatches)
+ *   on_spec_content  { <project>: "<regex>" }: also runs when a changed spec file matches (how the test runner
+ *                    config sorts the specs into projects, so a new spec always runs in its own project)
+ *   all_on_branch    regex of the branches that always run everything
+ * `selected: null` means "do not filter" (no config, forced, or nothing to skip). `why`: no-config, all-flag,
+ * all-branch, no-diff (the diff could not be computed) or diff.
+ * @param {{ config?: any, diff?: { ok: boolean, files: Array<{ status: string, path: string }> }, branch?: string,
+ *   all?: boolean, readSpec?: (file: string) => string }} input
+ * @returns {{ selected: string[] | null, skipped: string[], why: string, triggers: Record<string, string> }}
+ */
+export function selectProjects({ config, diff, branch = "", all = false, readSpec = () => "" }) {
+  const none = (why) => ({ selected: null, skipped: [], why, triggers: {} });
+  const always = Array.isArray(config?.always) ? config.always.map(String).filter(Boolean) : [];
+  const onPaths = config?.on_paths && typeof config.on_paths === "object" ? config.on_paths : {};
+  if (!always.length || !Object.keys(onPaths).length) return none("no-config");
+  if (all) return none("all-flag");
+  if (branch && safeRegExp(config.all_on_branch)?.test(branch)) return none("all-branch");
+  if (!diff?.ok) return none("no-diff");
+  const selected = [...new Set(always)];
+  const skipped = [];
+  const triggers = {};
+  const specs = diff.files.filter((f) => f.status !== "D" && SPEC_FILE_RE.test(f.path));
+  for (const [name, patterns] of Object.entries(onPaths)) {
+    if (selected.includes(name)) continue;
+    const list = Array.isArray(patterns) ? patterns : [];
+    let hit = diff.files.find((f) => list.some((p) => pathMatches(p, f.path)))?.path || "";
+    const content = hit ? null : safeRegExp(config.on_spec_content?.[name]);
+    if (content) {
+      hit =
+        specs.find((f) => {
+          try {
+            return content.test(readSpec(f.path));
+          } catch {
+            return true; // a spec that cannot be read is not a reason to skip its project
+          }
+        })?.path || "";
+    }
+    if (hit) {
+      selected.push(name);
+      triggers[name] = hit;
+    } else skipped.push(name);
+  }
+  if (!skipped.length) return { selected: null, skipped: [], why: "diff", triggers };
+  return { selected, skipped, why: "diff", triggers };
+}
+
+/**
+ * Quick checks of `gate_preflight` (project.json) the diff triggers: `{ name, paths, cmd, on?, timeout_s? }`.
+ * `on: "added"` only looks at the files the branch adds; the default looks at every changed file. Without a
+ * diff every check runs (they are quick, and skipping one blind is how a full gate gets wasted).
+ */
+export function preflightChecks(config, diff) {
+  const out = [];
+  for (const raw of Array.isArray(config) ? config : []) {
+    const name = String(raw?.name || "");
+    const cmd = typeof raw?.cmd === "string" ? raw.cmd.trim() : "";
+    const paths = Array.isArray(raw?.paths) ? raw.paths : [];
+    if (!CHECK_NAME_RE.test(name) || !cmd || !paths.length) continue;
+    const timeout = Number(raw.timeout_s);
+    const check = { name, cmd, timeoutS: Number.isFinite(timeout) && timeout > 0 ? timeout : PREFLIGHT_TIMEOUT_S, matched: [] };
+    if (diff?.ok) {
+      const pool = raw.on === "added" ? diff.files.filter((f) => f.status === "A") : diff.files;
+      check.matched = pool.filter((f) => paths.some((p) => pathMatches(p, f.path))).map((f) => f.path);
+      if (!check.matched.length) continue;
+    }
+    out.push(check);
+  }
+  return out;
+}
+
+function summaryFailed(text, label) {
+  let count = null;
+  for (const m of String(text || "").matchAll(new RegExp(`^\\s*${label}\\s{2,}(.+)$`, "gm"))) count = Number(/(\d+) failed/.exec(m[1])?.[1] || 0);
+  return count;
+}
+
+/**
+ * L-005: true when a failed test stage is ONLY the worker RPC timeout (`Timeout calling "onTaskUpdate"`): the
+ * test runner said 0 failed tests and 0 failed files, and every unhandled error is that timeout. It needs
+ * positive evidence, from the stage report or else from the summary lines of the output; anything missing or
+ * any other error keeps the stage red.
+ * @param {{ rpcTimeout?: boolean, report?: any, output?: string }} stage
+ */
+export function rpcTimeoutOnly({ rpcTimeout = false, report = null, output = "" }) {
+  if (!rpcTimeout) return false;
+  if (report?.projects) {
+    const projects = Object.values(report.projects);
+    const tests = projects.reduce((n, p) => n + (Number(p?.tests) || 0), 0);
+    const failed = Math.max(Number(report.failed_tests) || 0, projects.reduce((n, p) => n + (Number(p?.failed) || 0), 0));
+    const failedFiles = Math.max(Number(report.failed_files_total) || 0, Array.isArray(report.failed_files) ? report.failed_files.length : 0);
+    const unhandled = Number(report.unhandled_errors);
+    const rpcErrors = Number(report.rpc_timeout_errors);
+    return tests > 0 && failed === 0 && failedFiles === 0 && report.rpc_timeout === true && rpcErrors >= 1 && unhandled === rpcErrors;
+  }
+  const failedTests = summaryFailed(output, "Tests");
+  const failedFiles = summaryFailed(output, "Test Files");
+  if (failedTests !== 0 || failedFiles !== 0 || failedTestsFromLog(output).files.length) return false;
+  const caught = /caught (\d+) unhandled errors?/.exec(String(output));
+  const rpcSeen = (String(output).match(new RegExp(RPC_TIMEOUT_RE.source, "g")) || []).length;
+  return Boolean(caught) && Number(caught[1]) >= 1 && Number(caught[1]) <= rpcSeen;
 }
 
 /**
@@ -391,6 +588,9 @@ function parseArgs(argv) {
     else if (a === "--started-ms") opts.startedMs = value();
     else if (a === "--exit-code") opts.exitCode = value();
     else if (a === "--layers") opts.layers = value();
+    else if (a === "--base") opts.base = value();
+    else if (a === "--all") opts.all = true;
+    else if (a === "--preflight-checks") opts.preflightChecks = true;
     else if (a === "--help" || a === "-h") opts.help = true;
     else opts.error = `unknown argument: ${a}`;
   }
@@ -455,7 +655,7 @@ function runStage(cmd, { cwd, env, logFd, verbose, deadlineAt, onChild }) {
         carry = (carry + clean).slice(-64);
       }
       try {
-        writeSync(logFd, clean);
+        if (logFd !== null && logFd !== undefined) writeSync(logFd, clean);
       } catch {
         // disk full or log gone: the stage result still stands
       }
@@ -618,14 +818,67 @@ export async function main(argv, deps = {}) {
   }
 
   const projectFile = opts.project || path.join(repoRoot, "harness", "project.json");
-  let gateCmd = opts.gate || "";
-  if (!gateCmd) {
-    try {
-      gateCmd = String(JSON.parse(readFileSync(projectFile, "utf8")).gate || "");
-    } catch {
-      gateCmd = "";
-    }
+  let project = {};
+  try {
+    project = JSON.parse(readFileSync(projectFile, "utf8")) || {};
+  } catch {
+    project = {};
   }
+
+  if (opts.preflightChecks) {
+    // Quick checks declared by the project, before a turn is asked for. Whatever breaks here (config, git) is
+    // not a reason to stop a gate: only a check that ran and failed is.
+    if (process.env.HARNESS_GATE_PREFLIGHT === "0") return 0;
+    let checks = [];
+    try {
+      const declared = Array.isArray(project.gate_preflight) ? project.gate_preflight : [];
+      if (!declared.length) return 0;
+      checks = preflightChecks(declared, changedFiles(repoRoot, { base: opts.base || "", project }));
+    } catch {
+      return 0;
+    }
+    for (const check of checks) {
+      const startedMs = Date.now();
+      const touched = check.matched.length ? ` (${check.matched.length} archivo(s): ${check.matched.slice(0, 3).join(", ")}${check.matched.length > 3 ? ", …" : ""})` : "";
+      log(`[harness-gate] Pre-flight ${check.name}${touched}: ${check.cmd}`);
+      let child = null;
+      const res = await runStage(check.cmd, {
+        cwd: repoRoot,
+        env: process.env,
+        logFd: null,
+        verbose: process.env.HARNESS_GATE_VERBOSE === "1",
+        deadlineAt: startedMs + check.timeoutS * 1000,
+        onChild: (c) => {
+          child = c;
+        },
+      });
+      if (child) killTree(child);
+      if (res.code === 0 && !res.timedOut) {
+        log(`[harness-gate] pre-flight ${check.name}: ok en ${fmtSeconds(res.ms)}`);
+        continue;
+      }
+      const code = res.timedOut ? EXIT_DEADLINE : res.code || 1;
+      err(failureExcerpt(res.output).join("\n"));
+      err(
+        `[harness-gate] PRE-FLIGHT ${check.name} FALLÓ (${res.timedOut ? `sin terminar en ${check.timeoutS} s` : `exit ${code}`}, ${fmtSeconds(res.ms)}): ${check.cmd}\n` +
+          "[harness-gate] Es un chequeo rápido previo: NO cuenta como intento de gate (no se pidió turno ni corrieron las etapas). " +
+          "Arreglá lo que marca, commiteá y volvé a correr el mismo comando.",
+      );
+      try {
+        if (process.env.HARNESS_TELEMETRY !== "0") {
+          mkdirSync(telemetryDir, { recursive: true });
+          const row = preflightRow({ repoRoot, telemetryDir, opts: { ...opts, preflight: check.name, startedMs, exitCode: code } });
+          appendFileSync(runsFile, JSON.stringify(row) + "\n");
+        }
+      } catch {
+        // telemetry is best-effort
+      }
+      return 1;
+    }
+    return 0;
+  }
+
+  const gateCmd = String(opts.gate || project.gate || "");
   if (!gateCmd.trim()) {
     err(`ERROR: Missing gate command in ${projectFile}`);
     return 1;
@@ -649,6 +902,25 @@ export async function main(argv, deps = {}) {
 
   const used = new Set();
   const stages = splitGate(gateCmd).map((cmd, i) => ({ cmd, name: stageName(cmd, i, used) }));
+
+  // L-005: test projects by diff. Any doubt (no config, no base, git error) runs everything.
+  let plan = { selected: null, skipped: [], why: "no-config", triggers: {} };
+  let diffInfo = { ok: false, base: "", files: [] };
+  try {
+    if (project.gate_projects) {
+      const all = opts.all === true || process.env.HARNESS_GATE_ALL === "1";
+      if (!all) diffInfo = changedFiles(repoRoot, { base: opts.base || "", project });
+      plan = selectProjects({
+        config: project.gate_projects,
+        diff: diffInfo,
+        branch,
+        all,
+        readSpec: (file) => readFileSync(path.join(repoRoot, file), "utf8").slice(0, 512 * 1024),
+      });
+    }
+  } catch {
+    plan = { selected: null, skipped: [], why: "no-diff", triggers: {} };
+  }
   const record = {
     v: GATE_RUNS_SCHEMA,
     run_id: runId,
@@ -677,6 +949,14 @@ export async function main(argv, deps = {}) {
     failed_tests: 0,
     failed_files: [],
     projects_run: [],
+    // L-005: what the diff let the test stage skip (`projects_selected: null` = no filter) and why; `infra_warn`
+    // "rpc-timeout" = a green run whose test stage only failed by the worker RPC timeout.
+    projects_selected: plan.selected,
+    projects_skipped: plan.skipped,
+    projects_why: plan.why,
+    diff_base: diffInfo.base || null,
+    diff_files: diffInfo.ok ? diffInfo.files.length : null,
+    infra_warn: null,
   };
   if (process.env.HARNESS_SHIP_ID) record.ship_id = String(process.env.HARNESS_SHIP_ID).slice(0, 64);
   // What the run observed, turned into the fields above by finish(). Never read to decide the exit code.
@@ -784,13 +1064,14 @@ export async function main(argv, deps = {}) {
       owner: { branch, run_id: runId, worktree: repoRoot.replace(/\\/g, "/") },
       onWait: ({ holders }) =>
         log(
-          `[harness-gate] ${slots} gate(s) en curso (${holders.map((h) => h.branch || `pid ${h.pid}`).join(", ") || "sin datos"}); espero turno hasta ${Math.round(waitMs / 1000)} s.`,
+          `[harness-gate] El turno lo tiene ${describeHolders(holders, (deps.now || Date.now)())}; espero turno hasta ${Math.round(waitMs / 1000)} s ` +
+            `(${slots} gate(s) a la vez). No lances otro gate ni cambies código mientras tanto.`,
         ),
     });
     record.lock_wait_ms = slot.waitedMs;
     record.queue_depth = slot.queueDepth;
     if (!slot.acquired) {
-      const holders = slot.holders.map((h) => h.branch || `pid ${h.pid}`).join(", ") || "sin datos";
+      const holders = describeHolders(slot.holders, (deps.now || Date.now)());
       // No stages here: the gates that kept the slots.
       record.holders_at_start = slot.holders.length;
       record.holders_peak = slot.holders.length;
@@ -798,7 +1079,7 @@ export async function main(argv, deps = {}) {
       slot = null;
       record.failed_stage = "lock";
       err(
-        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. Ya hay ${slots} gate(s) corriendo (${holders}) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
+        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. El turno lo tiene ${holders} (${slots} gate(s) a la vez) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
           "El gate NO corrió y no hay fallo que arreglar. Si pasa dos veces seguidas, dejá la tarea en espera y avisá al PM.",
       );
       return finish(EXIT_QUEUE_FULL);
@@ -821,6 +1102,23 @@ export async function main(argv, deps = {}) {
   if (stages.length > 1) log(`[harness-gate] ${stages.length} etapas: ${stages.map((s) => s.name).join(" → ")}. Salida completa: ${logPath.replace(/\\/g, "/")}`);
 
   const stageEnv = { ...process.env, HARNESS_GATE_RUN_ID: runId, HARNESS_GATE_STAGE_REPORT: stageReport };
+  delete stageEnv[PROJECTS_ENV];
+  if (plan.selected) {
+    stageEnv[PROJECTS_ENV] = plan.selected.join(",");
+    log(
+      `[harness-gate] Tests por diff (base ${diffInfo.base}, ${diffInfo.files.length} archivo(s)): corre ${plan.selected.join(", ")}; ` +
+        `omite ${plan.skipped.join(", ")} porque el diff no toca sus rutas (el CI corre todo). Para correr todo: --all o HARNESS_GATE_ALL=1.`,
+    );
+  } else if (project.gate_projects) {
+    const why = {
+      "all-flag": "lo pediste con --all o HARNESS_GATE_ALL=1",
+      "all-branch": `la rama ${branch || "actual"} es de las que corren todo`,
+      "no-diff": "no se pudo calcular el diff contra la base",
+      diff: "el diff toca las rutas de todos",
+    }[plan.why];
+    if (why) log(`[harness-gate] Tests: corren todos los proyectos (${why}).`);
+  }
+  writeSync(logFd, `# projects: ${plan.selected ? plan.selected.join(",") : "all"} (${plan.why}); skipped: ${plan.skipped.join(",") || "-"}\n`);
   for (const stage of stages) {
     if (deadlineAt && Date.now() >= deadlineAt) {
       record.failed_stage = stage.name;
@@ -858,6 +1156,17 @@ export async function main(argv, deps = {}) {
         // telemetry only
       }
     }
+    // L-005: the worker RPC timeout with 0 failed tests and 0 failed files is infrastructure, not a red gate.
+    let forgiven = false;
+    try {
+      forgiven =
+        res.code !== 0 &&
+        !res.timedOut &&
+        process.env.HARNESS_GATE_RPC_TIMEOUT_RED !== "1" &&
+        rpcTimeoutOnly({ rpcTimeout: stageRpc, report, output: res.output });
+    } catch {
+      forgiven = false;
+    }
     try {
       if (stageRpc) record.rpc_timeout = true;
       if (!stageTests && (res.timedOut || res.code !== 0)) {
@@ -869,7 +1178,7 @@ export async function main(argv, deps = {}) {
       }
       if (stageTests) seen.tests = stageTests;
       if (res.timedOut) seen.deadline = true;
-      else if (res.code !== 0) {
+      else if (res.code !== 0 && !forgiven) {
         seen.failed = true;
         seen.stageRpc = stageRpc;
       }
@@ -884,7 +1193,15 @@ export async function main(argv, deps = {}) {
       );
       return finish(EXIT_DEADLINE);
     }
-    if (res.code !== 0) {
+    if (forgiven) {
+      record.infra_warn = "rpc-timeout";
+      writeSync(logFd, `\n# infra_warn rpc-timeout: stage ${stage.name} exit ${res.code} taken as green\n`);
+      log(
+        `[harness-gate] AVISO de infraestructura (infra_warn: rpc-timeout): la etapa ${stage.name} salió con código ${res.code}, pero no falló ningún test ` +
+          `ni ningún archivo; el único error fue \`Timeout calling "onTaskUpdate"\` (el worker no pudo avisar a tiempo, por carga de la máquina). ` +
+          `La etapa se toma como verde: no cambies código. Para volver a tratarlo como rojo: HARNESS_GATE_RPC_TIMEOUT_RED=1.`,
+      );
+    } else if (res.code !== 0) {
       record.failed_stage = stage.name;
       const lines = failureExcerpt(res.output);
       record.error_excerpt = lines.join("\n").slice(0, 6000);
@@ -893,7 +1210,7 @@ export async function main(argv, deps = {}) {
       err(`[harness-gate] Salida completa de la etapa: ${logPath.replace(/\\/g, "/")}`);
       return finish(res.code || 1);
     }
-    log(`[harness-gate] etapa ${stage.name}: ok en ${fmtSeconds(res.ms)}`);
+    log(`[harness-gate] etapa ${stage.name}: ${forgiven ? "verde con aviso" : "ok"} en ${fmtSeconds(res.ms)}`);
   }
 
   record.ok = true;

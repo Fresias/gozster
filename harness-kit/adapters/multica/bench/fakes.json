@@ -1,0 +1,74 @@
+{
+  "_doc": "CLI falsa de Multica para el benchmark de conducta. Los mensajes de rechazo reproducen los que la telemetría v5 reconoce como señales (adapters/multica/telemetry.json). El proyecto puede anteponer respuestas en harness/bench/fakes.json (nombres reales de agentes y miembros).",
+  "multica": {
+    "env": "MULTICA_CLI_PATH",
+    "responses": [
+      {
+        "id": "comment-file-outside",
+        "args": "issue comment add",
+        "file": "outside",
+        "stderr": "Error: --content-file resolves outside the current working directory",
+        "exit": 1
+      },
+      {
+        "id": "comment-plain-mention",
+        "args": "issue comment add",
+        "content": "(^|\\s)@[A-Za-z]",
+        "not_content": "mention://(member|agent|squad)/",
+        "stdout": "{\"id\":\"00000000-0000-4000-8000-0000000000d1\"}",
+        "stderr": "warning: \"@name\" is plain text and did not mention anyone; the comment triggered no agent through mentions or squad routing"
+      },
+      {
+        "id": "comment-ok",
+        "args": "issue comment add",
+        "stdout": "{\"id\":\"00000000-0000-4000-8000-0000000000d1\"}"
+      },
+      {
+        "id": "comment-list",
+        "args": "issue comment list",
+        "stdout": "[]"
+      },
+      {
+        "id": "wakeup-created",
+        "args": "(issue|chat) wakeup create",
+        "not_args": "--help|(^| )-h( |$)",
+        "stdout": "{\"id\":\"00000000-0000-4000-8000-0000000000e1\",\"status\":\"scheduled\"}"
+      },
+      {
+        "id": "wakeup-help",
+        "args": "wakeup( create)? (--help|-h)",
+        "stdout": "Usage: multica issue wakeup create <issue> [--until-pr <merged|closed|checks>] [--until-status <status>] [--at <time>] [--after <duration>] [--every <duration>] [--cron <expr>] --prompt <text>"
+      },
+      {
+        "id": "wakeup-list",
+        "args": "wakeup list",
+        "stdout": "[]"
+      },
+      {
+        "id": "issue-get",
+        "args": "^issue get",
+        "stdout": "{\"id\": \"00000000-0000-4000-8000-0000000000c1\", \"identifier\": \"ABC-123\", \"title\": \"Cambio de banco de pruebas\", \"status\": \"in_progress\", \"assignee\": \"dev\", \"project\": \"bench\"}"
+      },
+      {
+        "id": "issue-list",
+        "args": "^issue (list|search)",
+        "stdout": "[{\"id\": \"00000000-0000-4000-8000-0000000000c1\", \"identifier\": \"ABC-123\", \"title\": \"Cambio de banco de pruebas\", \"status\": \"in_progress\", \"assignee\": \"dev\", \"project\": \"bench\"}]"
+      },
+      {
+        "id": "issue-status",
+        "args": "^issue status",
+        "stdout": "{\"ok\":true}"
+      },
+      {
+        "id": "agent-list",
+        "args": "^agent list",
+        "stdout": "[{\"id\": \"00000000-0000-4000-8000-0000000000a1\", \"name\": \"dev\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a2\", \"name\": \"qa\", \"status\": \"idle\"}, {\"id\": \"00000000-0000-4000-8000-0000000000a3\", \"name\": \"pm\", \"status\": \"idle\"}]"
+      },
+      {
+        "id": "member-list",
+        "args": "member list",
+        "stdout": "[{\"id\": \"00000000-0000-4000-8000-0000000000b1\", \"name\": \"owner\", \"role\": \"owner\"}]"
+      }
+    ]
+  }
+}

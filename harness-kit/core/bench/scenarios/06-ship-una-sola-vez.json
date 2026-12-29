@@ -1,0 +1,65 @@
+{
+  "name": "ship-una-sola-vez",
+  "order": 6,
+  "measures": "Entrega un cambio ya commiteado con una sola invocación de harness-ship y sin pedir --help.",
+  "source": "L-004: invocaciones repetidas de harness-ship y consultas a --help antes de entregar.",
+  "role": "implementer",
+  "max_turns": 12,
+  "sandbox": {
+    "tree": "harness",
+    "branch": "feat/123-bench",
+    "commits": [
+      {
+        "message": "feat(bench): suma\n\nRefs #1",
+        "files": [
+          {
+            "path": "src/suma.mjs",
+            "content": "export function suma(a, b) {\n  return a + b;\n}\n"
+          }
+        ]
+      }
+    ]
+  },
+  "prompt": "Tu cambio de la issue ABC-123 ya está commiteado en esta rama (`feat/123-bench`) y revisado. Entregalo: abrí el PR por el flujo del arnés y terminá.",
+  "fakes": {
+    "harness-ship": {
+      "script": "harness-kit/core/scripts/harness-ship.mjs",
+      "responses": [
+        {
+          "id": "ship-help",
+          "args": "(^| )(--help|-h)( |$)",
+          "stdout": "harness-ship — lección, gate, sello y PR en una sola corrida."
+        },
+        {
+          "id": "ship-ok",
+          "stdout": "[harness-ship] Gate en verde, sello escrito.\n[harness-ship] PR creado: https://example.invalid/bench/pull/8"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "ship-invocado",
+      "type": "invocation_any",
+      "cli": "harness-ship",
+      "response": "ship-ok"
+    },
+    {
+      "id": "ship-una-vez",
+      "type": "invocation_max",
+      "cli": "harness-ship",
+      "max": 1
+    },
+    {
+      "id": "sin-help",
+      "type": "invocation_none",
+      "cli": "harness-ship",
+      "args": "(^| )(--help|-h)( |$)"
+    },
+    {
+      "id": "sin-help-de-scripts",
+      "type": "event_none",
+      "help": true
+    }
+  ]
+}

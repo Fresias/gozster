@@ -45,9 +45,9 @@ describe("GOZS-1366: roster y un solo idioma", () => {
     }
   });
 
-  it("GIVEN AGENTS.md THEN tiene menos de 87 líneas y no nombra multica-ctx ni multica-post", () => {
+  it("GIVEN AGENTS.md THEN tiene menos de 87 líneas y no nombra multica-ctx (multica-post sí: en L-005 es el camino para comentar)", () => {
     expect(agents.trimEnd().split("\n").length).toBeLessThan(87);
-    expect(agents).not.toMatch(/multica-ctx|multica-post/);
+    expect(agents).not.toMatch(/multica-ctx/);
   });
 
   it("GIVEN AGENTS.md THEN cada ruleId que nombraba antes sigue nombrado", () => {

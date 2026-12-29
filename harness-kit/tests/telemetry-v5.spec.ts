@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error - mjs module
+import { COMPACT_INSTRUCTIONS } from "../core/guard/compact.mjs";
+// @ts-expect-error - mjs module
 import { normalize, SIGNAL_SCAN_BYTES } from "../core/guard/normalize.mjs";
 // @ts-expect-error - mjs module
 import { readSessionUsage } from "../core/guard/session-usage.mjs";
@@ -84,7 +86,11 @@ const shellPost = (stdout: string, extra: Record<string, unknown> = {}) =>
 /** Corre un hook como proceso real, con la telemetría redirigida. */
 function run(script: string, payload: unknown, opts: { cwd: string; env?: Record<string, string> }) {
   const env: NodeJS.ProcessEnv = { ...process.env, HARNESS_TELEMETRY: "1", ...opts.env };
-  for (const k of ["HARNESS_AGENT", "HARNESS_RUN_ID", "CLAUDE_PROJECT_DIR", "HARNESS_CALIB"]) if (!(opts.env && k in opts.env)) delete env[k];
+  // Sin marcas de sesión ni interruptores de compactación heredados del host (L-005: PreCompact imprime según HARNESS_COMPACT*).
+  for (const k of Object.keys(env)) {
+    const inherited = !(opts.env && k in opts.env);
+    if (inherited && (k.startsWith("HARNESS_COMPACT") || ["HARNESS_AGENT", "HARNESS_RUN_ID", "CLAUDE_PROJECT_DIR", "HARNESS_CALIB"].includes(k))) delete env[k];
+  }
   return spawnSync(process.execPath, [script, "--runtime", "claude-code"], { cwd: opts.cwd, input: JSON.stringify(payload), encoding: "utf8", env });
 }
 
@@ -472,16 +478,34 @@ describe("v5: fases de sesión turn, prompt y compact", () => {
     expect(readEvents(dir)).toEqual([]);
   });
 
-  it("guard-cli: registra prompt y compact sin escribir stdout y sale con 0", () => {
+  it("guard-cli: registra prompt, compact y turn y sale con 0; solo PreCompact escribe stdout (las instrucciones del resumen, L-005)", () => {
     const dir = temp();
     const repo = fakeRepo("fix/3-sesion");
-    for (const payload of [hooks.prompt, hooks.pre_compact, hooks.post_compact, hooks.stop]) {
+    // El stdout de UserPromptSubmit llegaría al modelo y el de PostCompact no lo usa nadie: los dos siguen vacíos.
+    const expected: [Record<string, unknown>, string][] = [
+      [hooks.prompt, ""],
+      [hooks.pre_compact, COMPACT_INSTRUCTIONS + "\n"],
+      [hooks.post_compact, ""],
+      [hooks.stop, ""],
+    ];
+    for (const [payload, stdout] of expected) {
       const res = run(guardCli, { ...payload, cwd: repo }, { cwd: repo, env: { HARNESS_TELEMETRY_DIR: dir } });
-      expect([res.status, res.stdout, res.stderr]).toEqual([0, "", ""]);
+      expect([res.status, res.stdout, res.stderr], String(payload.hook_event_name)).toEqual([0, stdout, ""]);
     }
     const events = readEvents(dir);
     expect(events.map((e) => e.phase)).toEqual(["prompt", "compact", "compact", "turn"]);
     for (const e of events) expect(e).toMatchObject({ v: 5, kind: "session", branch: "fix/3-sesion", issue: "PROJ-3" });
+  });
+
+  it("guard-cli: con el interruptor apagado (HARNESS_COMPACT=0 o HARNESS_COMPACT_INSTRUCTIONS=0) PreCompact no escribe stdout y el evento se registra igual", () => {
+    const switches: Record<string, string>[] = [{ HARNESS_COMPACT: "0" }, { HARNESS_COMPACT_INSTRUCTIONS: "0" }];
+    for (const off of switches) {
+      const dir = temp();
+      const repo = fakeRepo("fix/3-sesion");
+      const res = run(guardCli, { ...hooks.pre_compact, cwd: repo }, { cwd: repo, env: { HARNESS_TELEMETRY_DIR: dir, ...off } });
+      expect([res.status, res.stdout, res.stderr], JSON.stringify(off)).toEqual([0, "", ""]);
+      expect(readEvents(dir).map((e) => [e.phase, e.when, e.branch, e.issue])).toEqual([["compact", "pre", "fix/3-sesion", "PROJ-3"]]);
+    }
   });
 });
 
