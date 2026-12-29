@@ -31,6 +31,9 @@ const EJ_PROPIO_P = uid(0x132);
 const PLAN_P = uid(0x140);
 const DIA_P = uid(0x141);
 
+// GOZS-1812: obtener_kpis_negocio() usa la fecha de Buenos Aires; CURRENT_DATE (UTC en CI) no coincide entre 00 y 03 UTC.
+const HOY = `(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`;
+
 let db: PGlite;
 let ORG_GOZS: string;
 let ORG_PIRULO: string;
@@ -58,7 +61,7 @@ const ids = async (sub: string, sql: string, params: unknown[] = []) =>
 
 type Kpis = { ingresos: string | null; cobranza_pendiente_monto: string | null; activos_fin: string | number };
 const kpis = async (sub: string) =>
-  (await como<Kpis>(sub, `SELECT * FROM public.obtener_kpis_negocio(CURRENT_DATE - 30, CURRENT_DATE)`)).rows[0]!;
+  (await como<Kpis>(sub, `SELECT * FROM public.obtener_kpis_negocio(${HOY} - 30, ${HOY})`)).rows[0]!;
 
 const fijarFinanzas = (sub: string, coach: string, habilitado: boolean) =>
   como(sub, `SELECT public.fijar_ve_finanzas_coach($1, $2)`, [coach, habilitado]);
@@ -108,13 +111,13 @@ beforeAll(async () => {
     INSERT INTO public.contrataciones
       (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, plan_membresia_id, precio_pactado)
     VALUES
-      ('${CONTR_A}', '${AL_A}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEM_G}', 35000),
-      ('${CONTR_B}', '${AL_B}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEM_G}', 20000),
-      ('${CONTR_P}', '${AL_P}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEM_P}', 50000);
+      ('${CONTR_A}', '${AL_A}', 'PRESENCIAL', 5, ${HOY} - 10, ${HOY} + 20, 'VIGENTE', '${MEM_G}', 35000),
+      ('${CONTR_B}', '${AL_B}', 'PRESENCIAL', 5, ${HOY} - 10, ${HOY} + 20, 'VIGENTE', '${MEM_G}', 20000),
+      ('${CONTR_P}', '${AL_P}', 'PRESENCIAL', 5, ${HOY} - 10, ${HOY} + 20, 'VIGENTE', '${MEM_P}', 50000);
     INSERT INTO public.cobros (id, contratacion_id, alumno_id, periodo, monto, fecha_vencimiento) VALUES
-      ('${COBRO_A}', '${CONTR_A}', '${AL_A}', date_trunc('month', CURRENT_DATE)::date, 35000, CURRENT_DATE + 5),
-      ('${COBRO_B}', '${CONTR_B}', '${AL_B}', date_trunc('month', CURRENT_DATE)::date, 20000, CURRENT_DATE + 5),
-      ('${COBRO_P}', '${CONTR_P}', '${AL_P}', date_trunc('month', CURRENT_DATE)::date, 50000, CURRENT_DATE + 5);
+      ('${COBRO_A}', '${CONTR_A}', '${AL_A}', date_trunc('month', ${HOY})::date, 35000, ${HOY} + 5),
+      ('${COBRO_B}', '${CONTR_B}', '${AL_B}', date_trunc('month', ${HOY})::date, 20000, ${HOY} + 5),
+      ('${COBRO_P}', '${CONTR_P}', '${AL_P}', date_trunc('month', ${HOY})::date, 50000, ${HOY} + 5);
     INSERT INTO public.pagos (contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key, confirmado_at) VALUES
       ('${CONTR_A}', '${AL_A}', '${COBRO_A}', 35000, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1768-a', now() - interval '1 day'),
       ('${CONTR_B}', '${AL_B}', '${COBRO_B}', 20000, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1768-b', now() - interval '1 day'),
@@ -211,19 +214,19 @@ describe("GOZS-1768 · finanzas por rol", () => {
            p_actividad => 'FUNCIONAL', p_monto => 1000, p_pagado => false, p_es_adicional => true)`, [AL_A, MEM_G]))).toBe("42501");
       expect(await codigo(como(CO_A, `SELECT * FROM public.renovar_contratacion($1, 35000, 'EFECTIVO', 'k-1768-co')`, [CONTR_A]))).toBe("42501");
       expect(await codigo(como(CO_A,
-        `SELECT * FROM public.extender_contratacion_excepcional($1, CURRENT_DATE + 400, 'lesión')`, [CONTR_A]))).toBe("42501");
+        `SELECT * FROM public.extender_contratacion_excepcional($1, ${HOY} + 400, 'lesión')`, [CONTR_A]))).toBe("42501");
       // Escritura directa: la RLS no deja modificar el cobro ni insertar otro.
       await codigo(como(CO_A, `UPDATE public.cobros SET monto = 1 WHERE id = $1`, [COBRO_A]));
       expect(await codigo(como(CO_A,
         `INSERT INTO public.cobros (contratacion_id, alumno_id, periodo, monto, fecha_vencimiento)
-         VALUES ($1, $2, CURRENT_DATE, 1, CURRENT_DATE)`, [CONTR_A, AL_A]))).toBe("42501");
+         VALUES ($1, $2, ${HOY}, 1, ${HOY})`, [CONTR_A, AL_A]))).toBe("42501");
 
       const r = await db.query<{ cobros: number; pagos: number; monto: string; contrataciones: number; fin: boolean }>(
         `SELECT (SELECT count(*)::int FROM public.cobros WHERE alumno_id = $1) AS cobros,
                 (SELECT count(*)::int FROM public.pagos WHERE alumno_id = $1) AS pagos,
                 (SELECT monto::text FROM public.cobros WHERE id = $2) AS monto,
                 (SELECT count(*)::int FROM public.contrataciones WHERE alumno_id = $1) AS contrataciones,
-                (SELECT fecha_fin = CURRENT_DATE + 20 FROM public.contrataciones WHERE id = $3) AS fin`,
+                (SELECT fecha_fin = ${HOY} + 20 FROM public.contrataciones WHERE id = $3) AS fin`,
         [AL_A, COBRO_A, CONTR_A],
       );
       expect(r.rows[0]).toEqual({ cobros: 1, pagos: 1, monto: "35000.00", contrataciones: 1, fin: true });
