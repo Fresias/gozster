@@ -2,6 +2,14 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// GOZS-1770: los montos de la Tasa de cobro son del mes en curso. Con el reloj real, del día 27 a
+// fin de mes la cuota «por cobrar» (HOY + 5) cae en el mes siguiente y el test daba 67 % en vez de
+// 50 %. Fijamos un día de mitad de mes (solo `Date`, sin tocar los timers).
+vi.hoisted(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
+});
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/studio/cobros",

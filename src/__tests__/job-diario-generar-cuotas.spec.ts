@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
@@ -21,24 +21,28 @@ const C_SIN_PRECIO = "71300000-0000-0000-0000-000000000006";
 
 // Fechas relativas a CURRENT_DATE (dias_aviso_previo por defecto = 5).
 // La vencida usa -2 para que v_morosos (fecha argentina) la tome a cualquier hora UTC.
+// GOZS-1774: fecha_inicio = fecha_fin - 1 mes, como el alta real (hoy + N meses). Un tramo de
+// 30 días hacía coincidir el mes de la primera cuota con el de fecha_fin el día 28 de los meses
+// de 31 días, y ON CONFLICT descartaba la cuota del período siguiente.
 const SEED = `
   INSERT INTO auth.users (id, email) VALUES ('${COACH}','c713@t'),('${ALUMNO}','a713@t');
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia) VALUES
-    ('${COACH}','c713@t','Coach 713','ENTRENADOR',NULL,'ACTIVA'),
+    -- GOZS-1768: renovar_contratacion es del head coach (rol espejo ADMIN).
+    ('${COACH}','c713@t','Coach 713','ADMIN',NULL,'ACTIVA'),
     ('${ALUMNO}','a713@t','Alumno 713','ALUMNO','${COACH}','ACTIVA')
   ON CONFLICT (id) DO UPDATE SET nombre_completo = EXCLUDED.nombre_completo, rol = EXCLUDED.rol,
     profesor_asignado_id = EXCLUDED.profesor_asignado_id, estado_membresia = EXCLUDED.estado_membresia;
   INSERT INTO public.contrataciones (id, alumno_id, dia_vencimiento, fecha_inicio, fecha_fin, estado, precio_pactado) VALUES
-    ('${C_EN_VENTANA}','${ALUMNO}',5,CURRENT_DATE - 27,CURRENT_DATE + 3,'VIGENTE',25000),
+    ('${C_EN_VENTANA}','${ALUMNO}',5,(CURRENT_DATE + 3 - INTERVAL '1 month')::date,CURRENT_DATE + 3,'VIGENTE',25000),
     ('${C_LEJOS}','${ALUMNO}',5,CURRENT_DATE,CURRENT_DATE + 30,'VIGENTE',25000),
-    ('${C_PAUSA}','${ALUMNO}',5,CURRENT_DATE - 27,CURRENT_DATE + 3,'EN_PAUSA',25000),
-    ('${C_VENCIDA_SIN_MARCAR}','${ALUMNO}',5,CURRENT_DATE - 32,CURRENT_DATE - 2,'VIGENTE',18000),
-    ('${C_SIN_MONTO}','${ALUMNO}',5,CURRENT_DATE - 27,CURRENT_DATE + 3,'VIGENTE',NULL),
-    ('${C_SIN_PRECIO}','${ALUMNO}',5,CURRENT_DATE - 27,CURRENT_DATE + 3,'VIGENTE',NULL);
+    ('${C_PAUSA}','${ALUMNO}',5,(CURRENT_DATE + 3 - INTERVAL '1 month')::date,CURRENT_DATE + 3,'EN_PAUSA',25000),
+    ('${C_VENCIDA_SIN_MARCAR}','${ALUMNO}',5,(CURRENT_DATE - 2 - INTERVAL '1 month')::date,CURRENT_DATE - 2,'VIGENTE',18000),
+    ('${C_SIN_MONTO}','${ALUMNO}',5,(CURRENT_DATE + 3 - INTERVAL '1 month')::date,CURRENT_DATE + 3,'VIGENTE',NULL),
+    ('${C_SIN_PRECIO}','${ALUMNO}',5,(CURRENT_DATE + 3 - INTERVAL '1 month')::date,CURRENT_DATE + 3,'VIGENTE',NULL);
   -- Primera cuota (alta): mes de fecha_inicio, con concepto propio.
   INSERT INTO public.cobros (contratacion_id, alumno_id, periodo, monto, fecha_vencimiento, estado, concepto) VALUES
-    ('${C_EN_VENTANA}','${ALUMNO}',date_trunc('month', CURRENT_DATE - 27)::date,25000,CURRENT_DATE - 27,'PAGADO','Funcional 2x'),
-    ('${C_SIN_PRECIO}','${ALUMNO}',date_trunc('month', CURRENT_DATE - 27)::date,21000,CURRENT_DATE - 27,'PAGADO',NULL);
+    ('${C_EN_VENTANA}','${ALUMNO}',date_trunc('month', (CURRENT_DATE + 3 - INTERVAL '1 month')::date)::date,25000,(CURRENT_DATE + 3 - INTERVAL '1 month')::date,'PAGADO','Funcional 2x'),
+    ('${C_SIN_PRECIO}','${ALUMNO}',date_trunc('month', (CURRENT_DATE + 3 - INTERVAL '1 month')::date)::date,21000,(CURRENT_DATE + 3 - INTERVAL '1 month')::date,'PAGADO',NULL);
 `;
 
 let db: PGlite;
@@ -83,8 +87,24 @@ async function contarCobros(contratacionId: string) {
   return r.rows[0]!;
 }
 
-describe("GOZS-713: generación automática de cuotas mensuales", () => {
+describe("GOZS-713: migración del job de cuotas", () => {
+  it("la migración es posterior a las de main y PRs abiertos y no toca el schedule", () => {
+    expect(MIGRATION_FILE > "20261123040000").toBe(true);
+    expect(SQL).not.toMatch(/cron\.schedule/);
+  });
+});
+
+// GOZS-1774: el mismo escenario con la fecha real y fijado en un día 28 de un mes de 31 días
+// (el día en que el CI de develop daba "expected 1 to be 3"). PGlite toma CURRENT_DATE del reloj de JS.
+describe.each([
+  { cuando: "hoy", fechaFija: null },
+  { cuando: "el 28 de un mes de 31 días", fechaFija: "2026-12-28T12:00:00Z" },
+])("GOZS-713: generación automática de cuotas mensuales ($cuando)", ({ fechaFija }) => {
   beforeAll(async () => {
+    if (fechaFija) {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(fechaFija));
+    }
     db = await crearDbMigrada();
     await aplicarMigracion(db, SQL); // idempotente
     await db.exec(SEED);
@@ -92,9 +112,8 @@ describe("GOZS-713: generación automática de cuotas mensuales", () => {
     await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 120_000);
 
-  it("la migración es posterior a las de main y PRs abiertos y no toca el schedule", () => {
-    expect(MIGRATION_FILE > "20261123040000").toBe(true);
-    expect(SQL).not.toMatch(/cron\.schedule/);
+  afterAll(() => {
+    vi.useRealTimers();
   });
 
   it("GIVEN contrataciones activas WHEN corre el job THEN crea la cuota del período siguiente solo en la ventana de aviso", async () => {
