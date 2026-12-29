@@ -332,7 +332,7 @@ describe("GOZS-1674 · duracion_minutos nula en registrar_entrenamiento_lote", (
           `SELECT prosrc, prosecdef, provolatile, proconfig, proacl::text AS acl
              FROM pg_proc WHERE oid = 'public.registrar_entrenamiento_lote(jsonb)'::regprocedure`,
         )
-      ).rows;
+      ).rows as Record<string, unknown>[];
     // GOZS-1826 cambió auth.uid()/auth.role() por los helpers de identidad: se compara sin ese cambio.
     const antes = (await definicion()).map((r) => ({ ...r, prosrc: String(r.prosrc).replace(/private\.uid_actual\(\)/g, "auth.uid()").replace(/private\.rol_actual\(\)/g, "auth.role()") }));
     const sql = fs.readFileSync(
