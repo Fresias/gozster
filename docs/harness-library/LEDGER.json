@@ -1680,8 +1680,10 @@
           "durationHours": 64.48
         },
         "after": {
-          "start": null,
-          "end": null
+          "start": "2026-12-29T13:14:13Z",
+          "end": null,
+          "plannedEnd": "2027-01-05T13:14:13Z",
+          "maxEnd": "2027-01-12T13:14:13Z"
         },
         "exitCriteria": "L-005-targets.json#exitCriteria: 7 d desde after.start con volumen mínimo (30 sesiones claude-code y 20 corridas del gate), extensión de a 1 día hasta 14 d; funcionó = lost_blocks 0, las 5 metas de la hipótesis y a lo sumo 1 de 3 secundarias sin cumplir; parcial, no funcionó e inconcluso según el mismo bloque. Fijado antes de after.start (GOZS-1786)."
       },
@@ -1748,7 +1750,7 @@
           "outsideRepoStore": "Quitado por decisión de Gabriel (2026-12-28): el almacén ~/.harness no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo."
         }
       },
-      "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo. Métricas observe sin umbral (OK de Gabriel, 2026-12-28) en L-005-targets.json#observeExtra: 14 ítems, 8 con fuente y 6 huecos declarados (el principal: los eventos v5 no traen el id de la corrida). Etapa 2 (GOZS-1786): supuestos del rol pm corregidos (brief de Multica del PM en el sandbox y squad y dueño reales en harness/bench/fakes.json) y nivel 1 repetido: 4/4, ctx0 del PM 43,9 k; criterio de salida en L-005-targets.json#exitCriteria; respaldo diario del almacén de telemetría con harness-telemetry-backup.mjs (lo dispara harness-ship). Métrica 7 (wakeup_until) confirmada como observe por el PM."
+      "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo. Métricas observe sin umbral (OK de Gabriel, 2026-12-28) en L-005-targets.json#observeExtra: 14 ítems, 8 con fuente y 6 huecos declarados (el principal: los eventos v5 no traen el id de la corrida). Etapa 2 (GOZS-1786): supuestos del rol pm corregidos (brief de Multica del PM en el sandbox y squad y dueño reales en harness/bench/fakes.json) y nivel 1 repetido: 4/4, ctx0 del PM 43,9 k; criterio de salida en L-005-targets.json#exitCriteria; respaldo diario del almacén de telemetría con harness-telemetry-backup.mjs (lo dispara harness-ship). Métrica 7 (wakeup_until) confirmada como observe por el PM. Ventana abierta en GOZS-1805 (padre GOZS-1800): after.start 2026-12-29T13:14:13Z, al terminar la validación en el host sobre main 1d2b999a (#1256, #1262 y #1263): install.mjs --check en código 0 con autoCompactWindow 200000 en la raíz y en los dos modelos; briefs con L-005; harness-export real con las secciones de Multica (multica-mensajes-humanos parcial a propósito, GOZS-1796); multica-post --expect-handoff detecta el disparo con trigger_outcomes (GOZS-1801); daemon reiniciado (pid 21336) con HARNESS_GATE_SLOTS=2 en su entorno y en gate-runs.jsonl. Respaldo de telemetría solo local (decisión de Gabriel). Cierre previsto 2027-01-05T13:14:13Z con el volumen mínimo; si no, se extiende de a 1 día hasta 2027-01-12T13:14:13Z. status sigue en blocked hasta el cierre, como L-004."
     }
   ]
 }

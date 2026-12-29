@@ -1,15 +1,17 @@
 # L-005 — Gate a la mitad, encadenamiento por wakeups y contexto acotado (GOZS-1731 / GOZS-1732)
 
-- **Estado:** `blocked`. La ventana no está abierta: `after.start` se registra al final de `GOZS-1732`, después del merge y de la validación en el host.
+- **Estado:** `blocked`, con la ventana abierta; pasa a `completed` al cierre, como L-004.
+- **Ventana:** abierta el 2026-12-29T13:14:13Z (`GOZS-1805`, al terminar la validación en el host). Cierre previsto el 2027-01-05T13:14:13Z si hay volumen mínimo; si no, se extiende de a un día hasta el 2027-01-12T13:14:13Z. `after.start` registrado en `LEDGER.json`.
 - **Hipótesis:** con las etapas de conducta de L-005 (contexto con `--compact-window`, gate nuevo, ship con reintento por wakeup, `multica-post`, reglas en `observe`) y el brief actualizado, el gate verde p50 baja de 403,6 s a ≤ 179,5 s; las sesiones con 3 o más verificaciones completas bajan de 47,1 % a ≤ 25 %; las señales `orch.plain-mention` y `orch.content-file-outside` casi desaparecen; y el cache read de `fullstack-eng` en sesiones de 10 M o más baja de 84,7 % a ≤ 60 %. Todo eso sin perder bloqueos de seguridad.
 - **Línea base:** telemetría v5 del almacén del repo (`<git-common-dir>/harness/telemetry`), del 2026-12-25T21:17Z al 2026-12-28T13:46Z (64,5 h, 50 sesiones). Bases y calibración en `GOZS-1731`.
 - **Metas:** [`L-005-targets.json`](./L-005-targets.json). Las aprobó Gabriel (@Fresias) el 2026-12-28 y se registran en `LEDGER.json` antes de `after.start`.
 - **Almacén `~/.harness`:** se quitó de `observedByStore` por decisión de Gabriel (2026-12-28). No se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo.
 - **Condición de inicio:**
-  - [ ] Merge de la PR de `GOZS-1732`.
-  - [ ] Reinstalación con `install.mjs --check` en código 0.
-  - [ ] Validación en el host.
-  - [ ] Aprobación escrita de Gabriel sobre `L-005-targets.json`.
+  - [x] Merge de la PR de `GOZS-1732`.
+  - [x] Reinstalación con `install.mjs --check` en código 0, con `autoCompactWindow` 200000 (`GOZS-1800`).
+  - [x] Validación en el host sobre `main` `1d2b999a` (`GOZS-1794`, `GOZS-1800`, `GOZS-1805`): briefs, `harness-export` real, `multica-post --expect-handoff` con `trigger_outcomes` (`GOZS-1801`) y daemon con `HARNESS_GATE_SLOTS=2`.
+  - [x] Aprobación escrita de Gabriel sobre `L-005-targets.json` (2026-12-28).
+- **Congelamiento:** con la ventana abierta, `harness-merge-check` congela toda PR que toque `harness/`, `harness-kit/`, hooks o briefs hasta el cierre (excepciones de seguridad con la etiqueta `harness-exception` de @Fresias después del último push).
 - **Salvedades:**
   - La base es corta (2,7 días) y mezcla modelos: `fullstack-eng` y `qa-eng-high` corren en Opus 5.5; PM, `qa-eng` y UI, en Sonnet 5.5. Las metas por agente se leen por agente y modelo.
   - No hay base de bloqueos perdidos: la meta es 0 por criterio.

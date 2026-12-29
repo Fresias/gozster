@@ -44,10 +44,14 @@ describe("L-005: criterio de salida de la ventana", () => {
     expect(Object.keys(ec.outcomes).sort()).toEqual(["funciono", "inconcluso", "no_funciono", "parcial"]);
   });
 
-  it("GIVEN el LEDGER WHEN se registra L-005 THEN la ventana remite al criterio y sigue cerrada", () => {
+  it("GIVEN el LEDGER WHEN se abre la ventana de L-005 THEN remite al criterio, tiene after.start válido y sigue en blocked hasta el cierre", () => {
     const entry = readJson("LEDGER.json").entries.find((e: any) => e.id === "L-005");
     expect(entry.window.exitCriteria).toContain("L-005-targets.json#exitCriteria");
-    expect(entry.window.after.start).toBeNull();
+    // GOZS-1805: after.start registrado al terminar la validación en el host; el cierre previsto es a los 7 d.
+    const start = Date.parse(entry.window.after.start);
+    expect(Number.isFinite(start), `after.start inválido: ${entry.window.after.start}`).toBe(true);
+    expect(Date.parse(entry.window.after.plannedEnd) - start).toBe(entry.window.durationDays * 86400000);
+    expect(entry.window.after.end).toBeNull();
     expect(entry.status).toBe("blocked");
     // El almacén ~/.harness se quitó (decisión de Gabriel): queda solo la línea que lo explica, no sus datos.
     expect(entry.metrics.observedByStore).toBeUndefined();
