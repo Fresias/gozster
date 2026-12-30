@@ -219,6 +219,8 @@ function safeRegExp(source) {
  *   on_spec_content  { <project>: "<regex>" }: also runs when a changed spec file matches (how the test runner
  *                    config sorts the specs into projects, so a new spec always runs in its own project)
  *   all_on_branch    regex of the branches that always run everything
+ *   ignore_paths     path patterns that never trigger a project by themselves (GOZS-1836: the lesson every
+ *                    harness-ship commits, harness/experience/<ISSUE>.jsonl, made `harness` run on every PR)
  * `selected: null` means "do not filter" (no config, forced, or nothing to skip). `why`: no-config, all-flag,
  * all-branch, no-diff (the diff could not be computed) or diff.
  * @param {{ config?: any, diff?: { ok: boolean, files: Array<{ status: string, path: string }> }, branch?: string,
@@ -236,11 +238,13 @@ export function selectProjects({ config, diff, branch = "", all = false, readSpe
   const selected = [...new Set(always)];
   const skipped = [];
   const triggers = {};
-  const specs = diff.files.filter((f) => f.status !== "D" && SPEC_FILE_RE.test(f.path));
+  const ignore = Array.isArray(config.ignore_paths) ? config.ignore_paths : [];
+  const files = diff.files.filter((f) => !ignore.some((p) => pathMatches(p, f.path)));
+  const specs = files.filter((f) => f.status !== "D" && SPEC_FILE_RE.test(f.path));
   for (const [name, patterns] of Object.entries(onPaths)) {
     if (selected.includes(name)) continue;
     const list = Array.isArray(patterns) ? patterns : [];
-    let hit = diff.files.find((f) => list.some((p) => pathMatches(p, f.path)))?.path || "";
+    let hit = files.find((f) => list.some((p) => pathMatches(p, f.path)))?.path || "";
     const content = hit ? null : safeRegExp(config.on_spec_content?.[name]);
     if (content) {
       hit =

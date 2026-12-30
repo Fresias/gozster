@@ -25,7 +25,8 @@
       "harness": "\\bchild_process\\b",
       "db": "@electric-sql\\/pglite|pglite-migrada"
     },
-    "all_on_branch": "^[a-z]+/\\d+-harness-"
+    "all_on_branch": "^[a-z]+/\\d+-harness-",
+    "ignore_paths": ["harness/experience/"]
   },
   "gate_preflight": [
     {

@@ -112,6 +112,36 @@ describe("L-005: selección de proyectos de test por diff (configuración real d
     expect([...uncovered].sort()).toEqual([]);
   });
 
+  // GOZS-1836: harness-ship exige la lección harness/experience/<ISSUE>.jsonl, y `harness/` la tomaba como cambio de
+  // arnés: el proyecto harness (~60 % del tiempo-worker de la etapa test) corría en todos los PR y GOZS-1835 se
+  // cortaba por plazo (124). Trampa: este es el diff real de GOZS-1835; sin ignore_paths selecciona harness.
+  it("GIVEN un diff de scripts SQL y docs con su lección (GOZS-1835) THEN no corre harness", () => {
+    const plan = select(
+      diffOf(
+        ["A", "docs/operations/pase-multi-org-prod.md"],
+        ["A", "harness/experience/GOZS-1835.jsonl"],
+        ["A", "scripts/pase-multi-org/1-precheck-prod.sql"],
+        ["A", "scripts/pase-multi-org/4-roles-solo-alumnos.sql"],
+        ["A", "src/__tests__/pase-prod-multi-org-gozs-1835.db.spec.ts"],
+      ),
+      { readSpec: () => 'import { PGlite } from "@electric-sql/pglite";' },
+    );
+    expect(plan).toMatchObject({ selected: ["unit", "db"], skipped: ["harness"], why: "diff" });
+    expect(select(diffOf(["A", "harness/experience/GOZS-1835.jsonl"], "docs/nota.md"))).toMatchObject({
+      selected: ["unit"],
+      skipped: ["harness", "db"],
+    });
+  });
+
+  it("GIVEN la lección junto a un cambio de harness-kit/ o del resto de harness/ THEN harness sigue corriendo", () => {
+    for (const file of ["harness-kit/core/scripts/harness-ship.mjs", "harness/project.json", "harness/experience_library.jsonl"]) {
+      const plan = select(diffOf(["A", "harness/experience/GOZS-1836.jsonl"], file));
+      expect(plan.selected).toEqual(["unit", "harness"]);
+      expect(plan.triggers.harness).toBe(file);
+    }
+    expect(realConfig.ignore_paths).toEqual(["harness/experience/"]);
+  });
+
   it("GIVEN un diff que toca arnés y base de datos THEN no filtra nada (selected null)", () => {
     expect(select(diffOf("harness-kit/VERSION", "supabase/config.toml"))).toMatchObject({ selected: null, skipped: [], why: "diff" });
   });
