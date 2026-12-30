@@ -25,6 +25,19 @@
 - **Nivel 1 repetido (`GOZS-1786`)**, con los supuestos del rol `pm` corregidos (brief de Multica del PM en el sandbox, y el squad y el dueño reales en `harness/bench/fakes.json`): 4/4. El ctx0 del PM sube de 33 k a 43,9 k (el real es 38,5 k).
 - **Respaldo del almacén:** `harness-telemetry-backup.mjs` hace una instantánea diaria comprimida y con sha256, y la dispara `harness-ship`. El destino es `~/.harness/backups/<repo>/` o, si está definido, `HARNESS_TELEMETRY_BACKUP_DIR`.
 
+- **Cambio con la ventana abierta (`GOZS-1834`, 2026-12-30, aprobado por Gabriel):** tres palancas sobre las metas `orch.*`, en un solo PR del arnés.
+  - **O1:** los briefs nombran a «Gabriel (`Fresias` en GitHub)». Antes decían `@Fresias` suelto, una mención que nadie resuelve.
+  - **O2:** regla `multica.post-required` (enforce, conmutable a observe u off). Deniega `issue comment add`, `issue create` o `issue update` cuando el archivo del cuerpo está fuera de la cwd o el cuerpo tiene un `@nombre` suelto fuera de código y enlaces. El deny trae el comando `multica-post` exacto; `multica-post` ahora acepta `--attachment`.
+  - **O3:** las señales `orch.*` solo cuentan cuando el comando corrió el CLI de Multica. Así un `grep` que imprime el texto del CLI ya no cuenta. El reporte profundo aplica el mismo filtro a los eventos guardados. La meta de `L-005-targets.json` no cambia; cambia la forma de medir. Estos son los valores antes y después (`--deep --idle-min 15 --min-schema 5`):
+
+    | Señal | Base v5 (12-25 21:17Z → 12-28 13:46Z) | Ventana hasta 12-30 14:00Z |
+    |---|---|---|
+    | `orch.plain-mention` | 14 → 14 | 15 → 15 |
+    | `orch.content-file-outside` | 15 → 15 | 13 → 11 |
+    | `orch.no-agent-triggered` | 41 → 36 | — |
+
+  - **Efecto esperado:** desde el merge, `orch.content-file-outside` y `orch.plain-mention` deberían bajar a casi cero en las sesiones nuevas, porque el guard frena el comando antes de que el CLI falle o publique una mención muerta. Los bloqueos nuevos de `multica.post-required` cuentan como fricción y no como pérdida. Al cerrar la ventana se comparan contra la base recalculada con el detector nuevo, no contra la anterior.
+
 ## Criterio de salida de la ventana
 
 Se fija antes de `after.start` y no cambia con la ventana abierta. El detalle está en [`L-005-targets.json#exitCriteria`](./L-005-targets.json).

@@ -19,7 +19,7 @@ import {
   evaluateShellPolling,
   isAntigravityBrainPath,
 } from "../guard/guard-core.mjs";
-import { CMD_MAX, TELEMETRY_SCHEMA, resolveTelemetryDir } from "../guard/telemetry.mjs";
+import { CMD_MAX, TELEMETRY_SCHEMA, countableSignals, loadTelemetryExtensions, resolveTelemetryDir } from "../guard/telemetry.mjs";
 import {
   filterEvents,
   isExcludedEvent,
@@ -4009,11 +4009,13 @@ export function analyzeV5(rawEvents, options = {}) {
     const by = new Map();
     const seen = new Set();
     let withField = 0;
+    // GOZS-1834 (O3): the same detector as the recorder; a stored `orch.*` label without a CLI run is not counted.
+    const signalExtensions = loadTelemetryExtensions("");
     for (const s of S) {
       for (const { e, i } of s.win) {
         if (!Array.isArray(e.signals)) continue;
         withField++;
-        for (const sig of new Set(e.signals.filter(Boolean).map(String))) {
+        for (const sig of new Set(countableSignals(e.signals.filter(Boolean).map(String), e, signalExtensions))) {
           // El pre y el post de una misma llamada no cuentan dos veces la misma señal.
           const key = `${s.id}\u0000${e.id != null && e.id !== "" ? e.id : `#${i}`}\u0000${sig}`;
           if (seen.has(key)) continue;

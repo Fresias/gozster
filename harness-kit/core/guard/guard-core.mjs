@@ -74,6 +74,8 @@ export const OBSERVE_ALLOWED_RULES = Object.freeze([
   "multica.prefer-until",
   "gh.pr-checkout-detach",
   "gh.prefer-pr-checks",
+  // GOZS-1834: multica-post as the one way to comment (enforce by default).
+  "multica.post-required",
   // GOZS-1129: the 6 caveat-8 security rules were promoted to enforce and left this list (fail-closed).
 ]);
 
@@ -3425,12 +3427,132 @@ function evaluatePreferUntil(call) {
   return null;
 }
 
+const MULTICA_POST_SCRIPT = "harness-kit/adapters/multica/scripts/multica-post.mjs";
+
+/**
+ * Bare `@name` outside fenced / inline code, markdown links, emails and npm scopes: the CLI publishes it as plain
+ * text and notifies nobody (same split as `resolveMentions` in multica-post.mjs).
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function plainMentions(text) {
+  const found = [];
+  const parts = String(text || "").split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\))/);
+  for (let i = 0; i < parts.length; i += 2) {
+    for (const m of parts[i].matchAll(/(^|[^\w[/@.`-])@([A-Za-z](?:[\w.-]*\w)?)(\/)?/g)) {
+      if (!m[3] && !found.includes(m[2])) found.push(m[2]);
+    }
+  }
+  return found;
+}
+
+/** Every value of `--flag v` / `--flag=v` in a token list. */
+function flagValues(args, flag) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === flag && i + 1 < args.length) out.push(args[++i]);
+    else if (args[i].startsWith(`${flag}=`)) out.push(args[i].slice(flag.length + 1));
+  }
+  return out;
+}
+
+/** True when a `--content-file` path lies outside the directory the CLI runs in (it refuses it). */
+function outsideCwd(file, cwd) {
+  const norm = String(file).replace(/\\/g, "/");
+  if (path.isAbsolute(norm) || /^[A-Za-z]:\//.test(norm)) {
+    if (!cwd) return true;
+    const rel = path.relative(path.resolve(cwd), path.resolve(norm));
+    return rel.startsWith("..") || path.isAbsolute(rel);
+  }
+  return path.posix.normalize(norm).startsWith("../") || path.posix.normalize(norm) === "..";
+}
+
+/** The text a body file will hold: the file when it exists (bounded), else the heredocs / here-strings of the command. */
+function bodyText(file, cwd, cmd) {
+  if (file) {
+    try {
+      const abs = path.resolve(cwd || ".", file);
+      if (existsSync(abs) && statSync(abs).size <= 256 * 1024) return readFileSync(abs, "utf8");
+    } catch {
+      // unreadable: fall back to the command text
+    }
+  }
+  try {
+    return parseHeredocs(String(cmd || "")).records.map((r) => r.body || "").join("\n");
+  } catch {
+    return "";
+  }
+}
+
+const shellArg = (v) => (/^[\w./:@=-]+$/.test(v) ? v : `"${String(v).replace(/"/g, '\\"')}"`);
+
+/**
+ * `multica.post-required` (GOZS-1834, enforce; switchable from rules.local.json): `multica issue comment add`,
+ * `issue create` or `issue update` with a `--content-file` / `--description-file` outside the cwd (the CLI rejects it
+ * and the agent retries) or with a bare `@name` outside code and links (plain text, notifies nobody). The deny
+ * carries the exact `multica-post` command, so a final comment is never left without a way to be delivered.
+ */
+function evaluatePostRequired(call, repoRoot) {
+  if (skipped("multica.post-required")) return null;
+  const cwd = shellCwd(call);
+  for (const tokens of commandPositionClauses(call.command)) {
+    if ((programBaseName(tokens[0]) !== "multica" && !/MULTICA_CLI_PATH/i.test(tokens[0])) || isHelpClause(tokens)) continue;
+    const args = tokens.slice(1);
+    const pos = positionalArgs(args, 4, new Set(["--parent", "--content-file", "--content", "--attachment", "--output"]));
+    const comment = pos[0] === "issue" && pos[1] === "comment" && pos[2] === "add";
+    const edit = pos[0] === "issue" && (pos[1] === "create" || pos[1] === "update");
+    if (!comment && !edit) continue;
+    const fileFlag = comment ? "--content-file" : "--description-file";
+    const file = flagValues(args, fileFlag)[0] || "";
+    const inline = flagValues(args, comment ? "--content" : "--description").join("\n");
+    const outside = Boolean(file) && outsideCwd(file, cwd);
+    const mentions = plainMentions(`${inline}\n${file || inline ? bodyText(file, cwd, call.command) : ""}`);
+    if (!outside && !mentions.length) continue;
+    const why = [
+      outside ? `\`${fileFlag} ${file}\` queda fuera de la cwd (el CLI lo rechaza y no se publica nada)` : "",
+      mentions.length ? `${mentions.map((m) => `@${m}`).join(", ")} suelto queda como texto y no avisa a nadie` : "",
+    ].filter(Boolean).join("; ");
+    const names =
+      "Si un nombre no es agente ni miembro de Multica (p. ej. `Fresias`, el usuario de GitHub de Gabriel), escribilo entre comillas invertidas o poné el nombre sin @.";
+    if (!comment) {
+      const base = path.basename(file || "descripcion.md");
+      return {
+        allowed: false,
+        ruleId: "multica.post-required",
+        reason: `\`multica issue ${pos[1]}\`: ${why}. multica-post solo publica comentarios: ${outside ? `copiá el archivo adentro (\`cp ${shellArg(file)} ./${base}\`) y repetí con \`${fileFlag} ./${base}\`` : "repetí el comando"}${mentions.length ? "; para avisar a alguien usá el enlace `[@Nombre](mention://agent/<id>)` (ids: `node harness-kit/adapters/multica/scripts/multica-ctx.mjs --agents`) o mencionalo después con multica-post" : ""}. ${names}`,
+      };
+    }
+    const repoAbs = repoRoot ? path.resolve(repoRoot) : "";
+    const insideRepo = repoAbs && cwd && !path.relative(repoAbs, path.resolve(cwd)).startsWith("..");
+    const script = insideRepo
+      ? path.relative(path.resolve(cwd), path.join(repoAbs, MULTICA_POST_SCRIPT)).replace(/\\/g, "/")
+      : repoAbs
+        ? path.join(repoAbs, MULTICA_POST_SCRIPT).replace(/\\/g, "/")
+        : MULTICA_POST_SCRIPT;
+    const issue = args.find((a, i) => i > args.findIndex((x) => x.toLowerCase() === "add") && !a.startsWith("-") && !/^--/.test(args[i - 1] || "")) || "<ISSUE>";
+    const parts = ["node", shellArg(script), shellArg(issue), "--file", shellArg(file || "./reply.md")];
+    for (const parent of flagValues(args, "--parent").slice(0, 1)) parts.push("--parent", shellArg(parent));
+    for (const att of flagValues(args, "--attachment")) parts.push("--attachment", shellArg(att));
+    return {
+      allowed: false,
+      ruleId: "multica.post-required",
+      reason:
+        `\`multica issue comment add\`: ${why}. Publicá con multica-post (copia el archivo adentro de la cwd, convierte @nombre en mención y puede cambiar el estado en la misma llamada):\n` +
+        `${parts.join(" ")}${file ? "" : "   # antes escribí el cuerpo en ./reply.md"}\n` +
+        `Si es el comentario final, sumá \`--status in_review\` en vez de un \`issue status\` aparte. ${names}`,
+    };
+  }
+  return null;
+}
+
 /** `multica.agent-list` (all runtimes) and `multica.prefer-ctx` (Antigravity only): point to the cached/bounded helper. */
-function evaluateMulticaHelpers(call) {
+function evaluateMulticaHelpers(call, repoRoot) {
   const invocations = multicaInvocations(call.command);
   if (!invocations.length) return null;
   const until = evaluatePreferUntil(call);
   if (until) return until;
+  const post = evaluatePostRequired(call, repoRoot);
+  if (post) return post;
   if (!skipped("multica.agent-list") && invocations.some((p) => p[0] === "agent" && p[1] === "list")) {
     return {
       allowed: false,
@@ -3673,7 +3795,7 @@ function evaluatePrematureFullTest(call, repoRoot) {
 /** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
 function evaluateEfficiency(call, repoRoot, options = {}) {
   return (
-    evaluateMulticaHelpers(call) ||
+    evaluateMulticaHelpers(call, repoRoot) ||
     evaluatePreferPrStatus(call) ||
     evaluateNativeReadPre(call, repoRoot, options) ||
     evaluatePrematureFullTest(call, repoRoot)

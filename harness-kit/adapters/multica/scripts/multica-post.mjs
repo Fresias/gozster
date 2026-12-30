@@ -28,13 +28,14 @@ export function printHelp() {
     "multica-post — Validate UTF-8 (no BOM / no U+FFFD), post comment, optionally change status, and delete temp file",
     "",
     "Usage:",
-    "  node harness-kit/adapters/multica/scripts/multica-post.mjs <ISSUE> --file <path> [--parent <id>] [--status <status>] [--expect-handoff] [--allow-plain-mentions] [--keep] [--json]",
+    "  node harness-kit/adapters/multica/scripts/multica-post.mjs <ISSUE> --file <path> [--parent <id>] [--status <status>] [--attachment <path>]... [--expect-handoff] [--allow-plain-mentions] [--keep] [--json]",
     "",
     "Options:",
     "  --file <path>          UTF-8 file (without BOM or U+FFFD) containing the comment body (required).",
     "                         It may live outside the current directory: a copy is staged here and removed afterwards",
     "  --parent <id>          Parent comment ID when replying inside an existing thread",
     "  --status <status>      Optional issue status to set after posting (e.g. in_review, in_progress, blocked)",
+    "  --attachment <path>    File to attach to the comment (repeatable; forwarded to multica issue comment add)",
     "  --expect-handoff       This comment hands the work to someone: exit 4 unless the CLI's trigger_outcomes shows a queued run",
     "  --allow-plain-mentions Publish even if an @name cannot be resolved (it stays plain text and notifies nobody)",
     "  --no-mentions          Post the file as written: @name is neither resolved nor checked",
@@ -69,6 +70,7 @@ export function parseArgs(argv) {
     allowPlainMentions: false,
     expectHandoff: false,
     allowExternalFile: false,
+    attachments: [],
     json: false,
   };
 
@@ -98,6 +100,11 @@ export function parseArgs(argv) {
       opts.parent = argv[++i] ?? null;
     } else if (arg.startsWith("--parent=")) {
       opts.parent = arg.slice("--parent=".length);
+    } else if (arg === "--attachment") {
+      const value = argv[++i];
+      if (value) opts.attachments.push(value);
+    } else if (arg.startsWith("--attachment=")) {
+      opts.attachments.push(arg.slice("--attachment=".length));
     } else if (arg === "--status") {
       opts.status = argv[++i] ?? null;
     } else if (arg.startsWith("--status=")) {
@@ -467,6 +474,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const commentArgs = ["issue", "comment", "add", opts.issue, "--content-file", postFile, "--output", "json"];
   if (opts.parent) commentArgs.push("--parent", opts.parent);
   if (opts.allowExternalFile) commentArgs.push("--allow-external-file");
+  for (const attachment of opts.attachments) commentArgs.push("--attachment", attachment);
 
   let commentOut;
   try {
