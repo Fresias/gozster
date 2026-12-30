@@ -62,6 +62,30 @@ describe("L-005: selección de proyectos de test por diff (configuración real d
     expect(select(diffOf("src/__tests__/vista-pagos.db.spec.ts"))).toMatchObject({ selected: ["unit", "db"], skipped: ["harness"] });
   });
 
+  // GOZS-1833 (G1): harness-ship commitea la lección harness/experience/<ISSUE>.jsonl en cada PR; eso no es arnés y
+  // antes sumaba el proyecto harness (61-77 % del tiempo de test) a toda PR de producto.
+  it("GIVEN un diff de producto con la lección harness/experience/GOZS-<n>.jsonl THEN no corre harness", () => {
+    const plan = select(diffOf("src/__tests__/vista-pagos.db.spec.ts", ["A", "harness/experience/GOZS-1822.jsonl"]));
+    expect(plan).toMatchObject({ selected: ["unit", "db"], skipped: ["harness"], why: "diff" });
+    expect(select(diffOf(["A", "harness/experience/GOZS-1822.jsonl"]))).toMatchObject({ selected: ["unit"], skipped: ["harness", "db"] });
+  });
+
+  it.each([
+    "harness/experience/probes/GOZS-1822/c1.json",
+    "harness/experience/experience_library.jsonl",
+    "harness/experience/GOZS-1822.md",
+  ])("GIVEN un diff que toca %s (no es la lección de la issue) THEN sigue corriendo harness", (file) => {
+    const plan = select(diffOf(["A", "harness/experience/GOZS-1822.jsonl"], file));
+    expect(plan.selected).toEqual(["unit", "harness"]);
+    expect(plan.triggers.harness).toBe(file);
+  });
+
+  it("GIVEN una config sin ignore THEN la lección sigue sumando harness (ignore es opt-in)", () => {
+    const { ignore: _omit, ...rest } = realConfig;
+    const plan = selectProjects({ config: rest, diff: diffOf("harness/experience/GOZS-1822.jsonl"), branch: "feat/12-algo" });
+    expect(plan.selected).toEqual(["unit", "harness"]);
+  });
+
   // Lo que más importan de src/ los specs db (conteo de GOZS-1732, sobre 173 specs): helpers/ 167, lib/ 21, types/ 12,
   // store/ 10, services/ 7. La cobertura completa la verifica el test que recorre los specs, más abajo.
   it.each([
