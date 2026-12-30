@@ -389,13 +389,15 @@ describe("v5 §22: señales de fricción", () => {
   it("v5: ocurrencias y sesiones por señal, sin contar dos veces el pre y el post de una llamada", () => {
     const events = [
       ev(5, 10, "s1", { id: "x1", cmd: "a", signals: ["gate.exit-75"] }),
-      ev(5, 11, "s1", { id: "x1", cmd: "a", phase: "post", signals: ["orch.plain-mention", "gate.exit-75"] }),
+      ev(5, 11, "s1", { id: "x1", cmd: "a", phase: "post", orch: ["issue comment add"], signals: ["orch.plain-mention", "gate.exit-75"] }),
+      // GOZS-1834 (O3): sin CLI de Multica en el comando, la señal orch.* no cuenta.
+      ev(5, 12, "s1", { id: "x3", cmd: "grep -n multica-post SKILL.md", phase: "post", signals: ["orch.content-file-outside"] }),
       ev(5, 20, "s2", { id: "x1", cmd: "b", phase: "post", signals: ["gate.exit-75"] }),
       ev(5, 30, "s2", { id: "x2", cmd: "c", phase: "post", signals: [] }),
     ];
     const { json, md } = v5(events);
     expect(json.signals).toEqual({
-      eventsWithField: 4,
+      eventsWithField: 5,
       total: 3,
       bySignal: { "gate.exit-75": { count: 2, sessions: 2 }, "orch.plain-mention": { count: 1, sessions: 1 } },
     });
