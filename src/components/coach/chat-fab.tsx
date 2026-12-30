@@ -38,6 +38,7 @@ import {
   X,
 } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
+import { AvisosPushStudio } from "@/components/coach/avisos-push-studio";
 import { ChatMensajesPredeterminados } from "@/components/coach/chat-mensajes-predeterminados";
 import { PersonaAvatar } from "@/components/coach/persona-fila";
 import { iniciales } from "@/lib/formato";
@@ -462,6 +463,8 @@ export function ChatFab({
                 aria-label="Buscar conversación"
                 data-testid="chat-inbox-search"
               />
+
+              <AvisosPushStudio />
 
               {/* Barra de Filtros: Todos / Nuevos / Pendientes (sin Molestias) */}
               <div
