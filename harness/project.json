@@ -28,6 +28,15 @@
     "all_on_branch": "^[a-z]+/\\d+-harness-",
     "ignore": ["harness/experience/GOZS-*.jsonl"]
   },
+  "gate_stage_paths": {
+    "build": {
+      "paths": [
+        "src/", "types/", "public/", "next.config.*", "package.json", "package-lock.json", "tsconfig.json",
+        "postcss.config.*", "tailwind.config.*"
+      ],
+      "except": ["src/__tests__/", "*.spec.*", "*.test.*"]
+    }
+  },
   "gate_preflight": [
     {
       "name": "deuda-visual",

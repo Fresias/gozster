@@ -9,6 +9,7 @@ import {
   changedFiles,
   pathMatches,
   selectProjects,
+  selectStages,
   // @ts-expect-error - mjs module
 } from "../core/scripts/harness-gate-runner.mjs";
 
@@ -299,6 +300,119 @@ describe("L-005: el runner pasa la selección a la etapa de test y la deja regis
       { status: "A", path: "src/suelto.ts" },
     ]);
     expect(changedFiles(r.dir, { base: "origin/no-existe", env: {} })).toMatchObject({ ok: false, files: [] });
+  });
+});
+
+// GOZS-1833 (G3): next build (14-75 s) solo corre si el diff toca lo que Next compila; CI lo sigue corriendo siempre.
+const realStages = JSON.parse(readFileSync(path.join(repoRoot, "harness", "project.json"), "utf8")).gate_stage_paths;
+
+describe("GOZS-1833: selección de etapas por diff (gate_stage_paths de harness/project.json)", () => {
+  const stages = ["typecheck", "build", "test"];
+  const pick = (diff: object, extra: object = {}) =>
+    selectStages({ config: realStages, projects: realConfig, diff, branch: "feat/12-algo", stages, ...extra });
+
+  it.each([
+    ["solo arnés y docs", ["harness-kit/core/x.mjs", "docs/nota.md"]],
+    ["solo specs y helpers de test", ["src/__tests__/panel.spec.tsx", "src/components/coach/panel.test.tsx", "src/__tests__/helpers/x.ts"]],
+    ["solo una migración", ["supabase/migrations/20261230120000_x.sql"]],
+    ["solo la lección de la issue", ["harness/experience/GOZS-1822.jsonl"]],
+  ])("GIVEN un diff con %s THEN omite build y nada más", (_label, files) => {
+    expect(pick(diffOf(...(files as string[])))).toEqual({ skip: ["build"], why: "diff", triggers: {} });
+  });
+
+  it.each([
+    "src/components/coach/Panel.tsx",
+    "src/app/(coach)/studio/page.tsx",
+    "types/database.types.ts",
+    "public/sw.js",
+    "next.config.ts",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "postcss.config.mjs",
+    "tailwind.config.ts",
+  ])("GIVEN un diff que toca %s (lo que Next compila) THEN corre build", (file) => {
+    const plan = pick(diffOf("docs/nota.md", file));
+    expect(plan.skip).toEqual([]);
+    expect(plan.triggers.build).toBe(file);
+  });
+
+  it("GIVEN --all, una rama de arnés, sin diff o sin config THEN no omite nada", () => {
+    expect(pick(diffOf("docs/x.md"), { all: true })).toMatchObject({ skip: [], why: "all-flag" });
+    expect(pick(diffOf("docs/x.md"), { branch: "chore/9-harness-x" })).toMatchObject({ skip: [], why: "all-branch" });
+    expect(pick({ ok: false, files: [] })).toMatchObject({ skip: [], why: "no-diff" });
+    expect(pick(diffOf("docs/x.md"), { config: undefined })).toMatchObject({ skip: [], why: "no-config" });
+  });
+});
+
+function stageRepo() {
+  const dir = mkdtempSync(path.join(tmpdir(), "gate-stage-"));
+  tempDirs.push(dir);
+  const git = (args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git(["init", "-b", "main"]);
+  git(["config", "user.email", "test@example.com"]);
+  git(["config", "user.name", "Test Bot"]);
+  mkdirSync(path.join(dir, "harness"));
+  mkdirSync(path.join(dir, "src"));
+  const mark = (name: string) => `node -e "require('fs').appendFileSync('.ran', '${name} ')"`;
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "t", private: true, scripts: { build: mark("build"), test: mark("test") } }));
+  writeFileSync(
+    path.join(dir, "harness", "project.json"),
+    JSON.stringify({ name: "t", runtimes: [], issue_prefix: "PROJ", gate: "npm run build && npm test", gate_projects: realConfig, gate_stage_paths: realStages }),
+  );
+  writeFileSync(path.join(dir, ".gitignore"), ".harness/\n.ran\n");
+  writeFileSync(path.join(dir, "src", "a.ts"), "export const a = 1;\n");
+  git(["add", "."]);
+  git(["commit", "-m", "init"]);
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  git(["checkout", "-b", "feat/12-algo"]);
+  const telemetryDir = path.join(dir, ".git", "harness", "telemetry");
+  const commit = (file: string) => {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), "// x\n");
+    git(["add", "."]);
+    git(["commit", "-m", `toca ${file}`]);
+  };
+  const run = (args: string[] = []) => {
+    rmSync(path.join(dir, ".ran"), { force: true });
+    const inherited = { HARNESS_GATE_ALL: undefined, HARNESS_BASE_REF: undefined, [PROJECTS_ENV]: undefined };
+    const res = spawnSync(process.execPath, [runner, "--repo", dir, ...args], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, ...inherited, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "0" },
+    });
+    const rows = readFileSync(path.join(telemetryDir, "gate-runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const last = JSON.parse(readFileSync(path.join(dir, ".harness", "last-gate.json"), "utf8"));
+    const ran = readFileSync(path.join(dir, ".ran"), "utf8").trim();
+    return { code: res.status ?? -1, out: (res.stdout || "") + (res.stderr || ""), row: rows.at(-1), last, ran };
+  };
+  return { commit, run };
+}
+
+describe("GOZS-1833: el runner omite build cuando el diff no lo necesita y lo deja registrado", () => {
+  it("GIVEN un diff sin código Next THEN no corre build, la fila y last-gate dicen stages_skipped y la salida lo cuenta", () => {
+    const r = stageRepo();
+    r.commit("supabase/migrations/20261230120000_x.sql");
+    const res = r.run();
+    expect(res.code, res.out).toBe(0);
+    expect(res.ran).toBe("test");
+    expect(res.row).toMatchObject({ ok: true, stages_skipped: ["build"] });
+    expect(res.row.stages_ms).not.toHaveProperty("build");
+    expect(res.last).toMatchObject({ ok: true, stages_skipped: ["build"] });
+    expect(res.out).toContain("Etapas por diff: omite build");
+  });
+
+  it("GIVEN un diff con código Next o --all THEN corre build y stages_skipped queda vacío", () => {
+    const r = stageRepo();
+    r.commit("src/components/x.tsx");
+    const res = r.run();
+    expect(res.code, res.out).toBe(0);
+    expect(res.ran).toBe("build test");
+    expect(res.row).toMatchObject({ ok: true, stages_skipped: [] });
+    expect(res.out).not.toContain("Etapas por diff");
+    const docs = stageRepo();
+    docs.commit("docs/x.md");
+    expect(docs.run(["--all"])).toMatchObject({ ran: "build test", row: { stages_skipped: [] } });
   });
 });
 
