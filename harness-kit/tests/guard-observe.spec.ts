@@ -81,6 +81,8 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
         "multica.prefer-until",
         "gh.pr-checkout-detach",
         "gh.prefer-pr-checks",
+        // GOZS-1834 (L-005, O2)
+        "multica.post-required",
       ].sort(),
     );
   });
