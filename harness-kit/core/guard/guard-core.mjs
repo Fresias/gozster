@@ -3365,10 +3365,88 @@ function isHelpClause(tokens) {
   return tokens.slice(1).some((t) => t === "-h" || t === "--help");
 }
 
+/**
+ * Bodies of `$(…)` and backtick command substitutions (GOZS-1834): `B=$("$MULTICA_CLI_PATH" issue create …)` runs
+ * the CLI even though the clause starts with an assignment. Single-quoted text is literal and is skipped.
+ * @param {string} cmd
+ * @returns {string[]}
+ */
+export function commandSubstitutions(cmd) {
+  const text = String(cmd || "");
+  const out = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === "'") {
+      const end = text.indexOf("'", i + 1);
+      if (end < 0) break;
+      i = end;
+      continue;
+    }
+    if (ch === "`") {
+      const end = text.indexOf("`", i + 1);
+      if (end < 0) break;
+      if (end > i + 1) out.push(text.slice(i + 1, end));
+      i = end;
+      continue;
+    }
+    if (ch === "$" && text[i + 1] === "(" && text[i + 2] !== "(") {
+      let depth = 1;
+      let j = i + 2;
+      for (; j < text.length && depth > 0; j++) {
+        if (text[j] === "(") depth++;
+        else if (text[j] === ")") depth--;
+      }
+      out.push(text.slice(i + 2, depth === 0 ? j - 1 : j));
+      i = j - 1;
+    }
+  }
+  return out;
+}
+
+/** Variable names assigned from `MULTICA_CLI_PATH` in the command (`M="$MULTICA_CLI_PATH"`, `$m = $env:MULTICA_CLI_PATH`). */
+function multicaAliases(cmd) {
+  const names = new Set();
+  const text = String(cmd || "");
+  const ref = String.raw`["']?\$(?:\{MULTICA_CLI_PATH\}|MULTICA_CLI_PATH|env:MULTICA_CLI_PATH)["']?(?=[\s;&|)]|$)`;
+  for (const m of text.matchAll(new RegExp(String.raw`(?:^|[\s;&|(])([A-Za-z_]\w*)=` + ref, "gi"))) names.add(m[1].toLowerCase());
+  for (const m of text.matchAll(new RegExp(String.raw`\$([A-Za-z_]\w*)\s*=\s*` + ref, "gi"))) names.add(m[1].toLowerCase());
+  return names;
+}
+
+/** True when a clause's program token is the Multica CLI: `multica`, `MULTICA_CLI_PATH` or an alias of it. */
+function isMulticaProgram(token, aliases) {
+  if (programBaseName(token) === "multica" || /MULTICA_CLI_PATH/i.test(token)) return true;
+  const m = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(String(token || ""));
+  return Boolean(m && aliases.has(m[1].toLowerCase()));
+}
+
+/**
+ * Token lists of every Multica CLI clause in command position (GOZS-1834): direct calls, `MULTICA_CLI_PATH`, a
+ * variable assigned from it in the same command, and calls inside `$(…)` / backticks. Help clauses included.
+ * @param {string} cmd
+ * @returns {string[][]}
+ */
+export function multicaClauses(cmd, depth = 0) {
+  const text = String(cmd || "");
+  const aliases = multicaAliases(text);
+  const clauses = commandPositionClauses(text).filter((t) => isMulticaProgram(t[0], aliases));
+  if (depth < 3) {
+    for (const body of commandSubstitutions(stripHeredocBodies(text))) {
+      const inner = aliases.size ? `${[...aliases].map((a) => `${a}="$MULTICA_CLI_PATH"`).join("; ")}; ${body}` : body;
+      clauses.push(...multicaClauses(inner, depth + 1));
+    }
+  }
+  return clauses;
+}
+
 /** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included), help excluded. */
 export function multicaInvocations(cmd) {
-  return commandPositionClauses(cmd)
-    .filter((t) => (programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0])) && !isHelpClause(t))
+  return multicaClauses(cmd)
+    .filter((t) => !isHelpClause(t))
     .map((t) => positionalArgs(t.slice(1), 3));
 }
 
@@ -3401,8 +3479,8 @@ const WAKEUP_UNTIL_HELP = {
  */
 function evaluatePreferUntil(call) {
   if (skipped("multica.prefer-until")) return null;
-  for (const tokens of commandPositionClauses(call.command)) {
-    if ((programBaseName(tokens[0]) !== "multica" && !/MULTICA_CLI_PATH/i.test(tokens[0])) || isHelpClause(tokens)) continue;
+  for (const tokens of multicaClauses(call.command)) {
+    if (isHelpClause(tokens)) continue;
     const args = tokens.slice(1);
     const pos = positionalArgs(args, 3);
     if ((pos[0] !== "issue" && pos[0] !== "chat") || pos[1] !== "wakeup" || pos[2] !== "create") continue;
@@ -3495,8 +3573,8 @@ const shellArg = (v) => (/^[\w./:@=-]+$/.test(v) ? v : `"${String(v).replace(/"/
 function evaluatePostRequired(call, repoRoot) {
   if (skipped("multica.post-required")) return null;
   const cwd = shellCwd(call);
-  for (const tokens of commandPositionClauses(call.command)) {
-    if ((programBaseName(tokens[0]) !== "multica" && !/MULTICA_CLI_PATH/i.test(tokens[0])) || isHelpClause(tokens)) continue;
+  for (const tokens of multicaClauses(call.command)) {
+    if (isHelpClause(tokens)) continue;
     const args = tokens.slice(1);
     const pos = positionalArgs(args, 4, new Set(["--parent", "--content-file", "--content", "--attachment", "--output"]));
     const comment = pos[0] === "issue" && pos[1] === "comment" && pos[2] === "add";

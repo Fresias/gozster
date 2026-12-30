@@ -19,7 +19,7 @@ import {
   evaluateShellPolling,
   isAntigravityBrainPath,
 } from "../guard/guard-core.mjs";
-import { CMD_MAX, TELEMETRY_SCHEMA, countableSignals, loadTelemetryExtensions, resolveTelemetryDir } from "../guard/telemetry.mjs";
+import { CMD_MAX, TELEMETRY_SCHEMA, countableSignals, detectOrch, loadTelemetryExtensions, resolveTelemetryDir } from "../guard/telemetry.mjs";
 import {
   filterEvents,
   isExcludedEvent,
@@ -4015,7 +4015,9 @@ export function analyzeV5(rawEvents, options = {}) {
       for (const { e, i } of s.win) {
         if (!Array.isArray(e.signals)) continue;
         withField++;
-        for (const sig of new Set(countableSignals(e.signals.filter(Boolean).map(String), e, signalExtensions))) {
+        // GOZS-1834: sin `orch` guardado, se deriva del comando con el detector vigente (eventos anteriores al fix).
+        const orchView = e.kind === "shell" && !(Array.isArray(e.orch) && e.orch.length) ? { ...e, orch: detectOrch(e.cmd) } : e;
+        for (const sig of new Set(countableSignals(e.signals.filter(Boolean).map(String), orchView, signalExtensions))) {
           // El pre y el post de una misma llamada no cuentan dos veces la misma señal.
           const key = `${s.id}\u0000${e.id != null && e.id !== "" ? e.id : `#${i}`}\u0000${sig}`;
           if (seen.has(key)) continue;

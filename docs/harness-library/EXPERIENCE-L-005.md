@@ -28,13 +28,13 @@
 - **Cambio con la ventana abierta (`GOZS-1834`, 2026-12-30, aprobado por Gabriel):** tres palancas sobre las metas `orch.*`, en un solo PR del arnés.
   - **O1:** los briefs nombran a «Gabriel (`Fresias` en GitHub)». Antes decían `@Fresias` suelto, una mención que nadie resuelve.
   - **O2:** regla `multica.post-required` (enforce, conmutable a observe u off). Deniega `issue comment add`, `issue create` o `issue update` cuando el archivo del cuerpo está fuera de la cwd o el cuerpo tiene un `@nombre` suelto fuera de código y enlaces. El deny trae el comando `multica-post` exacto; `multica-post` ahora acepta `--attachment`.
-  - **O3:** las señales `orch.*` solo cuentan cuando el comando corrió el CLI de Multica. Así un `grep` que imprime el texto del CLI ya no cuenta. El reporte profundo aplica el mismo filtro a los eventos guardados. La meta de `L-005-targets.json` no cambia; cambia la forma de medir. Estos son los valores antes y después (`--deep --idle-min 15 --min-schema 5`):
+  - **O3:** las señales `orch.*` solo cuentan cuando el comando corrió el CLI de Multica. Así un `grep` que imprime el texto del CLI ya no cuenta. El detector reconoce el CLI directo, `MULTICA_CLI_PATH`, una variable asignada desde él (`M="$MULTICA_CLI_PATH"; "$M" …`, `$m = $env:MULTICA_CLI_PATH; & $m …`) y las llamadas dentro de `$(…)` o backticks; el guard usa el mismo. El reporte profundo aplica el mismo filtro a los eventos guardados y, si no tienen `orch`, lo deriva del comando. La meta de `L-005-targets.json` no cambia; cambia la forma de medir. Estos son los valores antes y después (`--deep --idle-min 15 --min-schema 5`):
 
     | Señal | Base v5 (12-25 21:17Z → 12-28 13:46Z) | Ventana hasta 12-30 14:00Z |
     |---|---|---|
     | `orch.plain-mention` | 14 → 14 | 15 → 15 |
     | `orch.content-file-outside` | 15 → 15 | 13 → 11 |
-    | `orch.no-agent-triggered` | 41 → 36 | — |
+    | `orch.no-agent-triggered` | 41 → 40 | — |
 
   - **Efecto esperado:** desde el merge, `orch.content-file-outside` y `orch.plain-mention` deberían bajar a casi cero en las sesiones nuevas, porque el guard frena el comando antes de que el CLI falle o publique una mención muerta. Los bloqueos nuevos de `multica.post-required` cuentan como fricción y no como pérdida. Al cerrar la ventana se comparan contra la base recalculada con el detector nuevo, no contra la anterior.
 

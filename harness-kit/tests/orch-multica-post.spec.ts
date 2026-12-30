@@ -87,6 +87,20 @@ describe("O2: multica.post-required (enforce)", () => {
     expect(run(`multica issue comment add GOZS-7 --content "ping @Gabriel"`)).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
   });
 
+  it("CLI guardado en una variable o dentro de $(…) / backticks: deniega igual (ronda 1 de QA)", () => {
+    const forms = [
+      'M="$MULTICA_CLI_PATH"; "$M" issue comment add X --content-file ../r.md',
+      "$m = $env:MULTICA_CLI_PATH; & $m issue comment add X --content-file ..\\r.md",
+      'B=$("$MULTICA_CLI_PATH" issue create --title t --description-file ../d.md)',
+      "B=`multica issue update X --description-file ../d.md`",
+      'M="$MULTICA_CLI_PATH"; "$M" issue comment add X --content "ping @qa-eng"',
+    ];
+    for (const command of forms) expect(run(command), command).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+    // Texto literal entre comillas simples no es una sustitución; un archivo adentro con la variable pasa.
+    expect(run("echo '$(multica issue comment add X --content-file ../r.md)'").ruleId).not.toBe("multica.post-required");
+    expect(run('M="$MULTICA_CLI_PATH"; "$M" issue comment add X --content-file ./r.md').ruleId).not.toBe("multica.post-required");
+  });
+
   it("issue create / update con --description-file fuera de la cwd: deniega y dice cómo moverlo adentro", () => {
     const res = run("multica issue create --title x --description-file ../d.md");
     expect(res).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
@@ -131,6 +145,14 @@ describe("O3: orch.* solo cuenta si el comando corrió el CLI de Multica", () =>
     expect(cli.signals).toEqual(["orch.content-file-outside"]);
   });
 
+  it("con el CLI en una variable o en $(…), la señal orch.* se conserva (ronda 1 de QA)", () => {
+    const noAgent = "comment added; it triggered no agent through mentions or squad routing";
+    const alias = buildEvent(post('M="$MULTICA_CLI_PATH"; "$M" issue comment add GOZS-7 --content-file ./r.md', noAgent), { allowed: true });
+    expect(alias.signals).toEqual(["orch.no-agent-triggered"]);
+    const sub = buildEvent(post('B=$("$MULTICA_CLI_PATH" issue create --title t --description-file ../d.md)', OUTSIDE), { allowed: true });
+    expect(sub.signals).toEqual(["orch.content-file-outside"]);
+  });
+
   it("las señales que no son del orquestador no cambian", () => {
     expect(buildEvent(post("bash harness-gate.sh", "[harness gate] la etapa build se cortó por plazo"), { allowed: true }).signals).toEqual(["gate.exit-124"]);
   });
@@ -144,11 +166,14 @@ describe("O3: orch.* solo cuenta si el comando corrió el CLI de Multica", () =>
       e(1, { cmd: "grep -n multica-post SKILL.md", signals: ["orch.content-file-outside"] }),
       e(2, { cmd: "multica issue comment add X --content-file ../r.md", orch: ["issue comment add"], signals: ["orch.content-file-outside"] }),
       e(3, { cmd: "grep plain telemetry.json", signals: ["orch.plain-mention", "gate.exit-75"] }),
+      // Evento guardado con el detector anterior (sin `orch`): se deriva del comando y cuenta.
+      e(4, { session: "s2", cmd: 'M="$MULTICA_CLI_PATH"; "$M" issue comment add X --content-file ./r.md', signals: ["orch.no-agent-triggered"] }),
     ];
     const json = analyzeV5(events, {}).json;
     expect(json.signals.bySignal).toEqual({
       "orch.content-file-outside": { count: 1, sessions: 1 },
       "gate.exit-75": { count: 1, sessions: 1 },
+      "orch.no-agent-triggered": { count: 1, sessions: 1 },
     });
   });
 });
