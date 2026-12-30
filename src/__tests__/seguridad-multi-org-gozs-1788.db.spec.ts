@@ -173,11 +173,22 @@ describe("GOZS-1788 · seguridad multi-org (auditoría GOZS-1787)", () => {
     expect(p.rows).toEqual([{ prof: null }]);
   });
 
-  it("mis_alumnos() deja afuera al alumno con membresía en BAJA", async () => {
+  // GOZS-1824 (decisión b de Gabriel, H3 de GOZS-1819): la baja de un alumno marca su membresía BAJA y el
+  // coach asignado de la org de origen sigue viendo su historial. Lo que no se afloja: un alumno de otra org
+  // (de baja o no) nunca entra en mis_alumnos(), aunque figure asignado a este coach.
+  it("mis_alumnos() conserva al alumno de baja de mi org y deja afuera al de otra org", async () => {
     const mios = async () => (await como<{ a: string }>(CO_G, `SELECT a::text FROM private.mis_alumnos() a ORDER BY 1`)).rows.map((r) => r.a);
     expect(await mios()).toEqual([A1, A3].sort());
     await db.query(`UPDATE public.organizacion_miembros SET estado = 'BAJA', fecha_baja = now() WHERE perfil_id = $1`, [A3]);
-    expect(await mios()).toEqual([A1]);
+    expect(await mios()).toEqual([A1, A3].sort());
+
+    const prof = (await db.query<{ p: string | null }>(`SELECT profesor_asignado_id::text AS p FROM public.perfiles WHERE id = $1`, [A_P])).rows[0]!.p;
+    await db.query(`UPDATE public.perfiles SET profesor_asignado_id = $2 WHERE id = $1`, [A_P, CO_G]);
+    await db.query(`UPDATE public.organizacion_miembros SET estado = 'BAJA', fecha_baja = now() WHERE perfil_id = $1`, [A_P]);
+    expect(await mios()).toEqual([A1, A3].sort());
+    await db.query(`UPDATE public.organizacion_miembros SET estado = 'ACTIVO', fecha_baja = NULL WHERE perfil_id = $1`, [A_P]);
+    expect(await mios()).toEqual([A1, A3].sort());
+    await db.query(`UPDATE public.perfiles SET profesor_asignado_id = $2 WHERE id = $1`, [A_P, prof]);
   });
 
   it("private.datos_directorio tiene search_path fijo", async () => {
