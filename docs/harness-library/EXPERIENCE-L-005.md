@@ -51,6 +51,14 @@ Se fija antes de `after.start` y no cambia con la ventana abierta. El detalle es
   - **No funcionó:** hubo bloqueos perdidos, o se cumplen 2 metas de la hipótesis o menos.
   - **Inconcluso:** a los 14 días todavía no se llegó al volumen mínimo.
 
+## Cambios con la ventana abierta
+
+Las metas, la línea base y el criterio de salida no cambian. Cada cambio queda acá con su fecha, para leer el p50 de `gate-runs.jsonl` antes y después.
+
+- **2026-12-30, G1 (`GOZS-1833`):** `gate_projects.ignore` saca `harness/experience/GOZS-*.jsonl` de la selección de proyectos. Esa es la lección que `harness-ship` commitea en cada PR: hacía correr el proyecto `harness` (69 specs, 61-77 % del tiempo de test) en toda PR de producto. `probes/` y la biblioteca siguen sumando `harness`. Efecto esperado: el gate verde p50 de una PR de producto baja de 484 s a unos 240 s. Las 13 corridas con código 124 de la línea de `GOZS-1833` incluían `harness`.
+- **2026-12-30, G3 (`GOZS-1833`):** `gate_stage_paths.build` hace que el gate omita `next build` cuando el diff no toca lo que Next compila: `src/` sin specs, `types/`, `public/`, `next.config`, `package*.json`, `tsconfig` y las configs de CSS. Con `--all`, en ramas de arnés o sin diff calculable corre todo. `gate-runs`, `last-gate` y el sello registran `stages_skipped`. CI sigue corriendo `next build` en toda PR (autorizado por Gabriel). Efecto esperado: de 14 a 38 s menos (75 s en frío) en PRs de solo tests, migraciones, docs o arnés.
+- **2026-12-30, G2 (`GOZS-1833`), medido y no aplicado:** `HARNESS_VITEST_WORKERS` sigue en 4. Se midió `unit,db` (la selección de una PR de producto con G1) con el turno del gate tomado. Corriendo solo, sin otro gate: 4 → 217 s, 6 → 194-197 s, 8 → 181 s. Con un gate a 4 workers en paralelo: 4+4 → 409/409 s, 6+4 → 384/488 s con un test de timing en rojo en el compañero (`vi.waitFor`), 8+4 → 266/366 s. No hubo ningún timeout de `onTaskUpdate`, pero con dos gates la RAM llegó a 29,8-31,9 GB de 31,9. 6 no queda estable con carga y la ganancia sin carga es de unos 20 s, así que se aplica la regla de Gabriel: queda 4, con G1 y G3.
+
 ## Resultados
 
 Pendiente: se completa al cerrar la ventana.

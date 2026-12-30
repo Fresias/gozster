@@ -25,7 +25,17 @@
       "harness": "\\bchild_process\\b",
       "db": "@electric-sql\\/pglite|pglite-migrada"
     },
-    "all_on_branch": "^[a-z]+/\\d+-harness-"
+    "all_on_branch": "^[a-z]+/\\d+-harness-",
+    "ignore": ["harness/experience/GOZS-*.jsonl"]
+  },
+  "gate_stage_paths": {
+    "build": {
+      "paths": [
+        "src/", "types/", "public/", "next.config.*", "package.json", "package-lock.json", "tsconfig.json",
+        "postcss.config.*", "tailwind.config.*", "scripts/privacy-guard.mjs"
+      ],
+      "except": ["src/__tests__/", "*.spec.*", "*.test.*"]
+    }
   },
   "gate_preflight": [
     {

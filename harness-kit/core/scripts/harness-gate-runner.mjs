@@ -219,6 +219,8 @@ function safeRegExp(source) {
  *   on_spec_content  { <project>: "<regex>" }: also runs when a changed spec file matches (how the test runner
  *                    config sorts the specs into projects, so a new spec always runs in its own project)
  *   all_on_branch    regex of the branches that always run everything
+ *   ignore           [path patterns] of changed files that trigger no project (GOZS-1833: the lesson
+ *                    harness/experience/<ISSUE>.jsonl that harness-ship commits on every PR)
  * `selected: null` means "do not filter" (no config, forced, or nothing to skip). `why`: no-config, all-flag,
  * all-branch, no-diff (the diff could not be computed) or diff.
  * @param {{ config?: any, diff?: { ok: boolean, files: Array<{ status: string, path: string }> }, branch?: string,
@@ -236,11 +238,13 @@ export function selectProjects({ config, diff, branch = "", all = false, readSpe
   const selected = [...new Set(always)];
   const skipped = [];
   const triggers = {};
-  const specs = diff.files.filter((f) => f.status !== "D" && SPEC_FILE_RE.test(f.path));
+  const ignore = Array.isArray(config.ignore) ? config.ignore.map(String).filter(Boolean) : [];
+  const files = diff.files.filter((f) => !ignore.some((p) => pathMatches(p, f.path)));
+  const specs = files.filter((f) => f.status !== "D" && SPEC_FILE_RE.test(f.path));
   for (const [name, patterns] of Object.entries(onPaths)) {
     if (selected.includes(name)) continue;
     const list = Array.isArray(patterns) ? patterns : [];
-    let hit = diff.files.find((f) => list.some((p) => pathMatches(p, f.path)))?.path || "";
+    let hit = files.find((f) => list.some((p) => pathMatches(p, f.path)))?.path || "";
     const content = hit ? null : safeRegExp(config.on_spec_content?.[name]);
     if (content) {
       hit =
@@ -259,6 +263,34 @@ export function selectProjects({ config, diff, branch = "", all = false, readSpe
   }
   if (!skipped.length) return { selected: null, skipped: [], why: "diff", triggers };
   return { selected, skipped, why: "diff", triggers };
+}
+
+/**
+ * GOZS-1833 (G3): gate stages the diff lets skip. `gate_stage_paths` (project.json) is `{ <stage>: { paths, except? } }`:
+ * the stage only runs when a changed file matches `paths` and not `except`. Same doubts as selectProjects run
+ * everything: --all, a branch of `gate_projects.all_on_branch`, no diff. `gate_projects.ignore` also applies here.
+ * @returns {{ skip: string[], why: string, triggers: Record<string, string> }}
+ */
+export function selectStages({ config, projects = {}, diff, branch = "", all = false, stages = [] }) {
+  const none = (why) => ({ skip: [], why, triggers: {} });
+  if (!config || typeof config !== "object" || !Object.keys(config).length) return none("no-config");
+  if (all) return none("all-flag");
+  if (branch && safeRegExp(projects?.all_on_branch)?.test(branch)) return none("all-branch");
+  if (!diff?.ok) return none("no-diff");
+  const ignore = Array.isArray(projects?.ignore) ? projects.ignore.map(String).filter(Boolean) : [];
+  const files = diff.files.filter((f) => !ignore.some((p) => pathMatches(p, f.path)));
+  const skip = [];
+  const triggers = {};
+  for (const name of stages) {
+    const rule = config[name];
+    const paths = Array.isArray(rule?.paths) ? rule.paths.map(String).filter(Boolean) : [];
+    if (!paths.length) continue; // a stage without a rule always runs
+    const except = Array.isArray(rule.except) ? rule.except.map(String).filter(Boolean) : [];
+    const hit = files.find((f) => paths.some((p) => pathMatches(p, f.path)) && !except.some((p) => pathMatches(p, f.path)));
+    if (hit) triggers[name] = hit.path;
+    else skip.push(name);
+  }
+  return { skip, why: "diff", triggers };
 }
 
 /**
@@ -906,10 +938,16 @@ export async function main(argv, deps = {}) {
   // L-005: test projects by diff. Any doubt (no config, no base, git error) runs everything.
   let plan = { selected: null, skipped: [], why: "no-config", triggers: {} };
   let diffInfo = { ok: false, base: "", files: [] };
+  const all = opts.all === true || process.env.HARNESS_GATE_ALL === "1";
+  try {
+    if (!all && (project.gate_projects || project.gate_stage_paths)) {
+      diffInfo = changedFiles(repoRoot, { base: opts.base || "", project });
+    }
+  } catch {
+    diffInfo = { ok: false, base: "", files: [] };
+  }
   try {
     if (project.gate_projects) {
-      const all = opts.all === true || process.env.HARNESS_GATE_ALL === "1";
-      if (!all) diffInfo = changedFiles(repoRoot, { base: opts.base || "", project });
       plan = selectProjects({
         config: project.gate_projects,
         diff: diffInfo,
@@ -920,6 +958,20 @@ export async function main(argv, deps = {}) {
     }
   } catch {
     plan = { selected: null, skipped: [], why: "no-diff", triggers: {} };
+  }
+  // GOZS-1833 (G3): stages the diff does not need (build without Next code). CI still runs them all.
+  let stagePlan = { skip: [], why: "no-config", triggers: {} };
+  try {
+    stagePlan = selectStages({
+      config: project.gate_stage_paths,
+      projects: project.gate_projects,
+      diff: diffInfo,
+      branch,
+      all,
+      stages: stages.map((s) => s.name),
+    });
+  } catch {
+    stagePlan = { skip: [], why: "no-diff", triggers: {} };
   }
   const record = {
     v: GATE_RUNS_SCHEMA,
@@ -956,6 +1008,8 @@ export async function main(argv, deps = {}) {
     projects_why: plan.why,
     diff_base: diffInfo.base || null,
     diff_files: diffInfo.ok ? diffInfo.files.length : null,
+    // GOZS-1833 (G3): stages the diff let skip (gate_stage_paths); [] = all ran.
+    stages_skipped: stagePlan.skip,
     infra_warn: null,
   };
   if (process.env.HARNESS_SHIP_ID) record.ship_id = String(process.env.HARNESS_SHIP_ID).slice(0, 64);
@@ -1119,7 +1173,14 @@ export async function main(argv, deps = {}) {
     if (why) log(`[harness-gate] Tests: corren todos los proyectos (${why}).`);
   }
   writeSync(logFd, `# projects: ${plan.selected ? plan.selected.join(",") : "all"} (${plan.why}); skipped: ${plan.skipped.join(",") || "-"}\n`);
+  if (stagePlan.skip.length) {
+    log(
+      `[harness-gate] Etapas por diff: omite ${stagePlan.skip.join(", ")} (el diff no toca sus rutas de gate_stage_paths; CI las corre igual). Para correr todo: --all o HARNESS_GATE_ALL=1.`,
+    );
+    writeSync(logFd, `# stages skipped: ${stagePlan.skip.join(",")}\n`);
+  }
   for (const stage of stages) {
+    if (stagePlan.skip.includes(stage.name)) continue;
     if (deadlineAt && Date.now() >= deadlineAt) {
       record.failed_stage = stage.name;
       seen.deadline = true;

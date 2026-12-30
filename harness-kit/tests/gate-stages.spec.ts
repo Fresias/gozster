@@ -27,14 +27,14 @@ afterAll(() => {
 
 const touch = (file: string) => `node -e "require('fs').writeFileSync('${file}','x')"`;
 
-function gateRepo(gate: string) {
+function gateRepo(gate: string, extra: Record<string, unknown> = {}) {
   const dir = temp("l004-gate-");
   const git = (args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
   git(["init", "-b", "main"]);
   git(["config", "user.email", "test@example.com"]);
   git(["config", "user.name", "Test Bot"]);
   mkdirSync(path.join(dir, "harness"));
-  writeFileSync(path.join(dir, "harness", "project.json"), JSON.stringify({ name: "t", runtimes: [], issue_prefix: "PROJ", gate }));
+  writeFileSync(path.join(dir, "harness", "project.json"), JSON.stringify({ name: "t", runtimes: [], issue_prefix: "PROJ", gate, ...extra }));
   writeFileSync(path.join(dir, ".gitignore"), ".harness/\n.ran-*\n");
   git(["add", "."]);
   git(["commit", "-m", "init"]);
@@ -76,6 +76,22 @@ describe("L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz", (
     expect(typeof seal.lock_wait_ms).toBe("number");
     expect(existsSync(path.join(dir, ".ran-a")) && existsSync(path.join(dir, ".ran-b"))).toBe(true);
     // El sello sigue verificando contra HEAD + árbol.
+    const verify = spawnSync(resolveBash(), [gateScript, "--verify"], { cwd: dir, encoding: "utf8", env: { ...process.env } });
+    expect(verify.status).toBe(0);
+  });
+
+  it("GOZS-1833 (G3): GIVEN un diff que no toca las rutas de build THEN el sello dice stages_skipped y sigue verificando", () => {
+    const dir = gateRepo("npm run build && " + touch(".ran-b"), {
+      gate_stage_paths: { build: { paths: ["src/"] } },
+    });
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "t", private: true, scripts: { build: touch(".ran-a") } }));
+    const res = runGate(dir);
+    expect(res.code, res.out).toBe(0);
+    expect(existsSync(path.join(dir, ".ran-a"))).toBe(false);
+    expect(existsSync(path.join(dir, ".ran-b"))).toBe(true);
+    const seal = JSON.parse(readFileSync(path.join(dir, ".harness", "complete.json"), "utf8"));
+    expect(seal.stages_skipped).toEqual(["build"]);
+    expect(Object.keys(seal.gate_stages_ms)).toHaveLength(1);
     const verify = spawnSync(resolveBash(), [gateScript, "--verify"], { cwd: dir, encoding: "utf8", env: { ...process.env } });
     expect(verify.status).toBe(0);
   });

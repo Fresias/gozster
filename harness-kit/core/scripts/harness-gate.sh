@@ -680,6 +680,8 @@ node -e '
       // L-005 (additive): what the diff let the test stage skip, and a green run that only saw the RPC timeout.
       if (Array.isArray(run.projects_skipped) && run.projects_skipped.length) seal.projects_skipped = run.projects_skipped.map(String);
       if (run.infra_warn) seal.infra_warn = String(run.infra_warn);
+      // GOZS-1833 (G3, additive): stages the diff let skip (e.g. build without Next code); CI runs them all.
+      if (Array.isArray(run.stages_skipped) && run.stages_skipped.length) seal.stages_skipped = run.stages_skipped.map(String);
     }
   } catch {}
 
