@@ -171,6 +171,8 @@ describe("GOZS-281: FE App - superserie violeta, aviso RPE sin bloqueo, chat y p
 
     it("gestiona la suscripción offline-first en localStorage", async () => {
       const usuarioId = DEFAULT_ATHLETE_SENDER.id;
+      // GOZS-1837: sin clave VAPID ya no se intenta suscribir (el navegador lo rechaza).
+      vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U");
 
       // Mock de entorno de navegador con Notification y serviceWorker
       const originalNotification = global.Notification;
@@ -247,6 +249,7 @@ describe("GOZS-281: FE App - superserie violeta, aviso RPE sin bloqueo, chat y p
         const statusAfter = await getPushSubscriptionStatus(usuarioId);
         expect(statusAfter.isSubscribed).toBe(false);
       } finally {
+        vi.unstubAllEnvs();
         delete (globalThis as any).window;
         Object.defineProperty(global, "Notification", {
           value: originalNotification,

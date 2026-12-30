@@ -8,12 +8,8 @@ import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import {
-  getPushSubscriptionStatus,
-  pushHabilitado,
-  subscribeToPush,
-  unsubscribeFromPush,
-} from "@/lib/push-notifications";
+import { pushHabilitado } from "@/lib/push-notifications";
+import { useAvisosPush } from "@/lib/use-avisos-push";
 
 export interface AthleteChatProps {
   athleteId?: string;
@@ -123,45 +119,11 @@ export function AthleteChat({
     }
   }, [isOpen, isOnline, soloResumen, effectiveAthleteId, cargarMensajesConversacion]);
 
-  const [pushStatus, setPushStatus] = React.useState<{
-    isSubscribed: boolean;
-    loading: boolean;
-    message?: string;
-  }>({
-    isSubscribed: false,
-    loading: false,
-  });
-
-  React.useEffect(() => {
-    if (!effectiveAthleteId || !pushHabilitado()) return;
-    getPushSubscriptionStatus(effectiveAthleteId).then((st) => {
-      setPushStatus((prev) => ({ ...prev, isSubscribed: st.isSubscribed }));
-    });
-  }, [effectiveAthleteId]);
-
-  const handleTogglePush = async () => {
-    if (!effectiveAthleteId || !pushHabilitado()) return;
-    setPushStatus((prev) => ({ ...prev, loading: true, message: undefined }));
-    if (pushStatus.isSubscribed) {
-      await unsubscribeFromPush(effectiveAthleteId);
-      setPushStatus({ isSubscribed: false, loading: false });
-    } else {
-      const res = await subscribeToPush(effectiveAthleteId);
-      if (res.success) {
-        setPushStatus({
-          isSubscribed: true,
-          loading: false,
-          message: "Te avisamos cuando responda tu coach.",
-        });
-      } else {
-        setPushStatus({
-          isSubscribed: false,
-          loading: false,
-          message: res.error || "No se pudo activar push",
-        });
-      }
-    }
-  };
+  // GOZS-1837: estado y acción compartidos con el chat de Studio.
+  const { estado: pushStatus, alternar: handleTogglePush } = useAvisosPush(
+    effectiveAthleteId,
+    "Te avisamos cuando responda tu coach.",
+  );
 
   // Foco al título al abrir, Tab/Shift+Tab atrapados en la hoja, Escape cierra y vuelve al disparador (04-frontend.md §5).
   const drawerRef = React.useRef<HTMLDivElement>(null);
