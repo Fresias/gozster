@@ -219,6 +219,15 @@ describe.each(["ENTRENADOR", "ADMIN"])("GOZS-1835 · pase multi-org con Gonzalo 
       filas_de_negocio_con_org_gozs: true,
     });
     expect((await db.query(`SELECT user_id FROM public.platform_admins`)).rows).toEqual([{ user_id: GABRIEL }]);
+    // El chequeo de filas sin org mide de verdad: una sesión sin organizacion_id lo pone en rojo.
+    const conHueco = await db.transaction(async (tx) => {
+      await tx.exec(`ALTER TABLE public.registro_sesiones ALTER COLUMN organizacion_id DROP NOT NULL;
+        UPDATE public.registro_sesiones SET organizacion_id = NULL WHERE id = (SELECT min(id::text)::uuid FROM public.registro_sesiones)`);
+      const r = (await tx.query<{ chequeo: string; ok: boolean }>(sqlPase("3-postcheck.sql"))).rows;
+      await tx.rollback();
+      return Object.fromEntries(r.map((f) => [f.chequeo, f.ok]));
+    });
+    expect(conHueco.filas_de_negocio_con_org_gozs).toBe(false);
     const m = (await db.query<{ perfil_id: string; rol: string; estado: string }>(
       `SELECT perfil_id, rol::text AS rol, estado FROM public.organizacion_miembros ORDER BY perfil_id`,
     )).rows;

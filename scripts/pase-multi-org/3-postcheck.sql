@@ -5,7 +5,7 @@ WITH gozs AS (SELECT id FROM public.organizaciones WHERE slug = 'gozs' AND delet
 miembros AS (SELECT m.* FROM public.organizacion_miembros m),
 sin_org AS (
   SELECT c.table_name,
-         (xpath('/row/n/text()', query_to_xml(format(
+         (xpath('//n/text()', query_to_xml(format(
            'SELECT count(*) AS n FROM public.%I WHERE organizacion_id IS NULL%s', c.table_name,
            CASE WHEN c.table_name = 'ejercicios' THEN ' AND creado_por IS NOT NULL' ELSE '' END),
            false, false, '')))[1]::text::bigint AS n
@@ -49,6 +49,7 @@ SELECT 'ningun_miembro_fuera_de_gozs',
 UNION ALL
 SELECT 'filas_de_negocio_con_org_gozs',
        coalesce((SELECT sum(n) FROM sin_org), 0) = 0
+         AND NOT EXISTS (SELECT 1 FROM sin_org WHERE n IS NULL)
          AND (SELECT count(*) FROM sin_org) >= 30,
        (SELECT count(*) FROM sin_org)::text || ' tablas; sin org: '
          || coalesce((SELECT string_agg(table_name || '=' || n, ',') FROM sin_org WHERE n > 0), 'ninguna');
