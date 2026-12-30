@@ -32,7 +32,7 @@
     "build": {
       "paths": [
         "src/", "types/", "public/", "next.config.*", "package.json", "package-lock.json", "tsconfig.json",
-        "postcss.config.*", "tailwind.config.*"
+        "postcss.config.*", "tailwind.config.*", "scripts/privacy-guard.mjs"
       ],
       "except": ["src/__tests__/", "*.spec.*", "*.test.*"]
     }

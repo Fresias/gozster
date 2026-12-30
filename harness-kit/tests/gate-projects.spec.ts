@@ -331,6 +331,7 @@ describe("GOZS-1833: selección de etapas por diff (gate_stage_paths de harness/
     "tsconfig.json",
     "postcss.config.mjs",
     "tailwind.config.ts",
+    "scripts/privacy-guard.mjs",
   ])("GIVEN un diff que toca %s (lo que Next compila) THEN corre build", (file) => {
     const plan = pick(diffOf("docs/nota.md", file));
     expect(plan.skip).toEqual([]);
