@@ -12,7 +12,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export interface PerfilResumen {
   rol: string;
   profesor_asignado_id: string | null;
-  /** GOZS-1765: org de la membresía. Si el dep la informa, llamante y alumno tienen que compartirla. */
+  /** GOZS-1765/1778: org de la membresía ACTIVO. Llamante y alumno tienen que compartirla; null o ausente = 403. */
   organizacion_id?: string | null;
 }
 
@@ -91,10 +91,9 @@ export function crearHandler(deps: ResetearPasswordDeps, origenesPermitidos: str
     const esSuCoach =
       llamante?.rol === "ENTRENADOR" && alumno?.rol === "ALUMNO" && alumno.profesor_asignado_id === llamanteId;
     // Con contextoLlamante, "ADMIN" es head coach de la org activa y organizacion_id es esa org.
-    // GOZS-1765: un ADMIN (head coach) solo actúa sobre alumnos de su org.
-    const mismaOrg =
-      llamante?.organizacion_id === undefined ||
-      (!!llamante.organizacion_id && llamante.organizacion_id === alumno?.organizacion_id);
+    // GOZS-1765/1778: solo sobre alumnos de la org de quien llama. Falla cerrado: sin org (membresía
+    // en BAJA, lookup vacío o dep que no la informa) no hay reset.
+    const mismaOrg = !!llamante?.organizacion_id && llamante.organizacion_id === alumno?.organizacion_id;
     if ((!esAdmin && !esSuCoach) || !mismaOrg) {
       return json(403, { error: "Solo el entrenador asignado o un administrador puede resetear esta contraseña" });
     }

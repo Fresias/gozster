@@ -51,6 +51,7 @@ const handler = crearHandler(
         .from("organizacion_miembros")
         .select("organizacion_id")
         .eq("perfil_id", id)
+        .eq("estado", "ACTIVO") // GOZS-1778: una membresía en BAJA no cuenta como org
         .maybeSingle();
       if (errOrg) throw errOrg;
       return { ...data, organizacion_id: m?.organizacion_id ?? null };

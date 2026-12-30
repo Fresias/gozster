@@ -24,11 +24,12 @@ const ALUMNO = "00000000-0000-0000-0000-00000000000a";
 // ============================================================================
 // 1. Edge Function (dependencias simuladas)
 // ============================================================================
+const ORG = "org-gozs";
 const PERFILES: Record<string, PerfilResumen> = {
-  [COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null },
-  [OTRO_COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null },
-  [ADMIN]: { rol: "ADMIN", profesor_asignado_id: null },
-  [ALUMNO]: { rol: "ALUMNO", profesor_asignado_id: COACH },
+  [COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null, organizacion_id: ORG },
+  [OTRO_COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null, organizacion_id: ORG },
+  [ADMIN]: { rol: "ADMIN", profesor_asignado_id: null, organizacion_id: ORG },
+  [ALUMNO]: { rol: "ALUMNO", profesor_asignado_id: COACH, organizacion_id: ORG },
 };
 
 function deps(llamante: string | null, over: Partial<ResetearPasswordDeps> = {}) {
@@ -90,6 +91,58 @@ describe("GOZS-692 · Edge Function resetear-password-alumno", () => {
     expect(ajeno.d.cambiarPassword).not.toHaveBeenCalled();
     const propio = deps(OTRO_COACH, { perfil });
     expect((await crearHandler(propio.d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(200);
+  });
+
+  it("GOZS-1778: GIVEN un head coach de PIRULO con membresía en BAJA WHEN resetea una clave THEN 403", async () => {
+    const conOrg: Record<string, PerfilResumen> = {
+      // La membresía en BAJA no informa org (el lookup filtra estado = ACTIVO)
+      [ADMIN]: { rol: "ADMIN", profesor_asignado_id: null, organizacion_id: null },
+      [ALUMNO]: { rol: "ALUMNO", profesor_asignado_id: COACH, organizacion_id: "org-pirulo" },
+    };
+    // mi_organizacion() y mi_rol_org() exigen estado = ACTIVO: para el head coach dado de baja son null
+    const { d } = deps(ADMIN, {
+      perfil: vi.fn(async (id: string) => conOrg[id] ?? null),
+      contextoLlamante: vi.fn(async () => ({ organizacion_id: null, rol_org: null })),
+    });
+    expect((await crearHandler(d, "*")(post({ alumno_id: ALUMNO }, "tok-baja"))).status).toBe(403);
+    expect(d.contextoLlamante).toHaveBeenCalledWith("tok-baja");
+    expect(d.cambiarPassword).not.toHaveBeenCalled();
+    expect(d.marcarCambioObligatorio).not.toHaveBeenCalled();
+  });
+
+  it("GOZS-1778: GIVEN un lookup sin org WHEN se resetea una clave THEN 403 (falla cerrado)", async () => {
+    // Ni el llamante ni el alumno informan org: antes `undefined` dejaba pasar al admin.
+    const sinOrg = (id: string) => {
+      const p = PERFILES[id];
+      return p ? ({ rol: p.rol, profesor_asignado_id: p.profesor_asignado_id } as PerfilResumen) : null;
+    };
+    for (const llamante of [ADMIN, COACH]) {
+      const { d } = deps(llamante, { perfil: vi.fn(async (id: string) => sinOrg(id)) });
+      expect((await crearHandler(d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(403);
+      expect(d.cambiarPassword).not.toHaveBeenCalled();
+    }
+    // El llamante tiene org pero el alumno no la informa: también 403
+    const { d } = deps(ADMIN, { perfil: vi.fn(async (id: string) => (id === ALUMNO ? sinOrg(id) : PERFILES[id]!)) });
+    expect((await crearHandler(d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(403);
+    expect(d.cambiarPassword).not.toHaveBeenCalled();
+  });
+
+  it("GOZS-1778: el superadmin con org activa PIRULO resetea a un alumno de PIRULO aunque su membresía sea de GOZS", async () => {
+    const conOrg: Record<string, PerfilResumen> = {
+      [ADMIN]: { rol: "ADMIN", profesor_asignado_id: null, organizacion_id: "org-gozs" },
+      [ALUMNO]: { rol: "ALUMNO", profesor_asignado_id: COACH, organizacion_id: "org-pirulo" },
+    };
+    const { d } = deps(ADMIN, {
+      perfil: vi.fn(async (id: string) => conOrg[id] ?? null),
+      contextoLlamante: vi.fn(async () => ({ organizacion_id: "org-pirulo", rol_org: "HEAD_COACH" as const })),
+    });
+    expect((await crearHandler(d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(200);
+  });
+
+  it("GOZS-1778: si falla mi_organizacion() → 500 sin tocar la clave", async () => {
+    const { d } = deps(ADMIN, { contextoLlamante: vi.fn(async () => Promise.reject(new Error("rpc"))) });
+    expect((await crearHandler(d, "*")(post({ alumno_id: ALUMNO }))).status).toBe(500);
+    expect(d.cambiarPassword).not.toHaveBeenCalled();
   });
 
   it("GIVEN un coach WHEN resetea a un alumno ajeno THEN 403 y no toca la clave", async () => {
