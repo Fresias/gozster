@@ -12,6 +12,7 @@ import {
   Users,
 } from "@/components/ui/icons-iniciales";
 import { seccionOcultaPorPermisos, type PermisosStudio } from "@/lib/permisos-org";
+import { RUTA_PLATAFORMA } from "@/lib/plataforma";
 
 /**
  * Registro único de las secciones de `/studio`: ruta, rótulo, grupo, ícono y título. De acá salen la barra
@@ -86,7 +87,8 @@ export const seccionDeRuta = (ruta: string | null | undefined): SeccionStudio | 
   ruta ? SECCIONES_STUDIO.find((s) => s.ruta === ruta || s.otrasRutas?.includes(ruta)) : undefined;
 
 export const tituloSeccionStudio = (ruta: string | null | undefined): string =>
-  seccionDeRuta(ruta)?.rotulo ?? "Studio";
+  // GOZS-1841: Plataforma no es una sección de la nav (bloque aparte, solo superadmin) pero tiene título propio.
+  seccionDeRuta(ruta)?.rotulo ?? (ruta?.startsWith(RUTA_PLATAFORMA) ? "Plataforma" : "Studio");
 
 /** Título completo de la pestaña: «Cobros | Coach Studio GOZSter». */
 export const tituloPestanaStudio = (ruta: string | null | undefined): string =>

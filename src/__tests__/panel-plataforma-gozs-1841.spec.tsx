@@ -20,6 +20,7 @@ vi.mock("@/store/use-organizacion", async (importOriginal) => {
 });
 
 import { CONTEXTO_SIN_ORG, permisosStudio, seccionOcultaPorPermisos } from "@/lib/permisos-org";
+import { tituloPestanaStudio } from "@/lib/secciones-studio";
 import { diasHasta, errorSlug, estadoOrganizacion, filtrarOrganizaciones, iniciales, textoParaIlike } from "@/lib/plataforma";
 import * as servicio from "@/services/organizacion-service";
 import type { ClienteOrg, OrganizacionPlataforma } from "@/services/organizacion-service";
@@ -152,13 +153,14 @@ describe("GOZS-1841 · permisos: solo el superadmin ve Plataforma", () => {
     expect(link.getAttribute("href")).toBe("/studio/plataforma");
     expect(link.getAttribute("aria-current")).toBe("page");
     expect(r.getByTestId("sidebar-plataforma").textContent).toContain("Plataforma");
-    expect(render(<FilaPlataformaMas />).getByTestId("mas-plataforma-link").getAttribute("href")).toBe("/studio/plataforma");
+    expect(render(<FilaPlataformaMas pathname="/studio/plataforma" />).getByTestId("mas-plataforma-link").getAttribute("href")).toBe("/studio/plataforma");
+    expect(tituloPestanaStudio("/studio/plataforma")).toBe("Plataforma | Coach Studio GOZSter");
   });
 
   it.each(["HEAD_COACH", "COACH", "ALUMNO"] as const)("%s: sin botón, sin fila y el panel lo devuelve a /studio", (rol) => {
     comoRol(rol);
     expect(render(<EnlacePlataformaLateral navClase="s-nav" conTooltip={false} plegada={false} />).queryByTestId("sidebar-plataforma-link")).toBeNull();
-    expect(render(<FilaPlataformaMas />).queryByTestId("mas-plataforma-link")).toBeNull();
+    expect(render(<FilaPlataformaMas pathname="/studio/plataforma" />).queryByTestId("mas-plataforma-link")).toBeNull();
     expect(render(<PanelPlataforma />).queryByTestId("plataforma-banda")).toBeNull();
   });
 });
