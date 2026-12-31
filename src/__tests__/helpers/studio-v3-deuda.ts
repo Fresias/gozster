@@ -456,11 +456,11 @@ export function fuentesConClases(root = process.cwd()): Map<string, string> {
 
 /**
  * Etapa 5b · los controles de Studio salen de `@/components/coach/glass`, que resuelve los dos modos del vidrio:
- * ninguna pantalla importa directo el botón, las pestañas ni el menú de `ui/`. Lo que se repite por fila o
- * tarjeta usa el mismo envoltorio con `plano`.
+ * ninguna pantalla importa directo el botón, el botón con estado, las pestañas ni el menú de `ui/`. Lo que se
+ * repite por fila o tarjeta usa el mismo envoltorio con `plano`.
  */
 export const CONTROL_DIRECTO =
-  /(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\(\s*)["'](?:@\/components|(?:\.\.?\/)+(?:components\/)?)\/?ui\/(button|tabs|dropdown-menu)["']/g;
+  /(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\(\s*)["'](?:@\/components|(?:\.\.?\/)+(?:components\/)?)\/?ui\/(button|boton-estado|tabs|dropdown-menu)["']/g;
 
 /** Dónde se permite, con el motivo. La lista solo puede achicarse: un permiso que ya no se usa hace fallar la prueba. */
 export const CONTROL_DIRECTO_PERMITIDO: Readonly<Record<string, readonly string[]>> = {

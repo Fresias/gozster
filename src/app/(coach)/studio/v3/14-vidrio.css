@@ -55,6 +55,8 @@
    quedaba blanco sobre casi blanco: lleva el borde de control de Studio (3:1), como `.s-btn--contorno` y `.s-input`. */
 [data-vidrio-gpu="no"] .theme-studio[data-v3] .s-vidrio-boton:is([data-variante="outline"], [data-variante="elevated"], [data-cuadrado]:not([data-variante])),
 [data-vidrio-gpu="no"] .theme-studio[data-v3] .s-vidrio-campo { box-shadow: inset 0 0 0 1px var(--s-line-control); }
+/* Con error (K1) el botón va del color del error, como `.s-btn[data-error]`: sin el borde de control. */
+[data-vidrio-gpu="no"] .theme-studio[data-v3] .s-vidrio-boton[data-error="true"]:is([data-variante="outline"], [data-variante="elevated"]) { box-shadow: none; }
 [data-vidrio-gpu="no"] .theme-studio[data-v3] .s-vidrio-selector [data-glass-host] { border-color: var(--s-line-control); background: var(--s-surface); }
 [data-vidrio-gpu="no"] .theme-studio[data-v3] .s-cab__busca [data-glass-host] { border-color: var(--s-line-control); }
 [data-vidrio-gpu="no"] .theme-studio[data-v3] .s-vidrio-acciones[data-montado] > [data-glass-host] { box-shadow: inset 0 0 0 1px var(--s-line-control); }
@@ -91,9 +93,11 @@
 [data-vidrio-gpu="no"] .theme-studio[data-v3] .s-vidrio-boton:active:not([disabled]) { transform: scale(0.97); }
 
 /* Con GPU, los de peligro (el suave, solo de noche) no tienen margen para el velo blanco de la presión (vidrio/luz.ts): el vidrio baja un
-   tono mientras dura, como el `:active` de `.s-btn--peligro`, y el texto queda en 4,5:1 o más. */
+   tono mientras dura, como el `:active` de `.s-btn--peligro`, y el texto queda en 4,5:1 o más. El botón con error (K1) lleva
+   los colores del peligro suave: lo mismo. */
 .theme-studio[data-v3] .s-vidrio-boton[data-variante="destructive"]:active:not([disabled]) > canvas,
-.dark .theme-studio[data-v3] .s-vidrio-boton[data-variante="destructive-soft"]:active:not([disabled]) > canvas { filter: brightness(0.8); }
+.dark .theme-studio[data-v3] .s-vidrio-boton[data-variante="destructive-soft"]:active:not([disabled]) > canvas,
+.dark .theme-studio[data-v3] .s-vidrio-boton[data-error="true"]:active:not([disabled]) > canvas { filter: brightness(0.8); }
 
 /* Cambio de ícono o de texto dentro del vidrio: la librería lo anima con relleno `both`, y terminada la animación
    quedaba retenida (una capa propia por ícono, para siempre). Terminada, que no quede nada. */

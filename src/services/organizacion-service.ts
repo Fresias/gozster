@@ -132,7 +132,7 @@ const MENSAJES: Record<CodigoErrorOrg, string> = {
   sin_permiso: "No tenés permiso para esta acción.",
   nombre_existente: "Ya existe una organización con ese nombre.",
   invalido: "Revisá los datos e intentá de nuevo.",
-  red: "No se pudo completar. Revisá la conexión e intentá de nuevo.",
+  red: "No pudimos completar la acción. Revisá la conexión e intentá de nuevo.",
 };
 
 const fallo = (codigo: CodigoErrorOrg, mensaje?: string): { ok: false; error: ErrorOrg } => ({

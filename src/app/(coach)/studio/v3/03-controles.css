@@ -115,6 +115,31 @@
 .theme-studio[data-v3] .s-btn[aria-busy="true"] > .s-ic { display: none; }
 /* Hecho: el tilde entra con resorte y el botón late una vez */
 .theme-studio[data-v3] .s-btn[data-hecho="true"] > .s-ic { animation: s-pop var(--s-mo-espacial-rapido) both; }
+/* Error: <button class="s-btn" data-error="true">. El color llega con el resultado, siempre con ícono y texto.
+   No se deshabilita: un clic reintenta. El ícono entra como el tilde. */
+.theme-studio[data-v3] .s-btn[data-error="true"] { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-btn[data-error="true"]:not(.s-btn--enlace) { background: var(--s-error-bg); border-color: var(--s-error-bg); }
+.theme-studio[data-v3] .s-btn[data-error="true"] > .s-ic { animation: s-pop var(--s-mo-espacial-rapido) both; }
+
+/* Botón con estado (`BotonEstado`): el mismo botón cuenta reposo, en curso, hecho o error.
+   <button class="s-btn s-btn-estado" data-estado="curso" data-antes="reposo"><span class="s-btn-estado__rotulo">Enviando…</span></button>
+   El rótulo que llega se remonta y rueda con `s-sube` (08): sube al empezar y cae con el resultado. Solo
+   `transform` y `opacity`; la pastilla no cambia de forma y su ancho es el de su rótulo. Al montar no se mueve
+   nada: `data-antes` aparece recién con el primer cambio de estado. */
+.theme-studio[data-v3] .s-btn-estado[data-antes] > .s-btn-estado__rotulo { animation: s-sube var(--s-mo-espacial-rapido) backwards; --s-dy: 100%; }
+.theme-studio[data-v3] .s-btn-estado[data-antes="curso"] > .s-btn-estado__rotulo { --s-dy: -100%; }
+/* Hecho: el color del resultado, solo en esta pieza (un `done` suelto no cambia de color). Queda deshabilitado
+   (la acción no se repite) sin apagarse. */
+.theme-studio[data-v3] .s-btn-estado[data-hecho="true"] { color: var(--s-ok-fg); opacity: 1; cursor: default; }
+.theme-studio[data-v3] .s-btn-estado[data-hecho="true"]:not(.s-btn--enlace) { background: var(--s-ok-bg); border-color: var(--s-ok-bg); }
+/* Par de movimiento reducido de `BotonEstado` (v10, pieza 19), junto a sus animaciones (`s-sube`, `s-pop`, `s-gira`):
+   el rótulo cambia sin rodar, los íconos aparecen sin resorte y el anillo de «en curso» queda quieto y entero. La
+   presión ya no escala por la regla de `.s-btn:active` en 09. El estado se sigue leyendo por texto e ícono. */
+@media (prefers-reduced-motion: reduce) {
+  .theme-studio[data-v3] .s-btn-estado[data-antes] > .s-btn-estado__rotulo { animation: none; }
+  .theme-studio[data-v3] .s-btn-estado > .s-ic { animation: none; }
+  .theme-studio[data-v3] .s-btn-estado[aria-busy="true"]::before { animation: none; border-right-color: currentColor; opacity: var(--s-deshabilitado); }
+}
 
 /* ───────── K2 Botón de ícono ───────── */
 .theme-studio[data-v3] .s-icon-btn {
