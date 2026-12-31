@@ -4,7 +4,7 @@ import * as React from "react";
 import { StudioButton } from "@/components/coach/glass";
 import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
-import { AlertCircle, Tag } from "@/components/ui/icons";
+import { AlertCircle, RotateCcw, Tag } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
 import {
@@ -57,7 +57,8 @@ export interface RegistrarPagoHojaProps {
   pago: DatosPago | null;
   guardando: boolean;
   error?: string | null;
-  onConfirmar: (valores: ValoresPago) => void;
+  /** Si devuelve una promesa, la hoja queda ocupada hasta que termine (sin doble envío). */
+  onConfirmar: (valores: ValoresPago) => void | Promise<unknown>;
   formatearDinero: (monto: number) => string;
   /** Muestra la fecha de cobro. Va solo donde el guardado la registra. */
   conFecha?: boolean;
@@ -125,20 +126,35 @@ export function RegistrarPagoHoja({
   const montoLista = pago?.montoLista ?? pago?.monto ?? 0;
   const descuento = monto !== "" && monto > 0 ? montoLista - monto : 0;
 
-  const enviar = (e: React.FormEvent) => {
+  // Guardado atómico: el ref corta el segundo envío en el mismo tick (doble clic, Enter repetido)
+  // antes de que llegue el `guardando` de quien llama; `isSaving` lo refleja en la hoja.
+  const enviandoRef = React.useRef(false);
+  const [isSaving, setIsSaving] = React.useState(false);
+  const ocupado = guardando || isSaving;
+
+  const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (guardando || sinCuota || !montoValido || !fechaValida) return;
-    // Sin el campo a la vista el pago es de hoy, aunque la hoja haya quedado abierta de un día para el otro.
-    onConfirmar({ monto: Number(monto), medio, fecha: conFecha ? fecha : hoy, nota: nota.trim() || undefined });
+    if (enviandoRef.current || guardando || sinCuota || !montoValido || !fechaValida) return;
+    enviandoRef.current = true;
+    setIsSaving(true);
+    try {
+      // Sin el campo a la vista el pago es de hoy, aunque la hoja haya quedado abierta de un día para el otro.
+      await onConfirmar({ monto: Number(monto), medio, fecha: conFecha ? fecha : hoy, nota: nota.trim() || undefined });
+    } finally {
+      // Falle o no, el botón vuelve a quedar usable: el error lo muestra quien llama con `error`.
+      enviandoRef.current = false;
+      setIsSaving(false);
+    }
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} busy={guardando}>
+    <Sheet open={open} onOpenChange={onOpenChange} busy={ocupado}>
       <SheetContent
         side="right"
         layout="sections"
         forceMount={forceMount}
         aria-labelledby={tituloId}
+        className="s-pago-hoja"
         data-testid={dataTestId}
       >
         {pago && (
@@ -151,15 +167,41 @@ export function RegistrarPagoHoja({
             </SheetHeader>
 
             <SheetBody>
-              {error ? <Alert variant="destructive">{error}</Alert> : null}
+              {error ? (
+                <div className="s-pago-error" role="alert" data-testid="registrar-pago-error">
+                  <AlertCircle className="s-ic s-ic-16" />
+                  <div className="s-pago-error__texto">
+                    <p className="s-t-strong">No se registró el pago de {pago.alumnoNombre}</p>
+                    <p>{error}</p>
+                    <p>La cuota sigue pendiente.</p>
+                    <StudioButton
+                      type="submit"
+                      variant="outline"
+                      className="s-pago-error__reintentar"
+                      disabled={ocupado || Boolean(sinCuota) || !montoValido || !fechaValida}
+                      data-testid="registrar-pago-reintentar"
+                    >
+                      <RotateCcw className="s-ic s-ic-16" />
+                      Reintentar
+                    </StudioButton>
+                  </div>
+                </div>
+              ) : null}
 
               {(sinCuota || pago.vence) && (
-                <div className="s-bloque" data-testid="pago-cuota">
-                  <p className="s-t-strong text-foreground">
-                    {sinCuota ? "Sin cuota para pagar" : `Cuota que vence el ${fechaCorta(pago.vence)}`}
-                  </p>
-                  {(sinCuota || pago.detalle) && (
-                    <p className="s-t-sec text-muted-foreground">{sinCuota ?? pago.detalle}</p>
+                <div className="s-pago-cuota" data-testid="pago-cuota">
+                  <div className="s-pago-cuota__texto">
+                    <p className="s-t-strong text-foreground">
+                      {sinCuota ? "Sin cuota para pagar" : `Cuota que vence el ${fechaCorta(pago.vence)}`}
+                    </p>
+                    {(sinCuota || pago.detalle) && (
+                      <p className="s-t-sec text-muted-foreground">{sinCuota ?? pago.detalle}</p>
+                    )}
+                  </div>
+                  {!sinCuota && pago.monto > 0 && (
+                    <span className="s-pago-cuota__monto" data-testid="pago-cuota-monto">
+                      {formatearDinero(pago.monto)}
+                    </span>
                   )}
                 </div>
               )}
@@ -271,18 +313,19 @@ export function RegistrarPagoHoja({
                 type="button"
                 variant="outline"
                 onClick={() => onOpenChange(false)}
-                disabled={guardando}
+                disabled={ocupado}
                 data-testid={testIds.cancelar}
               >
                 Cancelar
               </StudioButton>
               <StudioButton
                 type="submit"
-                loading={guardando}
-                disabled={Boolean(sinCuota) || !montoValido || !fechaValida}
+                loading={ocupado}
+                disabled={ocupado || Boolean(sinCuota) || !montoValido || !fechaValida}
+                aria-busy={ocupado || undefined}
                 data-testid={testIds.confirmar}
               >
-                {guardando ? "Guardando…" : "Registrar pago"}
+                {ocupado ? "Guardando…" : "Registrar pago"}
               </StudioButton>
             </SheetFooter>
           </SheetForm>

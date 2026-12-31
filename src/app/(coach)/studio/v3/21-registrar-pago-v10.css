@@ -1,0 +1,35 @@
+/* Studio v3 · 21 · «Registrar pago» — versión 10 puntos (GOZS-1851, pieza 15 con alcance acotado).
+   Sin hex, rgba ni px: colores, radios y alturas salen de tokens `--s-*`; medidas en rem.
+   Pares de contraste usados (AA día y noche, ver studio-v3-pares-contraste.ts):
+   --s-fg y --s-fg-2 sobre --s-surface-2, --s-error-fg sobre --s-error-bg.
+   Sin animación propia: no necesita par de movimiento reducido. */
+
+/* Cuota que se paga: el monto se lee primero, en tabular grande, al lado del vencimiento. */
+.theme-studio[data-v3] .s-pago-cuota {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  min-width: 0; padding: 0.75rem 1rem;
+  border-radius: var(--s-r-sm); background: var(--s-surface-2); color: var(--s-fg);
+}
+.theme-studio[data-v3] .s-pago-cuota__texto { display: grid; gap: 0.125rem; min-width: 0; }
+.theme-studio[data-v3] .s-pago-cuota__monto {
+  flex: none; font-size: 2rem; line-height: 2.25rem; font-weight: 700; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; color: var(--s-fg);
+}
+
+/* Guardado fallido: ícono + texto (no solo color), y la acción de reintentar al lado del motivo. */
+.theme-studio[data-v3] .s-pago-error {
+  display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.75rem;
+  border: 0.0625rem solid var(--s-error); border-radius: var(--s-r-sm);
+  background: var(--s-error-bg); color: var(--s-error-fg);
+  font-size: 0.875rem; line-height: 1.25rem;
+}
+.theme-studio[data-v3] .s-pago-error > .s-ic { flex: none; margin-top: 0.125rem; }
+.theme-studio[data-v3] .s-pago-error__texto { display: grid; gap: 0.25rem; min-width: 0; }
+.theme-studio[data-v3] .s-pago-error__texto > p { margin: 0; color: inherit; }
+.theme-studio[data-v3] .s-pago-error__reintentar { justify-self: start; margin-top: 0.25rem; }
+
+/* Objetivos táctiles ≥ 44 px (2,75 rem): en escritorio --s-h-lg queda en 40 px. */
+.theme-studio[data-v3] .s-pago-hoja .s-dialogo__pie .s-btn,
+.theme-studio[data-v3] .s-pago-hoja .s-pago-error__reintentar,
+.theme-studio[data-v3] .s-pago-hoja .s-input { min-height: 2.75rem; }
+.theme-studio[data-v3] .s-pago-hoja .s-panel__cerrar { min-width: 2.75rem; min-height: 2.75rem; }

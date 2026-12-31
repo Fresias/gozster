@@ -721,7 +721,7 @@ export function CobrosPanel({
         }
         guardando={cobroSeleccionado !== null && accionEnCurso === cobroSeleccionado.contratacionId}
         error={errorPago}
-        onConfirmar={(valores) => void handleConfirmarPago(valores)}
+        onConfirmar={handleConfirmarPago}
         formatearDinero={formatearDinero}
         conFecha
         conNota
