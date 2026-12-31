@@ -478,7 +478,9 @@ export function loadTelemetryExtensions(repoRoot = "", options = {}) {
     if (run) ext.runCwd.push(run);
     for (const sig of Array.isArray(layer.signals) ? layer.signals : []) {
       const re = compileRegex(sig?.pattern, sig?.flags);
-      if (re && typeof sig.id === "string" && /^[\w.-]{1,60}$/.test(sig.id)) ext.signals.push({ id: sig.id, re });
+      if (re && typeof sig.id === "string" && /^[\w.-]{1,60}$/.test(sig.id)) {
+        ext.signals.push(sig.requires === "orch" ? { id: sig.id, re, requires: "orch" } : { id: sig.id, re });
+      }
     }
     if (layer.wake && typeof layer.wake === "object") ext.wake = layer.wake;
   };
@@ -742,6 +744,23 @@ export function detectSignals(text, extensions) {
   return out;
 }
 
+/**
+ * GOZS-1834 (O3): signals declared with `requires: "orch"` (the orchestrator CLI texts) only count when the shell
+ * command ran the orchestrator CLI (`orch` not empty). A `grep` that prints the CLI's error text out of a SKILL.md
+ * is not the error. Non-shell events (an MCP orchestrator tool) have no command and keep their labels. The deep
+ * report applies the same filter to stored events, so a base and a window are read with one detector.
+ * @param {string[]} signals
+ * @param {{ kind?: string, orch?: string[] }} event
+ * @param {{ signals?: Array<{ id: string, requires?: string }> }} [extensions]
+ * @returns {string[]}
+ */
+export function countableSignals(signals, event, extensions) {
+  if (!Array.isArray(signals) || !signals.length) return [];
+  if (event?.kind !== "shell" || (Array.isArray(event.orch) && event.orch.length)) return signals;
+  const needsOrch = new Set((extensions?.signals || []).filter((s) => s.requires === "orch").map((s) => s.id));
+  return needsOrch.size ? signals.filter((id) => !needsOrch.has(id)) : signals;
+}
+
 /** User-level telemetry dir, for sessions outside any harness repo (record only). */
 export function resolveUserTelemetryDir() {
   return process.env.HARNESS_TELEMETRY_DIR || process.env.HARNESS_USER_TELEMETRY_DIR || path.join(os.homedir(), ".harness", "telemetry");
@@ -955,7 +974,8 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     if (typeof normalized?.outBytes === "number") event.outBytes = normalized.outBytes;
     else if (typeof normalized?.output === "string" && normalized.output) event.outBytes = Buffer.byteLength(normalized.output, "utf8");
     // v5: labels of known failure texts in the output (bounded scan; the text itself is never stored).
-    const signals = detectSignals(normalized?.signalText || (typeof normalized?.output === "string" ? normalized.output : ""), extensions);
+    const detected = detectSignals(normalized?.signalText || (typeof normalized?.output === "string" ? normalized.output : ""), extensions);
+    const signals = countableSignals(detected, event, extensions);
     if (signals.length) event.signals = signals;
   }
 

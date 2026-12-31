@@ -42,5 +42,11 @@
     "target": "shell",
     "description": "L-005: `multica issue|chat wakeup create` with --cron or --every under 60 minutes -> condition wakeups (--until-*, --event). Enforce by default; switch with mode observe|off in rules.local.json",
     "message": "Esperá por condición (`--until-pr`, `--until-issue`, `--until-children-done`, `--until-status`, `--until-reply`, `--until-run`, `--event`) en lugar de `--every` corto o `--cron`. Un wakeup sin novedad termina sin comentar."
+  },
+  {
+    "id": "multica.post-required",
+    "target": "shell",
+    "description": "GOZS-1834 (L-005 O2): `multica issue comment add|create|update` with --content-file/--description-file outside the cwd or a bare @name outside code and links -> multica-post. Enforce by default; switch with mode observe|off in rules.local.json",
+    "message": "Publicá con `node harness-kit/adapters/multica/scripts/multica-post.mjs <ISSUE> --file <ruta> [--parent <id>] [--status <s>]`: copia el archivo adentro de la cwd y convierte @nombre en mención."
   }
 ]

@@ -121,6 +121,7 @@ const coverage: Record<string, Record<string, unknown>> = {
   "gh.prefer-pr-checks": { kind: "shell", command: "gh pr checks 762" },
   "gh.pr-checkout-detach": { kind: "shell", runtime: "claude-code", command: "gh pr checkout 762" },
   "multica.prefer-until": { kind: "shell", command: "multica issue wakeup create GOZS-1 --every 10m" },
+  "multica.post-required": { kind: "shell", command: "multica issue comment add GOZS-1 --content-file ../reply.md" },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
   "shell.covert-wait": { kind: "shell", command: "Wait-Process -Id 4242" },
   "shell.premature-full-test": {

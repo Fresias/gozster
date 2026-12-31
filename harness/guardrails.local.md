@@ -11,5 +11,5 @@
 
 ## Flujo del arnés
 - PR: `node harness-kit/core/scripts/harness-ship.mjs` (lección, gate, sello y PR); rama con ID de Multica (`Refs #<gh>`).
-- Arnés: rama `chore/<n>-harness-<slug>` (PM), por PPC (`harness-probe` → `harness-compose --task GOZS-<n>`), sin editar a mano los generados; etiqueta `harness-authorized` de @Fresias (un push la revoca).
+- Arnés: rama `chore/<n>-harness-<slug>` (PM), por PPC (`harness-probe` → `harness-compose --task GOZS-<n>`), sin editar a mano los generados; etiqueta `harness-authorized` de Gabriel (`Fresias`; un push la revoca).
 - UTF-8 sin BOM; en PowerShell, Write/Edit en vez de backticks o `Set-Content`, que cambian el encoding.
