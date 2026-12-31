@@ -244,7 +244,17 @@ describe("GOZS-1850 · 18 enlace de acceso", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denegado")) } });
     const r = render(<EnlaceAcceso url={URL_ENLACE} rotulo="Enlace" ayuda="Sirve una sola vez." />);
     expect(r.container.textContent).toContain("Sirve una sola vez.");
-    await fireEvent.click(r.getByTestId("enlace-acceso-copiar"));
+    // El DOM de prueba no trae `select()`: el espía confirma que el texto queda seleccionado para copiarlo a mano.
+    // Cada evento rearma el árbol, así que el espía va en el prototipo del elemento (y se quita al final).
+    const proto = Object.getPrototypeOf(r.getByTestId("enlace-acceso")) as { select?: () => void };
+    const select = vi.fn();
+    proto.select = select;
+    try {
+      await fireEvent.click(r.getByTestId("enlace-acceso-copiar"));
+    } finally {
+      delete proto.select;
+    }
+    expect(select).toHaveBeenCalled();
     const error = r.getByTestId("enlace-acceso-error-copia");
     expect(error.textContent).toContain("No pudimos copiar");
     expect(error.textContent).toContain("Seleccioná el texto.");
