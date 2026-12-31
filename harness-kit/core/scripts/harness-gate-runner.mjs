@@ -17,7 +17,8 @@
 // diff cannot be computed, on a branch matching `all_on_branch`, with --all or HARNESS_GATE_ALL=1.
 //
 // Env:
-//   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 1; 0 = no queue)
+//   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 1; 0 = no queue). A branch
+//                             of `all_on_branch` takes every slot and runs alone (GOZS-1808)
 //   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 240); then exit 75 without running
 //   HARNESS_GATE_ALL=1        run every test project, whatever the diff says (same as --all)
 //   HARNESS_GATE_RPC_TIMEOUT_RED=1  a worker RPC timeout with no failed test is red again (default: green + infra_warn)
@@ -1126,17 +1127,24 @@ export async function main(argv, deps = {}) {
   };
 
   if (slots > 0) {
+    // GOZS-1808: a branch of `all_on_branch` runs every project; with another gate beside it the test stage went
+    // from ~560 s to 830-855 s and hit even the 900 s deadline. It takes every slot and runs alone.
+    const exclusive = plan.why === "all-branch" && slots > 1;
+    const turns = exclusive
+      ? `rama de arnés: corre sola, espera que terminen los otros gates (${slots} turnos)`
+      : `${slots} gate(s) a la vez`;
     slot = await acquireGateSlot({
       dir: lockDir,
       slots,
       waitMs,
+      exclusive,
       sleep: deps.sleep,
       now: deps.now,
       owner: { branch, run_id: runId, worktree: repoRoot.replace(/\\/g, "/") },
       onWait: ({ holders }) =>
         log(
           `[harness-gate] El turno lo tiene ${describeHolders(holders, (deps.now || Date.now)())}; espero turno hasta ${Math.round(waitMs / 1000)} s ` +
-            `(${slots} gate(s) a la vez). No lances otro gate ni cambies código mientras tanto.`,
+            `(${turns}). No lances otro gate ni cambies código mientras tanto.`,
         ),
     });
     record.lock_wait_ms = slot.waitedMs;
@@ -1150,7 +1158,7 @@ export async function main(argv, deps = {}) {
       slot = null;
       record.failed_stage = "lock";
       err(
-        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. El turno lo tiene ${holders} (${slots} gate(s) a la vez) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
+        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. El turno lo tiene ${holders} (${turns}) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
           "El gate NO corrió y no hay fallo que arreglar. Si pasa dos veces seguidas, dejá la tarea en espera y avisá al PM.",
       );
       return finish(EXIT_QUEUE_FULL);
@@ -1159,6 +1167,7 @@ export async function main(argv, deps = {}) {
       record.holders_at_start = slot.holdersAtStart;
       record.holders_peak = slot.holdersAtStart;
     }
+    if (exclusive) log(`[harness-gate] Rama de arnés: tomé los ${slots} turnos, el gate corre solo (los demás esperan en cola, no es un cuelgue).`);
     beat = setInterval(() => {
       slot?.heartbeat();
       sampleHolders();

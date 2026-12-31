@@ -63,7 +63,7 @@ Para **comentar** hay un solo camino: `multica-post.mjs`. Para **leer**, el CLI 
 
 ## Gate intermedio (sin sello)
 - `bash harness-kit/core/scripts/harness-gate.sh --quick`: corre `gate_quick` de `harness/project.json` (typecheck + `vitest --changed` contra la base). No escribe el sello: antes del PR, `harness-ship` corre el gate completo.
-- **Qué corre el gate completo:** siempre el proyecto `unit` de vitest; `harness` y `db` solo si el diff toca sus rutas (`gate_projects` en `harness/project.json`). `--all` o `HARNESS_GATE_ALL=1` fuerzan todo. El turno es de a un gate por máquina (`HARNESS_GATE_SLOTS=2` vuelve a dos). El aviso `infra_warn: rpc-timeout` significa que el gate quedó verde: no cambies código.
+- **Qué corre el gate completo:** siempre el proyecto `unit` de vitest; `harness` y `db` solo si el diff toca sus rutas (`gate_projects` en `harness/project.json`). `--all` o `HARNESS_GATE_ALL=1` fuerzan todo. El turno es de a un gate por máquina (`HARNESS_GATE_SLOTS=2` vuelve a dos; una rama `all_on_branch` toma todos los turnos y corre sola, así que los demás gates esperan en cola: no es un cuelgue). El aviso `infra_warn: rpc-timeout` significa que el gate quedó verde: no cambies código.
 
 ## Abrir o actualizar una PR
 - **Una sola llamada:** `node harness-kit/core/scripts/harness-ship.mjs --lesson "<qué debe saber el próximo agente>" --title "<título>" --body-file ./.harness/pr-body.md [--base <rama>] [--draft] [--issue GOZS-n]` (`.harness/` está ignorado por git, así el cuerpo no ensucia el árbol) (`--base` usa `default_base_branch` de `harness/project.json` o `main`; usar `--base main` para promociones `develop` → `main` y cambios de harness).
