@@ -168,44 +168,64 @@ function writeOwner(slotDir, owner, { strict = false } = {}) {
   }
 }
 
-function tryAcquireOnce(dir, slots, owner, options) {
-  for (let i = 0; i < slots; i++) {
-    const slotDir = path.join(dir, `${SLOT_PREFIX}${i}`);
-    for (let attempt = 0; attempt < 2; attempt++) {
+/** Takes slot `i` (or reclaims it when stale); null when it is busy. */
+function tryAcquireSlot(dir, i, owner, options) {
+  const slotDir = path.join(dir, `${SLOT_PREFIX}${i}`);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      mkdirSync(slotDir);
+      // If the first write fails the turn is NOT returned and nothing is removed by path: by then the directory may
+      // already be someone else's (a waiter can move it and publish its own). It stays ownerless and is reclaimable
+      // after ORPHAN_MS.
+      touchHeartbeat(slotDir, Number(owner.heartbeat) || Date.now());
+      writeOwner(slotDir, owner, { strict: true });
+      return { slot: i, slotDir };
+    } catch (err) {
+      if (err?.code !== "EEXIST" || attempt > 0) break;
+      const judged = readOwner(slotDir);
+      if (!slotIsStale(slotDir, options)) break;
+      // Reclaim: the rename is atomic, so only one waiter wins the stale slot.
+      const trash = `${slotDir}.stale-${owner.pid}-${options.now ?? Date.now()}`;
       try {
-        mkdirSync(slotDir);
-        // If the first write fails the turn is NOT returned and nothing is removed by path: by then the directory may
-        // already be someone else's (a waiter can move it and publish its own). It stays ownerless and is reclaimable
-        // after ORPHAN_MS.
-        touchHeartbeat(slotDir, Number(owner.heartbeat) || Date.now());
-        writeOwner(slotDir, owner, { strict: true });
-        return { slot: i, slotDir };
-      } catch (err) {
-        if (err?.code !== "EEXIST" || attempt > 0) break;
-        const judged = readOwner(slotDir);
-        if (!slotIsStale(slotDir, options)) break;
-        // Reclaim: the rename is atomic, so only one waiter wins the stale slot.
-        const trash = `${slotDir}.stale-${owner.pid}-${options.now ?? Date.now()}`;
-        try {
-          renameSync(slotDir, trash);
-        } catch {
-          break;
-        }
-        // Between slotIsStale() and the rename another waiter may have reclaimed the slot and taken it:
-        // what we moved is then a live turn, not the stale one. Give it back and do not take this slot.
-        if (!sameOwner(judged, readOwner(trash))) {
-          try {
-            renameSync(trash, slotDir);
-          } catch {
-            rmSync(trash, { recursive: true, force: true }); // slot re-taken meanwhile: the victim sees `mine()` false
-          }
-          break;
-        }
-        rmSync(trash, { recursive: true, force: true });
+        renameSync(slotDir, trash);
+      } catch {
+        break;
       }
+      // Between slotIsStale() and the rename another waiter may have reclaimed the slot and taken it:
+      // what we moved is then a live turn, not the stale one. Give it back and do not take this slot.
+      if (!sameOwner(judged, readOwner(trash))) {
+        try {
+          renameSync(trash, slotDir);
+        } catch {
+          rmSync(trash, { recursive: true, force: true }); // slot re-taken meanwhile: the victim sees `mine()` false
+        }
+        break;
+      }
+      rmSync(trash, { recursive: true, force: true });
     }
   }
   return null;
+}
+
+function tryAcquireOnce(dir, slots, owner, options) {
+  for (let i = 0; i < slots; i++) {
+    const got = tryAcquireSlot(dir, i, owner, options);
+    if (got) return got;
+  }
+  return null;
+}
+
+/**
+ * GOZS-1808: an exclusive gate takes every slot, in order (0, 1, ...), keeping the ones it already holds. Two
+ * exclusive gates cannot deadlock: only the holder of slot 0 goes on to slot 1. `held` grows in place.
+ */
+function tryAcquireAll(dir, slots, owner, options, held) {
+  while (held.length < slots) {
+    const got = tryAcquireSlot(dir, held.length, owner, options);
+    if (!got) return false;
+    held.push(got);
+  }
+  return true;
 }
 
 /**
@@ -220,13 +240,14 @@ export function describeHolders(holders, now = Date.now()) {
   return list.join(", ") || "sin datos del dueño";
 }
 
-/** Owners of the busy slots, for the "queue full" message and the run record. */
-export function slotHolders(dir, slots = DEFAULT_SLOTS) {
+/** Owners of the busy slots, for the "queue full" message and the run record; `skipToken`: our own turns. */
+export function slotHolders(dir, slots = DEFAULT_SLOTS, skipToken = null) {
   const holders = [];
   for (let i = 0; i < slots; i++) {
     const st = readOwnerState(path.join(dir, `${SLOT_PREFIX}${i}`));
     if (st.state === "ok") {
       const owner = st.owner;
+      if (skipToken && owner.token === skipToken) continue;
       holders.push({ slot: i, pid: owner.pid, branch: owner.branch || "", started: owner.started || 0 });
     } else if (st.state === "unreadable") {
       // Unknown owner: the turn counts as taken (holders_at_start), with an unknown pid.
@@ -273,9 +294,12 @@ function freshWaiters(dir, selfName, now) {
  *   dir: string, slots?: number, waitMs?: number, pollMs?: number,
  *   owner?: Record<string, unknown>, now?: () => number, sleep?: (ms: number) => Promise<void>,
  *   alive?: (pid: number) => boolean, host?: string, onWait?: (info: { waitedMs: number, holders: object[] }) => void,
+ *   exclusive?: boolean,
  * }} options
  * `holdersAtStart` (telemetría v5): gates holding another slot at the moment this one got its turn (null when it
  * got none); `others()` counts them again later, for a peak. Both only observe: they never change who gets a slot.
+ * `exclusive` (GOZS-1808): the gate needs every slot, so it runs alone and later gates wait for it. It keeps the
+ * slots it gets while it waits for the rest (heartbeat included) and gives them all back when the wait runs out.
  * @returns {Promise<{ acquired: boolean, slot: number | null, waitedMs: number, queueDepth: number,
  *   holders: object[], holdersAtStart: number | null, others: () => number | null,
  *   heartbeat: () => void, release: () => void }>}
@@ -309,7 +333,40 @@ export async function acquireGateSlot(options) {
     }
   };
 
-  let got = tryAcquireOnce(dir, slots, owner, staleOptions());
+  const exclusive = Boolean(options.exclusive) && slots > 1;
+  /** Slots this gate holds: one, or (exclusive) the ones taken so far. */
+  const held = [];
+  const tryAcquire = () => {
+    if (exclusive) return tryAcquireAll(dir, slots, owner, staleOptions(), held) ? held[0] : null;
+    const one = tryAcquireOnce(dir, slots, owner, staleOptions());
+    if (one) held.push(one);
+    return one;
+  };
+  const mineAt = (slotDir) => readOwner(slotDir)?.token === token;
+  const beatHeld = () => {
+    for (const h of held) {
+      try {
+        if (!mineAt(h.slotDir)) continue;
+        touchHeartbeat(h.slotDir, owner.heartbeat);
+        writeOwner(h.slotDir, owner); // may be skipped on Windows; never truncates
+      } catch {
+        // best-effort: a missed beat only matters after STALE_MS
+      }
+    }
+  };
+  const releaseHeld = () => {
+    for (const h of held) {
+      try {
+        if (mineAt(h.slotDir)) rmSync(h.slotDir, { recursive: true, force: true });
+      } catch {
+        // best-effort: the slot goes stale by pid/heartbeat
+      }
+    }
+  };
+  // The slots an exclusive gate already holds are not "someone else's turn" in the messages.
+  const otherHolders = () => slotHolders(dir, slots, token);
+
+  let got = tryAcquire();
   // Gates ahead when asking for a turn (GOZS-1632): the ones running plus the ones already waiting.
   const queueDepth = runningGates(dir, slots, token, staleOptions()) + waiters;
   let warned = false;
@@ -324,22 +381,26 @@ export async function acquireGateSlot(options) {
     }
     if (!warned && options.onWait) {
       warned = true;
-      options.onWait({ waitedMs: now() - started, holders: slotHolders(dir, slots) });
+      options.onWait({ waitedMs: now() - started, holders: otherHolders() });
     }
     await sleep(Math.min(pollMs, Math.max(10, waitMs - (now() - started))));
     owner.heartbeat = now();
-    got = tryAcquireOnce(dir, slots, owner, staleOptions());
+    beatHeld(); // an exclusive gate keeps the slots it got alive while it waits for the rest
+    got = tryAcquire();
   }
   clearWaiting();
   const waitedMs = now() - started;
 
   if (!got) {
+    const holders = otherHolders();
+    releaseHeld();
+    held.length = 0;
     return {
       acquired: false,
       slot: null,
       waitedMs,
       queueDepth,
-      holders: slotHolders(dir, slots),
+      holders,
       holdersAtStart: null,
       others: () => null,
       heartbeat: () => {},
@@ -347,7 +408,6 @@ export async function acquireGateSlot(options) {
     };
   }
 
-  const mine = () => readOwner(got.slotDir)?.token === token;
   const others = () => {
     try {
       return runningGates(dir, slots, token, staleOptions());
@@ -363,22 +423,11 @@ export async function acquireGateSlot(options) {
     holders: [],
     holdersAtStart: others(),
     others,
+    exclusive,
     heartbeat: () => {
-      try {
-        if (!mine()) return;
-        owner.heartbeat = now();
-        touchHeartbeat(got.slotDir, owner.heartbeat);
-        writeOwner(got.slotDir, owner); // may be skipped on Windows; never truncates
-      } catch {
-        // best-effort: a missed beat only matters after STALE_MS
-      }
+      owner.heartbeat = now();
+      beatHeld();
     },
-    release: () => {
-      try {
-        if (mine()) rmSync(got.slotDir, { recursive: true, force: true });
-      } catch {
-        // best-effort: the slot goes stale by pid/heartbeat
-      }
-    },
+    release: releaseHeld,
   };
 }

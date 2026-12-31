@@ -17,12 +17,16 @@
 // diff cannot be computed, on a branch matching `all_on_branch`, with --all or HARNESS_GATE_ALL=1.
 //
 // Env:
-//   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 1; 0 = no queue)
+//   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 1; 0 = no queue). A branch
+//                             of `all_on_branch` takes every slot and runs alone (GOZS-1808)
 //   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 240); then exit 75 without running
 //   HARNESS_GATE_ALL=1        run every test project, whatever the diff says (same as --all)
 //   HARNESS_GATE_RPC_TIMEOUT_RED=1  a worker RPC timeout with no failed test is red again (default: green + infra_warn)
 //   HARNESS_GATE_PREFLIGHT=0  skip the quick checks of `gate_preflight`
 //   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
+//   HARNESS_GATE_DEADLINE_ALL_S  deadline on a branch of `all_on_branch`, which runs every project (default 1200;
+//                             never below HARNESS_GATE_DEADLINE_S; with HARNESS_GATE_DEADLINE_S=0 there is none).
+//                             There the gate runs alone and the deadline counts from when it got every slot
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
 //   HARNESS_SESSION_ID / HARNESS_MODEL / HARNESS_RUNTIME / HARNESS_ISSUE
@@ -64,6 +68,22 @@ import { MAX_FAILED_FILES, RPC_TIMEOUT_RE } from "../lib/vitest-stage-reporter.m
 export const GATE_RUNS_SCHEMA = 1;
 export { EXIT_DEADLINE };
 export const DEFAULT_DEADLINE_S = 560;
+// GOZS-1808: a harness branch (`all_on_branch`) runs every project: 460-635 s of stages alone in gate-runs.jsonl,
+// plus up to 240 s waiting for a slot with HARNESS_GATE_SLOTS=2. 560 s cut 6 of 20 such runs with 124.
+// Alone (exclusive) the full suite still took 812-830 s of tests (851-862 s total) with the host loaded: every
+// project ~1.6x slower than its 423-611 s, so 900 s left ~4% margin. 1200 s is ~1.4x the slowest complete run.
+export const DEFAULT_DEADLINE_ALL_S = 1200;
+
+/**
+ * Deadline in seconds of a gate run (0 = none). Only a branch of `all_on_branch` (plan why "all-branch") gets the
+ * longer one; product branches keep HARNESS_GATE_DEADLINE_S (default 560).
+ * @param {{ why?: string, env?: Record<string, string | undefined> }} input
+ */
+export function gateDeadlineS({ why = "", env = process.env } = {}) {
+  const base = envNumber("HARNESS_GATE_DEADLINE_S", DEFAULT_DEADLINE_S, env);
+  if (base <= 0 || why !== "all-branch") return base;
+  return Math.max(base, envNumber("HARNESS_GATE_DEADLINE_ALL_S", DEFAULT_DEADLINE_ALL_S, env));
+}
 export const LOG_KEEP_FILES = 200;
 export const LOG_KEEP_DAYS = 14;
 /** Value of a gate-runs.jsonl context field that could not be determined (never a silent null). */
@@ -629,8 +649,8 @@ function parseArgs(argv) {
   return opts;
 }
 
-function envNumber(name, fallback) {
-  const raw = process.env[name];
+function envNumber(name, fallback, env = process.env) {
+  const raw = env[name];
   if (raw === undefined || raw === "") return fallback;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
@@ -928,8 +948,6 @@ export async function main(argv, deps = {}) {
   const verbose = process.env.HARNESS_GATE_VERBOSE === "1";
   const slots = Math.trunc(envNumber("HARNESS_GATE_SLOTS", DEFAULT_SLOTS));
   const waitMs = envNumber("HARNESS_GATE_WAIT_S", DEFAULT_WAIT_MS / 1000) * 1000;
-  const deadlineS = envNumber("HARNESS_GATE_DEADLINE_S", DEFAULT_DEADLINE_S);
-  const deadlineAt = deadlineS > 0 ? started + deadlineS * 1000 : 0;
   const lockDir = process.env.HARNESS_GATE_LOCK_DIR || path.join(path.dirname(telemetryDir), "locks");
 
   const used = new Set();
@@ -959,6 +977,10 @@ export async function main(argv, deps = {}) {
   } catch {
     plan = { selected: null, skipped: [], why: "no-diff", triggers: {} };
   }
+  // GOZS-1808: the deadline counts from `started` (wait included) but depends on the plan; an exclusive gate
+  // (all-branch) moves it by its wait once it holds every slot.
+  const deadlineS = gateDeadlineS({ why: plan.why });
+  let deadlineAt = deadlineS > 0 ? started + deadlineS * 1000 : 0;
   // GOZS-1833 (G3): stages the diff does not need (build without Next code). CI still runs them all.
   let stagePlan = { skip: [], why: "no-config", triggers: {} };
   try {
@@ -1109,17 +1131,24 @@ export async function main(argv, deps = {}) {
   };
 
   if (slots > 0) {
+    // GOZS-1808: a branch of `all_on_branch` runs every project; with another gate beside it the test stage went
+    // from ~560 s to 830-855 s and hit even the 900 s deadline. It takes every slot and runs alone.
+    const exclusive = plan.why === "all-branch" && slots > 1;
+    const turns = exclusive
+      ? `rama de arnés: corre sola, espera que terminen los otros gates (${slots} turnos)`
+      : `${slots} gate(s) a la vez`;
     slot = await acquireGateSlot({
       dir: lockDir,
       slots,
       waitMs,
+      exclusive,
       sleep: deps.sleep,
       now: deps.now,
       owner: { branch, run_id: runId, worktree: repoRoot.replace(/\\/g, "/") },
       onWait: ({ holders }) =>
         log(
           `[harness-gate] El turno lo tiene ${describeHolders(holders, (deps.now || Date.now)())}; espero turno hasta ${Math.round(waitMs / 1000)} s ` +
-            `(${slots} gate(s) a la vez). No lances otro gate ni cambies código mientras tanto.`,
+            `(${turns}). No lances otro gate ni cambies código mientras tanto.`,
         ),
     });
     record.lock_wait_ms = slot.waitedMs;
@@ -1133,7 +1162,7 @@ export async function main(argv, deps = {}) {
       slot = null;
       record.failed_stage = "lock";
       err(
-        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. El turno lo tiene ${holders} (${slots} gate(s) a la vez) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
+        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. El turno lo tiene ${holders} (${turns}) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
           "El gate NO corrió y no hay fallo que arreglar. Si pasa dos veces seguidas, dejá la tarea en espera y avisá al PM.",
       );
       return finish(EXIT_QUEUE_FULL);
@@ -1141,6 +1170,13 @@ export async function main(argv, deps = {}) {
     if (Number.isFinite(slot.holdersAtStart)) {
       record.holders_at_start = slot.holdersAtStart;
       record.holders_peak = slot.holdersAtStart;
+    }
+    if (exclusive) {
+      // QA GOZS-1808: an exclusive gate waits for the others to finish (up to HARNESS_GATE_WAIT_S) and then runs
+      // ~850 s alone; counting that wait would cut it with 124 right after another gate. Its stages get the whole
+      // deadline from the moment it holds every slot. Product gates keep the wait inside the deadline.
+      if (deadlineAt) deadlineAt += slot.waitedMs;
+      log(`[harness-gate] Rama de arnés: tomé los ${slots} turnos, el gate corre solo (los demás esperan en cola, no es un cuelgue).`);
     }
     beat = setInterval(() => {
       slot?.heartbeat();

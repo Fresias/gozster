@@ -508,3 +508,84 @@ describe("gate-lock: reclamo simultáneo de un turno vencido (L-005)", () => {
     });
   }
 });
+
+describe("GOZS-1808: gate exclusivo (rama de arnés) toma todos los turnos", () => {
+  it("GIVEN K=2 libres WHEN entra un gate exclusivo THEN toma los dos y ni un gate común ni otro exclusivo entran", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const x = await acquireGateSlot({ dir, slots: 2, exclusive: true, now: clock.now, sleep: clock.sleep, alive, owner: { branch: "chore/1808-harness-a" } });
+    expect(x.acquired).toBe(true);
+    expect(x.exclusive).toBe(true);
+    expect(slots(dir)).toEqual(["gate-slot-0", "gate-slot-1"]);
+    expect(x.holdersAtStart).toBe(0);
+    const common = await acquireGateSlot({ dir, slots: 2, waitMs: 0, now: clock.now, sleep: clock.sleep, alive });
+    expect(common.acquired).toBe(false);
+    expect(common.holders.map((h: { branch: string }) => h.branch)).toEqual(["chore/1808-harness-a", "chore/1808-harness-a"]);
+    const other = await acquireGateSlot({ dir, slots: 2, exclusive: true, waitMs: 5000, now: clock.now, sleep: clock.sleep, alive });
+    expect(other.acquired).toBe(false);
+    expect(slots(dir)).toEqual(["gate-slot-0", "gate-slot-1"]); // el segundo exclusivo no se quedó con nada
+    x.release();
+    expect(slots(dir)).toEqual([]);
+  });
+
+  it("GIVEN un gate común en el turno 1 WHEN espera el exclusivo THEN retiene el turno 0 (vivo pasado STALE_MS) y entra al liberarse el 1", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive, owner: { branch: "tmp" } }); // turno 0
+    const b = await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive, owner: { branch: "feat/2-b" } }); // turno 1
+    // Libera el 0 a mano: el común queda solo en el 1.
+    rmSync(path.join(dir, "gate-slot-0"), { recursive: true, force: true });
+    let polls = 0;
+    let commonDuringWait: boolean | null = null;
+    const waits: string[][] = [];
+    const sleep = async (ms: number) => {
+      await clock.sleep(ms);
+      polls += 1;
+      if (polls === 3) {
+        const c = await acquireGateSlot({ dir, slots: 2, waitMs: 0, now: clock.now, sleep: clock.sleep, alive });
+        commonDuringWait = c.acquired;
+      }
+      if (polls < 80) b.heartbeat();
+      else b.release();
+    };
+    const x = await acquireGateSlot({
+      dir, slots: 2, exclusive: true, waitMs: 240_000, pollMs: 1000, now: clock.now, sleep, alive, owner: { branch: "chore/1808-harness-x" },
+      onWait: (info: { holders: Array<{ branch: string }> }) => waits.push(info.holders.map((h) => h.branch)),
+    });
+    expect(commonDuringWait).toBe(false); // el turno 0 ya era del exclusivo
+    expect(waits).toEqual([["feat/2-b"]]); // el aviso nombra al otro gate, no al propio turno
+    expect(x.acquired).toBe(true);
+    expect(x.waitedMs).toBeGreaterThan(60_000); // más que STALE_MS: el turno 0 no se venció mientras esperaba
+    expect(slots(dir)).toEqual(["gate-slot-0", "gate-slot-1"]);
+    x.release();
+    expect(slots(dir)).toEqual([]);
+  });
+
+  it("GIVEN el turno 1 ocupado todo el plazo WHEN se agota la espera del exclusivo THEN devuelve el turno 0 y sale sin turno", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive });
+    const b = await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive, owner: { branch: "feat/3-b" } });
+    rmSync(path.join(dir, "gate-slot-0"), { recursive: true, force: true });
+    const x = await acquireGateSlot({ dir, slots: 2, exclusive: true, waitMs: 10_000, now: clock.now, sleep: clock.sleep, alive });
+    expect(x.acquired).toBe(false);
+    expect(x.holders.map((h: { branch: string }) => h.branch)).toEqual(["feat/3-b"]);
+    expect(slots(dir)).toEqual(["gate-slot-1"]);
+    b.release();
+  });
+
+  it("GIVEN K=1 o sin exclusive THEN el turno es uno solo, como antes", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const one = await acquireGateSlot({ dir, slots: 1, exclusive: true, now: clock.now, sleep: clock.sleep, alive });
+    expect([one.acquired, one.exclusive]).toEqual([true, false]);
+    one.release();
+    const common = await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive });
+    expect([common.acquired, common.exclusive, slots(dir)]).toEqual([true, false, ["gate-slot-0"]]);
+    common.release();
+  });
+});
