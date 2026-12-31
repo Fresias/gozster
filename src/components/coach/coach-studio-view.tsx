@@ -54,6 +54,14 @@ const InicioMovilConectado = dynamic(() =>
   import("@/components/coach/inicio/inicio-movil-conectado").then((m) => m.InicioMovilConectado),
 );
 
+// GOZS-1853: «Entrenando ahora» y «Actividad» se piden por red después del arranque; su chunk tampoco
+// viaja en el JS inicial de /studio (presupuesto de build). Con su propio límite (`loading: () => null`)
+// para no suspender la sección entera mientras baja (GOZS-1444).
+const InicioEnVivo = dynamic(
+  () => import("@/components/coach/inicio/inicio-en-vivo").then((m) => m.InicioEnVivo),
+  { loading: () => null },
+);
+
 interface PropsCoachStudioView {
   coachName?: string | null;
   initialDataset?: LiveSupabaseDataset | null;
@@ -812,6 +820,14 @@ function CoachStudioViewContenido({
               setConteoClasesHoy={setConteoClasesHoy}
             />
           )}
+
+          {/* Inicio · «Entrenando ahora» y «Actividad»: en la página, debajo del resumen (escritorio y celular). */}
+          <InicioEnVivo
+            userId={activeUserId}
+            isLiveMode={isLiveInicio}
+            isOnline={isOnline}
+            onEscribirle={openChatForAlumno}
+          />
 
           {/* Directorio de Atletas · GOZS-1746: en el celular la lista de alumnos vive solo en Alumnos. */}
           {!esCelular && (
