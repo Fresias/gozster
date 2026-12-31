@@ -64,21 +64,21 @@ function runGate(dir: string, extraEnv: Record<string, string>) {
 const SLOW_GATE = `node -e "setTimeout(()=>{},4000)" && node -e "require('fs').writeFileSync('.ran-ok','x')"`;
 
 describe("GOZS-1808: plazo del gate en las ramas que corren todos los proyectos", () => {
-  it("GIVEN el entorno sin plazos THEN producto queda en 560 s y una rama de arnés en 900 s", () => {
+  it("GIVEN el entorno sin plazos THEN producto queda en 560 s y una rama de arnés en 1200 s", () => {
     expect(DEFAULT_DEADLINE_S).toBe(560);
-    expect(DEFAULT_DEADLINE_ALL_S).toBe(900);
+    expect(DEFAULT_DEADLINE_ALL_S).toBe(1200);
     expect(gateDeadlineS({ why: "diff", env: {} })).toBe(560);
     expect(gateDeadlineS({ why: "no-diff", env: {} })).toBe(560);
     expect(gateDeadlineS({ why: "all-flag", env: {} })).toBe(560);
-    expect(gateDeadlineS({ why: "all-branch", env: {} })).toBe(900);
+    expect(gateDeadlineS({ why: "all-branch", env: {} })).toBe(1200);
   });
 
   it("GIVEN plazos en el entorno THEN la rama de arnés nunca queda por debajo del plazo base y 0 sigue siendo sin plazo", () => {
-    expect(gateDeadlineS({ why: "diff", env: { HARNESS_GATE_DEADLINE_ALL_S: "1200" } })).toBe(560);
-    expect(gateDeadlineS({ why: "all-branch", env: { HARNESS_GATE_DEADLINE_ALL_S: "1200" } })).toBe(1200);
-    expect(gateDeadlineS({ why: "all-branch", env: { HARNESS_GATE_DEADLINE_S: "1000" } })).toBe(1000);
+    expect(gateDeadlineS({ why: "diff", env: { HARNESS_GATE_DEADLINE_ALL_S: "1500" } })).toBe(560);
+    expect(gateDeadlineS({ why: "all-branch", env: { HARNESS_GATE_DEADLINE_ALL_S: "1500" } })).toBe(1500);
+    expect(gateDeadlineS({ why: "all-branch", env: { HARNESS_GATE_DEADLINE_S: "1600" } })).toBe(1600);
     expect(gateDeadlineS({ why: "all-branch", env: { HARNESS_GATE_DEADLINE_S: "0" } })).toBe(0);
-    expect(gateDeadlineS({ why: "all-branch", env: { HARNESS_GATE_DEADLINE_ALL_S: "x" } })).toBe(900);
+    expect(gateDeadlineS({ why: "all-branch", env: { HARNESS_GATE_DEADLINE_ALL_S: "x" } })).toBe(1200);
   });
 
   it("GIVEN una rama *-harness-* con slots 2 y un gate más largo que el plazo base WHEN corre el gate THEN no sale con 124", () => {

@@ -24,7 +24,7 @@
 //   HARNESS_GATE_RPC_TIMEOUT_RED=1  a worker RPC timeout with no failed test is red again (default: green + infra_warn)
 //   HARNESS_GATE_PREFLIGHT=0  skip the quick checks of `gate_preflight`
 //   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
-//   HARNESS_GATE_DEADLINE_ALL_S  deadline on a branch of `all_on_branch`, which runs every project (default 900;
+//   HARNESS_GATE_DEADLINE_ALL_S  deadline on a branch of `all_on_branch`, which runs every project (default 1200;
 //                             never below HARNESS_GATE_DEADLINE_S; with HARNESS_GATE_DEADLINE_S=0 there is none).
 //                             There the gate runs alone and the deadline counts from when it got every slot
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
@@ -70,7 +70,9 @@ export { EXIT_DEADLINE };
 export const DEFAULT_DEADLINE_S = 560;
 // GOZS-1808: a harness branch (`all_on_branch`) runs every project: 460-635 s of stages alone in gate-runs.jsonl,
 // plus up to 240 s waiting for a slot with HARNESS_GATE_SLOTS=2. 560 s cut 6 of 20 such runs with 124.
-export const DEFAULT_DEADLINE_ALL_S = 900;
+// Alone (exclusive) the full suite still took 812-830 s of tests (851-862 s total) with the host loaded: every
+// project ~1.6x slower than its 423-611 s, so 900 s left ~4% margin. 1200 s is ~1.4x the slowest complete run.
+export const DEFAULT_DEADLINE_ALL_S = 1200;
 
 /**
  * Deadline in seconds of a gate run (0 = none). Only a branch of `all_on_branch` (plan why "all-branch") gets the
