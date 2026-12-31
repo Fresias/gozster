@@ -154,6 +154,7 @@ export function IslaPuestaAPunto({
                   ) : onIrAPanel && (panelALaVista?.(linea.panel) ?? true) ? (
                     <span className="s-puesta__ir">
                       <StudioButton
+                        plano
                         type="button"
                         variant="default"
                         size="sm"
