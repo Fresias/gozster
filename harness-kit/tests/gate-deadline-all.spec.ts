@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import path from "node:path";
@@ -128,6 +128,37 @@ describe("GOZS-1808: gate exclusivo en las ramas que corren todos los proyectos"
     // Devolvió el turno 0 que retuvo mientras esperaba; el del otro gate sigue.
     expect(existsSync(path.join(lock, "gate-slot-0"))).toBe(false);
     expect(existsSync(path.join(lock, "gate-slot-1"))).toBe(true);
+  });
+
+  it("QA GOZS-1808: GIVEN otro gate que libera durante la espera y espera + etapas > plazo WHEN corre la rama de arnés THEN llega a veredicto (0), no 124", () => {
+    const dir = gateRepo("chore/1808-harness-espera", SLOW_GATE);
+    const lock = busyLock();
+    // El "otro gate" termina 5 s después de que la rama de arnés empieza a esperar (marca `waiting-*` de la cola):
+    // un proceso aparte borra su turno, porque el gate de prueba bloquea este proceso.
+    const lockPath = lock.replace(/\\/g, "/");
+    const releaser = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const fs=require('fs'),p=require('path'),d=${JSON.stringify(lockPath)},t0=Date.now();` +
+          `const look=setInterval(()=>{` +
+          `if(fs.readdirSync(d).some(f=>f.startsWith('waiting-'))){clearInterval(look);` +
+          `setTimeout(()=>fs.rmSync(p.join(d,'gate-slot-1'),{recursive:true,force:true}),5000);}` +
+          `else if(Date.now()-t0>120000)clearInterval(look);},100);`,
+      ],
+      { stdio: "ignore" },
+    );
+    try {
+      // Plazo all 8 s y etapa de 4 s: ~5 s de espera + 4 s de etapa = ~9 s. Contando la espera, sería 124.
+      const res = runGate(dir, { HARNESS_GATE_LOCK_DIR: lock, HARNESS_GATE_WAIT_S: "30", HARNESS_GATE_DEADLINE_S: "2", HARNESS_GATE_DEADLINE_ALL_S: "8" });
+      expect(res.code, res.out).toBe(0);
+      expect(existsSync(path.join(dir, ".ran-ok"))).toBe(true);
+      expect(res.row.lock_wait_ms).toBeGreaterThan(4000);
+      expect(res.row).toMatchObject({ ok: true, exit_code: 0, slots: 2, projects_why: "all-branch" });
+      expect(res.row.infra ?? null).toBeNull();
+    } finally {
+      releaser.kill();
+    }
   });
 
   it("GIVEN una rama *-harness-* con la cola libre WHEN corre el gate THEN toma los dos turnos, corre solo y los libera", () => {

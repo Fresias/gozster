@@ -25,7 +25,8 @@
 //   HARNESS_GATE_PREFLIGHT=0  skip the quick checks of `gate_preflight`
 //   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
 //   HARNESS_GATE_DEADLINE_ALL_S  deadline on a branch of `all_on_branch`, which runs every project (default 900;
-//                             never below HARNESS_GATE_DEADLINE_S; with HARNESS_GATE_DEADLINE_S=0 there is none)
+//                             never below HARNESS_GATE_DEADLINE_S; with HARNESS_GATE_DEADLINE_S=0 there is none).
+//                             There the gate runs alone and the deadline counts from when it got every slot
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
 //   HARNESS_SESSION_ID / HARNESS_MODEL / HARNESS_RUNTIME / HARNESS_ISSUE
@@ -974,9 +975,10 @@ export async function main(argv, deps = {}) {
   } catch {
     plan = { selected: null, skipped: [], why: "no-diff", triggers: {} };
   }
-  // GOZS-1808: the deadline counts from `started` (wait included) but depends on the plan.
+  // GOZS-1808: the deadline counts from `started` (wait included) but depends on the plan; an exclusive gate
+  // (all-branch) moves it by its wait once it holds every slot.
   const deadlineS = gateDeadlineS({ why: plan.why });
-  const deadlineAt = deadlineS > 0 ? started + deadlineS * 1000 : 0;
+  let deadlineAt = deadlineS > 0 ? started + deadlineS * 1000 : 0;
   // GOZS-1833 (G3): stages the diff does not need (build without Next code). CI still runs them all.
   let stagePlan = { skip: [], why: "no-config", triggers: {} };
   try {
@@ -1167,7 +1169,13 @@ export async function main(argv, deps = {}) {
       record.holders_at_start = slot.holdersAtStart;
       record.holders_peak = slot.holdersAtStart;
     }
-    if (exclusive) log(`[harness-gate] Rama de arnés: tomé los ${slots} turnos, el gate corre solo (los demás esperan en cola, no es un cuelgue).`);
+    if (exclusive) {
+      // QA GOZS-1808: an exclusive gate waits for the others to finish (up to HARNESS_GATE_WAIT_S) and then runs
+      // ~850 s alone; counting that wait would cut it with 124 right after another gate. Its stages get the whole
+      // deadline from the moment it holds every slot. Product gates keep the wait inside the deadline.
+      if (deadlineAt) deadlineAt += slot.waitedMs;
+      log(`[harness-gate] Rama de arnés: tomé los ${slots} turnos, el gate corre solo (los demás esperan en cola, no es un cuelgue).`);
+    }
     beat = setInterval(() => {
       slot?.heartbeat();
       sampleHolders();
