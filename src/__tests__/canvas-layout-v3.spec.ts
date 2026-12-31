@@ -212,7 +212,8 @@ describe("Layout v3 · paso de v2 a v3", () => {
     const ficha = disposicionDesdeLayout(delFuturo);
     expect(ficha.find((p) => p.id === "panel_futuro")).toMatchObject({ lado: "left", ancho: "entero" });
     const vuelto = guardar(ficha);
-    expect(vuelto.leftColumn).toEqual(["routine_workbench", "panel_futuro", "metricas_1rm"]);
+    // El del futuro queda donde estaba; «Ejercicios por día», que ese layout no traía, entra en su lugar por defecto.
+    expect(vuelto.leftColumn).toEqual(["routine_workbench", "panel_futuro", "ejercicios_por_dia", "metricas_1rm"]);
     expect(vuelto.widths).toMatchObject({ panel_futuro: "entero" });
   });
 });

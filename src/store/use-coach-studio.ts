@@ -42,6 +42,7 @@ import {
   type SyncStudioVersiones,
 } from "@/services/alumnos-service";
 import type { CursorHistorialFicha, MarcasFichaAlumno } from "@/services/ficha-alumno-service";
+import type { CargasPorEjercicio } from "@/lib/cargas-por-ejercicio";
 import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
@@ -177,6 +178,11 @@ export interface CoachStudioState {
   cargarFichaAlumno: (alumnoId: string) => Promise<void>;
   /** OPT-03: trae la página siguiente del historial con el cursor (scroll). No hace nada si no hay más. */
   cargarMasHistorial: (alumnoId: string) => Promise<void>;
+  /**
+   * Ficha · «Ejercicios por día»: destaca (o deja de destacar) un ejercicio de un alumno para quien mira.
+   * Se ve enseguida y se deshace si la base lo rechaza. Devuelve `false` si no se guardó.
+   */
+  destacarEjercicioFicha: (alumnoId: string, ejercicioId: string, destacado: boolean) => Promise<boolean>;
   /** ADR-007 T05b: carga bajo demanda `planes_entrenamiento` + `planes_compartidos` (sin cobros). */
   asegurarPlanesRutinas: () => Promise<void>;
   /** ADR-007 T05b: garantiza alumnos en store vía `vista_alumnos` para selectores (chat/agenda/preview). */
@@ -310,6 +316,8 @@ export interface FichaAlumnoEstado {
   totalSesiones?: number;
   /** Mejores pesos y PR sobre todo el historial, calculados en el servidor. */
   marcas?: MarcasFichaAlumno;
+  /** «Ejercicios por día»: últimas sesiones por ejercicio de la rutina y los destacados de quien mira. */
+  cargasPorEjercicio?: CargasPorEjercicio;
   /** Cursor de la página siguiente del historial; null cuando no hay más. */
   siguiente: CursorHistorialFicha | null;
   cargandoMas?: boolean;
@@ -670,6 +678,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
                 cuestionarioRequerido: res.cuestionarioRequerido ?? null,
                 totalSesiones: res.totalSesiones,
                 marcas: res.marcas,
+                cargasPorEjercicio: res.cargasPorEjercicio,
                 siguiente: res.siguiente,
               },
             },
@@ -721,6 +730,31 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       } catch {
         marcar({ cargandoMas: false, errorMas: true });
+      }
+    },
+
+    destacarEjercicioFicha: async (alumnoId, ejercicioId, destacado) => {
+      if (!get().isLiveDatabase || !esUuid(alumnoId) || !esUuid(ejercicioId)) return false;
+      // Solo se toca este ejercicio: dos cambios seguidos sobre ejercicios distintos no se pisan entre sí.
+      const marcar = (queda: boolean) =>
+        set((prev) => {
+          const actual = prev.fichaAlumno[alumnoId];
+          const cargas = actual?.cargasPorEjercicio;
+          if (!actual || !cargas) return {};
+          const resto = cargas.destacados.filter((id) => id !== ejercicioId);
+          const destacados = queda ? [...resto, ejercicioId] : resto;
+          return {
+            fichaAlumno: { ...prev.fichaAlumno, [alumnoId]: { ...actual, cargasPorEjercicio: { ...cargas, destacados } } },
+          };
+        });
+      marcar(destacado);
+      try {
+        const ficha = await import("@/services/ficha-alumno-service");
+        await ficha.destacarEjercicioAlumno(alumnoId, ejercicioId, destacado);
+        return true;
+      } catch {
+        marcar(!destacado);
+        return false;
       }
     },
 

@@ -10,7 +10,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // El vencimiento se prueba contra lecturas reales de finanzas: RLS de cobros, pagos y contrataciones, KPIs y
 // el bloque perfil de sync_studio.
 
-const MIGRACION = "20261231261000_equipo_finanzas_con_vencimiento.sql";
+const MIGRACION = "20261231270000_equipo_finanzas_con_vencimiento.sql";
 const SQL = fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8");
 
 const uid = (n: number) => `26100000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;

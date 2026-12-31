@@ -29,7 +29,7 @@ export interface LayoutColumns {
  *  Y se dibuja en el `case` de `renderIsland` (`student-detail.tsx`) y en su fila de `configurar-islas-dialog.tsx`.
  */
 export const DEFAULT_LAYOUT_COLUMNS_V2: LayoutColumns = {
-  left: ["routine_workbench", "metricas_1rm"],
+  left: ["routine_workbench", "metricas_1rm", "ejercicios_por_dia"],
   right: ["puesta_a_punto", "salud_anamnesis", "administracion", "activity_feed"],
 };
 
@@ -37,6 +37,7 @@ export const DEFAULT_ISLAND_ORDER = [
   "timeline",
   "routine_workbench",
   "metricas_1rm",
+  "ejercicios_por_dia",
   "puesta_a_punto",
   "salud_anamnesis",
   "administracion",
@@ -56,6 +57,7 @@ export const NOMBRE_PANEL: Readonly<Record<string, string>> = {
   activity_feed: "Actividad",
   routine_workbench: "Rutina",
   metricas_1rm: "Cargas y 1RM",
+  ejercicios_por_dia: "Ejercicios por día",
   puesta_a_punto: "Puesta a punto",
   salud_anamnesis: "Salud y molestias",
   administracion: "Gestión administrativa",
@@ -69,6 +71,7 @@ export const NOMBRE_PANEL: Readonly<Record<string, string>> = {
 export const ANCHO_PANEL_POR_DEFECTO: Readonly<Record<string, AnchoPanel>> = {
   routine_workbench: "medio",
   metricas_1rm: "medio",
+  ejercicios_por_dia: "medio",
   puesta_a_punto: "medio",
   salud_anamnesis: "medio",
   administracion: "medio",

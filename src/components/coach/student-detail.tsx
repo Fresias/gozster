@@ -30,6 +30,7 @@ import {
   IslaSaludAnamnesis,
   IslaAdministrativa,
   IslaPuestaAPunto,
+  IslaEjerciciosPorDia,
   type ActivityFeedItem,
 } from "@/components/coach/student-detail/islas";
 import { armarActividadFicha } from "@/components/coach/student-detail/actividad-ficha";
@@ -449,6 +450,28 @@ export function StudentDetail({
             historialCargas={effectiveHistorialCargas}
             mejoresServidor={marcasFicha?.mejores}
             pesoCorporalActual={(alumno as any).peso_corporal_kg ?? null}
+          />
+        );
+
+      case "ejercicios_por_dia":
+        // Los datos son el bloque `cargas_por_ejercicio` de `ficha_alumno`; sin base en vivo, el historial cargado.
+        return (
+          <IslaEjerciciosPorDia
+            key="ejercicios_por_dia"
+            {...canvas.propsIsla(islandId)}
+            enVivo={isLiveDatabase}
+            estado={estadoFicha}
+            onReintentar={reintentarFicha}
+            cargasServidor={paginasHistorial?.cargasPorEjercicio}
+            rutinaActiva={rutinaActiva}
+            dias={dias}
+            ejerciciosEnRutina={ejerciciosEnRutina}
+            ejerciciosCatalogo={ejerciciosCatalogo}
+            historialCargas={effectiveHistorialCargas}
+            onDestacar={(ejercicioId, destacado) =>
+              useCoachStudioStore.getState().destacarEjercicioFicha(alumno.id, ejercicioId, destacado)
+            }
+            sinConexion={isOffline}
           />
         );
 

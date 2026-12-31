@@ -81,6 +81,10 @@ const FAMILIAS: Record<string, string[]> = {
   // Inicio · «Entrenando ahora» y «Actividad» (20261231266000): INVOKER que leen con la RLS de quien llama. Los
   // bloques viajan en sync_studio (ya clasificada). El detalle por rol y por org está en inicio-en-vivo.db.spec.ts.
   "inicio en vivo": ["sesion_en_vivo_series", "descartar_actividad"],
+  // Ficha · «Ejercicios por día» (20261231270500): INVOKER, entra a la superficie porque pasa por la puerta de la
+  // ficha (private.es_admin, private.mis_alumnos) y por la organización del alumno. El detalle por rol y por
+  // organización está en ficha-cargas-por-ejercicio.db.spec.ts.
+  "ejercicios destacados de la ficha": ["destacar_ejercicio_alumno"],
 };
 
 // Superficie RPC con acceso privilegiado: DEFINER directas o envoltorios que llaman a private (GOZS-1369).

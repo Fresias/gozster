@@ -1,0 +1,55 @@
+/* Studio v3 · 27 · Ficha: «Ejercicios por día» (K41 · mini-gráficos por ejercicio)
+   <ul class="s-minis"> de <li class="s-mini" data-mueve="sube|baja|igual">: un ejercicio por tarjeta, con su
+   mejor carga por sesión. El cambio va escrito con su signo y la lectura completa está en el `aria-label` del
+   dibujo: nada depende del color.
+
+   - La línea va en gris (--s-fg-3, que pasa 3:1 sobre --s-surface de día y de noche) y en tinta cuando la
+     regla de progreso dice que el ejercicio sube o baja.
+   - La baja se escribe en oro (`Badge warning`): el rojo queda para dolor, deuda y error (MARCA §4.3).
+   - La grilla sigue el ancho del panel (`.s-card` es contenedor): una columna en el celular, hasta cuatro a
+     lo ancho. Cada dibujo mide al menos 190 px de ancho, así que su alto no baja de 44 px.
+   - `.s-mini__pista` es la zona de lectura: con el mouse sigue al puntero; con el dedo, al toque (el gesto
+     vertical sigue moviendo la página); con el teclado, las flechas. El foco es el anillo único de Studio. */
+
+.theme-studio[data-v3] .s-minis-cuerpo { display: grid; gap: 16px; }
+.theme-studio[data-v3] .s-minis-barra { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+.theme-studio[data-v3] .s-minis-titular { display: grid; gap: 2px; min-width: 0; }
+.theme-studio[data-v3] .s-minis-titular > p { margin: 0; }
+.theme-studio[data-v3] .s-minis-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.theme-studio[data-v3] .s-minis-nota { margin: 0; max-width: 72ch; }
+
+.theme-studio[data-v3] .s-minis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 24px; margin: 0; padding: 0; list-style: none; }
+@container (min-width: 440px) { .theme-studio[data-v3] .s-minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 720px) { .theme-studio[data-v3] .s-minis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 1040px) { .theme-studio[data-v3] .s-minis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.theme-studio[data-v3] .s-mini { min-width: 0; display: grid; gap: 4px; align-content: start; }
+.theme-studio[data-v3] .s-mini__cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 24px; }
+.theme-studio[data-v3] .s-mini__nombre { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--s-fg); }
+.theme-studio[data-v3] .s-mini__cambio { flex: none; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; line-height: 1.25rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--s-fg-2); }
+
+.theme-studio[data-v3] .s-mini__plano { position: relative; }
+.theme-studio[data-v3] .s-mini__graf { display: block; width: 100%; height: auto; overflow: visible; }
+.theme-studio[data-v3] .s-mini__base { stroke: var(--s-line); stroke-width: 1; stroke-dasharray: 2 3; }
+.theme-studio[data-v3] .s-mini__area { fill: var(--s-surface-2); stroke: none; }
+.theme-studio[data-v3] .s-mini__linea { fill: none; stroke: var(--s-fg-3); stroke-width: 1.5; }
+.theme-studio[data-v3] .s-mini__punto { fill: var(--s-fg-3); stroke: var(--s-surface); stroke-width: 2; }
+.theme-studio[data-v3] .s-mini:not([data-mueve="igual"]) .s-mini__area { fill: color-mix(in srgb, var(--s-graf-tinta) 8%, transparent); }
+.theme-studio[data-v3] .s-mini:not([data-mueve="igual"]) .s-mini__linea { stroke: var(--s-graf-tinta); stroke-width: 2; }
+.theme-studio[data-v3] .s-mini:not([data-mueve="igual"]) .s-mini__punto { fill: var(--s-graf-tinta); }
+.theme-studio[data-v3] .s-mini__guia { stroke: var(--s-fg-3); stroke-width: 1; stroke-dasharray: 2 3; }
+.theme-studio[data-v3] .s-mini__pista {
+  position: absolute; inset: 0; border-radius: var(--s-r-xs); cursor: crosshair;
+  touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+
+.theme-studio[data-v3] .s-mini__pie { display: flex; align-items: center; gap: 8px; min-height: var(--s-h-sm); }
+.theme-studio[data-v3] .s-mini__pie > .s-t-sec { flex: 1; min-width: 0; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-mini__destacar { margin-left: auto; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-mini__destacar[aria-pressed="true"] { color: var(--s-fg); }
+.theme-studio[data-v3] .s-mini__destacar[aria-pressed="true"] > .s-ic { fill: currentColor; }
+
+/* Con el dedo, la zona de lectura no baja de 44 px aunque el panel quede muy angosto. */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-mini__plano { min-height: 44px; display: grid; align-items: center; }
+}
