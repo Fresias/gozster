@@ -243,15 +243,15 @@ describe("GOZS-1846 · 02 Racha v10", () => {
   });
 
   it("rachaEnRiesgo: racha viva sin sesión esta semana → cierre del domingo; con sesión o sin racha → null", () => {
-    const hoy = new Date(2026, 11, 30, 10); // miércoles
-    const semanaPasada = new Date(2026, 11, 23, 10).toISOString();
+    // Instantes en hora argentina (-03:00), igual que `semanaEnCurso`: no dependen de la zona del runner.
+    const hoy = new Date("2026-12-30T10:00:00-03:00"); // miércoles
+    const semanaPasada = "2026-12-23T10:00:00-03:00";
     const riesgo = rachaEnRiesgo([semanaPasada], hoy);
     expect(riesgo).not.toBeNull();
-    expect(riesgo!.cierra.getDay()).toBe(0);
-    expect(riesgo!.cierra.getDate()).toBe(3);
-    expect(riesgo!.cierra.getFullYear()).toBe(2027);
-    expect(rachaEnRiesgo([semanaPasada, new Date(2026, 11, 29, 9).toISOString()], hoy)).toBeNull();
-    expect(rachaEnRiesgo([new Date(2026, 10, 1).toISOString()], hoy)).toBeNull();
+    // Cierre: domingo 3/1/2027 23:59:59.999 en Buenos Aires.
+    expect(riesgo!.cierra.toISOString()).toBe(new Date("2027-01-03T23:59:59.999-03:00").toISOString());
+    expect(rachaEnRiesgo([semanaPasada, "2026-12-29T09:00:00-03:00"], hoy)).toBeNull();
+    expect(rachaEnRiesgo(["2026-11-01T00:00:00-03:00"], hoy)).toBeNull();
   });
 });
 
