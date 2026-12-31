@@ -1335,6 +1335,54 @@ http
         const valor = rpcName === "es_superadmin" ? c.es_superadmin === true : rpcName === "mi_rol_org" ? c.rol ?? null : c.organizacion_id ?? null;
         return send(200, valor);
       }
+      // GOZS-1841: panel «Plataforma». Mismas reglas que la base: solo el superadmin (`es_superadmin()`).
+      if (
+        rpcName === "crear_organizacion" ||
+        rpcName === "fijar_organizacion_activa" ||
+        rpcName === "mover_persona_org" ||
+        rpcName === "listar_invitaciones_org"
+      ) {
+        const c = fixtures.contexto_org || {};
+        const args = body && typeof body === "object" ? body : {};
+        if (rpcName === "listar_invitaciones_org") {
+          const todas = Array.isArray(fixtures.invitaciones_org) ? fixtures.invitaciones_org : [];
+          return send(200, todas.filter((i) => i.organizacion_id === args.p_organizacion_id));
+        }
+        if (c.es_superadmin !== true) {
+          return send(403, { code: "42501", message: "Solo el superadmin puede hacer esto" });
+        }
+        if (!Array.isArray(fixtures.organizaciones)) fixtures.organizaciones = [];
+        if (!Array.isArray(fixtures.organizacion_miembros)) fixtures.organizacion_miembros = [];
+        if (rpcName === "crear_organizacion") {
+          const nombre = String(args.p_nombre || "").trim();
+          const slug = String(args.p_slug || "").trim();
+          if (!nombre || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
+            return send(400, { code: "22023", message: "Slug inválido" });
+          }
+          if (fixtures.organizaciones.some((o) => o.slug === slug)) {
+            return send(409, { code: "23505", message: 'duplicate key value violates unique constraint "organizaciones_slug_key"' });
+          }
+          const id = crypto.randomUUID();
+          fixtures.organizaciones.push({ id, nombre, slug, deleted_at: null, created_at: new Date().toISOString() });
+          return send(200, id);
+        }
+        if (rpcName === "fijar_organizacion_activa") {
+          if (!fixtures.organizaciones.some((o) => o.id === args.p_organizacion_id)) {
+            return send(400, { code: "22023", message: "Organización inexistente" });
+          }
+          fixtures.contexto_org = { ...c, organizacion_id: args.p_organizacion_id };
+          return send(200, null);
+        }
+        // mover_persona_org
+        const fila = fixtures.organizacion_miembros.find((m) => m.perfil_id === args.p_perfil_id && m.estado === "ACTIVO");
+        if (!fila) return send(404, { code: "P0002", message: "Persona inexistente" });
+        if (fila.organizacion_id === args.p_organizacion_id) {
+          return send(400, { code: "22023", message: "La persona ya está en esa organización" });
+        }
+        fila.organizacion_id = args.p_organizacion_id;
+        fila.updated_at = new Date().toISOString();
+        return send(200, null);
+      }
       if (rpcName === "sync_studio") {
         for (const tabla of ["perfiles", "planes_membresia", "ejercicios"]) {
           if (fallosTabla[tabla]) {

@@ -10,6 +10,7 @@ import { Dumbbell, LogOut, Plus, Smartphone } from "@/components/ui/icons";
 import { GRUPOS_STUDIO, seccionDeRuta } from "@/lib/secciones-studio";
 import { useSeccionesVisibles } from "@/components/coach/organizacion/use-secciones-visibles";
 import { StudioNavLinkIcon } from "@/components/coach/studio-shell";
+import { FilaPlataformaMas } from "@/components/coach/plataforma/acceso-plataforma";
 
 /**
  * GOZS-1449 (T-25) · Hoja «Más» del armazón (K10: hoja inferior bajo 768). Sale del JS inicial de
@@ -63,6 +64,8 @@ export function HojaMasStudio({
               ))}
             </div>
           ))}
+          {/* GOZS-1841: zona del superadmin, separada de la navegación de la org. */}
+          <FilaPlataformaMas onElegir={cerrar} pathname={pathname} />
 
           {/* Accesos rápidos */}
           <div className="s-mas__acciones">
