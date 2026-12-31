@@ -14,6 +14,7 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
+import { CurvaPermanencia } from "@/components/coach/curva-permanencia";
 import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
 import { AssignRoutinePreviewModal } from "@/components/coach/assign-routine-preview-modal";
 import type { Perfil } from "@/types/database.types";
@@ -343,6 +344,9 @@ export function CoachDashboardView({
         cargando={cargandoKpis}
         onAssignPlanClick={() => setIsAssignModalOpen(true)}
       />
+
+      {/* Alumnos que siguen: permanencia de las altas de un mes (RPC: obtener_permanencia_cohortes, al entrar a Métricas) */}
+      <CurvaPermanencia userId={userId} actividad={filtroActividad} activa={isLive} sinConexion={!isOnline} />
 
       {/* Alerta de estancamiento: 30+ días sin PR (GOZS-226) */}
       {estancados === null && (

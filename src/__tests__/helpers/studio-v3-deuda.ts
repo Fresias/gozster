@@ -199,6 +199,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/ranking-movil.tsx": "L09",
   "src/components/coach/coach-dashboard-view.tsx": "L09",
   "src/components/coach/progressive-overload-feed.tsx": "L09",
+  // Métricas · «Alumnos que siguen» (curva de permanencia de una cohorte, componentes nuevos). Nace en 0.
+  "src/components/coach/curva-permanencia.tsx": "L09",
   // Etapa 2: Ingresos es una vista de Cobros.
   "src/components/coach/ingresos-panel.tsx": "L09",
   "src/components/coach/cobros-vistas.tsx": "L09",
