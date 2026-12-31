@@ -1,10 +1,10 @@
 {
   "candidate_id": "c1-deadline-all",
-  "probe_branch": "probe/c1-deadline-all-myauqj1n",
+  "probe_branch": "probe/c1-deadline-all-myavaotv",
   "probe_cmd": "npx vitest run harness-kit/tests/gate-deadline-all.spec.ts harness-kit/tests/gate-stages.spec.ts",
   "passed": true,
   "exit_code": 0,
-  "duration_ms": 35571,
+  "duration_ms": 64377,
   "tests": {
     "harness-kit/tests/gate-deadline-all.spec.ts::GOZS-1808: plazo del gate en las ramas que corren todos los proyectos GIVEN el entorno sin plazos THEN producto queda en 560 s y una rama de arnés en 900 s": "passed",
     "harness-kit/tests/gate-deadline-all.spec.ts::GOZS-1808: plazo del gate en las ramas que corren todos los proyectos GIVEN plazos en el entorno THEN la rama de arnés nunca queda por debajo del plazo base y 0 sigue siendo sin plazo": "passed",
@@ -22,9 +22,9 @@
     "harness-kit/tests/gate-stages.spec.ts::L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia GIVEN una etapa que excede el plazo THEN la corta, sale con 124, libera el turno y no sella": "passed"
   },
   "target_components": [],
-  "timestamp": "2026-12-31T00:55:34.578Z",
-  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/gate-deadline-all.spec.ts (4 tests) 12028ms\n   ✓ GOZS-1808: plazo del gate en las ramas que corren todos los proyectos > GIVEN una rama *-harness-* con slots 2 y un gate más largo que el plazo base WHEN corre el gate THEN no sale con 124  7414ms\n   ✓ GOZS-1808: plazo del gate en las ramas que corren todos los proyectos > GIVEN una rama de producto con el mismo gate WHEN corre THEN mantiene el plazo base y sale con 124  4588ms\n ✓  harness  harness-kit/tests/gate-stages.spec.ts (10 tests) 31305ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate `a && b` verde THEN el sello conserva gate === project.gate y suma run_id y tiempos por etapa  3586ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GOZS-1833 (G3): GIVEN un diff que no toca las rutas de build THEN el sello dice stages_skipped y sigue verificando  3425ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue ",
-  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/gate-deadline-all.spec.ts harness-kit/tests/gate-stages.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-deadline-all-myauqk5u.json\n",
+  "timestamp": "2026-12-31T01:11:45.411Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/gate-deadline-all.spec.ts (4 tests) 18368ms\n   ✓ GOZS-1808: plazo del gate en las ramas que corren todos los proyectos > GIVEN una rama *-harness-* con slots 2 y un gate más largo que el plazo base WHEN corre el gate THEN no sale con 124  11230ms\n   ✓ GOZS-1808: plazo del gate en las ramas que corren todos los proyectos > GIVEN una rama de producto con el mismo gate WHEN corre THEN mantiene el plazo base y sale con 124  7096ms\n ✓  harness  harness-kit/tests/gate-stages.spec.ts (10 tests) 56089ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate `a && b` verde THEN el sello conserva gate === project.gate y suma run_id y tiempos por etapa  7009ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GOZS-1833 (G3): GIVEN un diff que no toca las rutas de build THEN el sello dice stages_skipped y sigue verificando  7372ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/gate-deadline-all.spec.ts harness-kit/tests/gate-stages.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-deadline-all-myavar0c.json\n",
   "files_touched": [
     ".agents/skills/harness-tools/SKILL.md",
     ".claude/skills/harness-tools/SKILL.md",
