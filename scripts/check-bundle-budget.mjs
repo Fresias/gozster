@@ -51,6 +51,8 @@ export const PRESUPUESTOS_RUTAS_DEFAULT = {
       "coach/organizacion/selector-organizacion",
       "services/organizacion-service",
       "coach/organizacion/equipo-studio",
+      // GOZS-1867: contenedor de los modales de Inicio (todos cerrados en el primer render); va con next/dynamic.
+      "coach/inicio/modales-inicio",
     ],
   },
 };
