@@ -558,6 +558,24 @@ export function calcularRachaSemanas(
   return racha;
 }
 
+/**
+ * GOZS-1846: la racha está en riesgo cuando sigue viva (≥ 1 semana) pero todavía no hay sesión en la
+ * semana en curso. Devuelve el cierre de esa semana (domingo) o `null` si no hay riesgo.
+ */
+export function rachaEnRiesgo(
+  fechasSesiones: Array<string | Date | null | undefined>,
+  hoy: Date = new Date(),
+): { cierra: Date } | null {
+  if (calcularRachaSemanas(fechasSesiones, hoy) < 1) return null;
+  const semana = semanaEnCurso(hoy);
+  const entrenoEstaSemana = fechasSesiones.some((raw) => {
+    if (!raw) return false;
+    const d = typeof raw === "string" ? new Date(raw) : raw;
+    return !Number.isNaN(d.getTime()) && d >= semana.inicio && d <= semana.fin;
+  });
+  return entrenoEstaSemana ? null : { cierra: semana.fin };
+}
+
 /** Etiqueta del día: antepone `Día {orden} ·` salvo que el coach ya nombró el día "Día N" o "Día N: ...". */
 export function etiquetaDia(dia: { orden: number; nombre: string }): string {
   const nombreLimpio = (dia.nombre ?? "").trim();

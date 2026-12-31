@@ -22,6 +22,7 @@ import {
   formatearProgresoSemana,
   formatearResumenDia,
   primerNombre,
+  rachaEnRiesgo,
   saludoAlumno,
   type DiaConEstado,
   type DiaRutinaItem,
@@ -68,16 +69,45 @@ import {
   ClipboardList,
   RachaFlama,
   RotateCcw,
+  CloudOff,
   especificacionRacha,
 } from "@/components/athlete/icons";
+import { formatearPorcentaje } from "@/lib/formato";
+import { fechaCorta } from "@/lib/fechas-ar";
 import { InstalarAppCard } from "@/components/athlete/instalar-app-card";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
 import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
+
+export interface DiaRacha {
+  id: string;
+  etiqueta: string;
+  estado: "hecho" | "hoy" | "pendiente";
+}
 
 export interface IndicadorRachaSemanasProps {
   semanas: number;
   diamantes?: number;
   initialPopoverOpen?: boolean;
+  /** GOZS-1846: días del plan de la semana en curso, para la lista del detalle. */
+  dias?: DiaRacha[];
+  /** GOZS-1846: cierre de la semana cuando la racha está en riesgo (sin sesión esta semana). */
+  riesgoCierra?: Date | null;
+  /** GOZS-1846: sin conexión se muestra la última racha guardada. */
+  sinConexion?: boolean;
+}
+
+const SIGUIENTE_CATEGORIA_RACHA: Array<{ desde: number; etiqueta: string }> = [
+  { desde: 5, etiqueta: "Bronce" },
+  { desde: 25, etiqueta: "Oro" },
+  { desde: 49, etiqueta: "Diamante" },
+  { desde: 53, etiqueta: "el logro Llama Diamante" },
+];
+
+/** «Faltan 19 semanas para Diamante»: semanas hasta el inicio de la categoría siguiente. */
+export function textoFaltaRacha(semanaCiclo: number): string {
+  const sig = SIGUIENTE_CATEGORIA_RACHA.find((c) => semanaCiclo < c.desde)!;
+  const n = sig.desde - semanaCiclo;
+  return `${n === 1 ? "Falta 1 semana" : `Faltan ${n} semanas`} para ${sig.etiqueta}.`;
 }
 
 /**
@@ -88,6 +118,9 @@ export function IndicadorRachaSemanas({
   semanas,
   diamantes = 0,
   initialPopoverOpen = false,
+  dias = [],
+  riesgoCierra = null,
+  sinConexion = false,
 }: IndicadorRachaSemanasProps) {
   const [popoverOpen, setPopoverOpen] = React.useState(initialPopoverOpen);
   const wrapRef = React.useRef<HTMLDivElement>(null);
@@ -175,18 +208,82 @@ export function IndicadorRachaSemanas({
       {popoverOpen && (
         <div
           role="dialog"
-          aria-label="Detalle de racha semanal"
-          className="a-racha-popover"
+          aria-label={`Racha de ${semanas} ${semanas === 1 ? "semana consecutiva" : "semanas consecutivas"}`}
+          className="a-racha-popover a-racha-v10"
           data-testid="racha-popover"
+          data-estado={semanas === 0 ? "vacio" : riesgoCierra ? "riesgo" : "activa"}
         >
-          <b className="a-t-bs block">
-            {semanas} {semanas === 1 ? "semana consecutiva" : "semanas consecutivas"}
-          </b>
-          <span className="a-t-sec block" data-testid="racha-popover-categoria">
-            Categoría {spec.etiquetaCategoria} · {spec.porcentajeLlenado}%
-            {spec.diamantes >= 1 ? ` · Llama Diamante ×${spec.diamantes}` : ""}
-          </span>
-          <small className="a-t-sec a-muted">
+          <div className="a-racha-cab">
+            <span className="a-racha-llama" aria-hidden="true">
+              <RachaFlama semanas={Math.max(1, spec.semanaCiclo)} diamantes={spec.diamantes} width={56} height={56} />
+            </span>
+            <div>
+              <span className="a-racha-num" data-testid="racha-popover-num">{semanas}</span>
+              <span className="a-racha-sec">
+                {semanas === 0 ? "Empezá hoy tu racha" : semanas === 1 ? "semana seguida" : "semanas seguidas"}
+              </span>
+            </div>
+          </div>
+
+          {sinConexion && (
+            <div className="a-v10-aviso a-v10-aviso--av" role="status" data-testid="racha-offline">
+              <CloudOff />
+              <div>
+                <b>Sin conexión</b>
+                <span>Mostramos tu última racha guardada.</span>
+              </div>
+            </div>
+          )}
+          {riesgoCierra && semanas >= 1 && (
+            <div className="a-v10-aviso a-v10-aviso--av" role="status" data-testid="racha-riesgo">
+              <TriangleAlert />
+              <div>
+                <b>Tu racha está en riesgo</b>
+                <span>Te falta 1 sesión esta semana. Cierra el domingo {fechaCorta(riesgoCierra)}.</span>
+              </div>
+            </div>
+          )}
+
+          {dias.length > 0 && (
+            <ul className="a-racha-dias" aria-label="Días de esta semana" data-testid="racha-popover-dias">
+              {dias.map((d) => (
+                <li key={d.id} className="a-racha-dia" data-estado={d.estado}>
+                  <span className="a-racha-dot" aria-hidden="true">
+                    {d.estado === "hecho" && <Check />}
+                  </span>
+                  <span className="flex-1">{d.etiqueta}</span>
+                  {d.estado === "hecho" && (
+                    <span className="a-racha-chip a-racha-chip--ok">
+                      <Check />
+                      Entrenaste
+                    </span>
+                  )}
+                  {d.estado === "hoy" && <span className="a-racha-chip">Hoy</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {semanas >= 1 && (
+            <div className="a-racha-cat" data-testid="racha-popover-categoria">
+              <div className="a-racha-cat-fila">
+                <b>Categoría {spec.etiquetaCategoria}</b>
+                <span>{formatearPorcentaje(spec.porcentajeLlenado)}</span>
+              </div>
+              <meter
+                className="a-racha-meter"
+                min={0}
+                max={100}
+                value={spec.porcentajeLlenado}
+                aria-label={`Avance en la categoría ${spec.etiquetaCategoria}`}
+              />
+              <span className="a-racha-sec">
+                {textoFaltaRacha(spec.semanaCiclo)}
+                {spec.diamantes >= 1 ? ` Llama Diamante ×${spec.diamantes}.` : ""}
+              </span>
+            </div>
+          )}
+          <small className="a-racha-regla">
             Sumás racha completando al menos 1 sesión por semana. La semana en curso no corta tu racha mientras siga abierta.
           </small>
         </div>
@@ -656,6 +753,14 @@ export function InicioMisDias() {
   // GOZS-1711: los repetibles van en su propio grupo, fuera de la secuencia.
   const diasSecuencia = diasConEstado.filter((d) => d.estado !== "REPEATABLE");
   const diasRepetibles = diasConEstado.filter((d) => d.estado === "REPEATABLE");
+  // GOZS-1846: detalle v10 de la racha (días de la semana, riesgo y sin conexión).
+  const diasRacha: DiaRacha[] = diasSecuencia.map((d) => ({
+    id: d.id,
+    etiqueta: etiquetaDia(d),
+    estado: d.estado === "DONE" ? "hecho" : d.estado === "TODAY" ? "hoy" : "pendiente",
+  }));
+  const riesgoRacha = rachaEnRiesgo(fechasSesiones);
+  const rachaSinConexion = !useOfflineQueueStore.getState().isOnline;
   // Un repetible a medio hacer ocupa el héroe con «Seguir»: así «Empezar» otro día no pisa sus series.
   const repetibleEnCurso =
     diasRepetibles.find((d) => d.id === currentSession.dia_id) &&
@@ -1062,7 +1167,13 @@ export function InicioMisDias() {
           SEMANA {semanaPlan.actual}
         </h1>
         {rachaSemanas >= 1 && (
-          <IndicadorRachaSemanas semanas={rachaSemanas} diamantes={diamantesRacha} />
+          <IndicadorRachaSemanas
+            semanas={rachaSemanas}
+            diamantes={diamantesRacha}
+            dias={diasRacha}
+            riesgoCierra={riesgoRacha?.cierra ?? null}
+            sinConexion={rachaSinConexion}
+          />
         )}
       </div>
 

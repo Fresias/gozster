@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { mantenerParaTerminar } from "./helpers/mantener";
 
 const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
@@ -158,7 +159,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
 
     await page.getByTestId("volver-a-rutina-btn").click();
     await page.getByTestId("terminar-entrenamiento-btn-entrenar").click();
-    await page.getByTestId("terminar-confirmar-btn").click();
+    await mantenerParaTerminar(page);
     await expect(page.getByTestId("cierre-dia-modal")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("cierre-dia-estado-chip")).toContainText("Guardada y sincronizada");
 
@@ -476,7 +477,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await expect(page.getByTestId(`molestia-chip-${EJ_BP}`)).toBeVisible();
 
     await page.getByTestId("terminar-entrenamiento-btn-entrenar").click();
-    await page.getByTestId("terminar-confirmar-btn").click();
+    await mantenerParaTerminar(page);
     await expect(page.getByTestId("cierre-dia-modal")).toBeVisible({ timeout: 15_000 });
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
     await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
@@ -926,7 +927,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     // Cerrar sesión -> tarjeta dorada del cierre
     await page.getByTestId("volver-a-rutina-btn").click();
     await page.getByTestId("terminar-entrenamiento-btn-entrenar").click();
-    await page.getByTestId("terminar-confirmar-btn").click();
+    await mantenerParaTerminar(page);
     await expect(page.getByTestId("cierre-dia-modal")).toBeVisible({ timeout: 15_000 });
     const cardCierre = page.getByTestId("cierre-dia-pr-item-0");
     await expect(cardCierre).toBeVisible();
