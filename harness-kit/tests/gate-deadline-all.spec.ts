@@ -50,7 +50,7 @@ function gateRepo(branch: string, gate: string) {
 }
 
 function runGate(dir: string, extraEnv: Record<string, string>) {
-  const env: Record<string, string | undefined> = { ...process.env };
+  const env = { ...process.env };
   // El host puede definir slots, plazos o una cola compartida: este gate solo usa los de su repo temporal.
   for (const k of ["HARNESS_GATE_LOCK_DIR", "HARNESS_GATE_DEADLINE_S", "HARNESS_GATE_DEADLINE_ALL_S", "HARNESS_GATE_ALL"]) delete env[k];
   const telemetryDir = path.join(dir, ".git", "harness", "telemetry");
@@ -60,7 +60,7 @@ function runGate(dir: string, extraEnv: Record<string, string>) {
     env: { ...env, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "2", ...extraEnv },
   });
   const runs = readFileSync(path.join(telemetryDir, "gate-runs.jsonl"), "utf8").trim().split("\n");
-  return { code: res.status ?? 1, out: (res.stdout || "") + (res.stderr || ""), row: JSON.parse(runs[runs.length - 1]) };
+  return { code: res.status ?? 1, out: (res.stdout || "") + (res.stderr || ""), row: JSON.parse(runs.at(-1) ?? "{}") };
 }
 
 // Una etapa de 4 s: pasa con un plazo de 8 s y se corta con uno de 2 s.
