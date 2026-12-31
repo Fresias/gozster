@@ -1,0 +1,44 @@
+/* Studio v3 · 29 · «Primer cobro» — tarjeta explicativa v10 (GOZS-1865, Duet B).
+   Sin hex, rgba ni px: colores, radios y alturas salen de tokens `--s-*`; medidas en rem.
+   Pares de contraste (AA día y noche, studio-v3-pares-contraste.ts): --s-fg y --s-fg-2 sobre --s-surface,
+   --s-on-primary sobre --s-primary (marca del paso del cobro).
+   Movimiento: sin animación propia. El esqueleto usa `.s-esq`, cuyo par de movimiento reducido
+   ya está en 09-movimiento-reducido.css; acá se repite para que la pieza lo declare sola. */
+
+.theme-studio[data-v3] .s-cobro1 {
+  display: grid; gap: 1rem; padding: 1rem;
+  border: 0.0625rem solid var(--s-line); border-radius: var(--s-r-sm);
+  background: var(--s-surface); color: var(--s-fg);
+}
+.theme-studio[data-v3] .s-cobro1__cab { display: grid; gap: 0.25rem; }
+.theme-studio[data-v3] .s-cobro1__cab > p { margin: 0; }
+.theme-studio[data-v3] .s-cobro1__titulo { margin: 0; font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; color: var(--s-fg); }
+
+/* Línea de tiempo: marca redonda + texto; la línea vertical une las marcas. */
+.theme-studio[data-v3] .s-cobro1__linea { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-cobro1__paso { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; align-items: start; }
+.theme-studio[data-v3] .s-cobro1__paso:not(:last-child)::after {
+  content: ""; position: absolute; inset-inline-start: 1.3125rem; top: 2.75rem; bottom: -1rem;
+  border-inline-start: 0.0625rem solid var(--s-line);
+}
+.theme-studio[data-v3] .s-cobro1__marca {
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border: 0.0625rem solid var(--s-line); border-radius: var(--s-r-full);
+  background: var(--s-surface-2); color: var(--s-fg-2);
+}
+.theme-studio[data-v3] .s-cobro1__marca > svg { width: 1.125rem; height: 1.125rem; }
+.theme-studio[data-v3] .s-cobro1__paso--cobro .s-cobro1__marca { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-cobro1__texto { display: grid; gap: 0.125rem; min-width: 0; padding-top: 0.625rem; }
+.theme-studio[data-v3] .s-cobro1__monto {
+  font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; color: var(--s-fg);
+}
+
+/* Estados */
+.theme-studio[data-v3] .s-cobro1__esq { display: grid; gap: 0.5rem; }
+.theme-studio[data-v3] .s-cobro1__esq-corta { width: 75%; }
+.theme-studio[data-v3] .s-cobro1 .s-aviso .s-btn { min-height: 2.75rem; margin-top: 0.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-studio[data-v3] .s-cobro1 .s-esq { animation: none; background: var(--s-surface-2); }
+}
