@@ -197,6 +197,9 @@ function bloquesInicio() {
         alumnos_morosos: 0,
       },
     },
+    // Inicio · «Entrenando ahora» y «Actividad» (20261231266000): viajan en el mismo `sync_studio`.
+    entrenando_ahora: { total: 0, sesiones: [] },
+    actividad: { avisos: [] },
   };
 }
 
@@ -215,6 +218,8 @@ const armarSnapshot = (): StudioSnapshotGuardado => ({
     clases_hoy: "vcla-1",
     estancados: "vest-1",
     kpis_mes: "vkpi-1",
+    entrenando_ahora: "vviv-1",
+    actividad: "vact-1",
   },
   perfil: {
     user_id: COACH,

@@ -37,6 +37,7 @@ import { useCuotaInicio } from "@/components/coach/inicio/use-cuota-inicio";
 import { useIndicadoresInicio } from "@/components/coach/inicio/use-indicadores-inicio";
 import { useDirectorioInicio } from "@/components/coach/inicio/use-directorio-inicio";
 import { ResumenInicio } from "@/components/coach/inicio/resumen-inicio";
+import { InicioEnVivo } from "@/components/coach/inicio/inicio-en-vivo";
 import { useEsMovil } from "@/components/coach/glass/studio-button";
 import { DirectorioInicio } from "@/components/coach/inicio/directorio-inicio";
 import { ModalesInicio } from "@/components/coach/inicio/modales-inicio";
@@ -812,6 +813,15 @@ function CoachStudioViewContenido({
               setConteoClasesHoy={setConteoClasesHoy}
             />
           )}
+
+          {/* Inicio · «Entrenando ahora» y «Actividad»: en la página, debajo del resumen (escritorio y celular). */}
+          <InicioEnVivo
+            userId={activeUserId}
+            isLiveMode={isLiveInicio}
+            isOnline={isOnline}
+            navegar={navegar}
+            onEscribirle={openChatForAlumno}
+          />
 
           {/* Directorio de Atletas · GOZS-1746: en el celular la lista de alumnos vive solo en Alumnos. */}
           {!esCelular && (

@@ -1,0 +1,70 @@
+/* Studio v3 · 28 · Inicio · Entrenando ahora y Actividad
+   Dos secciones de la página de Inicio, debajo del resumen: no flotan, no se abren solas y no usan capas.
+   <div class="s-envivo"> <div class="s-envivo__col"> <section class="s-card">
+   «Entrenando ahora»: <ul class="s-vivo__lista"> <li class="s-vivo__item"> (K25 colapsable) s-vivo__resumen ·
+   s-vivo__detalle con <ol class="s-vivo__ejercicios">. «Actividad»: <ul class="s-actividad__lista">
+   <li class="s-actividad__aviso">. Una columna bajo 1024 px y dos desde ahí (la misma proporción que
+   «Para revisar hoy» y «Clases de hoy»). Los botones toman --s-h-* (48 px con el dedo). Las listas tienen tope
+   de alto y se recorren adentro. Sin movimiento propio: no suma nada a 09. */
+
+.theme-studio[data-v3] .s-envivo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (min-width: 768px) {
+  .theme-studio[data-v3] .s-envivo { gap: 16px; }
+}
+@media (min-width: 1024px) {
+  .theme-studio[data-v3] .s-envivo { grid-template-columns: minmax(0, 1.82fr) minmax(0, 1fr); }
+}
+.theme-studio[data-v3] .s-envivo__col { min-width: 0; }
+
+/* Aviso de «no pudimos actualizar» arriba de lo último que llegó, y esqueleto de la primera carga. */
+.theme-studio[data-v3] .s-vivo__aviso { width: auto; margin: 12px 16px 0; }
+.theme-studio[data-v3] .s-vivo__esq { display: grid; gap: 8px; padding: 16px; }
+
+/* ───────── Entrenando ahora ───────── */
+.theme-studio[data-v3] .s-vivo__lista {
+  margin: 0; padding: 0; list-style: none;
+  max-height: min(70dvh, 640px); overflow-y: auto; overscroll-behavior: contain;
+}
+.theme-studio[data-v3] .s-vivo__item + .s-vivo__item { border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-vivo__resumen {
+  display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
+  min-width: 0;
+}
+.theme-studio[data-v3] .s-vivo__quien { display: grid; flex: 1 1 14rem; gap: 2px; min-width: 0; }
+.theme-studio[data-v3] .s-vivo__quien > * { overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-vivo__datos { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.theme-studio[data-v3] .s-vivo__detalle { display: grid; gap: 12px; padding: 0 16px 16px; }
+.theme-studio[data-v3] .s-vivo__nota { margin: 0; }
+.theme-studio[data-v3] .s-vivo__ejercicios { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-vivo__ejercicio { padding: 8px 12px; border-radius: var(--s-r-sm); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-vivo__ejercicio[data-estado="pendiente"] { background: transparent; box-shadow: inset 0 0 0 1px var(--s-line-soft); }
+.theme-studio[data-v3] .s-vivo__ejercicio-cab {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px;
+}
+.theme-studio[data-v3] .s-vivo__ejercicio-cab > * { min-width: 0; overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-vivo__series {
+  display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-vivo__acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.theme-studio[data-v3] .s-vivo__acciones > :first-child { margin-inline-end: auto; }
+
+/* ───────── Actividad ───────── */
+.theme-studio[data-v3] .s-actividad__nota { margin: 0; }
+.theme-studio[data-v3] .s-actividad__lista { margin: 0; padding: 0; list-style: none; }
+/* Con «ver más» abierto la lista no empuja la página: tope de alto y se recorre adentro. */
+.theme-studio[data-v3] .s-actividad__lista[data-todos="true"] {
+  max-height: min(70dvh, 560px); overflow-y: auto; overscroll-behavior: contain;
+}
+.theme-studio[data-v3] .s-actividad__aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
+.theme-studio[data-v3] .s-actividad__aviso + .s-actividad__aviso { border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-actividad__txt { display: grid; flex: 1 1 14rem; gap: 2px; min-width: 0; }
+.theme-studio[data-v3] .s-actividad__txt > * { margin: 0; overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-actividad__acciones { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+
+@media (min-width: 1024px) {
+  .theme-studio[data-v3] .s-vivo__aviso { margin: 12px 20px 0; }
+  .theme-studio[data-v3] .s-vivo__esq { padding: 16px 20px; }
+  .theme-studio[data-v3] .s-vivo__detalle { padding: 0 20px 16px; }
+  .theme-studio[data-v3] .s-actividad__aviso { padding: 12px 20px; }
+}
