@@ -52,7 +52,9 @@ export const PRESUPUESTOS_RUTAS_DEFAULT = {
       "services/organizacion-service",
       "coach/organizacion/equipo-studio",
       // GOZS-1867: contenedor de los modales de Inicio (todos cerrados en el primer render); va con next/dynamic.
+      // Sus declaraciones diferidas (`inicio/diferidos`) tampoco: «Clases de hoy» está en `clases-hoy-diferido`.
       "coach/inicio/modales-inicio",
+      "coach/inicio/diferidos",
     ],
   },
 };
