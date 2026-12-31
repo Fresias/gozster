@@ -4,6 +4,7 @@ import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
 import { StudioBotonEstado } from "@/components/coach/glass/studio-boton-estado";
+import { EnlaceAcceso } from "@/components/coach/enlace-acceso";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -55,7 +56,6 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   const pedido = [email, rol, tambienEntrena].join("\n");
   /** GOZS-1781: el mail no salió; se muestra el enlace para compartir. */
   const [enlace, setEnlace] = React.useState<string | null>(null);
-  const [copiado, setCopiado] = React.useState(false);
 
   const enviar = async () => {
     if (guardando.current || sinConexion) return;
@@ -88,33 +88,20 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   };
 
   if (enlace) {
-    const copiar = async () => {
-      try {
-        await navigator.clipboard.writeText(enlace);
-        setCopiado(true);
-      } catch {
-        setCopiado(false);
-      }
-    };
     return (
       <div className="flex flex-col gap-4" data-testid="invitar-enlace-panel">
         <Alert variant="warning" data-testid="invitar-sin-mail">
-          No pudimos mandar el mail. La invitación quedó creada: compartí este enlace con la persona. Sirve una
-          sola vez y vence en 7 días.
+          No pudimos mandar el mail. La invitación quedó creada: compartí este enlace con la persona.
         </Alert>
-        <Field label="Enlace de invitación">
-          <Input
-            readOnly
-            className="text-base"
-            value={enlace}
-            onFocus={(e) => e.currentTarget.select()}
-            data-testid="invitar-enlace"
-          />
-        </Field>
+        {/* GOZS-1850 · v10 pieza 18: el enlace en caja monoespaciada y «Copiar» que confirma si funcionó. */}
+        <EnlaceAcceso
+          url={enlace}
+          rotulo="Enlace de invitación"
+          ayuda="Sirve una sola vez y vence en 7 días."
+          testIdCopiar="invitar-copiar-enlace"
+          data-testid="invitar-enlace"
+        />
         <div className="flex justify-end gap-2">
-          <StudioButton type="button" variant="outline" onClick={() => void copiar()} data-testid="invitar-copiar-enlace">
-            {copiado ? "Copiado" : "Copiar enlace"}
-          </StudioButton>
           <StudioButton
             type="button"
             onClick={() => onListo(email.trim().toLowerCase(), false)}
