@@ -75,6 +75,8 @@ const FAMILIAS: Record<string, string[]> = {
   "invitaciones y equipo": [
     "invitar_miembro_org", "mover_persona_org", "pedir_baja_head_coach", "votar_baja_head_coach", "fijar_ve_finanzas_coach",
     "cancelar_pedido_baja", "baja_directa_head_coach", "cambiar_rol_miembro", "listar_pedidos_baja",
+    // Equipo · acceso por persona: lectura de Equipo en un viaje (detalle en equipo-finanzas-vencimiento.db.spec.ts).
+    "listar_equipo_org",
   ],
   // Inicio · «Entrenando ahora» y «Actividad» (20261231266000): INVOKER que leen con la RLS de quien llama. Los
   // bloques viajan en sync_studio (ya clasificada). El detalle por rol y por org está en inicio-en-vivo.db.spec.ts.

@@ -10,6 +10,7 @@
  *   creen las RPC con otro nombre o firma, se ajusta solo este archivo.
  */
 import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
+import type { DiasVeFinanzas } from "@/lib/acceso-equipo";
 import type { ContextoOrg, RolOrganizacion } from "@/lib/permisos-org";
 
 export type RolInvitable = RolOrganizacion;
@@ -27,10 +28,24 @@ export interface MiembroEquipo {
   nombre: string;
   email: string | null;
   rol: Exclude<RolOrganizacion, "ALUMNO">;
+  /** Finanzas en solo lectura vigentes hoy: un permiso con la fecha de fin pasada llega en `false`. */
   veFinanzas: boolean;
+  /** Último día con finanzas (`YYYY-MM-DD`, calendario del gimnasio); `null` o ausente = sin fecha de fin. */
+  veFinanzasHasta?: string | null;
   tambienEntrena: boolean;
   /** Alumnos asignados como profesor principal. */
   alumnos: number;
+  /** Alumnos de la organización asignados como titular o apoyo; ausente si la base todavía no lo informa. */
+  alumnosAsignados?: number | null;
+  /** Cuántos alumnos de la organización ve: todos si es head coach, sus asignados si es coach. */
+  alumnosVisibles?: number | null;
+}
+
+/** Equipo en una lectura (`listar_equipo_org`). */
+export interface EquipoLeido {
+  miembros: MiembroEquipo[];
+  /** Alumnos de la organización; `null` si la base todavía no lo informa. */
+  totalAlumnos: number | null;
 }
 
 export interface InvitacionPendiente {
@@ -93,7 +108,8 @@ export const RPC_PENDIENTES = {
   invitar: "invitar_miembro_org", // (p_email text, p_rol rol_organizacion, p_tambien_entrena boolean, p_organizacion_id uuid DEFAULT NULL)
   listarInvitaciones: "listar_invitaciones_org", // (p_organizacion_id uuid) → {id, email, rol}[]
   cambiarRol: "cambiar_rol_miembro", // (p_perfil_id uuid, p_rol rol_organizacion)
-  fijarVeFinanzas: "fijar_ve_finanzas_coach", // (p_perfil_id uuid, p_habilitado boolean)
+  fijarVeFinanzas: "fijar_ve_finanzas_coach", // (p_perfil_id uuid, p_habilitado boolean, p_dias integer DEFAULT NULL)
+  listarEquipo: "listar_equipo_org", // (p_organizacion_id uuid DEFAULT NULL) → { total_alumnos, miembros[] }
   darDeBaja: "dar_baja_miembro", // (p_perfil_id uuid, p_reasignar_a uuid DEFAULT NULL)
   pedirBajaHeadCoach: "pedir_baja_head_coach", // (p_perfil_id uuid) → uuid
   votarBajaHeadCoach: "votar_baja_head_coach", // (p_pedido_id uuid, p_aprueba boolean)
@@ -184,12 +200,15 @@ export async function leerContextoOrg(userId: string, c?: ClienteOrg): Promise<R
     let organizacionNombre: string | null = null;
     let veFinanzas = false;
     if (organizacionId) {
-      const [{ data: o }, { data: m }] = await Promise.all([
+      // Finanzas de un COACH: responde el mismo helper que decide los montos en la base
+      // (`tiene_acceso_financiero`), que ya descuenta un permiso con la fecha de fin pasada.
+      const esCoach = rol.data === "COACH";
+      const [{ data: o }, fin] = await Promise.all([
         db.from("organizaciones").select("nombre").eq("id", organizacionId).maybeSingle(),
-        db.from("organizacion_miembros").select("ve_finanzas").eq("perfil_id", userId).eq("estado", "ACTIVO").maybeSingle(),
+        esCoach ? db.rpc("tiene_acceso_financiero") : Promise.resolve({ data: false, error: null }),
       ]);
       organizacionNombre = (o as { nombre?: string } | null)?.nombre ?? null;
-      veFinanzas = (m as { ve_finanzas?: boolean } | null)?.ve_finanzas === true;
+      veFinanzas = esCoach && !fin.error && fin.data === true;
     }
     return {
       ok: true,
@@ -244,45 +263,96 @@ export async function crearOrganizacion(nombre: string, c?: ClienteOrg): Promise
   return llamar<string>("crear_organizacion", { p_nombre: limpio, p_slug: slugDeNombre(limpio) }, c);
 }
 
-export async function listarMiembros(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<MiembroEquipo[]>> {
+const ordenarMiembros = (miembros: MiembroEquipo[]): MiembroEquipo[] =>
+  miembros.sort((a, b) => (a.rol === b.rol ? a.nombre.localeCompare(b.nombre, "es") : a.rol === "HEAD_COACH" ? -1 : 1));
+
+const entero = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/**
+ * Lectura anterior a `listar_equipo_org` (dos consultas con la RLS de quien llama). Queda como respaldo
+ * para una base que todavía no tiene la RPC: sin total de alumnos ni fecha de fin.
+ */
+async function leerEquipoSinRpc(organizacionId: string, db: ClienteOrg): Promise<ResultadoOrg<EquipoLeido>> {
+  const { data, error } = await db
+    .from("organizacion_miembros")
+    .select("perfil_id, rol, ve_finanzas, perfiles(nombre_completo, email, tambien_entrena)")
+    .eq("organizacion_id", organizacionId)
+    .eq("estado", "ACTIVO")
+    .in("rol", ["HEAD_COACH", "COACH"]);
+  if (error) return { ok: false, error: traducirError(error) };
+  type Fila = {
+    perfil_id: string;
+    rol: "HEAD_COACH" | "COACH";
+    ve_finanzas: boolean;
+    perfiles: { nombre_completo?: string | null; email?: string | null; tambien_entrena?: boolean | null } | null;
+  };
+  const filas = (data ?? []) as Fila[];
+  const ids = filas.map((f) => f.perfil_id);
+  const porCoach = new Map<string, number>();
+  if (ids.length) {
+    const r = await db.from("perfiles").select("profesor_asignado_id").in("profesor_asignado_id", ids).is("fecha_baja", null);
+    for (const a of ((r.data ?? []) as Array<{ profesor_asignado_id: string }>)) {
+      porCoach.set(a.profesor_asignado_id, (porCoach.get(a.profesor_asignado_id) ?? 0) + 1);
+    }
+  }
+  const miembros = filas.map<MiembroEquipo>((f) => ({
+    perfilId: f.perfil_id,
+    nombre: f.perfiles?.nombre_completo?.trim() || f.perfiles?.email || "Sin nombre",
+    email: f.perfiles?.email ?? null,
+    rol: f.rol,
+    veFinanzas: f.ve_finanzas === true,
+    tambienEntrena: f.perfiles?.tambien_entrena === true,
+    alumnos: porCoach.get(f.perfil_id) ?? 0,
+  }));
+  return { ok: true, data: { miembros: ordenarMiembros(miembros), totalAlumnos: null } };
+}
+
+/**
+ * Equipo de la organización en un solo viaje: cada persona con su acceso (finanzas vigentes y hasta cuándo),
+ * el total de alumnos de la organización y cuántos ve cada una. La base exige head coach de esa organización.
+ */
+export async function leerEquipo(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<EquipoLeido>> {
   try {
     const db = await cliente(c);
-    const { data, error } = await db
-      .from("organizacion_miembros")
-      .select("perfil_id, rol, ve_finanzas, perfiles(nombre_completo, email, tambien_entrena)")
-      .eq("organizacion_id", organizacionId)
-      .eq("estado", "ACTIVO")
-      .in("rol", ["HEAD_COACH", "COACH"]);
-    if (error) return { ok: false, error: traducirError(error) };
+    const { data, error } = await db.rpc(RPC_PENDIENTES.listarEquipo, { p_organizacion_id: organizacionId });
+    if (error) {
+      const e = traducirError(error);
+      return e.codigo === "no_disponible" ? await leerEquipoSinRpc(organizacionId, db) : { ok: false, error: e };
+    }
     type Fila = {
       perfil_id: string;
+      nombre_completo?: string | null;
+      email?: string | null;
       rol: "HEAD_COACH" | "COACH";
-      ve_finanzas: boolean;
-      perfiles: { nombre_completo?: string | null; email?: string | null; tambien_entrena?: boolean | null } | null;
+      tambien_entrena?: boolean | null;
+      ve_finanzas?: boolean | null;
+      ve_finanzas_hasta?: string | null;
+      alumnos?: number | null;
+      alumnos_asignados?: number | null;
+      alumnos_visibles?: number | null;
     };
-    const filas = (data ?? []) as Fila[];
-    const ids = filas.map((f) => f.perfil_id);
-    const porCoach = new Map<string, number>();
-    if (ids.length) {
-      const r = await db.from("perfiles").select("profesor_asignado_id").in("profesor_asignado_id", ids).is("fecha_baja", null);
-      for (const a of ((r.data ?? []) as Array<{ profesor_asignado_id: string }>)) {
-        porCoach.set(a.profesor_asignado_id, (porCoach.get(a.profesor_asignado_id) ?? 0) + 1);
-      }
-    }
-    const miembros = filas.map<MiembroEquipo>((f) => ({
+    const cuerpo = (data ?? {}) as { total_alumnos?: unknown; miembros?: Fila[] | null };
+    const miembros = (cuerpo.miembros ?? []).map<MiembroEquipo>((f) => ({
       perfilId: f.perfil_id,
-      nombre: f.perfiles?.nombre_completo?.trim() || f.perfiles?.email || "Sin nombre",
-      email: f.perfiles?.email ?? null,
+      nombre: f.nombre_completo?.trim() || f.email || "Sin nombre",
+      email: f.email ?? null,
       rol: f.rol,
       veFinanzas: f.ve_finanzas === true,
-      tambienEntrena: f.perfiles?.tambien_entrena === true,
-      alumnos: porCoach.get(f.perfil_id) ?? 0,
+      veFinanzasHasta: f.ve_finanzas === true && typeof f.ve_finanzas_hasta === "string" ? f.ve_finanzas_hasta : null,
+      tambienEntrena: f.tambien_entrena === true,
+      alumnos: entero(f.alumnos) ?? 0,
+      alumnosAsignados: entero(f.alumnos_asignados),
+      alumnosVisibles: entero(f.alumnos_visibles),
     }));
-    miembros.sort((a, b) => (a.rol === b.rol ? a.nombre.localeCompare(b.nombre, "es") : a.rol === "HEAD_COACH" ? -1 : 1));
-    return { ok: true, data: miembros };
+    return { ok: true, data: { miembros: ordenarMiembros(miembros), totalAlumnos: entero(cuerpo.total_alumnos) } };
   } catch {
     return fallo("red");
   }
+}
+
+export async function listarMiembros(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<MiembroEquipo[]>> {
+  const r = await leerEquipo(organizacionId, c);
+  return r.ok ? { ok: true, data: r.data.miembros } : r;
 }
 
 export async function leerCatalogoHabilitado(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<boolean>> {
@@ -400,8 +470,16 @@ export async function listarInvitaciones(organizacionId: string, c?: ClienteOrg)
 export const cambiarRolMiembro = (perfilId: string, rol: RolInvitable, c?: ClienteOrg) =>
   llamar(RPC_PENDIENTES.cambiarRol, { p_perfil_id: perfilId, p_rol: rol }, c);
 
-export const fijarVeFinanzas = (perfilId: string, habilitado: boolean, c?: ClienteOrg) =>
-  llamar(RPC_PENDIENTES.fijarVeFinanzas, { p_perfil_id: perfilId, p_habilitado: habilitado }, c);
+/**
+ * Habilita o quita finanzas en solo lectura a un coach. `dias` es una opción de la lista cerrada
+ * (`DIAS_VE_FINANZAS`); sin `dias`, sin fecha de fin. La fecha la calcula la base.
+ */
+export const fijarVeFinanzas = (perfilId: string, habilitado: boolean, dias?: DiasVeFinanzas | null, c?: ClienteOrg) =>
+  llamar(
+    RPC_PENDIENTES.fijarVeFinanzas,
+    { p_perfil_id: perfilId, p_habilitado: habilitado, ...(habilitado && dias != null ? { p_dias: dias } : {}) },
+    c,
+  );
 
 export const darDeBajaMiembro = (perfilId: string, reasignarA: string | null, c?: ClienteOrg) =>
   llamar(RPC_PENDIENTES.darDeBaja, { p_perfil_id: perfilId, ...(reasignarA ? { p_reasignar_a: reasignarA } : {}) }, c);
