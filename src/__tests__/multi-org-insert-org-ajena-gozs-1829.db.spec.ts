@@ -180,6 +180,8 @@ beforeAll(async () => {
       ('${ORG_GOZS}', 'nuevo@t1829.com', 'COACH', '${HC_G}');
     INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, sesion_id) VALUES
       ('${ORG_GOZS}', '${HC_G}', 'SESION_TERMINADA', '${SES_A1}');
+    INSERT INTO public.ejercicios_destacados (organizacion_id, entrenador_id, alumno_id, ejercicio_id) VALUES
+      ('${ORG_GOZS}', '${CO_G}', '${A1}', '${EJ_G}');
   `);
 }, 120_000);
 

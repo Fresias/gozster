@@ -432,4 +432,26 @@ $$;
 REVOKE ALL ON FUNCTION public.ficha_alumno(uuid, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ficha_alumno(uuid, jsonb) TO authenticated, service_role;
 
+-- ---------------------------------------------------------------------------
+-- Respaldo: la tabla nueva se suma a las restaurables (mismo patrón que 20261231266000). GOZS-1855.
+-- ---------------------------------------------------------------------------
+DO $$
+DECLARE
+  c_firma CONSTANT text := 'public.restaurar_filas_respaldo(text,jsonb)';
+  c_ancla CONSTANT text := '''bajas_head_coach_votos'', ''actividad_descartes'',';
+  v_def text := pg_get_functiondef(c_firma::regprocedure);
+BEGIN
+  IF position('ejercicios_destacados' IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  IF position(c_ancla IN v_def) = 0 THEN
+    RAISE EXCEPTION '% no contiene el anclaje esperado', c_firma;
+  END IF;
+  EXECUTE replace(
+    v_def, c_ancla,
+    '''bajas_head_coach_votos'', ''actividad_descartes'', ''ejercicios_destacados'','
+  );
+END;
+$$;
+
 COMMIT;
