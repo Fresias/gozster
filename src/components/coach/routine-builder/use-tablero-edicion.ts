@@ -64,6 +64,7 @@ export function useTableroEdicion({
             id: `builder-day-${Date.now()}`,
             nombre: "Día 1 · Principal",
             orden: 1,
+            repetible: false,
             ejercicios: [],
           },
         ];

@@ -67,7 +67,8 @@ describe("registrar_pago guarda la fecha de cobro", () => {
       INSERT INTO auth.users (id, email) VALUES
         ('${COACH}', 'coachfec@test.local'), ('${OTRO}', 'otrofec@test.local'), ('${ALUMNO}', 'alumnofec@test.local');
       INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, acceso_financiero) VALUES
-        ('${COACH}', 'coachfec@test.local', 'Coach Fecha', 'ENTRENADOR', NULL, 'ACTIVA', true),
+        -- GOZS-1768: asignar suscripción y registrar pagos es del head coach (rol espejo ADMIN).
+        ('${COACH}', 'coachfec@test.local', 'Coach Fecha', 'ADMIN', NULL, 'ACTIVA', false),
         ('${OTRO}', 'otrofec@test.local', 'Otro Coach', 'ENTRENADOR', NULL, 'ACTIVA', true),
         ('${ALUMNO}', 'alumnofec@test.local', 'Alumno Fecha', 'ALUMNO', '${COACH}', 'ACTIVA', false)
       ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id,

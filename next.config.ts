@@ -52,8 +52,15 @@ const securityHeaders = [
   },
 ];
 
+const nextAgentRules = process.env.NEXT_AGENT_RULES === "1";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // L-005: `next dev` reescribía AGENTS.md (archivo generado por el arnés) con sus bloques `nextjs-agent-rules`
+  // y `nextjs-agent-upgrade`, y dejaba el árbol sucio tras cada corrida. Opciones documentadas en
+  // node_modules/next/dist/docs/app/api-reference/config/next-config-js/{agentRules,agentUpgrade}.md.
+  // NEXT_AGENT_RULES=1 las reactiva.
+  agentRules: nextAgentRules,
   // GOZS-1547: desactiva el botón flotante de Next DevTools (<nextjs-portal>) en corridas E2E
   // para que no tape la barra inferior móvil (390×844) en `next dev`.
   ...(process.env.E2E_DISABLE_DEV_INDICATORS === "1" ? { devIndicators: false as const } : {}),
@@ -68,6 +75,7 @@ const nextConfig: NextConfig = {
   // Router Cache: 30 min para rutas estáticas ("use client" en /athlete/* y /studio/documentacion)
   // manteniendo dynamic: 0 para evitar datos obsoletos en Coach Studio.
   experimental: {
+    ...(nextAgentRules ? {} : { agentUpgrade: false as const }),
     staleTimes: {
       static: 1800,
       dynamic: 0,

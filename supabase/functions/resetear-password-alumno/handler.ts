@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { corsHeaders } from "../_shared/cors.ts";
+import { type ContextoLlamante, rolPerfilDeRolOrg } from "../_shared/contexto-llamante.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,6 +31,12 @@ export interface ResetearPasswordDeps {
    * porque el cambio de clave limpia ambas marcas (triggers en auth.users).
    */
   marcarCambioObligatorio(id: string): Promise<boolean>;
+  /**
+   * GOZS-1788: org y rol activos del llamante, leídos con su JWT. Si está, mandan sobre
+   * perfiles.rol y la membresía (el superadmin actúa como head coach de la org que eligió). Lanza
+   * si falla.
+   */
+  contextoLlamante?(token: string): Promise<ContextoLlamante>;
 }
 
 export function crearHandler(deps: ResetearPasswordDeps, origenesPermitidos: string | readonly string[]) {
@@ -73,12 +80,17 @@ export function crearHandler(deps: ResetearPasswordDeps, origenesPermitidos: str
     let alumno: PerfilResumen | null;
     try {
       [llamante, alumno] = await Promise.all([deps.perfil(llamanteId), deps.perfil(alumnoId)]);
+      if (deps.contextoLlamante && llamante) {
+        const ctx = await deps.contextoLlamante(token);
+        llamante = { ...llamante, rol: rolPerfilDeRolOrg(ctx.rol_org) ?? "", organizacion_id: ctx.organizacion_id };
+      }
     } catch {
       return json(500, { error: "No se pudieron verificar los permisos" });
     }
     const esAdmin = llamante?.rol === "ADMIN";
     const esSuCoach =
       llamante?.rol === "ENTRENADOR" && alumno?.rol === "ALUMNO" && alumno.profesor_asignado_id === llamanteId;
+    // Con contextoLlamante, "ADMIN" es head coach de la org activa y organizacion_id es esa org.
     // GOZS-1765: un ADMIN (head coach) solo actúa sobre alumnos de su org.
     const mismaOrg =
       llamante?.organizacion_id === undefined ||

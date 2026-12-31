@@ -167,6 +167,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/routine-builder/confirmar-borrar-dia.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
+  "src/components/coach/routine-builder/dia-repetible.tsx": "L08",
   // Etapa 6: piezas en que se partieron la vista clásica y el tablero.
   "src/components/coach/routine-builder/chip-ejercicio-propio.tsx": "L08",
   "src/components/coach/routine-builder/constructor-comunes.tsx": "L08",
@@ -209,7 +210,11 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/alta-alumno/*": "L10",
   // GOZS-1586: tarjetas de actividad del alta, compartidas con «Agregar actividad».
   "src/components/coach/actividades-frecuencia-selector.tsx": "L10",
+  // GOZS-1837: «Activar avisos» de la bandeja del chat. Nace en 0.
+  "src/components/coach/avisos-push-studio.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
+  // GOZS-1783: nota de alcance de la transferencia del chat (ficha y chat). Nace en 0.
+  "src/components/coach/transferencia-alcance-nota.tsx": "L10",
   "src/components/coach/chat-mensajes-predeterminados.tsx": "L10",
   "src/components/coach/chat-sincronizacion.tsx": "L10",
   "src/components/coach/whatsapp-template-modal.tsx": "L10",

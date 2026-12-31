@@ -430,10 +430,21 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       ).rejects.toThrow();
     });
 
-    it("coach puede actualizar fecha_vencimiento_cuota de su alumno asignado", async () => {
+    it("GOZS-1766: el coach NO actualiza fecha_vencimiento_cuota de su alumno asignado (42501)", async () => {
+      const venc = async () =>
+        (await db.query<{ v: string | null }>(`SELECT fecha_vencimiento_cuota::text AS v FROM public.perfiles WHERE id = $1`, [A1])).rows[0]!.v;
+      const antes = await venc();
+      expect(antes).not.toBe("2027-01-10");
+      await expect(
+        como("authenticated", C1, `UPDATE public.perfiles SET fecha_vencimiento_cuota = '2027-01-10' WHERE id = $1`, [A1]),
+      ).rejects.toMatchObject({ code: "42501" });
+      expect(await venc()).toBe(antes);
+    });
+
+    it("el head coach actualiza fecha_vencimiento_cuota del alumno", async () => {
       const res = await como(
         "authenticated",
-        C1,
+        ADMIN,
         `UPDATE public.perfiles SET fecha_vencimiento_cuota = '2027-01-10' WHERE id = $1`,
         [A1],
       );
@@ -967,7 +978,7 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       }
     });
 
-    it("apoyo no puede autoconcederse acceso financiero ni reasignarse (42501), pero sí opera la membresía", async () => {
+    it("apoyo no puede autoconcederse acceso financiero, reasignarse ni operar la membresía (42501)", async () => {
       for (const set of [
         "apoyo_acceso_financiero = true",
         `profesor_asignado_id = '${C2_APOYO}', profesor_apoyo_id = NULL`,
@@ -978,8 +989,12 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         ).rejects.toMatchObject({ code: "42501" });
       }
       expect((await obtenerPerfil(A1))?.profesor_asignado_id).toBe(C1);
-      // GOZS-1412: el permiso controla visibilidad, no operación: el apoyo sí opera la membresía.
-      const r = await como("authenticated", C2_APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [A1]);
+      // GOZS-1766 (ADR-008 §2.6): la membresía la opera el head coach; el apoyo (COACH) no.
+      await expect(
+        como("authenticated", C2_APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [A1]),
+      ).rejects.toMatchObject({ code: "42501" });
+      expect((await obtenerPerfil(A1))?.estado_membresia).toBe("ACTIVA");
+      const r = await como("authenticated", ADMIN, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [A1]);
       expect(r.affectedRows).toBe(1);
       await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [A1]);
     });
@@ -1748,12 +1763,17 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       const rlsMeta = await db.query<{ rls: boolean; politicas: number }>(`
         SELECT c.relrowsecurity AS rls,
                (SELECT count(*)::int FROM pg_policies pol
-                WHERE pol.schemaname = 'public' AND pol.tablename = 'push_cola') AS politicas
+                WHERE pol.schemaname = 'public' AND pol.tablename = 'push_cola'
+                  AND pol.roles <> '{org_definer}') AS politicas -- GOZS-1765: solo la del dueño de las RPC
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relname = 'push_cola'
       `);
       expect(rlsMeta.rows[0]).toEqual({ rls: true, politicas: 0 });
+      const soloDefiner = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'public' AND tablename = 'push_cola'`,
+      );
+      expect(soloDefiner.rows[0]!.n).toBe(1);
 
       const filaExistente = await db.query<{ id: string; enviado_at: string | null }>(
         `SELECT id::text, enviado_at::text FROM public.push_cola LIMIT 1`,
@@ -2566,17 +2586,17 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
 
     describe("Precios, pagos y finanzas", () => {
       // GOZS-1639: inserta quien opera dinero (ADMIN o ENTRENADOR con acceso_financiero, como C1).
-      it("planes_membresia_precios: anon rechazado; inserta ADMIN o entrenador con acceso financiero; nadie actualiza ni borra", async () => {
+      it("planes_membresia_precios: anon rechazado; inserta solo el head coach (GOZS-1768: el entrenador con acceso financiero solo lee); nadie actualiza ni borra", async () => {
         expect(await codigo(como("anon", null, `SELECT * FROM public.planes_membresia_precios`))).toBe("42501");
         expect(await codigo(como("authenticated", A1, `SELECT * FROM public.planes_membresia_precios`))).toBe("OK");
         const insertar = `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde) VALUES ('${MEMBRESIA_ID}', 99999, DATE '2099-01-01')`;
-        for (const sub of [A1, C_AJENO10]) {
+        for (const sub of [A1, C_AJENO10, C1]) {
           expect(await codigo(como("authenticated", sub, insertar)), `INSERT ${sub}`).toBe("42501");
         }
         expect(await codigo(como("anon", null, insertar))).toBe("42501");
         expect(await contarComo("authenticated", ADMIN, "planes_membresia_precios", `precio = 99999`)).toBe(0);
         expect(await codigo(como("authenticated", ADMIN, insertar))).toBe("OK");
-        expect(await codigo(como("authenticated", C1, insertar.replace("2099-01-01", "2099-02-01")))).toBe("OK");
+        expect(await codigo(como("authenticated", C1, `SELECT * FROM public.planes_membresia_precios`))).toBe("OK");
         for (const sub of [A1, C1, ADMIN]) {
           expect(await codigo(como("authenticated", sub, `UPDATE public.planes_membresia_precios SET precio = 1`)), `UPDATE ${sub}`).toBe("42501");
           expect(await codigo(como("authenticated", sub, `DELETE FROM public.planes_membresia_precios`)), `DELETE ${sub}`).toBe("42501");
@@ -2771,7 +2791,9 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       expect(await codigoDe(como("authenticated", HC_P,
         `INSERT INTO private.superadmin_org_activa (user_id, organizacion_id) VALUES ($1, $2)`, [HC_P, ORG_GOZS]))).toBe("42501");
       expect(await codigoDe(como("authenticated", HC_P, `INSERT INTO public.platform_admins (user_id) VALUES ($1)`, [HC_P]))).toBe("42501");
-      expect(await filasAfectadas(`UPDATE public.organizacion_miembros SET organizacion_id = $1 WHERE perfil_id = $2`, [ORG_GOZS, HC_P])).toBe(0);
+      // GOZS-1788: authenticated ya no tiene UPDATE en organizacion_miembros (antes: 0 filas por la RLS).
+      expect(await codigoDe(como("authenticated", HC_P,
+        `UPDATE public.organizacion_miembros SET organizacion_id = $1 WHERE perfil_id = $2`, [ORG_GOZS, HC_P]))).toBe("42501");
     });
 
     it("no pisa un perfil de GOZS con un upsert desde PIRULO (42501)", async () => {

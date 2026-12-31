@@ -4,7 +4,7 @@
 // la usan index.ts (Deno) y Vitest (Node) con dependencias inyectadas.
 // ============================================================================
 
-export type PushTipo = "MENSAJE_CHAT" | "SESION_COMPLETADA" | "ALERTA_DOLOR" | "RECORD_1RM";
+export type PushTipo = "MENSAJE_CHAT" | "SESION_COMPLETADA" | "ALERTA_DOLOR" | "RECORD_1RM" | "ALTA_ALUMNO" | "BAJA_HEAD_COACH";
 
 export interface PushPendiente {
   id: string;
@@ -62,6 +62,25 @@ export function payloadPara(cantidad: number, tipo: PushTipo = "MENSAJE_CHAT", c
       body: cierreAutomatico ? `${base} ${LEYENDA_CIERRE_AUTOMATICO}.` : base,
       url: "/studio",
       tag: cierreAutomatico ? "gozs-workout-auto-closed" : "gozs-workout-completed",
+    };
+  }
+  if (tipo === "ALTA_ALUMNO") {
+    // GOZS-1781: genérico, sin nombres (la pantalla de bloqueo no los muestra); los nombres y el cobro
+    // pendiente están en el aviso de Studio (Equipo).
+    return {
+      title: "GOZSter",
+      body: cantidad > 1 ? `Hay ${cantidad} alumnos nuevos en tu equipo.` : "Hay un alumno nuevo en tu equipo.",
+      url: "/studio/equipo",
+      tag: "gozs-alta-alumno",
+    };
+  }
+  if (tipo === "BAJA_HEAD_COACH") {
+    // GOZS-1767: pedido de baja de un head coach (votar o resultado). Sin nombres en la pantalla de bloqueo.
+    return {
+      title: "GOZSter",
+      body: "Hay novedades en un pedido de baja del equipo.",
+      url: "/studio/equipo",
+      tag: "gozs-baja-head-coach",
     };
   }
   return {
@@ -185,12 +204,46 @@ export async function avisarVersionNueva(deps: AvisoVersionDeps): Promise<Result
   return res;
 }
 
-/** Igualdad en tiempo constante del bearer con la service_role key. */
-export function autorizado(authorization: string | null, serviceKey: string | undefined): boolean {
-  if (!serviceKey || !authorization?.startsWith("Bearer ")) return false;
+function claimsJwt(token: string): { role?: unknown; ref?: unknown } | null {
+  const partes = token.split(".");
+  if (partes.length !== 3) return null;
+  try {
+    const b64 = partes[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bearer igual (tiempo constante) a la service_role key del entorno, o un JWT
+ * `service_role` del mismo proyecto. Lo segundo cubre que el entorno de la
+ * función tenga otra clave (p. ej. `sb_secret_…`) que la guardada en Vault
+ * (GOZS-1837). La firma la valida el gateway: `verify_jwt = true` está fijado
+ * en `supabase/config.toml`, así que un JWT falso no llega hasta acá.
+ */
+export function autorizado(
+  authorization: string | null,
+  serviceKey: string | undefined,
+  projectRef?: string,
+): boolean {
+  if (!authorization?.startsWith("Bearer ")) return false;
   const token = authorization.slice(7);
-  if (token.length !== serviceKey.length) return false;
-  let diff = 0;
-  for (let i = 0; i < token.length; i++) diff |= token.charCodeAt(i) ^ serviceKey.charCodeAt(i);
-  return diff === 0;
+  if (serviceKey && token.length === serviceKey.length) {
+    let diff = 0;
+    for (let i = 0; i < token.length; i++) diff |= token.charCodeAt(i) ^ serviceKey.charCodeAt(i);
+    if (diff === 0) return true;
+  }
+  if (!projectRef) return false;
+  const claims = claimsJwt(token);
+  return claims?.role === "service_role" && claims.ref === projectRef;
+}
+
+/** `https://<ref>.supabase.co` → `<ref>`; sin URL válida, undefined. */
+export function refProyecto(supabaseUrl: string | undefined): string | undefined {
+  try {
+    return new URL(supabaseUrl ?? "").hostname.split(".")[0] || undefined;
+  } catch {
+    return undefined;
+  }
 }

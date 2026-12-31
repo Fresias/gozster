@@ -226,14 +226,14 @@ describe("GOZS-185 QA: casos límite de agenda y cobros (PGlite)", () => {
     it("monto 0, negativo o NULL se rechaza (22023) y el cobro sigue impago; monto ajustado se registra con monto_lista", async () => {
       const cobro = await crearCobro(ALU_2X, 20000, 5, "2030-01-01");
       for (const monto of ["0", "-100", "NULL"]) {
-        await expect(pagar(COACH_A, cobro, monto, "'EFECTIVO'")).rejects.toMatchObject({ code: "22023" });
+        await expect(pagar(ADMIN, cobro, monto, "'EFECTIVO'")).rejects.toMatchObject({ code: "22023" });
       }
       const e = await db.query<{ estado: string }>(`SELECT estado FROM public.cobros WHERE id = '${cobro}'`);
       expect(e.rows[0]!.estado).toBe("PENDIENTE");
       const n = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.pagos WHERE cobro_id = '${cobro}'`);
       expect(n.rows[0]!.n).toBe(0);
 
-      await pagar(COACH_A, cobro, "19999.99", "'EFECTIVO'");
+      await pagar(ADMIN, cobro, "19999.99", "'EFECTIVO'");
       const pAjustado = await db.query<{ monto: string; monto_lista: string }>(
         `SELECT monto::text, monto_lista::text FROM public.pagos WHERE cobro_id = '${cobro}'`
       );
@@ -244,35 +244,37 @@ describe("GOZS-185 QA: casos límite de agenda y cobros (PGlite)", () => {
     it("método NULL, en minúscula o desconocido se rechaza (22023)", async () => {
       const cobro = await crearCobro(ALU_2X, 20000, 5, "2030-02-01");
       for (const metodo of ["NULL", "'efectivo'", "'TARJETA'", "''"]) {
-        await expect(pagar(COACH_A, cobro, "20000", metodo)).rejects.toMatchObject({ code: "22023" });
+        await expect(pagar(ADMIN, cobro, "20000", metodo)).rejects.toMatchObject({ code: "22023" });
       }
     });
 
     it("pago exacto por TRANSFERENCIA y por EFECTIVO deja el cobro PAGADO con confirmado_por", async () => {
       const t = await crearCobro(ALU_2X, 20000, 5, "2030-03-01");
       const e = await crearCobro(ALU_LIBRE, 35000, 5, "2030-03-01");
-      expect((await pagar(COACH_A, t, "20000", "'TRANSFERENCIA'")).rows[0]!.estado).toBe("PAGADO");
-      expect((await pagar(COACH_A, e, "35000", "'EFECTIVO'")).rows[0]!.estado).toBe("PAGADO");
+      expect((await pagar(ADMIN, t, "20000", "'TRANSFERENCIA'")).rows[0]!.estado).toBe("PAGADO");
+      expect((await pagar(ADMIN, e, "35000", "'EFECTIVO'")).rows[0]!.estado).toBe("PAGADO");
       const p = await db.query<{ medio_pago: string; confirmado_por: string }>(
         `SELECT medio_pago, confirmado_por FROM public.pagos WHERE cobro_id IN ('${t}','${e}') ORDER BY medio_pago`
       );
       expect(p.rows.map((r) => r.medio_pago)).toEqual(["EFECTIVO", "TRANSFERENCIA"]);
-      expect(p.rows.every((r) => r.confirmado_por === COACH_A)).toBe(true);
+      expect(p.rows.every((r) => r.confirmado_por === ADMIN)).toBe(true);
     });
 
     it("cobro inexistente devuelve P0002; segundo pago del mismo cobro devuelve GZ020", async () => {
       await expect(
-        pagar(COACH_A, "99999999-9999-9999-9999-999999999999", "100", "'EFECTIVO'")
+        pagar(ADMIN, "99999999-9999-9999-9999-999999999999", "100", "'EFECTIVO'")
       ).rejects.toMatchObject({ code: "P0002" });
       const cobro = await crearCobro(ALU_2X, 20000, 5, "2030-04-01");
-      await pagar(COACH_A, cobro, "20000", "'EFECTIVO'");
-      await expect(pagar(COACH_A, cobro, "20000", "'EFECTIVO'")).rejects.toMatchObject({ code: "GZ020" });
+      await pagar(ADMIN, cobro, "20000", "'EFECTIVO'");
+      await expect(pagar(ADMIN, cobro, "20000", "'EFECTIVO'")).rejects.toMatchObject({ code: "GZ020" });
     });
 
     it("un alumno no puede pagarse su propio cobro ni el coach B el del coach A (42501)", async () => {
       const cobro = await crearCobro(ALU_2X, 20000, 5, "2030-05-01");
       await expect(pagar(ALU_2X, cobro, "20000", "'EFECTIVO'")).rejects.toMatchObject({ code: "42501" });
       await expect(pagar(COACH_B, cobro, "20000", "'EFECTIVO'")).rejects.toMatchObject({ code: "42501" });
+      // GOZS-1768: el coach titular con finanzas habilitadas solo lee.
+      await expect(pagar(COACH_A, cobro, "20000", "'EFECTIVO'")).rejects.toMatchObject({ code: "42501" });
     });
   });
 
@@ -293,7 +295,7 @@ describe("GOZS-185 QA: casos límite de agenda y cobros (PGlite)", () => {
       const futuro = await crearCobro(ALU_2X, 1, 3, "2032-01-01");
       const hoy = await crearCobro(ALU_2X, 1, 0, "2032-02-01");
       const atrasadoPagado = await crearCobro(ALU_2X, 1, -9, "2032-03-01");
-      await pagar(COACH_A, atrasadoPagado, "1", "'EFECTIVO'");
+      await pagar(ADMIN, atrasadoPagado, "1", "'EFECTIVO'");
       const m = await como<{ cobro_id: string }>("authenticated", COACH_A, `SELECT cobro_id FROM public.v_morosos`);
       const ids = m.rows.map((r) => r.cobro_id);
       expect(ids).not.toContain(futuro);

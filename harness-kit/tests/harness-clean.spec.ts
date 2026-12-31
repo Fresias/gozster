@@ -146,6 +146,74 @@ describe("harness-clean: lo que borra", () => {
   });
 });
 
+describe("harness-clean: temporales del proyecto observados en L-004 (harness/project.json -> clean)", () => {
+  const projectClean = JSON.parse(readFileSync(path.resolve(here, "..", "..", "harness", "project.json"), "utf8")).clean as {
+    repo: string[];
+    workdir: string[];
+  };
+  const useProjectClean = () => writeFileSync(inRepo("harness", "project.json"), JSON.stringify({ clean: projectClean }));
+
+  it("la clave clean del proyecto declara los nombres observados", () => {
+    expect(projectClean.repo).toEqual(expect.arrayContaining(["pack", ".harness-*.txt", ".harness-*.log", "pw.log", "tmp-*"]));
+    expect(projectClean.workdir).toEqual(
+      expect.arrayContaining([
+        "att", "reply.md", "final.md", "relevo*.md", "pr-body.md", "pr-*.md", "ship*.log", "base*.log", "npmci.log",
+        "wk.md", "wake.md", "rl.md", "wi.md", "r.json",
+      ]),
+    );
+  });
+
+  it("borra en el repo: pack, .harness-*.txt, .harness-*.log, pw.log y tmp-*", () => {
+    useProjectClean();
+    const names = ["pack", ".harness-gate.txt", ".harness-ship.log", "pw.log", "tmp-evidencia"];
+    file(inRepo("pack", "a", "b.tgz"));
+    file(inRepo("tmp-evidencia", "x.png"));
+    for (const n of names.slice(1, 4)) file(inRepo(n));
+    const res = run(names);
+    expect(res.err).toBe("");
+    expect(res.code).toBe(0);
+    for (const n of names) expect(existsSync(inRepo(n)), n).toBe(false);
+  });
+
+  it("borra en el directorio de trabajo los entregables y logs de una corrida", () => {
+    useProjectClean();
+    const names = [
+      "att", "reply.md", "final.md", "relevo.md", "relevo-2.md", "pr-body.md", "pr-1231.md", "ship.log", "ship-2.log",
+      "base.log", "base-tsc.log", "npmci.log", "wk.md", "wake.md", "rl.md", "wi.md", "r.json",
+    ];
+    file(inWork("att", "captura.png"));
+    for (const n of names.slice(1)) file(inWork(n));
+    const res = run(names.map((n) => `../${n}`));
+    expect(res.err).toBe("");
+    expect(res.code).toBe(0);
+    for (const n of names) expect(existsSync(inWork(n)), n).toBe(false);
+  });
+
+  it("las protecciones siguen: nombres parecidos, rutas protegidas y `dl` (menos de tres caracteres) no se borran", () => {
+    useProjectClean();
+    // `dl` was observed too, but a two-letter name is below the script's own floor for project extras.
+    expect(projectClean.workdir).not.toContain("dl");
+    for (const n of ["dl", "notas.md", "datos.json", "plan.md", "wk.txt"]) {
+      file(inWork(n));
+      expect(run([`../${n}`]).code, n).toBe(EXIT_REFUSED);
+      expect(existsSync(inWork(n)), n).toBe(true);
+    }
+    file(inRepo("packages", "x.ts"));
+    file(inRepo(".harness-notas.md"));
+    file(inRepo("AGENTS.md"));
+    for (const n of ["packages", ".harness-notas.md", "src", "harness", "AGENTS.md"]) {
+      expect(run([n]).code, n).toBe(EXIT_REFUSED);
+    }
+    expect(existsSync(inRepo("src", "a.ts"))).toBe(true);
+    expect(existsSync(inRepo("AGENTS.md"))).toBe(true);
+    // A listed name with tracked files inside stays protected.
+    file(inRepo("pack", "LEEME.md"));
+    execFileSync("git", ["add", "pack"], { cwd: repo, stdio: "ignore" });
+    expect(run(["pack"]).code).toBe(EXIT_REFUSED);
+    expect(existsSync(inRepo("pack", "LEEME.md"))).toBe(true);
+  });
+});
+
 describe("harness-clean: lo que se niega a borrar", () => {
   const refused = (args: string[], cwd = repo) => {
     const res = run(args, cwd);

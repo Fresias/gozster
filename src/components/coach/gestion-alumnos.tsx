@@ -28,6 +28,7 @@ import {
 import { createClient } from "@/lib/supabase/browser";
 import { claveConteoAlumnos, claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import { CUOTA } from "@/lib/estado-cuota";
+import { puedeOperarFinanzas } from "@/lib/entrenador-apoyo";
 import { molestiasActivasCache, type DolorActivo } from "@/lib/dolor";
 import { cuotaDeServidor, type ContextoColumnasAlumnos } from "@/components/coach/directorio/columnas-alumnos";
 import { TablaAlumnos } from "@/components/coach/directorio/tabla-alumnos";
@@ -412,7 +413,7 @@ export function GestionAlumnos({
           isOpen
           onClose={() => setAltaAbierta(false)}
           puedeAltaAuxiliar={rol === "ADMIN"}
-          puedeRegistrarCobro={veFinanzas}
+          puedeRegistrarCobro={veFinanzas && puedeOperarFinanzas(rol)}
           onInvited={() => useCoachStudioStore.getState().sincronizarStudio({ forzar: true })}
         />
       )}

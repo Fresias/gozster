@@ -340,7 +340,9 @@ describe("GOZS-1584 · base: plan creado por el coach y beca", () => {
     await db.exec(`
       INSERT INTO auth.users (id, email) VALUES ('${COACH}', 'c1584@test.local'), ('${ALU}', 'a1584@test.local');
       INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, acceso_financiero) VALUES
-        ('${COACH}', 'c1584@test.local', 'Coach 1584', 'ENTRENADOR', NULL, 'ACTIVA', true),
+        -- GOZS-1768: crear planes y dar altas con cobro es del head coach (rol espejo ADMIN); el rechazo del
+        -- coach con acceso financiero está en planes-precios-rls-financiero-gozs-1639.
+        ('${COACH}', 'c1584@test.local', 'Coach 1584', 'ADMIN', NULL, 'ACTIVA', false),
         ('${ALU}', 'a1584@test.local', 'Alumno 1584', 'ALUMNO', '${COACH}', 'ACTIVA', false)
       ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id, acceso_financiero = EXCLUDED.acceso_financiero;
     `);
@@ -350,7 +352,7 @@ describe("GOZS-1584 · base: plan creado por el coach y beca", () => {
     await db?.close();
   });
 
-  it("GIVEN un entrenador WHEN inserta y edita un plan THEN queda en planes_membresia (lo que lee el próximo arranque)", async () => {
+  it("GIVEN el head coach WHEN inserta y edita un plan THEN queda en planes_membresia (lo que lee el próximo arranque)", async () => {
     const ins = await comoCoach<{ id: string }>(
       `INSERT INTO public.planes_membresia (nombre, limite_semanal, cantidad_actividades, duracion_meses, precio, activo)
        VALUES ('Funcional x4', 4, 1, 1, 50000, true) RETURNING id`,

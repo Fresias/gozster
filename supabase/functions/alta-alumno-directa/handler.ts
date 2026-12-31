@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { corsHeaders } from "../_shared/cors.ts";
+import { type ContextoLlamante, rolPerfilDeRolOrg } from "../_shared/contexto-llamante.ts";
 
 export const LOGIN_URL = "https://gozster.vercel.app/login";
 
@@ -73,6 +74,12 @@ export interface AltaAlumnoDeps {
    * la base la lee de app_metadata.organizacion_id al crear la membresía. Lanza si falla la consulta.
    */
   organizacionDe?(id: string): Promise<string | null>;
+  /**
+   * GOZS-1788: org y rol activos de quien da el alta, leídos con su JWT. Si está, mandan sobre
+   * rolDePerfil y organizacionDe (el superadmin da el alta en la org que eligió, como head coach).
+   * Lanza si falla.
+   */
+  contextoLlamante?(token: string): Promise<ContextoLlamante>;
   crearUsuario(attrs: {
     email: string;
     password: string;
@@ -83,6 +90,11 @@ export interface AltaAlumnoDeps {
   }): Promise<{ id: string } | { error: "email_existe" | "otro" }>;
   upsertPerfil(perfil: PerfilAlumno): Promise<boolean>;
   eliminarUsuario(id: string): Promise<void>;
+  /**
+   * GOZS-1781: registrar_aviso_alta_alumno (aviso en Studio + push ALTA_ALUMNO a cada head coach).
+   * La base decide si corresponde (solo un alta hecha por un COACH, con el alumno asignado a él).
+   */
+  registrarAvisoAlta?(alumnoId: string, coachId: string): Promise<number>;
   /** Envía las credenciales por email; devuelve false si no está configurado o falla. */
   enviarCredenciales(datos: { email: string; nombre: string; password: string }): Promise<boolean>;
 }
@@ -115,8 +127,13 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
 
     // 2. Sólo ENTRENADOR o ADMIN
     let rol: string | null;
+    let ctx: ContextoLlamante | null = null;
     try {
       rol = await deps.rolDePerfil(entrenadorId);
+      if (deps.contextoLlamante) {
+        ctx = await deps.contextoLlamante(token);
+        rol = rolPerfilDeRolOrg(ctx.rol_org);
+      }
     } catch {
       return json(500, { error: "No se pudo verificar el rol del entrenador" });
     }
@@ -126,7 +143,10 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
 
     // GOZS-1765: el alta queda en la org de quien la hace, nunca en la org por defecto.
     let organizacionId: string | null = null;
-    if (deps.organizacionDe) {
+    if (ctx) {
+      organizacionId = ctx.organizacion_id;
+      if (!organizacionId) return json(403, { error: "El entrenador no pertenece a una organización activa" });
+    } else if (deps.organizacionDe) {
       try {
         organizacionId = await deps.organizacionDe(entrenadorId);
       } catch {
@@ -245,6 +265,11 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
         /* best effort */
       }
       return json(500, { error: "No se pudo crear el perfil del alumno" });
+    }
+
+    // GOZS-1781: aviso al head coach (best effort: el alta ya quedó hecha y el aviso no la deshace).
+    if (rolPerfil === "ALUMNO" && deps.registrarAvisoAlta) {
+      await deps.registrarAvisoAlta(creado.id, entrenadorId).catch(() => 0);
     }
 
     // 6. Credenciales por email (best effort: la respuesta ya las entrega al entrenador)

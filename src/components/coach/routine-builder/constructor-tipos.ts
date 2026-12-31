@@ -36,6 +36,8 @@ export interface BuilderDay {
   id: string;
   nombre: string;
   orden: number;
+  /** GOZS-1711: el alumno lo hace cuando quiere. Sin valor = la copia local no lo sabe: no viaja al guardar. */
+  repetible?: boolean;
   ejercicios: BuilderExercise[];
 }
 

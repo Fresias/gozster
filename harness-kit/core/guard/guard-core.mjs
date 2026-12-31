@@ -46,9 +46,9 @@ export function findRepoRoot(startDir = process.cwd()) {
 }
 
 /**
- * Closed allowlist of rules that may run in `mode: "observe"`.
+ * Closed allowlist of rules that may run in `mode: "observe"` or be switched off with `mode: "off"`.
  * Fail-closed: any rule outside this list (present or future) stays `enforce`,
- * and `harness-render.mjs --check` rejects `mode: "observe"` on it.
+ * and `harness-render.mjs --check` rejects `mode: "observe"` / `"off"` on it.
  * Entries ending in `.*` match the whole family.
  */
 export const OBSERVE_ALLOWED_RULES = Object.freeze([
@@ -70,6 +70,12 @@ export const OBSERVE_ALLOWED_RULES = Object.freeze([
   "shell.redundant-cd",
   "guard.circuit-breaker",
   "shell.premature-full-test",
+  // L-005: efficiency rules, switchable (enforce | observe | off) from rules.local.json.
+  "multica.prefer-until",
+  "gh.pr-checkout-detach",
+  "gh.prefer-pr-checks",
+  // GOZS-1834: multica-post as the one way to comment (enforce by default).
+  "multica.post-required",
   // GOZS-1129: the 6 caveat-8 security rules were promoted to enforce and left this list (fail-closed).
 ]);
 
@@ -80,18 +86,21 @@ export function isObserveAllowed(ruleId) {
   return OBSERVE_ALLOWED_RULES.some((p) => (p.endsWith(".*") ? id.startsWith(p.slice(0, -1)) : id === p));
 }
 
-/** Rules that declare `mode: "observe"` outside `OBSERVE_ALLOWED_RULES` (ignored by the guard; fail-closed to `enforce`). */
+/** Rules that declare `mode: "observe"` or `"off"` outside `OBSERVE_ALLOWED_RULES` (ignored by the guard; fail-closed to `enforce`). */
 export function observeViolations(rules) {
   return (Array.isArray(rules) ? rules : [])
-    .filter((r) => r && r.mode === "observe" && !isObserveAllowed(r.id))
+    .filter((r) => r && (r.mode === "observe" || r.mode === "off") && !isObserveAllowed(r.id))
     .map((r) => r.id || "(sin id)");
 }
 
-/** Effective mode of a rule id: `observe` only when declared AND in `OBSERVE_ALLOWED_RULES`; `enforce` otherwise. */
+/**
+ * Effective mode of a rule id: `observe` (hit recorded, never acts) or `off` (never evaluated, nothing recorded)
+ * only when declared AND in `OBSERVE_ALLOWED_RULES`; `enforce` otherwise.
+ */
 export function ruleMode(ruleId, rules) {
   if (!ruleId || !isObserveAllowed(ruleId)) return "enforce";
   const rule = (Array.isArray(rules) ? rules : []).find((r) => r && r.id === ruleId);
-  return rule?.mode === "observe" ? "observe" : "enforce";
+  return rule?.mode === "observe" || rule?.mode === "off" ? rule.mode : "enforce";
 }
 
 /** Merge rule lists by `id` (later layers win, shallow merge keeps unspecified fields); id-less rules are appended. */
@@ -166,9 +175,12 @@ export function loadRules(options = {}) {
 /** Rule ids skipped while re-evaluating past an `observe` hit (set only inside evaluateRules). */
 let observeSkip = new Set();
 
-/** True when `ruleId` is being observed in this evaluation, so its check must fall through. */
+/** Rule ids switched off with `mode: "off"` (allowlisted only; set only inside evaluateRules). */
+let offSkip = new Set();
+
+/** True when `ruleId` is being observed in this evaluation or is switched off, so its check must fall through. */
 function skipped(ruleId) {
-  return observeSkip.has(ruleId);
+  return observeSkip.has(ruleId) || offSkip.has(ruleId);
 }
 
 /** Optional `forbidden_reads` list from harness/project.json (dirs end with "/"). */
@@ -3353,19 +3365,272 @@ function isHelpClause(tokens) {
   return tokens.slice(1).some((t) => t === "-h" || t === "--help");
 }
 
+/**
+ * Bodies of `$(…)` and backtick command substitutions (GOZS-1834): `B=$("$MULTICA_CLI_PATH" issue create …)` runs
+ * the CLI even though the clause starts with an assignment. Single-quoted text is literal and is skipped.
+ * @param {string} cmd
+ * @returns {string[]}
+ */
+export function commandSubstitutions(cmd) {
+  const text = String(cmd || "");
+  const out = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === "'") {
+      const end = text.indexOf("'", i + 1);
+      if (end < 0) break;
+      i = end;
+      continue;
+    }
+    if (ch === "`") {
+      const end = text.indexOf("`", i + 1);
+      if (end < 0) break;
+      if (end > i + 1) out.push(text.slice(i + 1, end));
+      i = end;
+      continue;
+    }
+    if (ch === "$" && text[i + 1] === "(" && text[i + 2] !== "(") {
+      let depth = 1;
+      let j = i + 2;
+      for (; j < text.length && depth > 0; j++) {
+        if (text[j] === "(") depth++;
+        else if (text[j] === ")") depth--;
+      }
+      out.push(text.slice(i + 2, depth === 0 ? j - 1 : j));
+      i = j - 1;
+    }
+  }
+  return out;
+}
+
+/** Variable names assigned from `MULTICA_CLI_PATH` in the command (`M="$MULTICA_CLI_PATH"`, `$m = $env:MULTICA_CLI_PATH`). */
+function multicaAliases(cmd) {
+  const names = new Set();
+  const text = String(cmd || "");
+  const ref = String.raw`["']?\$(?:\{MULTICA_CLI_PATH\}|MULTICA_CLI_PATH|env:MULTICA_CLI_PATH)["']?(?=[\s;&|)]|$)`;
+  for (const m of text.matchAll(new RegExp(String.raw`(?:^|[\s;&|(])([A-Za-z_]\w*)=` + ref, "gi"))) names.add(m[1].toLowerCase());
+  for (const m of text.matchAll(new RegExp(String.raw`\$([A-Za-z_]\w*)\s*=\s*` + ref, "gi"))) names.add(m[1].toLowerCase());
+  return names;
+}
+
+/** True when a clause's program token is the Multica CLI: `multica`, `MULTICA_CLI_PATH` or an alias of it. */
+function isMulticaProgram(token, aliases) {
+  if (programBaseName(token) === "multica" || /MULTICA_CLI_PATH/i.test(token)) return true;
+  const m = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(String(token || ""));
+  return Boolean(m && aliases.has(m[1].toLowerCase()));
+}
+
+/**
+ * Token lists of every Multica CLI clause in command position (GOZS-1834): direct calls, `MULTICA_CLI_PATH`, a
+ * variable assigned from it in the same command, and calls inside `$(…)` / backticks. Help clauses included.
+ * @param {string} cmd
+ * @returns {string[][]}
+ */
+export function multicaClauses(cmd, depth = 0) {
+  const text = String(cmd || "");
+  const aliases = multicaAliases(text);
+  const clauses = commandPositionClauses(text).filter((t) => isMulticaProgram(t[0], aliases));
+  if (depth < 3) {
+    for (const body of commandSubstitutions(stripHeredocBodies(text))) {
+      const inner = aliases.size ? `${[...aliases].map((a) => `${a}="$MULTICA_CLI_PATH"`).join("; ")}; ${body}` : body;
+      clauses.push(...multicaClauses(inner, depth + 1));
+    }
+  }
+  return clauses;
+}
+
 /** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included), help excluded. */
 export function multicaInvocations(cmd) {
-  return commandPositionClauses(cmd)
-    .filter((t) => (programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0])) && !isHelpClause(t))
+  return multicaClauses(cmd)
+    .filter((t) => !isHelpClause(t))
     .map((t) => positionalArgs(t.slice(1), 3));
 }
 
 const MULTICA_CTX = "node harness-kit/adapters/multica/scripts/multica-ctx.mjs";
 
+/** Minutes of a `--every` interval (`10m`, `1h30m`, `90s`, `2d`; a bare number counts as minutes), or null when unreadable. */
+export function wakeupEveryMinutes(raw) {
+  const text = String(raw ?? "").trim().toLowerCase();
+  if (/^\d+(\.\d+)?$/.test(text)) return Number(text);
+  if (!/^(\d+(\.\d+)?(ms|s|m|h|d))+$/.test(text)) return null;
+  const unit = { ms: 1 / 60000, s: 1 / 60, m: 1, h: 60, d: 1440 };
+  let total = 0;
+  for (const m of text.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d)/g)) total += Number(m[1]) * unit[m[2]];
+  return total;
+}
+
+export const WAKEUP_MIN_EVERY_MINUTES = 60;
+
+const WAKEUP_UNTIL_HELP = {
+  issue:
+    "`--until-pr checks|merged|conflicts`, `--until-issue <ISSUE> [--until-issue-state done|ended|in_review|blocked]`, `--until-children-done [--stage N]`, `--until-status <KEY>` o `--event task.completed --filter-agent-id <uuid>`",
+  chat:
+    "`--until-pr <owner/repo#N>[:merged|closed|checks]`, `--until-issue <ISSUE>`, `--until-issues <A,B>`, `--until-children-done <ISSUE>`, `--until-reply <ISSUE> [--from <user>]` o `--until-run <TASK_ID>`",
+};
+
+/**
+ * `multica.prefer-until` (L-005, all runtimes): `multica issue|chat wakeup create` in command position with
+ * `--cron` or `--every` under WAKEUP_MIN_EVERY_MINUTES is a paid empty check on every tick. Condition wakeups
+ * (`--until-*`, `--event`), one-shots (`--kind at`, `--after`, `--at`) and `--help` pass.
+ */
+function evaluatePreferUntil(call) {
+  if (skipped("multica.prefer-until")) return null;
+  for (const tokens of multicaClauses(call.command)) {
+    if (isHelpClause(tokens)) continue;
+    const args = tokens.slice(1);
+    const pos = positionalArgs(args, 3);
+    if ((pos[0] !== "issue" && pos[0] !== "chat") || pos[1] !== "wakeup" || pos[2] !== "create") continue;
+    const flag = (a) => (a.includes("=") ? a.slice(0, a.indexOf("=")) : a);
+    if (args.some((a) => flag(a).startsWith("--until-") || flag(a) === "--event")) continue;
+    let why = "";
+    for (let i = 0; i < args.length && !why; i++) {
+      const name = flag(args[i]);
+      if (name === "--cron") why = "`--cron`";
+      if (name !== "--every") continue;
+      const value = args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1];
+      const minutes = wakeupEveryMinutes(value);
+      if (minutes !== null && minutes < WAKEUP_MIN_EVERY_MINUTES) why = `\`--every ${value}\``;
+    }
+    if (!why) continue;
+    return {
+      allowed: false,
+      ruleId: "multica.prefer-until",
+      reason: `Un wakeup con ${why} despierta al agente aunque no haya novedad (cada chequeo vacío se paga). Esperá por condición: \`multica ${pos[0]} wakeup create\` con ${WAKEUP_UNTIL_HELP[pos[0]]}. Si de verdad hace falta un intervalo, \`--every\` de ${WAKEUP_MIN_EVERY_MINUTES}m o más. Regla: un wakeup sin novedad termina sin comentar.`,
+    };
+  }
+  return null;
+}
+
+const MULTICA_POST_SCRIPT = "harness-kit/adapters/multica/scripts/multica-post.mjs";
+
+/**
+ * Bare `@name` outside fenced / inline code, markdown links, emails and npm scopes: the CLI publishes it as plain
+ * text and notifies nobody (same split as `resolveMentions` in multica-post.mjs).
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function plainMentions(text) {
+  const found = [];
+  const parts = String(text || "").split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\))/);
+  for (let i = 0; i < parts.length; i += 2) {
+    for (const m of parts[i].matchAll(/(^|[^\w[/@.`-])@([A-Za-z](?:[\w.-]*\w)?)(\/)?/g)) {
+      if (!m[3] && !found.includes(m[2])) found.push(m[2]);
+    }
+  }
+  return found;
+}
+
+/** Every value of `--flag v` / `--flag=v` in a token list. */
+function flagValues(args, flag) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === flag && i + 1 < args.length) out.push(args[++i]);
+    else if (args[i].startsWith(`${flag}=`)) out.push(args[i].slice(flag.length + 1));
+  }
+  return out;
+}
+
+/** True when a `--content-file` path lies outside the directory the CLI runs in (it refuses it). */
+function outsideCwd(file, cwd) {
+  const norm = String(file).replace(/\\/g, "/");
+  if (path.isAbsolute(norm) || /^[A-Za-z]:\//.test(norm)) {
+    if (!cwd) return true;
+    const rel = path.relative(path.resolve(cwd), path.resolve(norm));
+    return rel.startsWith("..") || path.isAbsolute(rel);
+  }
+  return path.posix.normalize(norm).startsWith("../") || path.posix.normalize(norm) === "..";
+}
+
+/** The text a body file will hold: the file when it exists (bounded), else the heredocs / here-strings of the command. */
+function bodyText(file, cwd, cmd) {
+  if (file) {
+    try {
+      const abs = path.resolve(cwd || ".", file);
+      if (existsSync(abs) && statSync(abs).size <= 256 * 1024) return readFileSync(abs, "utf8");
+    } catch {
+      // unreadable: fall back to the command text
+    }
+  }
+  try {
+    return parseHeredocs(String(cmd || "")).records.map((r) => r.body || "").join("\n");
+  } catch {
+    return "";
+  }
+}
+
+const shellArg = (v) => (/^[\w./:@=-]+$/.test(v) ? v : `"${String(v).replace(/"/g, '\\"')}"`);
+
+/**
+ * `multica.post-required` (GOZS-1834, enforce; switchable from rules.local.json): `multica issue comment add`,
+ * `issue create` or `issue update` with a `--content-file` / `--description-file` outside the cwd (the CLI rejects it
+ * and the agent retries) or with a bare `@name` outside code and links (plain text, notifies nobody). The deny
+ * carries the exact `multica-post` command, so a final comment is never left without a way to be delivered.
+ */
+function evaluatePostRequired(call, repoRoot) {
+  if (skipped("multica.post-required")) return null;
+  const cwd = shellCwd(call);
+  for (const tokens of multicaClauses(call.command)) {
+    if (isHelpClause(tokens)) continue;
+    const args = tokens.slice(1);
+    const pos = positionalArgs(args, 4, new Set(["--parent", "--content-file", "--content", "--attachment", "--output"]));
+    const comment = pos[0] === "issue" && pos[1] === "comment" && pos[2] === "add";
+    const edit = pos[0] === "issue" && (pos[1] === "create" || pos[1] === "update");
+    if (!comment && !edit) continue;
+    const fileFlag = comment ? "--content-file" : "--description-file";
+    const file = flagValues(args, fileFlag)[0] || "";
+    const inline = flagValues(args, comment ? "--content" : "--description").join("\n");
+    const outside = Boolean(file) && outsideCwd(file, cwd);
+    const mentions = plainMentions(`${inline}\n${file || inline ? bodyText(file, cwd, call.command) : ""}`);
+    if (!outside && !mentions.length) continue;
+    const why = [
+      outside ? `\`${fileFlag} ${file}\` queda fuera de la cwd (el CLI lo rechaza y no se publica nada)` : "",
+      mentions.length ? `${mentions.map((m) => `@${m}`).join(", ")} suelto queda como texto y no avisa a nadie` : "",
+    ].filter(Boolean).join("; ");
+    const names =
+      "Si un nombre no es agente ni miembro de Multica (p. ej. `Fresias`, el usuario de GitHub de Gabriel), escribilo entre comillas invertidas o poné el nombre sin @.";
+    if (!comment) {
+      const base = path.basename(file || "descripcion.md");
+      return {
+        allowed: false,
+        ruleId: "multica.post-required",
+        reason: `\`multica issue ${pos[1]}\`: ${why}. multica-post solo publica comentarios: ${outside ? `copiá el archivo adentro (\`cp ${shellArg(file)} ./${base}\`) y repetí con \`${fileFlag} ./${base}\`` : "repetí el comando"}${mentions.length ? "; para avisar a alguien usá el enlace `[@Nombre](mention://agent/<id>)` (ids: `node harness-kit/adapters/multica/scripts/multica-ctx.mjs --agents`) o mencionalo después con multica-post" : ""}. ${names}`,
+      };
+    }
+    const repoAbs = repoRoot ? path.resolve(repoRoot) : "";
+    const insideRepo = repoAbs && cwd && !path.relative(repoAbs, path.resolve(cwd)).startsWith("..");
+    const script = insideRepo
+      ? path.relative(path.resolve(cwd), path.join(repoAbs, MULTICA_POST_SCRIPT)).replace(/\\/g, "/")
+      : repoAbs
+        ? path.join(repoAbs, MULTICA_POST_SCRIPT).replace(/\\/g, "/")
+        : MULTICA_POST_SCRIPT;
+    const issue = args.find((a, i) => i > args.findIndex((x) => x.toLowerCase() === "add") && !a.startsWith("-") && !/^--/.test(args[i - 1] || "")) || "<ISSUE>";
+    const parts = ["node", shellArg(script), shellArg(issue), "--file", shellArg(file || "./reply.md")];
+    for (const parent of flagValues(args, "--parent").slice(0, 1)) parts.push("--parent", shellArg(parent));
+    for (const att of flagValues(args, "--attachment")) parts.push("--attachment", shellArg(att));
+    return {
+      allowed: false,
+      ruleId: "multica.post-required",
+      reason:
+        `\`multica issue comment add\`: ${why}. Publicá con multica-post (copia el archivo adentro de la cwd, convierte @nombre en mención y puede cambiar el estado en la misma llamada):\n` +
+        `${parts.join(" ")}${file ? "" : "   # antes escribí el cuerpo en ./reply.md"}\n` +
+        `Si es el comentario final, sumá \`--status in_review\` en vez de un \`issue status\` aparte. ${names}`,
+    };
+  }
+  return null;
+}
+
 /** `multica.agent-list` (all runtimes) and `multica.prefer-ctx` (Antigravity only): point to the cached/bounded helper. */
-function evaluateMulticaHelpers(call) {
+function evaluateMulticaHelpers(call, repoRoot) {
   const invocations = multicaInvocations(call.command);
   if (!invocations.length) return null;
+  const until = evaluatePreferUntil(call);
+  if (until) return until;
+  const post = evaluatePostRequired(call, repoRoot);
+  if (post) return post;
   if (!skipped("multica.agent-list") && invocations.some((p) => p[0] === "agent" && p[1] === "list")) {
     return {
       allowed: false,
@@ -3428,6 +3693,61 @@ function evaluateRedundantCd(call) {
   };
 }
 
+/**
+ * A raw clause that is `gh pr checkout <n>`, optionally followed by redirections to stdout / the null device
+ * (`2>&1`, `2>/dev/null`) and by ONE output filter (`| tail -2`, `| head -n 5`), after start / `&&` / `;` / newline
+ * and before end / `&&` / `||` / `;` / newline. Measured on the real L-004 commands: the bare form was 5 of ~60
+ * uses; the rest came as `gh pr checkout <n> 2>&1 | tail -2`.
+ */
+const PR_CHECKOUT_REDIR = String.raw`(?:[ \t]+(?:2>&1|[12]?>[ \t]*\/dev\/null))*`;
+const PR_CHECKOUT_FILTER = String.raw`(?:[ \t]*\|[ \t]*(?:tail|head)(?:[ \t]+-n?[ \t]*\d+)?)?`;
+const PR_CHECKOUT_CLAUSE_RE = new RegExp(
+  String.raw`(^|&&|;|\n)([ \t]*)gh[ \t]+pr[ \t]+checkout[ \t]+(\d+)(${PR_CHECKOUT_REDIR}${PR_CHECKOUT_FILTER})([ \t]*)(?=$|&&|\|\||;|\n)`,
+  "g",
+);
+const PR_CHECKOUT_REDIR_TOKEN_RE = /^(?:2>&1|[12]?>(?:\/dev\/null)?|\/dev\/null)$/;
+
+/**
+ * `gh.pr-checkout-detach` (L-005, rewrite, 0 extra calls): `gh pr checkout <n>` fails when the PR branch is held
+ * by another worktree (84 % of the attempts measured). Each clause `gh pr checkout <number>` becomes
+ * `git fetch origin pull/<n>/head && git checkout --detach FETCH_HEAD`; the rest of the command is untouched.
+ * A trailing `2>&1` / `2>/dev/null` and one `| tail -N` / `| head -N` are kept, applied to both git commands.
+ * Fail-safe: no rewrite with flags, a non-number, a clause after `||`, any other pipe or redirection to a file,
+ * or when the raw matches differ from the clauses in command position (quoted text, heredoc bodies).
+ */
+function evaluatePrCheckoutDetach(call, command = call.command) {
+  if ((call.runtime !== "claude-code" && call.runtime !== "antigravity") || skipped("gh.pr-checkout-detach")) return null;
+  const raw = String(command || "");
+  if (!/\bcheckout\b/.test(raw)) return null;
+  const exact = commandPositionClauses(raw).filter(
+    (t) =>
+      t.length >= 4 &&
+      t[0] === "gh" &&
+      t[1] === "pr" &&
+      t[2] === "checkout" &&
+      /^\d+$/.test(t[3]) &&
+      t.slice(4).every((x) => PR_CHECKOUT_REDIR_TOKEN_RE.test(x)),
+  );
+  if (!exact.length) return null;
+  const hits = [...raw.matchAll(PR_CHECKOUT_CLAUSE_RE)];
+  if (hits.length !== exact.length || hits.some((m, i) => m[3] !== exact[i][3])) return null;
+  // With a redirection or a filter the two git commands go in a `{ …; }` group, so both feed it. That is POSIX
+  // shell syntax: in PowerShell braces are a script block, so there only the bare form is rewritten.
+  const grouped = hits.some((m) => m[4].trim() !== "");
+  if (grouped && /powershell|pwsh/i.test(String(call.tool || ""))) return null;
+  const rewritten = raw.replace(PR_CHECKOUT_CLAUSE_RE, (_m, sep, lead, n, tail, trail) => {
+    const detach = `git fetch origin pull/${n}/head && git checkout --detach FETCH_HEAD`;
+    return tail.trim() ? `${sep}${lead}{ ${detach}; }${tail}${trail}` : `${sep}${lead}${detach}${trail}`;
+  });
+  const n = exact[0][3];
+  return {
+    allowed: true,
+    ruleId: "gh.pr-checkout-detach",
+    rewrite: { command: rewritten },
+    reason: `\`gh pr checkout ${n}\` falla si otro worktree tiene tomada la rama del PR: se ejecutó \`git fetch origin pull/${n}/head && git checkout --detach FETCH_HEAD\` en su lugar (HEAD suelto sobre el PR). Usá esa forma directamente.`,
+  };
+}
+
 /** Native-tool hint for a pure Bash read: `Read <file>` for cat/head/tail/sed -n, `Grep` for grep/rg. */
 function nativeReadHint(command) {
   const tokens = tokenizeShellSegment(firstPipelineOf(String(command || ""))[0] || "");
@@ -3458,15 +3778,27 @@ function evaluateNativeReadPre(call, repoRoot, options) {
 
 const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname"]);
 
-/** `gh.prefer-pr-status` (all runtimes): `gh pr view` / `gh pr checks` in command position -> harness-pr-status.mjs. */
+/**
+ * `gh.prefer-pr-status` (`gh pr view`) and `gh.prefer-pr-checks` (`gh pr checks`, L-005: split out so it can
+ * enforce on its own), all runtimes, command position -> harness-pr-status.mjs.
+ */
 function evaluatePreferPrStatus(call) {
-  if (skipped("gh.prefer-pr-status")) return null;
+  if (skipped("gh.prefer-pr-status") && skipped("gh.prefer-pr-checks")) return null;
   for (const tokens of commandPositionClauses(call.command)) {
     if (programBaseName(tokens[0]) !== "gh" || isHelpClause(tokens)) continue;
     const pos = positionalArgs(tokens.slice(1), 3, GH_VALUE_FLAGS);
     if (pos[0] !== "pr" || (pos[1] !== "view" && pos[1] !== "checks")) continue;
     // `gh pr checks --watch` is the platform's single blocking CI wait (CLAUDE.md), not a status read.
     if (pos[1] === "checks" && tokens.includes("--watch")) continue;
+    if (pos[1] === "checks") {
+      if (skipped("gh.prefer-pr-checks")) continue;
+      return {
+        allowed: false,
+        ruleId: "gh.prefer-pr-checks",
+        reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"} [--wait-checks]\`: sello, checks, review y merge-check en una sola llamada; con \`--wait-checks\` espera el CI sin polling (en lugar de \`gh pr checks\`).`,
+      };
+    }
+    if (skipped("gh.prefer-pr-status")) continue;
     return {
       allowed: false,
       ruleId: "gh.prefer-pr-status",
@@ -3541,7 +3873,7 @@ function evaluatePrematureFullTest(call, repoRoot) {
 /** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
 function evaluateEfficiency(call, repoRoot, options = {}) {
   return (
-    evaluateMulticaHelpers(call) ||
+    evaluateMulticaHelpers(call, repoRoot) ||
     evaluatePreferPrStatus(call) ||
     evaluateNativeReadPre(call, repoRoot, options) ||
     evaluatePrematureFullTest(call, repoRoot)
@@ -4105,6 +4437,11 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
     const cd = evaluateRedundantCd(call);
     const efficiency = evaluateEfficiency(cd ? { ...call, command: cd.rewrite.command } : call, repoRoot, options);
     if (efficiency) return efficiency;
+    // Both rewrites on one command: an observed redundant-cd is recorded first (the next pass skips it and the
+    // detach rewrite keeps the `cd`); an enforced one is folded into the detach rewrite.
+    const cdObserved = cd && ruleMode("shell.redundant-cd", loadRules({ repoRoot, rules: options.rules })) === "observe";
+    const detach = cdObserved ? null : evaluatePrCheckoutDetach(call, cd ? cd.rewrite.command : cmd);
+    if (detach) return detach;
     if (cd) return cd;
   }
 
@@ -4134,6 +4471,36 @@ function integrationBranch(repoRoot) {
     return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name) && name !== "main" ? name : "";
   } catch {
     return "";
+  }
+}
+
+/**
+ * One-shot exception to db.append-only (`migration_append_only_exceptions` in harness/project.json:
+ * `[{ file, frozen_blob, issue }]`), same criterion as harness-gate.sh. It applies only while every frozen ref that
+ * has the file (and its merge-base with HEAD) still holds exactly `frozen_blob`: once the fix is merged the frozen
+ * blob changes and the file is frozen again, so the exception serves a single correction.
+ */
+function appendOnlyExceptionApplies(repoRoot, rel, refs, git) {
+  try {
+    const cfg = JSON.parse(readFileSync(path.join(repoRoot, "harness", "project.json"), "utf8"));
+    const list = Array.isArray(cfg.migration_append_only_exceptions) ? cfg.migration_append_only_exceptions : [];
+    const entry = list.find((e) => e && typeof e.file === "string" && e.file.toLowerCase() === rel.toLowerCase());
+    const blob = entry && typeof entry.frozen_blob === "string" ? entry.frozen_blob.trim().toLowerCase() : "";
+    if (!/^[0-9a-f]{40}$/.test(blob)) return false;
+    let seen = false;
+    for (const ref of refs) {
+      if (git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status !== 0) continue;
+      const mergeBase = git(["merge-base", ref, "HEAD"]).stdout.trim();
+      for (const commit of [ref, mergeBase].filter(Boolean)) {
+        const found = git(["rev-parse", "--verify", "--quiet", `${commit}:${entry.file}`]);
+        if (found.status !== 0) continue;
+        if (found.stdout.trim().toLowerCase() !== blob) return false;
+        seen = true;
+      }
+    }
+    return seen;
+  } catch {
+    return false;
   }
 }
 
@@ -4171,11 +4538,13 @@ function migrationFrozenBy(repoRoot, resolved) {
     };
     const production = frozenBy(["origin/main", "main"]);
     if (production === null) return "";
-    if (production) return production.ref;
     const branch = integrationBranch(repoRoot);
+    const exceptionRefs = ["origin/main", "main", ...(branch ? [`origin/${branch}`, branch] : [])];
+    if (production) return appendOnlyExceptionApplies(repoRoot, rel, exceptionRefs, git) ? null : production.ref;
     if (!branch) return null;
     const integration = frozenBy([`origin/${branch}`, branch]);
-    return integration ? integration.ref : null;
+    if (!integration) return null;
+    return appendOnlyExceptionApplies(repoRoot, rel, exceptionRefs, git) ? null : integration.ref;
   } catch {
     // fall through: fail-closed
   }
@@ -4571,14 +4940,19 @@ function claimSessionMarker(name, normalizedCall, repoRoot) {
 
 /** Thresholds of remediate.session-bloat; the rule entry in rules.json may override each one. */
 export const SESSION_BLOAT_DEFAULTS = Object.freeze({
+  ctxWarn: 150_000,
+  ctxStrong: 220_000,
   cacheReadWarn: 10_000_000,
   callsWarn: 90,
   cacheReadStrong: 20_000_000,
 });
 
 /**
- * remediate.session-bloat (L-004): Claude Code only (it needs the transcript and post injection). Level 1 at
- * `cacheReadWarn` cumulative cache_read tokens or `callsWarn` tool calls; level 2 at `cacheReadStrong`.
+ * remediate.session-bloat (L-004, L-005): Claude Code only (it needs the transcript and post injection).
+ * L-005: fires on the context of the latest API call (`usage.ctx`): level 1 at `ctxWarn`, level 2 at `ctxStrong`.
+ * Without `ctx` (older state, no usage yet) it falls back to the cumulative thresholds: level 1 at
+ * `cacheReadWarn` cache_read tokens or `callsWarn` tool calls; level 2 at `cacheReadStrong`.
+ * It never asks to close the session (the orchestrator always resumes the same one): it asks to save the state.
  * Each level fires once per session (observe never writes the marker).
  */
 function evaluateSessionBloat(normalizedCall, repoRoot, rules) {
@@ -4594,25 +4968,32 @@ function evaluateSessionBloat(normalizedCall, repoRoot, rules) {
   });
   if (!usage) return null;
   const limit = (key) => (Number(rule[key]) > 0 ? Number(rule[key]) : SESSION_BLOAT_DEFAULTS[key]);
-  const level =
-    usage.cr >= limit("cacheReadStrong") ? 2 : usage.cr >= limit("cacheReadWarn") || usage.tools >= limit("callsWarn") ? 1 : 0;
+  const ctx = Number(usage.ctx) > 0 ? Number(usage.ctx) : 0;
+  const level = ctx
+    ? ctx >= limit("ctxStrong") ? 2 : ctx >= limit("ctxWarn") ? 1 : 0
+    : usage.cr >= limit("cacheReadStrong") ? 2 : usage.cr >= limit("cacheReadWarn") || usage.tools >= limit("callsWarn") ? 1 : 0;
   if (!level) return null;
   if (ruleMode(rule.id, rules) !== "observe") {
     if (!claimSessionMarker(`session-bloat-${level}`, normalizedCall, repoRoot)) return null;
     // A session that jumps straight to level 2 does not get the level-1 text afterwards.
     if (level === 2) claimSessionMarker("session-bloat-1", normalizedCall, repoRoot);
   }
-  const size = `${(usage.cr / 1e6).toFixed(1)} M de cache_read y ${usage.tools} llamadas a herramientas`;
+  const size = ctx
+    ? `${Math.round(ctx / 1000)} K tokens de contexto en la última llamada (${usage.tools} llamadas a herramientas)`
+    : `${(usage.cr / 1e6).toFixed(1)} M de cache_read y ${usage.tools} llamadas a herramientas`;
+  const save =
+    "terminá el paso en curso, dejá el estado en .harness/progress.md (hecho, pendiente y próximo comando; 20 líneas como mucho) y no abras trabajo nuevo";
+  const keep = "No cierres la sesión: el contexto se compacta solo y ese estado se reinyecta.";
   const context =
     level === 2
-      ? `Sesión muy grande: ${size}. Pará acá: actualizá .harness/progress.md (qué quedó hecho, qué falta y el próximo paso, 20 líneas como mucho), entregá o comentá lo que haya y cerrá la sesión. Lo que falte se retoma en una sesión nueva a partir de ese archivo (node harness-kit/core/scripts/harness-resume.mjs).`
-      : `Sesión grande: ${size}. Cada llamada nueva relee todo el contexto. Terminá lo que tenés entre manos, dejá el estado en .harness/progress.md (qué quedó hecho, qué falta y el próximo paso, 20 líneas como mucho) y no abras trabajo nuevo en esta sesión.`;
+      ? `Contexto muy grande: ${size}. Cada llamada nueva lo relee entero: ${save}. No relances suites ni hagas relecturas amplias: entregá o comentá lo que haya. ${keep}`
+      : `Contexto grande: ${size}. Cada llamada nueva lo relee entero: ${save}. ${keep}`;
   return {
     allowed: true,
     inject: true,
     ruleId: rule.id,
     context,
-    matchDetail: `nivel ${level}: cache_read ${usage.cr}, llamadas ${usage.tools}`,
+    matchDetail: `nivel ${level}: ${ctx ? `ctx ${ctx}, ` : ""}cache_read ${usage.cr}, llamadas ${usage.tools}`,
   };
 }
 
@@ -4661,6 +5042,7 @@ export function suggestCircuitBreakerCommand(ruleId, normalizedCall, repoRoot = 
     case "multica.search-bounded":
       return 'multica issue search "<query>" --limit 15 --output json';
     case "shell.polling":
+    case "gh.prefer-pr-checks":
       return "node harness-kit/core/scripts/harness-pr-status.mjs <pr> --wait-checks";
     case "fs.bloatware":
     case "shell.cat-lockfile":
@@ -4788,6 +5170,7 @@ function acts(result) {
  * Main evaluation entry point.
  * Rules in `mode: "observe"` never act: their hit is recorded and the call is re-evaluated skipping
  * them, so an `observe` rule never shadows a later `enforce` rule on the same call (e.g. `cat .env`).
+ * Rules in `mode: "off"` (allowlisted only) are skipped from the first pass and leave no trace.
  * @param {object} normalizedCall Output of normalize(payload)
  * @param {object} [options]
  * @returns {{ allowed: boolean, reason?: string, ruleId?: string, inject?: boolean, context?: string, observe?: boolean, observed?: string[], circuitBreaker?: object }}
@@ -4796,10 +5179,12 @@ export function evaluateRules(normalizedCall, options = {}) {
   const repoRoot = options.repoRoot || findRepoRoot();
   const rules = loadRules({ repoRoot, rules: options.rules });
   const previous = observeSkip;
+  const previousOff = offSkip;
   observeSkip = new Set();
+  offSkip = new Set(rules.filter((r) => r && r.id && ruleMode(r.id, rules) === "off").map((r) => r.id));
   const finalize = (res) => {
     const isPre = normalizedCall?.phase !== "post" && normalizedCall?.phase !== "result";
-    if (!isPre || res?.allowed !== false || !res?.ruleId) return res;
+    if (!isPre || res?.allowed !== false || !res?.ruleId || offSkip.has("guard.circuit-breaker")) return res;
     const cb = evaluateCircuitBreaker(normalizedCall, res.ruleId, {
       repoRoot,
       rules,
@@ -4840,6 +5225,7 @@ export function evaluateRules(normalizedCall, options = {}) {
     }
   } finally {
     observeSkip = previous;
+    offSkip = previousOff;
   }
 }
 

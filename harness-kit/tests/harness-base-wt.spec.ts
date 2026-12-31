@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { DEFAULT_TIMEOUT_S, EXIT_TIMEOUT, parseArgs, resolveBase } from "../core/scripts/harness-base-wt.mjs";
+import { DEFAULT_TIMEOUT_S, EXIT_TIMEOUT, parseArgs, resolveBase, unsupportedTool } from "../core/scripts/harness-base-wt.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.resolve(here, "..", "core", "scripts", "harness-base-wt.mjs");
@@ -158,6 +158,56 @@ describe("harness-base-wt: corre el comando sobre la base y limpia siempre", () 
     expect(run(["--base", "main"]).status).toBe(1);
     expect(leftovers()).toEqual([]);
     expect(worktrees()).toBe(1);
+  });
+
+  it("L-005: next build|dev|start y playwright se cortan de inmediato (exit 2), sin worktree, con el límite y la alternativa", () => {
+    writeFileSync(
+      path.join(repo, "package.json"),
+      JSON.stringify({ scripts: { build: "next build", "test:e2e": "E2E_SERVER=start playwright test", test: "vitest run", gate: "npm run typecheck && npm run build" } }),
+    );
+    for (const cmd of [
+      "npx next build",
+      "next dev -p 3001",
+      "NODE_ENV=production npx next start",
+      "npx playwright test --project desktop",
+      "npx tsc --noEmit && E2E_SERVER=start npx playwright test",
+      "npm run build",
+      "npm run test:e2e -- --grep @smoke",
+      "npm run gate",
+      "./node_modules/.bin/next build",
+    ]) {
+      const res = run(["--", cmd]);
+      expect(res.status, cmd).toBe(2);
+      expect(res.stderr, cmd).toContain("Este script sirve para `tsc` y `vitest`");
+      expect(res.stderr, cmd).toContain("checkout propio de la base con sus dependencias instaladas");
+      expect(res.stderr, cmd).not.toContain("base origin/main @");
+    }
+    expect(leftovers()).toEqual([]);
+    expect(worktrees()).toBe(1);
+  });
+
+  it("L-005: tsc, vitest y comandos que solo nombran a next no se cortan; --allow-next y HARNESS_BASE_WT_NEXT_GUARD=off apagan el corte", () => {
+    writeFileSync(path.join(repo, "package.json"), JSON.stringify({ scripts: { build: "next build", test: "echo vitest-run" } }));
+    for (const cmd of ["npx tsc --noEmit", "npx vitest run a.spec.ts", "npm test", "npx next lint", "next info", "echo next build", "grep -rn playwright src", "cat playwright.config.ts"]) {
+      expect(unsupportedTool(cmd, { build: "next build", test: "vitest run" }), cmd).toBe("");
+    }
+    expect(unsupportedTool("npx next build")).toBe("next build");
+    expect(unsupportedTool("next")).toBe("next dev");
+    expect(unsupportedTool("pnpm exec playwright test")).toBe("playwright");
+    expect(unsupportedTool("yarn build", { build: "next build" })).toBe("next build");
+
+    expect(run(["--", "echo vitest-run"]).stdout).toContain("vitest-run");
+    // With the switch the command does run in the worktree (here a fake `next` that only prints).
+    const allowed = run(["--allow-next", "--", "next() { echo corrio-next; }; next build"]);
+    expect(allowed.status).toBe(0);
+    const off = spawnSync(process.execPath, [script, "--no-fetch", "--", "next() { echo corrio-next; }; next build"], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, HARNESS_TELEMETRY: "0", HARNESS_BASE_WT_NEXT_GUARD: "off" },
+    });
+    expect(off.status).toBe(0);
+    expect(off.stdout).toContain("corrio-next");
+    expect(leftovers()).toEqual([]);
   });
 
   it("fuera de un repo git no hace nada", () => {

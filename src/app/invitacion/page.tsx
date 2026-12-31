@@ -14,6 +14,8 @@ import {
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { guardarPasswordInvitacion } from "./guardar-password";
+import { AceptarInvitacionOrg } from "./aceptar-invitacion-org";
+import type { ClienteAceptar } from "./aceptar-invitacion";
 
 type Estado = "verificando" | "listo" | "invalido" | "guardado";
 
@@ -24,8 +26,15 @@ export default function InvitacionPage() {
   const [confirm, setConfirm] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  /** GOZS-1781: `?token=` es una invitación a la organización (Edge Function invitacion-miembro). */
+  const [tokenOrg, setTokenOrg] = React.useState<string | null>(null);
 
   React.useEffect(() => {
+    const tokenInvitacion = new URLSearchParams(window.location.search).get("token");
+    if (tokenInvitacion) {
+      setTokenOrg(tokenInvitacion);
+      return;
+    }
     const supabase = createClient();
     let activo = true;
 
@@ -106,26 +115,34 @@ export default function InvitacionPage() {
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
           <span className="text-2xl font-black tracking-tight text-primary">GOZSter</span>
-          <p className="mt-1 text-xs text-muted-foreground">Activá tu cuenta de atleta</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {tokenOrg ? "Sumate a tu equipo" : "Activá tu cuenta de atleta"}
+          </p>
         </div>
 
         <Card className="w-full">
           <CardHeader>
-            <CardTitle>Definí tu contraseña</CardTitle>
+            <CardTitle>{tokenOrg ? "Aceptá tu invitación" : "Definí tu contraseña"}</CardTitle>
             <CardDescription>
-              {estado === "listo" && email
+              {tokenOrg
+                ? "Completá tu nombre y elegí una contraseña para crear tu cuenta."
+                : estado === "listo" && email
                 ? `Estás activando la cuenta de ${email}. Elegí una contraseña para entrar.`
                 : "Creá tu contraseña para empezar a entrenar con GOZSter."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {estado === "verificando" && (
+            {tokenOrg ? (
+              <AceptarInvitacionOrg token={tokenOrg} crearCliente={() => createClient() as unknown as ClienteAceptar} />
+            ) : null}
+
+            {!tokenOrg && estado === "verificando" && (
               <p className="py-4 text-center text-sm text-muted-foreground">
                 Verificando tu invitación...
               </p>
             )}
 
-            {estado === "invalido" && (
+            {!tokenOrg && estado === "invalido" && (
               <div className="space-y-4">
                 <div
                   role="alert"
@@ -142,7 +159,7 @@ export default function InvitacionPage() {
               </div>
             )}
 
-            {(estado === "listo" || estado === "guardado") && (
+            {!tokenOrg && (estado === "listo" || estado === "guardado") && (
               <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <label htmlFor="password" className="block text-xs font-semibold text-foreground">

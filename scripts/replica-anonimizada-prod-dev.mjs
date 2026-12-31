@@ -56,6 +56,8 @@ export const ANONIMIZAR = {
   consentimientos_datos: { user_agent: "texto" },
   ejercicios_en_rutina: { notas: "texto" },
   errores_app: { mensaje_humano: "texto", detalle_tecnico: "texto", payload_resumen: "json" },
+  // GOZS-1766: el mail invitado es un dato personal; el hash del token no se copia tal cual.
+  invitaciones: { email: "email", token_hash: "token" },
   mensajes: { contenido: "texto" },
   mensajes_predeterminados: { texto: "texto" },
   pagos: { idempotency_key: "token", nota: "texto" },
@@ -105,6 +107,10 @@ export const CONSERVAR = {
   logros_racha: ["tipo"],
   // GOZS-1763 (ADR-008): el nombre de la organización es del negocio, no de una persona.
   organizacion_features: ["feature"],
+  invitaciones: ["estado"],
+  // GOZS-1767: pedido de baja de head coach. `estado` es una categoría; bajas_head_coach_votos no tiene
+  // columnas de texto (uuid, boolean y fechas): se copia sin anonimizar nada.
+  bajas_head_coach: ["estado"],
   organizacion_miembros: ["estado"],
   organizaciones: ["nombre", "slug", "estado"],
   pagos: ["medio_pago", "estado"],

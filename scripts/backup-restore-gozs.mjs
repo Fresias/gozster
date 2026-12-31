@@ -41,6 +41,33 @@ export const TABLAS = [
   { nombre: "platform_admins", fks: {}, opcional: true },
   { nombre: "perfiles", fks: { profesor_asignado_id: "perfiles", profesor_apoyo_id: "perfiles" } },
   { nombre: "organizacion_miembros", fks: { perfil_id: "perfiles", organizacion_id: "organizaciones" }, opcional: true },
+  // GOZS-1766: invitaciones por mail con rol y avisos de alta al head coach.
+  {
+    nombre: "invitaciones",
+    fks: {
+      organizacion_id: "organizaciones",
+      profesor_asignado_id: "perfiles",
+      invitado_por: "perfiles",
+      aceptada_por: "perfiles",
+    },
+    opcional: true,
+  },
+  {
+    nombre: "avisos_alta_alumno",
+    fks: { organizacion_id: "organizaciones", destinatario_id: "perfiles", coach_id: "perfiles", alumno_id: "perfiles" },
+    opcional: true,
+  },
+  // GOZS-1767: pedidos de baja de head coach y sus votos (historial de la decisión).
+  {
+    nombre: "bajas_head_coach",
+    fks: { organizacion_id: "organizaciones", afectado_id: "perfiles", solicitante_id: "perfiles" },
+    opcional: true,
+  },
+  {
+    nombre: "bajas_head_coach_votos",
+    fks: { baja_id: "bajas_head_coach", organizacion_id: "organizaciones", votante_id: "perfiles" },
+    opcional: true,
+  },
   { nombre: "ejercicios", fks: { organizacion_id: "organizaciones", creado_por: "perfiles" } },
   { nombre: "ejercicios_relaciones", fks: { ejercicio_id: "ejercicios", relacionado_id: "ejercicios" } },
   { nombre: "ejercicios_escaleras_progresion", fks: {} },
@@ -232,6 +259,17 @@ export function ordenarAutoReferencias(filas, columnas) {
 }
 
 /**
+ * Columnas NOT NULL agregadas después de un respaldo: `restaurar_filas_respaldo` inserta con
+ * jsonb_populate_recordset, que manda NULL (no el DEFAULT) por cada clave que falta.
+ */
+const VALORES_POR_DEFECTO = {
+  dias_rutina: { repetible: false }, // GOZS-1711
+};
+
+const conValoresPorDefecto = (nombre, filas) =>
+  VALORES_POR_DEFECTO[nombre] ? filas.map((f) => ({ ...VALORES_POR_DEFECTO[nombre], ...f })) : filas;
+
+/**
  * Restaura un snapshot verificado. Idempotente: las filas existentes no se pisan.
  * @param destino { restaurarFilas(nombre, filas) => Promise<number> } — devuelve filas insertadas.
  */
@@ -246,7 +284,7 @@ export async function restaurarSnapshot(destino, snapshot, { tamanoLote = 500 } 
     const tabla = snapshot.tablas[nombre];
     if (!tabla) continue;
     const autoRefs = Object.entries(fks).filter(([, ref]) => ref === nombre).map(([col]) => col);
-    const filas = ordenarAutoReferencias(tabla.filas, autoRefs);
+    const filas = conValoresPorDefecto(nombre, ordenarAutoReferencias(tabla.filas, autoRefs));
     insertadas[nombre] = 0;
     for (let i = 0; i < filas.length; i += tamanoLote) {
       insertadas[nombre] += await destino.restaurarFilas(nombre, filas.slice(i, i + tamanoLote));
@@ -267,7 +305,7 @@ export async function verificarRestauracion(fuente, snapshot) {
       continue;
     }
     const porIdActual = new Map(actuales.map((f) => [f.id, canonico(f)]));
-    for (const fila of tabla.filas) {
+    for (const fila of conValoresPorDefecto(nombre, tabla.filas)) {
       const actual = porIdActual.get(fila.id);
       if (actual === undefined) errores.push(`${nombre}: falta la fila ${fila.id}`);
       else if (actual !== canonico(fila)) errores.push(`${nombre}: la fila ${fila.id} difiere del snapshot`);

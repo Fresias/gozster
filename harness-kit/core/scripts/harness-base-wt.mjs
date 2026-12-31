@@ -10,12 +10,18 @@
 //   --timeout <s>    kill the command after <s> seconds (default 540: it has to end before the agent's own timeout).
 //   --no-modules     do not link node_modules from your checkout.
 //   --no-fetch       do not `git fetch` the base first.
+//   --allow-next     run `next build|dev|start` or `playwright` anyway (see the limit below).
 //
 // Example (does my new spec fail on the base?):
 //   node harness-kit/core/scripts/harness-base-wt.mjs --base main --copy src/__tests__/x.spec.ts -- npx vitest run src/__tests__/x.spec.ts
 //
 // The worktree is detached (no branch is created or moved), lives next to the repo as `.tmp-wt-<pid>` and is always
 // removed, also on failure, timeout or Ctrl-C. Exit code: the command's (124 on timeout, 1 if the worktree failed).
+//
+// Limit: it is for `tsc` and `vitest`. A command that invokes `next build`, `next dev`, `next start` or
+// `playwright` is refused up front (exit 2): node_modules is linked from outside the worktree root and
+// Turbopack fails. Compare Next or E2E against the base in a checkout of its own with its dependencies
+// installed. Switch: --allow-next or HARNESS_BASE_WT_NEXT_GUARD=off.
 
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, symlinkSync, unlinkSync } from "node:fs";
@@ -25,9 +31,10 @@ import { resolveBash } from "../guard/guard-core.mjs";
 
 export const DEFAULT_TIMEOUT_S = 540;
 export const EXIT_TIMEOUT = 124;
+export const EXIT_UNSUPPORTED = 2;
 
 export function parseArgs(argv) {
-  const opts = { base: "", copy: [], timeoutS: DEFAULT_TIMEOUT_S, modules: true, fetch: true, command: "", error: "" };
+  const opts = { base: "", copy: [], timeoutS: DEFAULT_TIMEOUT_S, modules: true, fetch: true, allowNext: false, command: "", error: "" };
   const sep = argv.indexOf("--");
   const own = sep === -1 ? argv : argv.slice(0, sep);
   const rest = sep === -1 ? [] : argv.slice(sep + 1);
@@ -38,6 +45,7 @@ export function parseArgs(argv) {
     else if (a === "--timeout") opts.timeoutS = Number(own[++i]);
     else if (a === "--no-modules") opts.modules = false;
     else if (a === "--no-fetch") opts.fetch = false;
+    else if (a === "--allow-next") opts.allowNext = true;
     else if (a === "--help" || a === "-h") opts.help = true;
     else opts.error = `argumento desconocido: ${a} (el comando va después de \`--\`)`;
   }
@@ -48,6 +56,49 @@ export function parseArgs(argv) {
     rest.length === 1 ? rest[0] : rest.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(" ");
   if (!opts.help && !opts.error && !opts.command.trim()) opts.error = "falta el comando: ... -- <comando>";
   return opts;
+}
+
+/**
+ * Commands that cannot run in this worktree: Next (build, dev, start) and Playwright (which starts Next).
+ * node_modules is a link to the checkout's, outside the worktree root, and Turbopack refuses it
+ * ("Could not find the Next.js package", "ENOENT ... build-manifest.json") after minutes of work.
+ * `npm run <script>` (also pnpm, yarn, bun) is followed into the package.json scripts given.
+ * @returns {string} what was found ("next build", "playwright"), or "" when the command can run
+ */
+export function unsupportedTool(command, scripts = {}, depth = 0) {
+  for (const raw of String(command).split(/&&|\|\||[;|&\n]/)) {
+    const words = raw.trim().split(/\s+/).filter(Boolean);
+    const skipEnv = () => {
+      while (words.length && /^[A-Za-z_]\w*=/.test(words[0])) words.shift();
+    };
+    skipEnv();
+    if (/^(cross-env|env)$/.test(words[0] || "")) {
+      words.shift();
+      skipEnv();
+    }
+    const head = (words[0] || "").toLowerCase();
+    if (/^(npm|pnpm|yarn|bun)$/.test(head)) {
+      words.shift();
+      if (/^(exec|dlx|x)$/.test(words[0] || "")) words.shift();
+      else {
+        if (/^(run|run-script)$/.test(words[0] || "")) words.shift();
+        const name = words[0] || "";
+        if (depth < 3 && typeof scripts?.[name] === "string" && Object.hasOwn(scripts, name)) {
+          const hit = unsupportedTool(scripts[name], scripts, depth + 1);
+          if (hit) return hit;
+          continue;
+        }
+      }
+    } else if (/^(npx|bunx)$/.test(head)) words.shift();
+    while (words.length && words[0].startsWith("-")) words.shift();
+    const tool = (words[0] || "").replace(/^.*[\\/]/, "").replace(/\.(cmd|ps1|exe|js|mjs)$/i, "").toLowerCase();
+    if (tool === "playwright") return "playwright";
+    if (tool === "next") {
+      const sub = (words.slice(1).find((w) => !w.startsWith("-")) || "dev").toLowerCase();
+      if (sub === "build" || sub === "dev" || sub === "start") return `next ${sub}`;
+    }
+  }
+  return "";
 }
 
 function git(cwd, args, options = {}) {
@@ -121,7 +172,8 @@ function killTree(child) {
 }
 
 const USAGE =
-  "Uso: node harness-kit/core/scripts/harness-base-wt.mjs [--base <ref>] [--copy <ruta>]... [--timeout <s>] [--no-modules] [--no-fetch] -- <comando>";
+  "Uso: node harness-kit/core/scripts/harness-base-wt.mjs [--base <ref>] [--copy <ruta>]... [--timeout <s>] [--no-modules] [--no-fetch] -- <comando>\n" +
+  "Sirve para tsc y vitest; `next build|dev|start` y `playwright` necesitan un checkout propio de la base con sus dependencias.";
 
 export async function main(argv, deps = {}) {
   const log = deps.log || ((s) => process.stderr.write(`[harness-base-wt] ${s}\n`));
@@ -141,6 +193,25 @@ export async function main(argv, deps = {}) {
     return 1;
   }
   const repoRoot = path.resolve(top.stdout.trim());
+
+  let scripts = {};
+  try {
+    scripts = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8")).scripts || {};
+  } catch {
+    // no package.json: only the command itself is looked at
+  }
+  // Fail now, before fetching and creating the worktree, instead of minutes later with a Turbopack error.
+  const blocked = opts.allowNext || /^(off|0|false|no)$/i.test(String(process.env.HARNESS_BASE_WT_NEXT_GUARD ?? "").trim()) ? "" : unsupportedTool(opts.command, scripts);
+  if (blocked) {
+    log(
+      `no corro \`${blocked}\` acá: este worktree enlaza node_modules desde fuera de su raíz y Next/Turbopack falla ` +
+        "(«Could not find the Next.js package», «ENOENT … build-manifest.json»). Este script sirve para `tsc` y `vitest`.\n" +
+        "Para comparar contra la base con Next o E2E usá un checkout propio de la base con sus dependencias instaladas: " +
+        "un clon aparte en el directorio de trabajo (`git clone` + `git checkout <base>` + `npm ci`) y corré ahí el comando. " +
+        "No cambié nada. (Si igual querés probar: --allow-next.)",
+    );
+    return EXIT_UNSUPPORTED;
+  }
 
   if (opts.fetch) {
     const branch = (opts.base || "").replace(/^origin\//, "");

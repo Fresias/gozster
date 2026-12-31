@@ -11,6 +11,7 @@ import { claveDia, claveRutina } from "@/lib/validar-rutina";
 import type { Ejercicio } from "@/types/database.types";
 import { AlertaArchivados, Ayuda } from "./constructor-comunes";
 import type { BuilderExercise } from "./constructor-tipos";
+import { InterruptorRepetible, MarcaRepetible } from "./dia-repetible";
 import type { BorradorRutina } from "./use-borrador-rutina";
 import type { EdicionDias } from "./use-edicion-dias";
 import type { ValidacionRutina } from "./use-validacion-rutina";
@@ -26,6 +27,7 @@ export function VistaDiaria({
   accionesDia,
   renderEjercicio,
   onAbrirCatalogo,
+  bloqueado = false,
 }: {
   embedded: boolean;
   borrador: BorradorRutina;
@@ -36,8 +38,10 @@ export function VistaDiaria({
   accionesDia: React.ReactNode;
   renderEjercicio: (ej: BuilderExercise, index: number) => React.ReactNode;
   onAbrirCatalogo: () => void;
+  /** Solo lectura o guardando: el interruptor «Repetible» no se puede tocar. */
+  bloqueado?: boolean;
 }) {
-  const { planName, setPlanName, days } = borrador;
+  const { planName, setPlanName, days, setDays } = borrador;
   const { selectedDayIdx, currentDay, openCircuit, irADia, handleAddDay, handleRemoveDay, renombrarDiaActual } = edicion;
   const { avisos, errorDe, propsCampo } = validacion;
   const diaId = currentDay?.id ?? "";
@@ -85,6 +89,7 @@ export function VistaDiaria({
               pressed={idx === selectedDayIdx}
               onClick={() => irADia(idx)}
               className="shrink-0"
+              icon={d.repetible ? <MarcaRepetible /> : undefined}
             >
               {d.nombre.trim() || "Sin nombre"} ({d.ejercicios.length})
             </ChipButton>
@@ -160,6 +165,14 @@ export function VistaDiaria({
                 </StudioButton>
               </div>
             </div>
+
+            <InterruptorRepetible
+              repetible={currentDay?.repetible ?? false}
+              disabled={bloqueado}
+              onChange={(repetible) =>
+                setDays((prev) => prev.map((d, idx) => (idx === selectedDayIdx ? { ...d, repetible } : d)))
+              }
+            />
 
             {currentDay?.ejercicios.length === 0 ? (
               <EmptyState

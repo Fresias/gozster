@@ -72,9 +72,10 @@ const renovar = (rol: Rol, sub: string | null, contratacionId: string, monto: nu
 
 /** Alta real vía RPC y luego fija fechas deterministas (como superusuario, sin trigger de rol). */
 async function altaConPeriodo(alumnoId: string, fechaInicio: string, fechaFin: string, dia: number) {
+  // GOZS-1768: asignar suscripción y renovar es del head coach (el coach con finanzas solo lee).
   const alta = await como<{ contratacion_id: string; cobro_id: string }>(
     "authenticated",
-    COACH_A,
+    ADMIN,
     `SELECT contratacion_id, cobro_id FROM public.asignar_suscripcion_y_cobro(
       p_alumno_id => $1::uuid, p_plan_id => '${PLAN_FUNCIONAL}'::uuid, p_actividad => 'FUNCIONAL',
       p_monto => 25000, p_pagado => true, p_es_adicional => false
@@ -118,7 +119,7 @@ describe("GOZS-699: renovar_contratacion (cuota, pago y extensión en una transa
     const contratacionId = await altaConPeriodo(ALU_A1, "2026-10-15", "2026-11-15", 15);
     const ingresosAntes = await ingresosHoy();
 
-    const r1 = await renovar("authenticated", COACH_A, contratacionId, 22000, "renov-a1-2026-11");
+    const r1 = await renovar("authenticated", ADMIN, contratacionId, 22000, "renov-a1-2026-11");
     const fila = r1.rows[0]!;
     expect(fila).toMatchObject({
       contratacion_id: contratacionId,
@@ -141,11 +142,11 @@ describe("GOZS-699: renovar_contratacion (cuota, pago y extensión en una transa
       [fila.pago_id]
     );
     expect(pago.rows).toEqual([
-      { cobro_id: fila.cobro_id, monto_lista: "25000.00", monto_cobrado: "22000.00", estado: "CONFIRMADO", confirmado_por: COACH_A },
+      { cobro_id: fila.cobro_id, monto_lista: "25000.00", monto_cobrado: "22000.00", estado: "CONFIRMADO", confirmado_por: ADMIN },
     ]);
 
     // Reintento con la misma clave: mismo resultado, sin efectos nuevos
-    const r2 = await renovar("authenticated", COACH_A, contratacionId, 22000, "renov-a1-2026-11");
+    const r2 = await renovar("authenticated", ADMIN, contratacionId, 22000, "renov-a1-2026-11");
     expect(r2.rows[0]).toEqual(fila);
 
     const conteo = await db.query<{ cobros: number; pagos: number; fecha_fin: string }>(
@@ -161,7 +162,7 @@ describe("GOZS-699: renovar_contratacion (cuota, pago y extensión en una transa
 
     // La misma clave no sirve para otra contratación
     const otra = await altaConPeriodo(ALU_A2, "2026-10-01", "2026-11-01", 1);
-    await expect(renovar("authenticated", COACH_A, otra, 25000, "renov-a1-2026-11")).rejects.toMatchObject({
+    await expect(renovar("authenticated", ADMIN, otra, 25000, "renov-a1-2026-11")).rejects.toMatchObject({
       code: "23505",
     });
   });
@@ -174,7 +175,7 @@ describe("GOZS-699: renovar_contratacion (cuota, pago y extensión en una transa
       [contratacionId, ALU_A2]
     );
 
-    const r = await renovar("authenticated", COACH_A, contratacionId, 25000, "renov-a2-2027-01");
+    const r = await renovar("authenticated", ADMIN, contratacionId, 25000, "renov-a2-2027-01");
     expect(r.rows[0]).toMatchObject({ periodo: "2027-01-01", fecha_fin: "2027-02-28" });
 
     const cuotas = await db.query<{ periodo: string; estado: string }>(

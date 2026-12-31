@@ -94,10 +94,10 @@ export default function AthleteProgresoPage() {
     [planAlumno, fechasSesionesServidor, sesionesCompletadas, historialSesiones],
   );
 
-  // % de cumplimiento del plan: días del plan activo por semana (null sin plan).
+  // % de cumplimiento del plan: días de la secuencia (sin repetibles, GOZS-1711) por semana (null sin plan).
   const cumplimientoPct = React.useMemo(() => {
     const plan = planAlumno?.planes[0];
-    const diasPlan = plan ? planAlumno!.dias.filter((d) => d.plan_id === plan.id).length : 0;
+    const diasPlan = plan ? planAlumno!.dias.filter((d) => d.plan_id === plan.id && !d.repetible).length : 0;
     return diasPlan > 0 ? calcularCumplimientoMes(sesionesDesdeFechas(fechasSesiones), diasPlan) : null;
   }, [planAlumno, fechasSesiones]);
 

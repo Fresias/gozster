@@ -21,7 +21,8 @@ const SEED = `
     ('${ALU_SIN_ACT}', 'alusin1094@test.local');
 
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia) VALUES
-    ('${COACH}', 'coach1094@test.local', 'Coach 1094', 'ENTRENADOR', NULL, 'ACTIVA'),
+    -- GOZS-1768: el alta con cobro la hace el head coach (rol espejo ADMIN); el coach ajeno sigue rechazado.
+    ('${COACH}', 'coach1094@test.local', 'Coach 1094', 'ADMIN', NULL, 'ACTIVA'),
     ('${COACH_AJENO}', 'coach1095@test.local', 'Coach Ajeno', 'ENTRENADOR', NULL, 'ACTIVA'),
     ('${ALU_MULTI}', 'alumulti1094@test.local', 'Alumno Multi', 'ALUMNO', '${COACH}', 'ACTIVA'),
     ('${ALU_RUTINAS}', 'alurut1094@test.local', 'Alumno Solo Rutinas', 'ALUMNO', '${COACH}', 'ACTIVA'),

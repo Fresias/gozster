@@ -4,6 +4,7 @@
 // Usage:
 //   node core/scripts/harness-probe.mjs --candidate <file.json|raw_json> [--probe-cmd "cmd"] [--keep-branch] [--json]
 //   node core/scripts/harness-probe.mjs --batch <candidates.json> [--strict-scope] [--json]
+//   node core/scripts/harness-probe.mjs --candidate <file.json> --probe-suite replay|scenarios|tasks [--suite-args "..."]
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -99,6 +100,8 @@ function parseArgs(args) {
     batch: "",
     ablate: "",
     probeCmd: "",
+    probeSuite: "",
+    suiteArgs: "",
     keepBranch: false,
     json: false,
     workdir: process.cwd(),
@@ -114,6 +117,9 @@ function parseArgs(args) {
     else if (a === "--ablate") opts.ablate = args[++i];
     else if (a.startsWith("--ablate=")) opts.ablate = a.slice("--ablate=".length);
     else if (a === "--probe-cmd" || a === "-p") opts.probeCmd = args[++i];
+    else if (a === "--probe-suite") opts.probeSuite = args[++i];
+    else if (a.startsWith("--probe-suite=")) opts.probeSuite = a.slice("--probe-suite=".length);
+    else if (a === "--suite-args") opts.suiteArgs = args[++i];
     else if (a === "--keep-branch") opts.keepBranch = true;
     else if (a === "--syntax-only") opts.syntaxOnly = true;
     else if (a === "--strict-scope") opts.strictScope = true;
@@ -128,6 +134,10 @@ Options:
   --batch, -b <file|json>      Path to batch candidates JSON array
   --ablate <component>         Run a non-promotable ablation probe disabling a harness.json component
   --probe-cmd, -p <command>    Command to execute as probe (default: project.json gate)
+  --probe-suite <suite>        Instead of --probe-cmd, run a behavior suite: replay | scenarios | tasks.
+                               The report adds a \`bench\` block (success rate, tokens) and one entry per
+                               scenario / task in \`tests\`, so harness-contrast compares candidates by behavior
+  --suite-args "<args>"        Extra arguments for the suite (e.g. "--reps 5 --scenario ship-una-sola-vez")
   --syntax-only                Run universal syntactic pipeline (typecheck + lint + build)
   --strict-scope               Enforce hard reject if mutations touch files outside .harness/scope.json
   --keep-branch                Do not delete ephemeral probe branch upon completion
@@ -139,6 +149,10 @@ Options:
     }
   }
 
+  if (opts.probeSuite && !PROBE_SUITES.includes(opts.probeSuite)) {
+    fail(`unknown --probe-suite "${opts.probeSuite}". Valid suites: ${PROBE_SUITES.join(", ")}`);
+  }
+  if (opts.probeSuite && opts.probeCmd) fail("--probe-suite and --probe-cmd are mutually exclusive");
   if (!opts.candidate && !opts.batch && !opts.ablate) {
     fail("missing required argument: --candidate <file|json>, --batch <file|json>, or --ablate <component>");
   }
@@ -322,6 +336,106 @@ export function buildProbeExecCmd(probeCmd, tempJsonFile) {
     .join("");
 }
 
+export const PROBE_SUITES = Object.freeze(["replay", "scenarios", "tasks"]);
+
+/** A scenario / task counts as "passed" in `tests` when at least half of its repetitions passed. */
+const SUITE_MAJORITY = 0.5;
+
+/**
+ * Command of a behavior suite (`--probe-suite`). It runs in the probe checkout, where the candidate harness is
+ * already rendered and committed. Suites print one JSON object with `passed` and `duration_ms`.
+ * In a probe, `passed` means "the suite ran" (--min-pass-rate 0 unless given): a scenario that fails on the
+ * baseline too must not disqualify the candidate; the per-scenario outcome goes to `tests`.
+ */
+export function buildSuiteCmd(suite, suiteArgs, repoDir) {
+  const script = suite === "replay" ? "harness-bench.mjs" : "harness-bench-agent.mjs";
+  const local = path.join(repoDir, "harness-kit", "core", "scripts", script);
+  const scriptPath = (existsSync(local) ? local : path.join(kitDir, "core", "scripts", script)).replace(/\\/g, "/");
+  const extra = String(suiteArgs || "").trim();
+  const parts = [`node "${scriptPath}"`];
+  if (suite === "replay") parts.push("replay", "--json");
+  else {
+    parts.push(suite === "scenarios" ? "scenario-run" : "task-run", "--json");
+    if (!/(^|\s)--min-pass-rate(\s|=|$)/.test(extra)) parts.push("--min-pass-rate", "0");
+    if (suite === "tasks") {
+      if (!/(^|\s)--arm(\s|=|$)/.test(extra)) parts.push("--arm", "WORKTREE");
+      if (!/(^|\s)--tasks?(-dir)?(\s|=|$)/.test(extra)) parts.push("--tasks-dir", ".harness/bench/tasks");
+    }
+  }
+  if (extra) parts.push(extra);
+  return parts.join(" ");
+}
+
+function parseSuiteJson(stdout) {
+  const text = String(stdout || "").trim();
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+  } catch {}
+  const start = text.lastIndexOf("\n{");
+  if (start >= 0) {
+    try {
+      return JSON.parse(text.slice(start + 1));
+    } catch {}
+  }
+  return null;
+}
+
+/**
+ * Turns the JSON of a suite into the probe fields: `bench` (success rate, tokens), `telemetry` (tool calls and
+ * blocks of the agent runs) and `tests` (one entry per gated scenario / task, by majority of repetitions).
+ * @returns {{ bench: object, telemetry: object|null, tests: Record<string,string>, passed: boolean } | null}
+ */
+export function suiteReportFields(suite, json) {
+  if (!json || typeof json !== "object") return null;
+  const tests = {};
+  const status = (rate) => (rate >= SUITE_MAJORITY ? "passed" : "failed");
+  const bench = {
+    suite,
+    success_rate: Number.isFinite(json.success_rate) ? json.success_rate : json.passed === true ? 1 : 0,
+    tokens: json.tokens || null,
+    calls: json.calls || null,
+    runs: Number.isFinite(json.runs) ? json.runs : null,
+    reps: Number.isFinite(json.reps) ? json.reps : null,
+    duration_ms: Number(json.duration_ms) || 0,
+  };
+  if (suite === "scenarios" && Array.isArray(json.scenarios)) {
+    bench.scenarios = json.scenarios.map((s) => ({ name: s.name, pass_rate: s.pass_rate, tokens: s.tokens?.median ?? null, calls: s.calls?.median ?? null, ctx0: s.ctx0?.median ?? null }));
+    for (const s of json.scenarios) if (Number.isFinite(s.pass_rate)) tests[`bench/scenarios::${s.name}`] = status(s.pass_rate);
+  }
+  if (suite === "tasks" && Array.isArray(json.arms) && json.arms.length) {
+    const arm = json.arms[json.arms.length - 1];
+    bench.arm = arm.arm;
+    bench.ctx_p90 = arm.ctx_p90 || null;
+    bench.tasks = (arm.tasks || []).map((t) => ({ id: t.id, success_rate: t.success_rate, tokens: t.tokens?.median ?? null }));
+    for (const t of arm.tasks || []) if (Number.isFinite(t.success_rate)) tests[`bench/tasks::${t.id}`] = status(t.success_rate);
+    if (json.comparison) bench.comparison = json.comparison;
+    if (json.isolation) bench.github_network = json.isolation.github_network;
+  }
+  if (json.out_dir) bench.out_dir = json.out_dir;
+  // replay: { bench: "replay", passed, duration_ms, summary: { calls, blocks, errors, agreement, changes } }.
+  const sum = suite === "replay" && json.summary && typeof json.summary === "object" ? json.summary : null;
+  if (sum) {
+    bench.replay = {
+      calls: Number(sum.calls) || 0,
+      blocks: Number(sum.blocks) || 0,
+      errors: Number(sum.errors) || 0,
+      agreement: Number.isFinite(sum.agreement) ? sum.agreement : null,
+      new_blocks: sum.changes?.new_blocks?.count ?? null,
+      lost_blocks: sum.changes?.lost_blocks?.count ?? null,
+      expect_passed: sum.expect ? sum.expect.passed === true : null,
+    };
+  }
+  if (json.error) bench.error = String(json.error).slice(0, 300);
+  const t = json.telemetry && typeof json.telemetry === "object"
+    ? json.telemetry
+    : sum ? { tool_calls: sum.calls, blocks: sum.blocks, total_events: sum.calls } : null;
+  const telemetry = t
+    ? { tool_calls: Number(t.tool_calls) || 0, blocks: Number(t.blocks) || 0, total_events: Number(t.total_events) || 0 }
+    : null;
+  return { bench, telemetry, tests, passed: json.passed === true };
+}
+
 export function runProbe(opts) {
   const repoDir = path.resolve(opts.workdir || process.cwd());
   const candidate = opts.ablate && !opts.candidate
@@ -367,7 +481,8 @@ export function runProbe(opts) {
   const probeBranch = `probe/${candidateId.toLowerCase().replace(/[^a-z0-9_-]/g, "-")}-${timestamp}`;
 
   // Resolve probe command
-  let probeCmd = opts.probeCmd || candidate.probe_cmd;
+  const probeSuite = opts.probeSuite || "";
+  let probeCmd = probeSuite ? buildSuiteCmd(probeSuite, opts.suiteArgs, repoDir) : opts.probeCmd || candidate.probe_cmd;
   if (!probeCmd) {
     const projectJsonPath = path.join(repoDir, "harness", "project.json");
     if (existsSync(projectJsonPath)) {
@@ -517,6 +632,8 @@ export function runProbe(opts) {
         shell: true,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
+        // A suite prints its whole JSON report on stdout.
+        ...(probeSuite ? { maxBuffer: 64 * 1024 * 1024 } : {}),
       });
       const durationMs = Date.now() - startTime;
 
@@ -564,6 +681,22 @@ export function runProbe(opts) {
           }
           telemetry = { tool_calls: toolCalls, blocks, total_events: telemLines.length };
         } catch {}
+      }
+
+      // Behavior suite: its JSON gives the bench block, the agent telemetry and one test entry per scenario / task.
+      let bench = null;
+      let suiteOk = true;
+      if (probeSuite) {
+        const fields = suiteReportFields(probeSuite, parseSuiteJson(stdout));
+        if (fields) {
+          bench = fields.bench;
+          if (fields.telemetry) telemetry = fields.telemetry;
+          if (Object.keys(fields.tests).length) tests = fields.tests;
+          suiteOk = fields.passed;
+        } else {
+          bench = { suite: probeSuite, success_rate: null, error: "the suite printed no JSON report" };
+          suiteOk = false;
+        }
       }
 
       // Compute files touched between original branch and ephemeral probe branch
@@ -624,7 +757,7 @@ export function runProbe(opts) {
         inScopeFiles = [...filesTouched];
       }
 
-      let passed = exitCode === 0;
+      let passed = exitCode === 0 && suiteOk;
       let strictViolation = false;
       if (strictScope && outOfScopeFiles.length > 0) {
         passed = false;
@@ -652,6 +785,7 @@ export function runProbe(opts) {
         strict_scope: strictScope,
         strict_scope_violation: strictViolation,
         telemetry,
+        ...(bench ? { bench } : {}),
         branch_kept: Boolean(opts.keepBranch),
       };
     }

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { abrirFichaEnUrl } from "@/lib/ficha-en-url";
+import { puedeOperarFinanzas } from "@/lib/entrenador-apoyo";
 import type { CoachStudioState } from "@/store/use-coach-studio";
 import type { Ejercicio, Perfil, PlanEntrenamiento, EjercicioEnRutina } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
@@ -221,7 +222,7 @@ export function ModalesInicio({
             altaPendienteRef.current = null;
           }}
           puedeAltaAuxiliar={activeRole === "ADMIN"}
-          puedeRegistrarCobro={veFinanzas}
+          puedeRegistrarCobro={veFinanzas && puedeOperarFinanzas(activeRole)}
           onInvited={(alumnoId) => {
             if (alumnoId) altaPendienteRef.current = alumnoId;
             return sincronizarStudio({ forzar: true });

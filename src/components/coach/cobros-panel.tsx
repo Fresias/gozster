@@ -39,7 +39,7 @@ import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { ETIQUETA_TRIMESTRE, rangoPeriodo, type KpisNegocio, type PeriodoCobros } from "@/lib/kpis-negocio";
 import type { IngresosMensuales } from "@/lib/kpi-anual";
-import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
+import { puedeOperarFinanzas, puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { useAvisoPasajero } from "@/components/coach/avisos-studio";
 import { MONTO_OCULTO } from "@/components/coach/monto-oculto";
 import { claveDia } from "@/lib/clases";
@@ -159,6 +159,8 @@ export function CobrosPanel({
   // GOZS-1412: sin permiso financiero la base no devuelve cobros ni montos; la pantalla sigue
   // operable y cada monto se muestra como ***.
   const ocultarMontos = !puedeVerFinanzas({ userId: currentUserId, rol: userRole, accesoFinanciero });
+  // GOZS-1768: el coach con finanzas habilitadas ve montos en solo lectura; cobrar y planes son del head coach.
+  const puedeOperar = !ocultarMontos && puedeOperarFinanzas(userRole);
 
   const cobrosRaw = storeIsLiveMode ? storeCobros : (mappedInitial?.cobros ?? storeCobros);
   const cobros = React.useMemo(() => (ocultarMontos ? [] : cobrosRaw), [cobrosRaw, ocultarMontos]);
@@ -505,12 +507,12 @@ export function CobrosPanel({
         accionEnCurso,
         menuInicialAbierto: initialRowMenuOpen,
         formatearDinero,
-        onRegistrarPago: abrirModalPago,
+        onRegistrarPago: puedeOperar ? abrirModalPago : undefined,
         onVerComprobante: abrirComprobante,
         onVerHistorial: verHistorial,
-        onAsignarPlan: abrirAsignarPlan,
+        onAsignarPlan: puedeOperar ? abrirAsignarPlan : undefined,
       }),
-    [accionEnCurso, hoyIso],
+    [accionEnCurso, hoyIso, puedeOperar],
   );
 
   const reciboTieneDescuento =
@@ -534,8 +536,8 @@ export function CobrosPanel({
                 Sin conexión · cobros guardados
               </StatusBadge>
             )}
-            {/* GOZS-1639: crear planes y cambiar precios pide el mismo permiso que ver montos. */}
-            {!ocultarMontos && (
+            {/* GOZS-1639/1768: crear planes y cambiar precios es del head coach (no basta con ver montos). */}
+            {puedeOperar && (
               <StudioButton
                 type="button"
                 variant="outline"
@@ -545,7 +547,7 @@ export function CobrosPanel({
                 Planes y precios
               </StudioButton>
             )}
-            {!ocultarMontos && (
+            {puedeOperar && (
               <StudioButton
                 type="button"
                 // GOZS-1724 C-2: abre la hoja con la cuota impaga más vieja (la misma regla que la ficha); la hoja

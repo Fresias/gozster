@@ -3,6 +3,7 @@ import { type PGlite } from "@electric-sql/pglite";
 import { crearDbMigrada } from "./helpers/pglite-migrada";
 import {
   autorizado,
+  refProyecto,
   payloadPara,
   procesarCola,
   type ProcesarPushDeps,
@@ -206,6 +207,21 @@ describe("enviar-push: procesarCola", () => {
       "Un alumno finalizó su entrenamiento. Cierre automático tras 3 horas de inactividad.",
     ]);
   });
+
+  it("GOZS-1767: BAJA_HEAD_COACH lleva a Equipo, sin nombres en el texto", async () => {
+    expect(payloadPara(1, "BAJA_HEAD_COACH")).toEqual({
+      title: "GOZSter",
+      body: "Hay novedades en un pedido de baja del equipo.",
+      url: "/studio/equipo",
+      tag: "gozs-baja-head-coach",
+    });
+    const d = deps({
+      reclamarPendientes: vi.fn().mockResolvedValue([{ id: "b1", destinatario_id: "head1", tipo: "BAJA_HEAD_COACH" }]),
+      subs: [sub("sh1", "head1")],
+    });
+    expect(await procesarCola(d)).toMatchObject({ procesados: 1, enviados: 1 });
+    expect((d.enviar as Mock).mock.calls[0]![1].url).toBe("/studio/equipo");
+  });
 });
 
 describe("enviar-push: autorizado", () => {
@@ -215,6 +231,33 @@ describe("enviar-push: autorizado", () => {
     expect(autorizado("Bearer clave", undefined)).toBe(false);
     expect(autorizado(null, "clave")).toBe(false);
     expect(autorizado("clave", "clave")).toBe(false);
+  });
+
+  // GOZS-1837: en dev el cron mandaba un JWT service_role válido y la función
+  // tenía otra clave en el entorno → 401 en cada corrida.
+  const jwt = (claims: object) =>
+    `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify(claims)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}.firma`;
+
+  it("acepta un JWT service_role del mismo proyecto aunque el entorno tenga otra clave", () => {
+    const token = jwt({ iss: "supabase", ref: "twxlq", role: "service_role" });
+    expect(autorizado(`Bearer ${token}`, "sb_secret_otra", "twxlq")).toBe(true);
+    expect(autorizado(`Bearer ${token}`, undefined, "twxlq")).toBe(true);
+  });
+
+  it("rechaza anon, otro proyecto, tokens rotos o sin ref configurado", () => {
+    const anon = jwt({ ref: "twxlq", role: "anon" });
+    const otro = jwt({ ref: "otroproy", role: "service_role" });
+    const propio = jwt({ ref: "twxlq", role: "service_role" });
+    expect(autorizado(`Bearer ${anon}`, "clave", "twxlq")).toBe(false);
+    expect(autorizado(`Bearer ${otro}`, "clave", "twxlq")).toBe(false);
+    expect(autorizado("Bearer a.%%%.c", "clave", "twxlq")).toBe(false);
+    expect(autorizado(`Bearer ${propio}`, "clave", undefined)).toBe(false);
+  });
+
+  it("refProyecto saca el ref del host de SUPABASE_URL", () => {
+    expect(refProyecto("https://twxlq.supabase.co")).toBe("twxlq");
+    expect(refProyecto(undefined)).toBeUndefined();
+    expect(refProyecto("no es url")).toBeUndefined();
   });
 });
 

@@ -6,6 +6,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Pencil, X } from "@/components/ui/icons";
 import type { RenombrarDia, TableroEdicion } from "./use-tablero-edicion";
+import { MarcaRepetible } from "./dia-repetible";
 
 /** Fichas de los días del tablero, con renombrar y eliminar en la activa. */
 export function TableroDias({
@@ -57,6 +58,7 @@ export function TableroDias({
                 <ChipButton
                   pressed={isSelected}
                   count={dia.ejercicios.length}
+                  icon={dia.repetible ? <MarcaRepetible /> : undefined}
                   onClick={() => setSelectedDayIdx(idx)}
                   onDoubleClick={() => handleStartRenameDay(idx)}
                   data-testid={`board-day-chip-${idx}`}

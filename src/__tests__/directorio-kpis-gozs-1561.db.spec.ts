@@ -17,6 +17,9 @@ const ALUMNO_Y = uid(5); // alumno de COACH_X sin entrenar hace 10 días
 const PLAN_X = uid(6);
 const SESION_X = uid(7);
 
+// GOZS-1812: obtener_kpis_negocio() usa la fecha de Buenos Aires; CURRENT_DATE (UTC en CI) no coincide entre 00 y 03 UTC.
+const HOY = `(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`;
+
 type Rol = "authenticated";
 let db: PGlite;
 
@@ -34,7 +37,7 @@ const sinEntrenar = async (sub: string) =>
   (
     await como<{ ids: string[] }>(
       sub,
-      `SELECT sin_entrenar_7d_ids AS ids FROM public.obtener_kpis_negocio(date_trunc('month', CURRENT_DATE)::date, CURRENT_DATE)`,
+      `SELECT sin_entrenar_7d_ids AS ids FROM public.obtener_kpis_negocio(date_trunc('month', ${HOY})::date, ${HOY})`,
     )
   ).rows[0]!.ids;
 

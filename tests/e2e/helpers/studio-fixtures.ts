@@ -394,6 +394,7 @@ export function construirFixturesStudio(
     plan_id: plantillaFuerzaId,
     nombre: "Día 1 — Torso Empuje",
     orden: 1,
+    repetible: false,
     created_at: isoTsOffset(fechaRef, -45),
     updated_at: isoTsOffset(fechaRef, -5),
   });

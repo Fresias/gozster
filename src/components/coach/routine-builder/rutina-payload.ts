@@ -44,6 +44,7 @@ export function buildGuardarRutinaPayload(input: {
     dias: input.days.map((d) => ({
       ...(enSitio ? idPersistido(d.id) : {}),
       nombre: d.nombre,
+      ...(d.repetible === undefined ? {} : { repetible: d.repetible }),
       ejercicios: d.ejercicios.map((e, idx, arr) => {
         const esSuperserie = e.grupo_superserie !== null;
         const esUltimoDeSuperserie =
@@ -162,6 +163,7 @@ export function mapPlanToBuilderDays(
       id: d.id,
       nombre: d.nombre,
       orden: d.orden,
+      ...(d.repetible === undefined ? {} : { repetible: d.repetible }),
       ejercicios: dEjercicios,
     };
   });

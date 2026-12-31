@@ -413,7 +413,9 @@ describe("7 · «Registrar pago» pide el mismo permiso que ver montos", () => {
 
   it("Cuotas", () => {
     expect(renderToStaticMarkup(<CobrosPanel {...auxiliar} accesoFinanciero={false} />)).not.toContain("btn-registrar-pago-cabecera");
-    expect(renderToStaticMarkup(<CobrosPanel {...auxiliar} accesoFinanciero />)).toContain("btn-registrar-pago-cabecera");
+    // GOZS-1768: con acceso financiero el auxiliar ve montos en solo lectura; registrar pagos es del head coach.
+    expect(renderToStaticMarkup(<CobrosPanel {...auxiliar} accesoFinanciero />)).not.toContain("btn-registrar-pago-cabecera");
+    expect(renderToStaticMarkup(<CobrosPanel {...auxiliar} userRole="ADMIN" accesoFinanciero />)).toContain("btn-registrar-pago-cabecera");
   });
 
   it("Ingresos", () => {

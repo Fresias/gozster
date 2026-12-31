@@ -222,16 +222,17 @@ describe("GOZS-1769 · Gherkin: un HEAD_COACH invita por mail eligiendo rol → 
     await fireEvent.click(r.getByTestId("invitar-enviar"));
     expect(onInvitar).toHaveBeenCalledTimes(1);
     expect(onInvitar).toHaveBeenCalledWith({ email: "Ana@Ficticio.ar", rol: "HEAD_COACH", tambienEntrena: true });
-    expect(onListo).toHaveBeenCalledWith("ana@ficticio.ar");
+    expect(onListo).toHaveBeenCalledWith("ana@ficticio.ar", true); // GOZS-1781: true = el mail salió
   });
 
-  it("el adaptador manda el rol a la RPC y nunca `tambien_entrena` con otro rol", async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
-    const cliente = { rpc, from: vi.fn() } as unknown as ClienteOrg;
+  it("el adaptador manda el rol a la Edge Function y nunca `tambien_entrena` con otro rol", async () => {
+    // GOZS-1781: la invitación sale por invitacion-miembro (que llama a invitar_miembro_org con la sesión).
+    const invoke = vi.fn().mockResolvedValue({ data: { email_enviado: true, enlace: null }, error: null });
+    const cliente = { rpc: vi.fn(), from: vi.fn(), functions: { invoke } } as unknown as ClienteOrg;
     await servicio.invitarMiembro({ email: " pablo@ficticio.ar ", rol: "COACH", tambienEntrena: true }, cliente);
-    expect(rpc).toHaveBeenCalledWith(servicio.RPC_PENDIENTES.invitar, { p_email: "pablo@ficticio.ar", p_rol: "COACH", p_tambien_entrena: false });
+    expect(invoke).toHaveBeenCalledWith(servicio.EDGE_INVITACION, { body: { accion: "enviar", email: "pablo@ficticio.ar", rol: "COACH", tambien_entrena: false } });
     await servicio.invitarMiembro({ email: "x@ficticio.ar", rol: "HEAD_COACH", tambienEntrena: true, organizacionId: "org-pirulo" }, cliente);
-    expect(rpc).toHaveBeenLastCalledWith(servicio.RPC_PENDIENTES.invitar, { p_email: "x@ficticio.ar", p_rol: "HEAD_COACH", p_tambien_entrena: true, p_organizacion_id: "org-pirulo" });
+    expect(invoke).toHaveBeenLastCalledWith(servicio.EDGE_INVITACION, { body: { accion: "enviar", email: "x@ficticio.ar", rol: "HEAD_COACH", tambien_entrena: true, organizacion_id: "org-pirulo" } });
   });
 
   it("mail vacío: no llama y pide el mail; error de la base: queda a la vista", async () => {
@@ -245,8 +246,9 @@ describe("GOZS-1769 · Gherkin: un HEAD_COACH invita por mail eligiendo rol → 
     expect(r.container.textContent).toContain("Esa persona ya pertenece a otra organización.");
   });
 
-  it("sin la RPC en la base (PGRST202) la acción dice que no está disponible", async () => {
-    const cliente = { rpc: vi.fn().mockResolvedValue({ data: null, error: { code: "PGRST202", message: "not found" } }), from: vi.fn() } as unknown as ClienteOrg;
+  it("sin la Edge Function desplegada (404) la acción dice que no está disponible", async () => {
+    const noDesplegada = { context: new Response(JSON.stringify({ message: "not found" }), { status: 404 }) };
+    const cliente = { rpc: vi.fn(), from: vi.fn(), functions: { invoke: vi.fn().mockResolvedValue({ data: null, error: noDesplegada }) } } as unknown as ClienteOrg;
     const r = await servicio.invitarMiembro({ email: "a@ficticio.ar", rol: "COACH", tambienEntrena: false }, cliente);
     expect(r).toEqual({ ok: false, error: { codigo: "no_disponible", mensaje: "Esta acción todavía no está disponible." } });
   });

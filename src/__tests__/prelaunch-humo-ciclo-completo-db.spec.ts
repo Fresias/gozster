@@ -270,26 +270,31 @@ describe("3. Contratación + F-12 + G9", () => {
     `);
     ctx.contratacion = "92800000-0000-4000-8000-000000000011";
 
-    await como(COACH, `SELECT public.registrar_pago($1, 35000, 'EFECTIVO', 'humo-pago-1')`, ["92800000-0000-4000-8000-000000000021"]);
+    // GOZS-1768: cobrar, renovar y extender es del head coach; el coach titular con permiso solo lee.
+    expect(await fallo(como(COACH, `SELECT public.registrar_pago($1, 35000, 'EFECTIVO', 'humo-pago-0')`, ["92800000-0000-4000-8000-000000000021"]))).toMatch(
+      /No autorizado/,
+    );
+    await como(ADMIN, `SELECT public.registrar_pago($1, 35000, 'EFECTIVO', 'humo-pago-1')`, ["92800000-0000-4000-8000-000000000021"]);
     const pagos0 = await uno<{ n: number }>(`SELECT count(*)::int AS n FROM public.pagos WHERE contratacion_id = $1`, [ctx.contratacion]);
     expect(pagos0.n).toBe(1);
 
     const antes = await uno<{ fecha_fin: string }>(`SELECT fecha_fin::text FROM public.contrataciones WHERE id = $1`, [ctx.contratacion]);
-    await como(COACH, `SELECT * FROM public.renovar_contratacion($1, 35000, 'EFECTIVO', 'humo-ren-1')`, [ctx.contratacion]);
+    await como(ADMIN, `SELECT * FROM public.renovar_contratacion($1, 35000, 'EFECTIVO', 'humo-ren-1')`, [ctx.contratacion]);
     const tras = await uno<{ fecha_fin: string }>(`SELECT fecha_fin::text FROM public.contrataciones WHERE id = $1`, [ctx.contratacion]);
     expect(tras.fecha_fin > antes.fecha_fin).toBe(true);
     // idempotente por clave
-    await como(COACH, `SELECT * FROM public.renovar_contratacion($1, 35000, 'EFECTIVO', 'humo-ren-1')`, [ctx.contratacion]);
+    await como(ADMIN, `SELECT * FROM public.renovar_contratacion($1, 35000, 'EFECTIVO', 'humo-ren-1')`, [ctx.contratacion]);
     expect((await uno<{ fecha_fin: string }>(`SELECT fecha_fin::text FROM public.contrataciones WHERE id = $1`, [ctx.contratacion])).fecha_fin).toBe(
       tras.fecha_fin,
     );
 
-    await como(COACH, `SELECT public.extender_contratacion_excepcional($1, CURRENT_DATE + 120, 'cobertura humo')`, [ctx.contratacion]);
+    expect(await fallo(como(COACH, `SELECT public.extender_contratacion_excepcional($1, CURRENT_DATE + 120, 'x')`, [ctx.contratacion]))).toBeTruthy();
+    await como(ADMIN, `SELECT public.extender_contratacion_excepcional($1, CURRENT_DATE + 120, 'cobertura humo')`, [ctx.contratacion]);
     const aud = await db.query<{ accion: string; autorizado_por: string }>(
       `SELECT accion, autorizado_por FROM public.auditoria_cambios WHERE entidad = 'contrataciones' AND entidad_id = $1 AND accion = 'EXTENSION_EXCEPCIONAL'`,
       [ctx.contratacion],
     );
-    expect(aud.rows).toEqual([{ accion: "EXTENSION_EXCEPCIONAL", autorizado_por: COACH }]);
+    expect(aud.rows).toEqual([{ accion: "EXTENSION_EXCEPCIONAL", autorizado_por: ADMIN }]);
   });
 
   it("un alumno no puede renovar ni extender contrataciones", async () => {
@@ -450,15 +455,19 @@ describe("7. Chat, transferencia y observabilidad (G4/G12)", () => {
     await como(ALUMNO, `INSERT INTO public.mensajes (conversacion_id, remitente_id, contenido) VALUES ($1, $2, 'Hola coach')`, [c.id, ALUMNO]);
 
     expect(await fallo(como(ALUMNO, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, APOYO]))).toMatch(/autorizado/i);
+    const vinculo = () =>
+      uno<{ responsable_id: string; titular: string }>(
+        `SELECT c.responsable_id, p.profesor_asignado_id AS titular FROM public.conversaciones c JOIN public.perfiles p ON p.id = c.alumno_id WHERE c.id = $1`,
+        [c.id],
+      );
+    // GOZS-1783 (ADR-008 §2.5): el coach titular solo pasa el chat; el alumno conserva su profesor asignado.
     await como(COACH, `SELECT public.transferir_conversacion_gozs($1, $2, 'vacaciones')`, [c.id, COACH2]);
-    const tras = await uno<{ responsable_id: string; titular: string }>(
-      `SELECT c.responsable_id, p.profesor_asignado_id AS titular FROM public.conversaciones c JOIN public.perfiles p ON p.id = c.alumno_id WHERE c.id = $1`,
-      [c.id],
-    );
-    expect(tras).toEqual({ responsable_id: COACH2, titular: COACH2 });
-    // la transferencia mueve al titular: el coach anterior ya no ve al alumno hasta que se la devuelvan
-    await como(COACH2, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, COACH]);
-    expect((await uno<{ titular: string }>(`SELECT profesor_asignado_id AS titular FROM public.perfiles WHERE id = $1`, [ALUMNO])).titular).toBe(COACH);
+    expect(await vinculo()).toEqual({ responsable_id: COACH2, titular: COACH });
+    // solo el head coach reasigna: la transferencia mueve al titular
+    await como(ADMIN, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, COACH2]);
+    expect(await vinculo()).toEqual({ responsable_id: COACH2, titular: COACH2 });
+    await como(ADMIN, `SELECT public.transferir_conversacion_gozs($1, $2)`, [c.id, COACH]);
+    expect(await vinculo()).toEqual({ responsable_id: COACH, titular: COACH });
 
     const staff = await como<Record<string, unknown>>(COACH, `SELECT * FROM public.listar_entrenadores_staff()`);
     const ids = staff.rows.map((s) => s.id);
@@ -500,6 +509,7 @@ describe("8. Entrenador de apoyo y bloqueo financiero (G1)", () => {
     const q = (sub: string) => como<Record<string, unknown>>(sub, `SELECT * FROM public.obtener_kpis_negocio(CURRENT_DATE - 30, CURRENT_DATE + 30)`);
     const admin = (await q(ADMIN)).rows[0]!;
     expect(Number(admin.ingresos)).toBeGreaterThan(0);
+    // GOZS-1768: el titular ve solo sus asignados; todos los pagos del humo son de su alumno.
     expect((await q(COACH)).rows[0]!.ingresos).toEqual(admin.ingresos);
     for (const sub of [APOYO]) {
       const k = (await q(sub)).rows[0]!;

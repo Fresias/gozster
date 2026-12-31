@@ -129,7 +129,9 @@ describe("GOZS-1671 · sync_alumno acota las reservas al rango", () => {
              FROM pg_proc p WHERE p.oid = 'public.sync_alumno(jsonb)'::regprocedure`,
         )
       ).rows[0]!;
-    const nueva = await definicion();
+    // GOZS-1826 cambió auth.uid()/auth.role() por los helpers de identidad: se compara sin ese cambio.
+    const actual = await definicion();
+    const nueva = { ...actual, src: actual.src.replace(/private\.uid_actual\(\)/g, "auth.uid()").replace(/private\.rol_actual\(\)/g, "auth.role()") };
     await db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231170000_opt01_sync_alumno_bloques_arranque.sql"), "utf-8"));
     const anterior = await definicion();
     expect(nueva.atributos).toBe(anterior.atributos);

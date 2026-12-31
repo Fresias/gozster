@@ -23,6 +23,7 @@ import {
   useChatStore,
   type ChatMessage,
 } from "@/store/use-chat-store";
+import { TransferenciaAlcanceNota } from "@/components/coach/transferencia-alcance-nota";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
@@ -37,6 +38,7 @@ import {
   X,
 } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
+import { AvisosPushStudio } from "@/components/coach/avisos-push-studio";
 import { ChatMensajesPredeterminados } from "@/components/coach/chat-mensajes-predeterminados";
 import { PersonaAvatar } from "@/components/coach/persona-fila";
 import { iniciales } from "@/lib/formato";
@@ -462,6 +464,8 @@ export function ChatFab({
                 data-testid="chat-inbox-search"
               />
 
+              <AvisosPushStudio />
+
               {/* Barra de Filtros: Todos / Nuevos / Pendientes (sin Molestias) */}
               <div
                 className="flex items-center gap-2 overflow-x-auto"
@@ -642,6 +646,7 @@ export function ChatFab({
                           Queda registrado en el historial de cambios
                         </span>
                       </div>
+                      <TransferenciaAlcanceNota className="s-t-sec text-muted-foreground" />
                       <Field label="Nuevo responsable" htmlFor="coach-chat-transfer-target">
                         <Select
                           id="coach-chat-transfer-target"

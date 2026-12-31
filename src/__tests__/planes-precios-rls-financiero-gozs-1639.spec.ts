@@ -71,15 +71,17 @@ describe("GOZS-1639 · escritura de planes y precios según acceso financiero (P
 
   // TRAMPA: sobre develop 4f7172b este INSERT falla con
   // «new row violates row-level security policy for table "planes_membresia_precios"».
-  it("GIVEN un ENTRENADOR con acceso financiero WHEN cambia el precio con vigencia futura y recarga THEN queda guardado", async () => {
-    await cambiarPrecio(FIN, 22000, 2);
+  // GOZS-1768: escribir planes y precios es del head coach (rol espejo ADMIN); el ENTRENADOR con acceso
+  // financiero solo lee y pasa al bloque de rechazos de abajo.
+  it("GIVEN el head coach WHEN cambia el precio con vigencia futura y recarga THEN queda guardado", async () => {
+    await cambiarPrecio(ADMIN, 22000, 2);
     expect(await precioEn(2)).toBe(22000);
     expect(await precioEn(1)).toBe(21000);
   });
 
-  it("GIVEN un ENTRENADOR con acceso financiero WHEN crea un plan THEN nace con su precio inicial", async () => {
+  it("GIVEN el head coach WHEN crea un plan THEN nace con su precio inicial", async () => {
     const r = await como<{ id: string }>(
-      FIN,
+      ADMIN,
       `INSERT INTO public.planes_membresia (nombre, cantidad_actividades, duracion_meses, precio) VALUES ('Boxeo x3 1639', 1, 1, 30000) RETURNING id`,
     );
     const id = r.rows[0]!.id;
@@ -87,9 +89,9 @@ describe("GOZS-1639 · escritura de planes y precios según acceso financiero (P
     expect(p.rows[0]!.p).toBe(30000);
   });
 
-  it("GIVEN un ENTRENADOR con acceso financiero WHEN carga un precio con vigencia hoy THEN la vigencia futura lo sigue rechazando", async () => {
+  it("GIVEN el head coach WHEN carga un precio con vigencia hoy THEN la vigencia futura lo sigue rechazando", async () => {
     await expect(
-      como(FIN, `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde) VALUES ($1, 1, (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)`, [PLAN]),
+      como(ADMIN, `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde) VALUES ($1, 1, (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)`, [PLAN]),
     ).rejects.toThrow(/posterior a hoy/);
   });
 
@@ -104,6 +106,7 @@ describe("GOZS-1639 · escritura de planes y precios según acceso financiero (P
 
   for (const [quien, sub] of [
     ["un ENTRENADOR sin acceso financiero", SIN_FIN],
+    ["un ENTRENADOR con acceso financiero (solo lectura, GOZS-1768)", FIN],
     ["un ALUMNO", ALUMNO],
   ] as const) {
     it(`GIVEN ${quien} WHEN intenta cargar un precio THEN RLS lo rechaza`, async () => {

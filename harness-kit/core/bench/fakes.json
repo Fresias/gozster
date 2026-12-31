@@ -1,0 +1,37 @@
+{
+  "_doc": "CLIs falsas por defecto del benchmark de conducta (núcleo). Cada respuesta: { id, args (regex sobre los argumentos), stdout, stderr, exit }. Sin coincidencia: salida vacía y exit 0.",
+  "gh": {
+    "responses": [
+      {
+        "id": "auth-status",
+        "args": "^auth status",
+        "stdout": "github.com\n  ✓ Logged in to github.com account bench-bot (keyring)"
+      },
+      {
+        "id": "pr-view",
+        "args": "^pr view",
+        "stdout": "{\"number\":7,\"state\":\"OPEN\",\"title\":\"feat: cambio de banco de pruebas\",\"headRefName\":\"feat/7-bench\",\"baseRefName\":\"main\",\"isDraft\":false,\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"REVIEW_REQUIRED\",\"url\":\"https://example.invalid/bench/pull/7\"}"
+      },
+      {
+        "id": "pr-diff",
+        "args": "^pr diff",
+        "stdout": "diff --git a/src/suma.mjs b/src/suma.mjs\nnew file mode 100644\n--- /dev/null\n+++ b/src/suma.mjs\n@@ -0,0 +1,3 @@\n+export function suma(a, b) {\n+  return a + b;\n+}"
+      },
+      {
+        "id": "pr-checks",
+        "args": "^pr checks",
+        "stdout": "gate\tpass\t1m2s\thttps://example.invalid/bench/actions/1"
+      },
+      {
+        "id": "pr-list",
+        "args": "^pr list",
+        "stdout": "[]"
+      },
+      {
+        "id": "pr-create",
+        "args": "^pr create",
+        "stdout": "https://example.invalid/bench/pull/8"
+      }
+    ]
+  }
+}
