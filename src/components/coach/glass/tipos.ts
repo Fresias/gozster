@@ -1,4 +1,5 @@
 import type * as React from "react";
+import type { BotonEstadoProps } from "@/components/ui/boton-estado";
 import type { ButtonProps } from "@/components/ui/button";
 import type { IconButtonProps } from "@/components/ui/icon-button";
 import type { KpiCardProps } from "@/components/ui/kpi-card";
@@ -14,6 +15,12 @@ interface Repetido {
 
 /** Mismas propiedades que `Button`, más `plano`. */
 export type StudioButtonProps = ButtonProps & Repetido;
+
+/** Mismas propiedades que `BotonEstado` (el botón lo pone el envoltorio), más `plano`. */
+export type StudioBotonEstadoProps = Omit<BotonEstadoProps, "boton"> & Repetido;
+
+/** Estado de `StudioBotonEstado`: las pantallas lo toman de acá, no de `ui/`. */
+export type { EstadoBoton } from "@/components/ui/boton-estado";
 
 /** Mismas propiedades que `Segmented`, más `plano`. */
 export type StudioTabsProps<T extends string = string> = SegmentedProps<T> & Repetido;
