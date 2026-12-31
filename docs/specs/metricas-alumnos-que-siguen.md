@@ -3,7 +3,7 @@
 Tarjeta de Métricas (`/studio/dashboard`) que sigue a las altas de un mes durante los 6 meses siguientes.
 Componente `CurvaPermanencia` (`src/components/coach/curva-permanencia.tsx`), reglas en
 `src/lib/permanencia-cohorte.ts`, dato de `public.obtener_permanencia_cohortes`
-(`supabase/migrations/20261231264000_metricas_permanencia_cohorte.sql`).
+(`supabase/migrations/20261231268000_metricas_permanencia_cohorte.sql`).
 
 ## Definiciones
 

@@ -8,7 +8,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // Quién ve qué (head coach: su organización; coach: sus asignados; nunca otra organización; el alumno,
 // nada), consentimiento de datos de salud y ausencia de texto libre. Dos orgs, datos inventados.
 
-const MIG = "20261231267000_metricas_salud_matriz.sql";
+const MIG = "20261231269000_metricas_salud_matriz.sql";
 const SQL_MIG = fs.readFileSync(path.join(MIGRATIONS_DIR, MIG), "utf-8");
 
 const uid = (n: number) => `26700000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;

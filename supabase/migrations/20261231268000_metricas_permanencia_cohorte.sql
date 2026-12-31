@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Métricas · «Alumnos que siguen»: permanencia de las altas de un mes, mes a mes.
--- Archivo: supabase/migrations/20261231264000_metricas_permanencia_cohorte.sql
+-- Archivo: supabase/migrations/20261231268000_metricas_permanencia_cohorte.sql
 -- Idempotente (CREATE OR REPLACE + REVOKE/GRANT). No crea tablas ni toca funciones existentes.
 --
 -- public.obtener_permanencia_cohortes(p_actividad) devuelve una fila chica por cohorte: los 12

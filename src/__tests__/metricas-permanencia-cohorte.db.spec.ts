@@ -9,7 +9,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // coach, coach y dos alumnos. Las fechas se siembran contra el mes en curso del gimnasio (Buenos Aires),
 // así el spec vale cualquier día del año.
 
-const MIGRACION = "20261231264000_metricas_permanencia_cohorte.sql";
+const MIGRACION = "20261231268000_metricas_permanencia_cohorte.sql";
 const TZ = "America/Argentina/Buenos_Aires";
 const uid = (n: number) => `26400000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 

@@ -7,7 +7,7 @@ import { textoConteoLista } from "@/lib/inicio-fichas";
  * Métricas · «Alumnos que siguen»: la permanencia de las altas de un mes (una cohorte), mes a mes.
  * Todo lo que la tarjeta dibuja y escribe sale de acá, en funciones puras: la pantalla no calcula.
  *
- * El dato lo trae `public.obtener_permanencia_cohortes` (migración 20261231264000): los 12 últimos meses
+ * El dato lo trae `public.obtener_permanencia_cohortes` (migración 20261231268000): los 12 últimos meses
  * cerrados de alta, cada uno con sus altas y cuántos siguen al cierre de cada mes ya cerrado, hasta 6.
  * «Sigue» = no estaba dado de baja al cierre de ese mes. Límite del dato: la baja es el estado de hoy,
  * así que quien se fue y volvió cuenta como que siguió.

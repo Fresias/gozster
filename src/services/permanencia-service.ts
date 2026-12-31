@@ -7,7 +7,7 @@ import type { Database } from "@/types/database.types";
 export const ERROR_PERMANENCIA = "No pudimos cargar los alumnos que siguen.";
 
 /**
- * La RPC nace con la migración 20261231264000 y todavía no figura en `types/database.types.ts`, que se
+ * La RPC nace con la migración 20261231268000 y todavía no figura en `types/database.types.ts`, que se
  * genera con `supabase gen types` al aplicarla. Hasta entonces se la llama con esta firma mínima y la
  * respuesta se valida en `normalizarCohortes`.
  */
