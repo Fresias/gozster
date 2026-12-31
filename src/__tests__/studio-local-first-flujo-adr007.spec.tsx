@@ -342,6 +342,9 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
               clases_hoy: null,
               estancados: null,
               kpis_mes: null,
+              // Inicio · «Entrenando ahora» y «Actividad» (20261231266000): dos bloques más en el mismo viaje.
+              entrenando_ahora: null,
+              actividad: null,
               kpis_rango: rangoPeriodo("mes"),
             },
           },

@@ -178,6 +178,8 @@ beforeAll(async () => {
       ('${BAJA_G}', '${ORG_GOZS}', '${HC_G}', true);
     INSERT INTO public.invitaciones (organizacion_id, email, rol, invitado_por) VALUES
       ('${ORG_GOZS}', 'nuevo@t1829.com', 'COACH', '${HC_G}');
+    INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, sesion_id) VALUES
+      ('${ORG_GOZS}', '${HC_G}', 'SESION_TERMINADA', '${SES_A1}');
   `);
 }, 120_000);
 

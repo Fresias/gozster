@@ -25,6 +25,8 @@ export interface VersionesStudio {
   clases_hoy?: string;
   estancados?: string;
   kpis_mes?: string;
+  entrenando_ahora?: string;
+  actividad?: string;
 }
 
 export interface ContadoresDirectorioSnapshot {

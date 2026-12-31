@@ -76,6 +76,9 @@ const FAMILIAS: Record<string, string[]> = {
     "invitar_miembro_org", "mover_persona_org", "pedir_baja_head_coach", "votar_baja_head_coach", "fijar_ve_finanzas_coach",
     "cancelar_pedido_baja", "baja_directa_head_coach", "cambiar_rol_miembro", "listar_pedidos_baja",
   ],
+  // Inicio · «Entrenando ahora» y «Actividad» (20261231266000): INVOKER que leen con la RLS de quien llama. Los
+  // bloques viajan en sync_studio (ya clasificada). El detalle por rol y por org está en inicio-en-vivo.db.spec.ts.
+  "inicio en vivo": ["sesion_en_vivo_series", "descartar_actividad"],
 };
 
 // Superficie RPC con acceso privilegiado: DEFINER directas o envoltorios que llaman a private (GOZS-1369).

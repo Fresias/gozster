@@ -118,6 +118,8 @@ export const CONSERVAR = {
   planes_membresia: ["nombre"],
   planes_precios_aplicacion: ["estado"],
   push_cola: ["tipo"],
+  // GOZS-1853: tipo del aviso descartado en Inicio (SESION_TERMINADA); categoría, no dato personal.
+  actividad_descartes: ["tipo"],
   registro_series: ["set_type"],
   registro_sesiones: ["estado"],
   reservas: ["estado"],

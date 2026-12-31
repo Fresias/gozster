@@ -13,7 +13,15 @@ import { create } from "zustand";
  * Sin persistir: el dato vive en el snapshot por `userId` y se purga con él (R-01).
  */
 
-export const CLAVES_BLOQUES_INICIO = ["dolor_activo", "clases_hoy", "estancados", "kpis_mes"] as const;
+export const CLAVES_BLOQUES_INICIO = [
+  "dolor_activo",
+  "clases_hoy",
+  "estancados",
+  "kpis_mes",
+  // Inicio · «Entrenando ahora» y «Actividad» (20261231266000): mismo viaje, misma copia local.
+  "entrenando_ahora",
+  "actividad",
+] as const;
 export type ClaveBloqueInicio = (typeof CLAVES_BLOQUES_INICIO)[number];
 
 export interface BloqueClasesHoy {
@@ -41,11 +49,24 @@ export interface BloqueKpisMes {
   fila: Record<string, unknown> | null;
 }
 
+/** Sesiones en curso con su resumen (sin series). Se lee con `leerEntrenandoAhora` de `@/lib/inicio-en-vivo`. */
+export interface BloqueEntrenandoAhora {
+  total: number;
+  sesiones: unknown[];
+}
+
+/** Avisos de «Actividad» de quien pidió. Se lee con `leerActividad` de `@/lib/inicio-en-vivo`. */
+export interface BloqueActividad {
+  avisos: unknown[];
+}
+
 export interface BloquesInicioStudio {
   dolor_activo?: unknown[];
   clases_hoy?: BloqueClasesHoy;
   estancados?: BloqueEstancado[];
   kpis_mes?: BloqueKpisMes;
+  entrenando_ahora?: BloqueEntrenandoAhora;
+  actividad?: BloqueActividad;
 }
 
 interface EstadoInicioStudioSync {
@@ -55,6 +76,8 @@ interface EstadoInicioStudioSync {
   clasesHoy: BloqueClasesHoy | null;
   estancados: BloqueEstancado[] | null;
   kpisMes: BloqueKpisMes | null;
+  entrenandoAhora: BloqueEntrenandoAhora | null;
+  actividad: BloqueActividad | null;
   tambienEntrena: boolean | null;
 }
 
@@ -65,6 +88,8 @@ const VACIO: EstadoInicioStudioSync = {
   clasesHoy: null,
   estancados: null,
   kpisMes: null,
+  entrenandoAhora: null,
+  actividad: null,
   tambienEntrena: null,
 };
 
@@ -86,6 +111,8 @@ export function publicarBloquesInicio(entrada: {
     clasesHoy: b.clases_hoy ?? null,
     estancados: b.estancados ?? null,
     kpisMes: b.kpis_mes ?? null,
+    entrenandoAhora: b.entrenando_ahora ?? null,
+    actividad: b.actividad ?? null,
     tambienEntrena: entrada.tambienEntrena,
   };
   const igual = (Object.keys(siguiente) as Array<keyof EstadoInicioStudioSync>).every(
