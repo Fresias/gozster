@@ -819,7 +819,6 @@ function CoachStudioViewContenido({
             userId={activeUserId}
             isLiveMode={isLiveInicio}
             isOnline={isOnline}
-            navegar={navegar}
             onEscribirle={openChatForAlumno}
           />
 

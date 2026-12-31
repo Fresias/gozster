@@ -18,14 +18,14 @@ const HC_G = uid(2); // head coach de GOZS; también entrena (su sesión nunca l
 const HC2_G = uid(3); // segundo head coach de GOZS
 const CO_A = uid(4); // coach con finanzas: titular de A1 y A2, apoyo de A4
 const CO_B = uid(5); // coach sin finanzas: titular de A3, A4, A5 y A6
-const A1 = uid(11); // entrena ahora (2 de 3 series del primer ejercicio); informó un pago
+const A1 = uid(11); // entrena ahora (2 de 3 series del primer ejercicio); tiene un pago pendiente (no es un aviso)
 const A2 = uid(12); // entrena ahora, sin día; molestia sin atender desde que empezó, con datos de salud
 const A3 = uid(13); // entrena ahora; molestia alta, pero NO aceptó los datos de salud
 const A4 = uid(14); // terminó hace 1 hora
 const A5 = uid(15); // en curso sin datos hace 4 horas (vencida)
 const A6 = uid(16); // terminó hace 30 horas (fuera de la ventana) y cierre automático hace 2 horas
 const HC_P = uid(31);
-const A_P = uid(32); // PIRULO: entrena ahora, terminó otra hace 1 hora e informó un pago
+const A_P = uid(32); // PIRULO: entrena ahora, terminó otra hace 1 hora y tiene un pago pendiente
 
 const EJ_1 = uid(101);
 const EJ_2 = uid(102);
@@ -60,8 +60,7 @@ const MONTO_A1 = 31700;
 // Texto libre sembrado donde NO puede viajar.
 const NOTA_SERIE = "me tiro el hombro al subir";
 const NOTA_DOLOR = "pinchazo al bajar la barra";
-const NOTA_PAGO = "pago con la cuenta de mi hermana";
-const PROHIBIDOS = [NOTA_SERIE, NOTA_DOLOR, NOTA_PAGO, "video-266", "RODILLA", "eva"];
+const PROHIBIDOS = [NOTA_SERIE, NOTA_DOLOR, "video-266", "RODILLA", "eva"];
 
 interface SesionViva {
   sesion_id: string;
@@ -83,12 +82,11 @@ interface BloqueVivo {
 }
 interface Aviso {
   id: string;
-  tipo: "pago_informado" | "sesion_terminada";
+  tipo: "sesion_terminada";
   ref_id: string;
   alumno_id: string;
   alumno_nombre: string;
   cuando: string;
-  monto?: number | null;
   dia_nombre?: string | null;
   duracion_min?: number | null;
   cierre_automatico?: boolean;
@@ -258,9 +256,10 @@ beforeAll(async () => {
     INSERT INTO public.cobros (id, contratacion_id, alumno_id, periodo, monto, fecha_vencimiento) VALUES
       ('${COBRO_A1}', '${CONTR_A1}', '${A1}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_A1}, CURRENT_DATE + 5),
       ('${COBRO_AP}', '${CONTR_AP}', '${A_P}', date_trunc('month', CURRENT_DATE)::date, 41300, CURRENT_DATE + 5);
-    INSERT INTO public.pagos (id, contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key, comprobante_path, informado_por, informado_at, nota) VALUES
-      ('${PAGO_A1}', '${CONTR_A1}', '${A1}', '${COBRO_A1}', ${MONTO_A1}, 'TRANSFERENCIA', 'PENDIENTE', 'inf-266-a1', '${A1}/comp-266.jpg', '${A1}', now() - interval '5 minutes', '${NOTA_PAGO}'),
-      ('${PAGO_AP}', '${CONTR_AP}', '${A_P}', '${COBRO_AP}', 41300, 'TRANSFERENCIA', 'PENDIENTE', 'inf-266-ap', '${A_P}/comp-266.jpg', '${A_P}', now() - interval '5 minutes', NULL);
+    -- Pagos pendientes: sin «Cobros por confirmar» (265000) no son avisos de «Actividad».
+    INSERT INTO public.pagos (id, contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key) VALUES
+      ('${PAGO_A1}', '${CONTR_A1}', '${A1}', '${COBRO_A1}', ${MONTO_A1}, 'TRANSFERENCIA', 'PENDIENTE', 'inf-266-a1'),
+      ('${PAGO_AP}', '${CONTR_AP}', '${A_P}', '${COBRO_AP}', 41300, 'TRANSFERENCIA', 'PENDIENTE', 'inf-266-ap');
   `);
 }, 180_000);
 
@@ -431,63 +430,53 @@ describe("Inicio en vivo · «Entrenando ahora» por rol", () => {
 });
 
 describe("Inicio en vivo · «Actividad» por rol", () => {
-  it("head coach: primero el pago que espera, después las sesiones terminadas de las últimas 24 h, la más nueva arriba", async () => {
+  it("head coach: las sesiones terminadas de las últimas 24 h, la más nueva arriba; un pago pendiente no es un aviso", async () => {
     const b = await actividad(HC_G);
-    expect(b.avisos.map((a) => a.id)).toEqual([`pago:${PAGO_A1}`, `sesion:${S_A4_FIN}`, `sesion:${S_A6_AUTO}`]);
-    expect(b.avisos[0]).toMatchObject({ tipo: "pago_informado", ref_id: PAGO_A1, alumno_id: A1, alumno_nombre: "Alumno Uno", monto: MONTO_A1 });
-    expect(b.avisos[1]).toMatchObject({ tipo: "sesion_terminada", alumno_id: A4, duracion_min: 58, cierre_automatico: false });
-    expect(b.avisos[2]).toMatchObject({ tipo: "sesion_terminada", alumno_id: A6, duracion_min: null, cierre_automatico: true });
-    // Fuera: la terminada hace 30 h, la marca presencial de la clase y todo PIRULO.
+    expect(b.avisos.map((a) => a.id)).toEqual([`sesion:${S_A4_FIN}`, `sesion:${S_A6_AUTO}`]);
+    expect(b.avisos[0]).toMatchObject({ tipo: "sesion_terminada", alumno_id: A4, alumno_nombre: "Alumno Cuatro", duracion_min: 58, cierre_automatico: false });
+    expect(b.avisos[1]).toMatchObject({ tipo: "sesion_terminada", alumno_id: A6, duracion_min: null, cierre_automatico: true });
+    // Fuera: la terminada hace 30 h, la marca presencial de la clase, todo PIRULO y los pagos.
     expect(refsDe(b)).not.toContain(S_A6_ANTIGUA);
     expect(refsDe(b)).not.toContain(S_A1_CLASE);
     expect(refsDe(b)).not.toContain(S_AP_FIN);
-    expect(refsDe(b)).not.toContain(PAGO_AP);
+    const texto = JSON.stringify(b);
+    for (const p of [PAGO_A1, PAGO_AP, "pago", "monto", String(MONTO_A1)]) expect(texto, p).not.toContain(p);
   });
 
-  it("coach con finanzas: solo sesiones de sus asignados; el pago informado no viaja (lo lee solo el head coach) ni su monto", async () => {
+  it("coach con finanzas: solo sesiones de sus asignados, sin pagos ni montos", async () => {
     const b = await actividad(CO_A);
     expect(b.avisos.map((a) => a.id)).toEqual([`sesion:${S_A4_FIN}`]); // A4: es su apoyo
     const texto = JSON.stringify(b);
-    expect(texto).not.toContain("pago_informado");
+    expect(texto).not.toContain("pago");
     expect(texto).not.toContain("monto");
-    expect(texto).not.toContain(String(MONTO_A1));
   });
 
-  it("coach sin finanzas: no recibe montos ni avisos de pago", async () => {
+  it("coach sin finanzas: solo sesiones de sus asignados", async () => {
     const b = await actividad(CO_B);
     expect(b.avisos.map((a) => a.id)).toEqual([`sesion:${S_A4_FIN}`, `sesion:${S_A6_AUTO}`]);
-    const texto = JSON.stringify(b);
-    expect(texto).not.toContain("monto");
-    expect(texto).not.toContain(String(MONTO_A1));
+    expect(JSON.stringify(b)).not.toContain("monto");
   });
 
-  it("otra organización: PIRULO ve su pago y su sesión, nada de GOZS", async () => {
+  it("otra organización: PIRULO ve su sesión, nada de GOZS ni su pago pendiente", async () => {
     const b = await actividad(HC_P);
-    expect(b.avisos.map((a) => a.id)).toEqual([`pago:${PAGO_AP}`, `sesion:${S_AP_FIN}`]);
+    expect(b.avisos.map((a) => a.id)).toEqual([`sesion:${S_AP_FIN}`]);
   });
 
-  it("el bloque no lleva la nota del pago, el comprobante ni otro texto libre", async () => {
+  it("el bloque no lleva texto libre", async () => {
     const texto = JSON.stringify(await actividad(HC_G));
-    for (const p of [...PROHIBIDOS, "comp-266", "comprobante"]) expect(texto, p).not.toContain(p);
+    for (const p of PROHIBIDOS) expect(texto, p).not.toContain(p);
   });
 });
 
 describe("Inicio en vivo · descartar un aviso", () => {
-  it("descartar oculta el aviso solo para quien descarta y no toca el pago", async () => {
-    await descartar(HC_G, "PAGO_INFORMADO", PAGO_A1);
-    expect(refsDe(await actividad(HC_G))).not.toContain(PAGO_A1);
-    expect(refsDe(await actividad(HC2_G))).toContain(PAGO_A1);
-    const pago = await db.query<{ estado: string; informado_at: string | null }>(`SELECT estado, informado_at FROM public.pagos WHERE id = $1`, [PAGO_A1]);
-    expect(pago.rows[0]!.estado).toBe("PENDIENTE");
-    expect(pago.rows[0]!.informado_at).not.toBeNull();
-  });
-
   it("es idempotente: repetirlo no falla ni duplica, y la fila queda con la persona y la organización de quien llama", async () => {
-    await descartar(HC_G, "PAGO_INFORMADO", PAGO_A1);
-    await descartar(HC_G, "PAGO_INFORMADO", PAGO_A1);
+    await descartar(HC_G, "SESION_TERMINADA", S_A6_AUTO);
+    await descartar(HC_G, "SESION_TERMINADA", S_A6_AUTO);
+    expect(refsDe(await actividad(HC_G))).toEqual([S_A4_FIN]);
+    expect(refsDe(await actividad(HC2_G))).toContain(S_A6_AUTO);
     const r = await db.query<{ usuario_id: string; organizacion_id: string; tipo: string }>(
-      `SELECT usuario_id, organizacion_id, tipo FROM public.actividad_descartes WHERE pago_id = $1`, [PAGO_A1]);
-    expect(r.rows).toEqual([{ usuario_id: HC_G, organizacion_id: ORG_GOZS, tipo: "PAGO_INFORMADO" }]);
+      `SELECT usuario_id, organizacion_id, tipo FROM public.actividad_descartes WHERE sesion_id = $1`, [S_A6_AUTO]);
+    expect(r.rows).toEqual([{ usuario_id: HC_G, organizacion_id: ORG_GOZS, tipo: "SESION_TERMINADA" }]);
   });
 
   it("un coach descarta una sesión terminada de un asignado: se le va a él, el head coach la sigue viendo y la sesión queda igual", async () => {
@@ -499,21 +488,18 @@ describe("Inicio en vivo · descartar un aviso", () => {
     expect(s.rows[0]!.estado).toBe("COMPLETADA");
   });
 
-  it("no se descarta lo que no se puede leer: sesión de un alumno ajeno, pago para un coach, otra organización", async () => {
+  it("no se descarta lo que no se puede leer: sesión de un alumno ajeno u otra organización", async () => {
     expect(await codigo(descartar(CO_A, "SESION_TERMINADA", S_A6_AUTO))).toBe("P0002"); // A6 no es suyo
-    expect(await codigo(descartar(CO_A, "PAGO_INFORMADO", PAGO_A1))).toBe("P0002"); // con finanzas, igual no lee el pedido
-    expect(await codigo(descartar(CO_B, "PAGO_INFORMADO", PAGO_A1))).toBe("P0002");
     expect(await codigo(descartar(HC_G, "SESION_TERMINADA", S_AP_FIN))).toBe("P0002");
-    expect(await codigo(descartar(HC_G, "PAGO_INFORMADO", PAGO_AP))).toBe("P0002");
-    expect(await codigo(descartar(HC_P, "PAGO_INFORMADO", PAGO_A1))).toBe("P0002");
+    expect(await codigo(descartar(HC_P, "SESION_TERMINADA", S_A4_FIN))).toBe("P0002");
   });
 
-  it("valida la entrada: tipo fuera de la lista, id vacío, sesión en curso; el alumno y anon no entran", async () => {
+  it("valida la entrada: tipo fuera de la lista (también PAGO_INFORMADO), id vacío, sesión en curso; el alumno y anon no entran", async () => {
     expect(await codigo(descartar(HC_G, "OTRA_COSA", S_A4_FIN))).toBe("22023");
     expect(await codigo(descartar(HC_G, null, S_A4_FIN))).toBe("22023");
     expect(await codigo(descartar(HC_G, "SESION_TERMINADA", null))).toBe("22023");
     expect(await codigo(descartar(HC_G, "SESION_TERMINADA", S_A1))).toBe("P0002"); // en curso: no es un aviso
-    expect(await codigo(descartar(HC_G, "PAGO_INFORMADO", S_A4_FIN))).toBe("P0002"); // un id de sesión no es un pago
+    expect(await codigo(descartar(HC_G, "PAGO_INFORMADO", PAGO_A1))).toBe("22023"); // sin «Cobros por confirmar», no se descartan pagos
     expect(await codigo(descartar(A4, "SESION_TERMINADA", S_A4_FIN))).toBe("42501");
     expect(await codigo(descartar(null, "SESION_TERMINADA", S_A4_FIN, "anon"))).toBe("42501");
   });
@@ -537,10 +523,10 @@ describe("Inicio en vivo · descartar un aviso", () => {
     expect(await codigo(como(null, `SELECT 1 FROM public.actividad_descartes`, [], "anon"))).toBe("42501");
   });
 
-  it("la fila exige un solo objeto y del tipo que dice; la organización no se cambia", async () => {
+  it("la fila exige su sesión y un tipo de la lista; la organización no se cambia", async () => {
     expect(await codigo(db.query(
-      `INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, sesion_id, pago_id) VALUES ($1, $2, 'SESION_TERMINADA', $3, $4)`,
-      [ORG_GOZS, HC2_G, S_A4_FIN, PAGO_A1]))).toBe("23514");
+      `INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, sesion_id) VALUES ($1, $2, 'SESION_TERMINADA', NULL)`,
+      [ORG_GOZS, HC2_G]))).toBe("23514");
     expect(await codigo(db.query(
       `INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, sesion_id) VALUES ($1, $2, 'PAGO_INFORMADO', $3)`,
       [ORG_GOZS, HC2_G, S_A4_FIN]))).toBe("23514");
@@ -566,8 +552,7 @@ describe("Inicio en vivo · descartar un aviso", () => {
     `);
   });
 
-  it("si el pago se resuelve, el aviso se va para todos; el descarte se borra con su pago o su sesión", async () => {
-    await db.query(`UPDATE public.pagos SET estado = 'RECHAZADO', motivo_rechazo = 'monto distinto', resuelto_por = $2, resuelto_at = now() WHERE id = $1`, [PAGO_AP, HC_P]);
+  it("el descarte se borra con su sesión", async () => {
     expect(refsDe(await actividad(HC_P))).toEqual([S_AP_FIN]);
     await descartar(HC_P, "SESION_TERMINADA", S_AP_FIN);
     expect(refsDe(await actividad(HC_P))).toEqual([]);
@@ -615,62 +600,5 @@ describe("Inicio en vivo · series bajo demanda (sesion_en_vivo_series)", () => 
   it("el alumno (ni con su propia sesión) y anon no entran", async () => {
     expect(await codigo(series(A1, S_A1))).toBe("42501");
     expect(await codigo(series(null, S_A1, "anon"))).toBe("42501");
-  });
-});
-
-// Integración con la revisión de seguridad de Cobros (20261231265000): el pedido queda en la organización donde
-// nació. El aviso de «Actividad» tiene que seguir al pedido, no al alumno: si el alumno pasa a otra organización
-// con un pago informado sin resolver, le llega solo al head coach de la organización que lo puede confirmar.
-describe("Inicio en vivo · «Actividad» y un alumno que cambia de organización con un pago informado", () => {
-  const A7 = uid(17);
-  const CONTR_A7 = uid(509);
-  const COBRO_A7 = uid(510);
-  const PAGO_A7 = uid(511);
-  const MONTO_A7 = 28900;
-  const avisoDe = async (quien: string) => (await actividad(quien)).avisos.find((a) => a.ref_id === PAGO_A7);
-
-  beforeAll(async () => {
-    await altaUsuario(A7, "ALUMNO", CO_B, ORG_GOZS, "Alumno Siete");
-    await db.exec(`
-      INSERT INTO public.contrataciones (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, plan_membresia_id, precio_pactado) VALUES
-        ('${CONTR_A7}', '${A7}', 'PRESENCIAL', 5, CURRENT_DATE - 25, CURRENT_DATE + 5, 'VIGENTE', '${MEM_G}', ${MONTO_A7});
-      INSERT INTO public.cobros (id, contratacion_id, alumno_id, periodo, monto, fecha_vencimiento) VALUES
-        ('${COBRO_A7}', '${CONTR_A7}', '${A7}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_A7}, CURRENT_DATE + 5);
-      INSERT INTO public.pagos (id, contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key, comprobante_path, informado_por, informado_at) VALUES
-        ('${PAGO_A7}', '${CONTR_A7}', '${A7}', '${COBRO_A7}', ${MONTO_A7}, 'TRANSFERENCIA', 'PENDIENTE', 'inf-266-a7', '${A7}/comp-266.jpg', '${A7}', now() - interval '3 minutes');
-    `);
-  });
-
-  it("antes de la mudanza: lo ve el head coach de GOZS y no el de PIRULO", async () => {
-    expect(await avisoDe(HC_G)).toMatchObject({ tipo: "pago_informado", alumno_id: A7, monto: MONTO_A7 });
-    expect(await avisoDe(HC_P)).toBeUndefined();
-  });
-
-  it("después de la mudanza: el pedido sigue en GOZS y el aviso le llega solo al head coach de GOZS", async () => {
-    await como(SUPER, `SELECT public.fijar_organizacion_activa($1)`, [ORG_GOZS]);
-    await como(SUPER, `SELECT public.mover_persona_org($1, $2)`, [A7, ORG_PIRULO]);
-    const miembro = await db.query<{ organizacion_id: string }>(`SELECT organizacion_id FROM public.organizacion_miembros WHERE perfil_id = $1`, [A7]);
-    expect(miembro.rows).toEqual([{ organizacion_id: ORG_PIRULO }]);
-    const pago = await db.query<{ organizacion_id: string; estado: string }>(`SELECT organizacion_id, estado FROM public.pagos WHERE id = $1`, [PAGO_A7]);
-    expect(pago.rows).toEqual([{ organizacion_id: ORG_GOZS, estado: "PENDIENTE" }]);
-
-    // GOZS: el aviso sigue (es quien lo puede confirmar), con su monto. PIRULO: ni el aviso ni el monto.
-    expect(await avisoDe(HC_G)).toMatchObject({ tipo: "pago_informado", ref_id: PAGO_A7, alumno_id: A7, monto: MONTO_A7 });
-    expect(await avisoDe(HC2_G)).toMatchObject({ tipo: "pago_informado", ref_id: PAGO_A7 });
-    const pirulo = JSON.stringify(await actividad(HC_P));
-    expect(pirulo).not.toContain(PAGO_A7);
-    expect(pirulo).not.toContain(String(MONTO_A7));
-    // Los coaches de GOZS siguen sin recibir avisos de pago, y el alumno mudado tampoco recibe nada.
-    for (const quien of [CO_A, CO_B]) expect(JSON.stringify(await actividad(quien))).not.toContain(PAGO_A7);
-    expect((await sync(A7)).bloques.actividad).toBeUndefined();
-  });
-
-  it("descartarlo también sigue al pedido: el head coach de PIRULO no puede, el de GOZS sí y solo para él", async () => {
-    expect(await codigo(descartar(HC_P, "PAGO_INFORMADO", PAGO_A7))).toBe("P0002");
-    await descartar(HC_G, "PAGO_INFORMADO", PAGO_A7);
-    expect(await avisoDe(HC_G)).toBeUndefined();
-    expect(await avisoDe(HC2_G)).toBeDefined();
-    const fila = await db.query<{ usuario_id: string; organizacion_id: string }>(`SELECT usuario_id, organizacion_id FROM public.actividad_descartes WHERE pago_id = $1`, [PAGO_A7]);
-    expect(fila.rows).toEqual([{ usuario_id: HC_G, organizacion_id: ORG_GOZS }]);
   });
 });

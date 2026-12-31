@@ -6,14 +6,17 @@
 --
 -- Qué suma:
 --   1) public.actividad_descartes: qué avisos de «Actividad» descartó cada persona. Fila propia (RLS),
---      por organización. Descartar no toca la sesión ni el pago: solo deja de mostrarlos a esa persona.
+--      por organización. Descartar no toca la sesión: solo deja de mostrarla a esa persona.
 --   2) private.en_vivo_ejercicios(uuid[]): por sesión, los ejercicios previstos del día cruzados con las
 --      series que ya llegaron, y cuál es el ejercicio en curso. Una sola regla para el resumen y el detalle.
 --   3) private.studio_bloque_entrenando_ahora(): sesiones EN_CURSO con datos en las últimas 3 horas
 --      (la misma regla de vigencia que la app del alumno, src/lib/athlete/sesion-vigencia.ts), una por
 --      alumno, con el resumen (ejercicios hechos, ejercicio actual, último dato). Sin series.
---   4) private.studio_bloque_actividad(): avisos de las últimas 24 horas: pagos informados por confirmar
---      y sesiones terminadas, sin los que la persona descartó.
+--   4) private.studio_bloque_actividad(): avisos de las últimas 24 horas: sesiones terminadas, sin las que
+--      la persona descartó.
+--      GOZS-1853 (decisión del PM): el aviso de pago informado del parche 22 queda afuera hasta que entre
+--      la migración de «Cobros por confirmar» (columnas pagos.informado_*), que develop no tiene. Cuando
+--      entre, una migración nueva suma el tipo PAGO_INFORMADO (columna pago_id, bloque y descarte).
 --   5) public.sync_studio: la definición vigente (20261229070000 con `private.uid_actual()`, como la dejó
 --      20261231258000) más los bloques `entrenando_ahora` y `actividad`, con el contrato de los demás
 --      bloques del Inicio: se evalúan solo si su clave viene en `p_versiones`, versión = md5 del
@@ -25,8 +28,6 @@
 --   HEAD_COACH: toda su organización. COACH: sus asignados (titular o apoyo). Nunca la sesión propia.
 --   ALUMNO: nada (sync_studio no evalúa los bloques del Inicio para un alumno y las funciones lo cortan).
 --   Otra organización: nada (RLS RESTRICTIVE por org + filtro explícito).
---   Pago informado: lo lee solo quien la RLS de `pagos` deja (20261231265000: el alumno y el head coach).
---   Sin acceso financiero el aviso no viaja; el monto sale NULL si alguna vez viajara sin ese acceso.
 --
 -- Qué NO viaja: series, EVA, zona ni notas en los bloques; ningún texto libre en ningún lado. El dolor
 -- va como un nivel (alto, medio, bajo) de una molestia sin atender de esa sesión, y solo de quien tiene
@@ -54,31 +55,23 @@ CREATE TABLE IF NOT EXISTS public.actividad_descartes (
   usuario_id uuid NOT NULL REFERENCES public.perfiles (id) ON DELETE CASCADE,
   tipo text NOT NULL,
   sesion_id uuid REFERENCES public.registro_sesiones (id) ON DELETE CASCADE,
-  pago_id uuid REFERENCES public.pagos (id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT actividad_descartes_tipo CHECK (tipo IN ('SESION_TERMINADA', 'PAGO_INFORMADO')),
-  CONSTRAINT actividad_descartes_referencia CHECK (
-    (tipo = 'SESION_TERMINADA' AND sesion_id IS NOT NULL AND pago_id IS NULL)
-    OR (tipo = 'PAGO_INFORMADO' AND pago_id IS NOT NULL AND sesion_id IS NULL)
-  )
+  CONSTRAINT actividad_descartes_tipo CHECK (tipo IN ('SESION_TERMINADA')),
+  CONSTRAINT actividad_descartes_referencia CHECK (tipo = 'SESION_TERMINADA' AND sesion_id IS NOT NULL)
 );
 COMMENT ON TABLE public.actividad_descartes IS
-  'Inicio · Actividad: avisos que cada persona descartó. Fila propia; no borra la sesión ni el pago.';
+  'Inicio · Actividad: avisos que cada persona descartó. Fila propia; no borra la sesión.';
 
 CREATE UNIQUE INDEX IF NOT EXISTS actividad_descartes_una_por_sesion
   ON public.actividad_descartes (usuario_id, sesion_id) WHERE sesion_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS actividad_descartes_una_por_pago
-  ON public.actividad_descartes (usuario_id, pago_id) WHERE pago_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_actividad_descartes_organizacion_id ON public.actividad_descartes (organizacion_id);
 CREATE INDEX IF NOT EXISTS idx_actividad_descartes_sesion_id
   ON public.actividad_descartes (sesion_id) WHERE sesion_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_actividad_descartes_pago_id
-  ON public.actividad_descartes (pago_id) WHERE pago_id IS NOT NULL;
 
 ALTER TABLE public.actividad_descartes ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.actividad_descartes FROM PUBLIC, anon, authenticated;
--- Se lee y se suma lo propio. Sin UPDATE ni DELETE: un descarte no se edita y se va con su sesión o su pago.
+-- Se lee y se suma lo propio. Sin UPDATE ni DELETE: un descarte no se edita y se va con su sesión.
 GRANT SELECT, INSERT ON public.actividad_descartes TO authenticated;
 GRANT ALL ON public.actividad_descartes TO service_role, org_definer;
 
@@ -88,7 +81,7 @@ CREATE TRIGGER organizacion_id_inmutable BEFORE UPDATE OF organizacion_id ON pub
   FOR EACH ROW WHEN (OLD.organizacion_id IS DISTINCT FROM NEW.organizacion_id)
   EXECUTE FUNCTION private.organizacion_id_inmutable();
 
--- Fila propia. Al insertar, además: solo el equipo, y solo sobre una sesión o un pago que quien inserta
+-- Fila propia. Al insertar, además: solo el equipo, y solo sobre una sesión que quien inserta
 -- puede leer (las subconsultas corren con su RLS) y que es de la misma organización que la fila.
 DROP POLICY IF EXISTS actividad_descartes_select ON public.actividad_descartes;
 CREATE POLICY actividad_descartes_select ON public.actividad_descartes FOR SELECT TO authenticated
@@ -99,15 +92,9 @@ CREATE POLICY actividad_descartes_insert ON public.actividad_descartes FOR INSER
   WITH CHECK (
     usuario_id = (SELECT auth.uid())
     AND (SELECT private.es_entrenador_o_admin())
-    AND (
-      (actividad_descartes.sesion_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM public.registro_sesiones s
-        WHERE s.id = actividad_descartes.sesion_id AND s.organizacion_id = actividad_descartes.organizacion_id
-      ))
-      OR (actividad_descartes.pago_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM public.pagos p
-        WHERE p.id = actividad_descartes.pago_id AND p.organizacion_id = actividad_descartes.organizacion_id
-      ))
+    AND actividad_descartes.sesion_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.registro_sesiones s
+      WHERE s.id = actividad_descartes.sesion_id AND s.organizacion_id = actividad_descartes.organizacion_id
     )
   );
 
@@ -335,8 +322,8 @@ GRANT EXECUTE ON FUNCTION private.studio_bloque_entrenando_ahora() TO authentica
 -- ---------------------------------------------------------------------------
 -- 4) Bloque «Actividad»
 -- ---------------------------------------------------------------------------
--- Pagos informados por confirmar (los que la RLS de pagos deja leer; hoy, el head coach) y sesiones
--- terminadas en las últimas 24 horas, sin los que quien llama descartó. Primero lo que espera respuesta.
+-- Sesiones terminadas en las últimas 24 horas, sin las que quien llama descartó (el aviso de pago
+-- informado queda para cuando entre «Cobros por confirmar», ver encabezado).
 -- No van el dolor (vive en «Para revisar hoy») ni las altas (viven en los avisos de alta de Equipo).
 CREATE OR REPLACE FUNCTION private.studio_bloque_actividad()
 RETURNS jsonb
@@ -348,33 +335,16 @@ AS $function$
 DECLARE
   c_ventana CONSTANT interval := interval '24 hours';
   c_tope_sesiones CONSTANT integer := 30;
-  c_tope_pagos CONSTANT integer := 20;
   v_uid uuid := (SELECT private.uid_actual());
   v_org uuid := (SELECT private.mi_organizacion());
   v_head boolean := COALESCE((SELECT private.es_admin()), false);
-  v_fin boolean;
   v_out jsonb;
 BEGIN
   IF v_uid IS NULL OR v_org IS NULL OR NOT COALESCE((SELECT private.es_entrenador_o_admin()), false) THEN
     RETURN jsonb_build_object('avisos', '[]'::jsonb);
   END IF;
-  v_fin := v_head OR COALESCE((SELECT public.tiene_acceso_financiero()), false);
 
-  WITH pagos AS MATERIALIZED (
-    SELECT pg.id, pg.alumno_id, pg.informado_at AS cuando, pg.monto
-    FROM public.pagos pg
-    WHERE v_fin
-      AND pg.estado = 'PENDIENTE'
-      AND pg.informado_at IS NOT NULL
-      AND pg.organizacion_id = v_org
-      AND pg.alumno_id <> v_uid
-      AND NOT EXISTS (
-        SELECT 1 FROM public.actividad_descartes x WHERE x.usuario_id = v_uid AND x.pago_id = pg.id
-      )
-    ORDER BY pg.informado_at DESC, pg.id
-    LIMIT c_tope_pagos
-  ),
-  terminadas AS MATERIALIZED (
+  WITH terminadas AS MATERIALIZED (
     SELECT s.id, s.alumno_id, s.dia_id, COALESCE(s.finalizada_at, s.updated_at) AS cuando,
            s.duracion_minutos, s.cierre_automatico
     FROM public.registro_sesiones s
@@ -398,19 +368,6 @@ BEGIN
     LIMIT c_tope_sesiones
   ),
   avisos AS (
-    SELECT 0 AS grupo, pg.cuando, pg.id,
-           jsonb_build_object(
-             'id', 'pago:' || pg.id::text,
-             'tipo', 'pago_informado',
-             'ref_id', pg.id,
-             'alumno_id', pg.alumno_id,
-             'alumno_nombre', COALESCE(NULLIF(btrim(p.nombre_completo), ''), 'Alumno'),
-             'cuando', pg.cuando,
-             'monto', CASE WHEN v_fin THEN pg.monto ELSE NULL END
-           ) AS aviso
-    FROM pagos pg
-    LEFT JOIN public.perfiles p ON p.id = pg.alumno_id
-    UNION ALL
     SELECT 1 AS grupo, t.cuando, t.id,
            jsonb_build_object(
              'id', 'sesion:' || t.id::text,
@@ -701,7 +658,7 @@ BEGIN
       END;
     END IF;
 
-    -- 6f) Actividad: pagos informados por confirmar y sesiones terminadas, sin lo descartado por quien llama.
+    -- 6f) Actividad: sesiones terminadas, sin lo descartado por quien llama.
     IF v_in ? 'actividad' THEN
       BEGIN
         v_bloque := private.studio_bloque_actividad();
@@ -823,8 +780,8 @@ COMMENT ON FUNCTION public.sesion_en_vivo_series(uuid) IS
 -- ---------------------------------------------------------------------------
 -- 7) Descartar un aviso de «Actividad»
 -- ---------------------------------------------------------------------------
--- Recibe el tipo (lista cerrada) y el id de la sesión o del pago; la persona, la organización y la
--- fecha las pone la base. Solo sobre algo que quien llama puede leer. Repetirlo no hace nada.
+-- Recibe el tipo (lista cerrada; hoy solo SESION_TERMINADA) y el id de la sesión; la persona, la
+-- organización y la fecha las pone la base. Solo sobre algo que quien llama puede leer. Repetirlo no hace nada.
 CREATE OR REPLACE FUNCTION public.descartar_actividad(p_tipo text, p_id uuid)
 RETURNS void
 LANGUAGE plpgsql
@@ -843,31 +800,19 @@ BEGIN
   IF v_org IS NULL OR NOT COALESCE((SELECT private.es_entrenador_o_admin()), false) THEN
     RAISE EXCEPTION 'Sin acceso a la actividad de Inicio' USING ERRCODE = '42501';
   END IF;
-  IF p_id IS NULL OR p_tipo IS NULL OR p_tipo NOT IN ('SESION_TERMINADA', 'PAGO_INFORMADO') THEN
+  IF p_id IS NULL OR p_tipo IS NULL OR p_tipo <> 'SESION_TERMINADA' THEN
     RAISE EXCEPTION 'Aviso inválido' USING ERRCODE = '22023';
   END IF;
 
-  IF p_tipo = 'SESION_TERMINADA' THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM public.registro_sesiones s
-      WHERE s.id = p_id AND s.organizacion_id = v_org AND s.estado = 'COMPLETADA' AND s.alumno_id <> v_uid
-    ) THEN
-      RAISE EXCEPTION 'Aviso inexistente' USING ERRCODE = 'P0002';
-    END IF;
-    INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, sesion_id)
-    VALUES (v_org, v_uid, p_tipo, p_id)
-    ON CONFLICT (usuario_id, sesion_id) WHERE sesion_id IS NOT NULL DO NOTHING;
-  ELSE
-    IF NOT EXISTS (
-      SELECT 1 FROM public.pagos pg
-      WHERE pg.id = p_id AND pg.organizacion_id = v_org AND pg.informado_at IS NOT NULL AND pg.alumno_id <> v_uid
-    ) THEN
-      RAISE EXCEPTION 'Aviso inexistente' USING ERRCODE = 'P0002';
-    END IF;
-    INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, pago_id)
-    VALUES (v_org, v_uid, p_tipo, p_id)
-    ON CONFLICT (usuario_id, pago_id) WHERE pago_id IS NOT NULL DO NOTHING;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.registro_sesiones s
+    WHERE s.id = p_id AND s.organizacion_id = v_org AND s.estado = 'COMPLETADA' AND s.alumno_id <> v_uid
+  ) THEN
+    RAISE EXCEPTION 'Aviso inexistente' USING ERRCODE = 'P0002';
   END IF;
+  INSERT INTO public.actividad_descartes (organizacion_id, usuario_id, tipo, sesion_id)
+  VALUES (v_org, v_uid, p_tipo, p_id)
+  ON CONFLICT (usuario_id, sesion_id) WHERE sesion_id IS NOT NULL DO NOTHING;
 END;
 $function$;
 
@@ -875,6 +820,6 @@ REVOKE ALL ON FUNCTION public.descartar_actividad(text, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.descartar_actividad(text, uuid) TO authenticated, service_role;
 
 COMMENT ON FUNCTION public.descartar_actividad(text, uuid) IS
-  'Inicio · Actividad: oculta un aviso solo para quien llama. No toca la sesión ni el pago. INVOKER, idempotente.';
+  'Inicio · Actividad: oculta un aviso solo para quien llama. No toca la sesión. INVOKER, idempotente.';
 
 COMMIT;
