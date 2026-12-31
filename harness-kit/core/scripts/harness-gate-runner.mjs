@@ -23,6 +23,8 @@
 //   HARNESS_GATE_RPC_TIMEOUT_RED=1  a worker RPC timeout with no failed test is red again (default: green + infra_warn)
 //   HARNESS_GATE_PREFLIGHT=0  skip the quick checks of `gate_preflight`
 //   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
+//   HARNESS_GATE_DEADLINE_ALL_S  deadline on a branch of `all_on_branch`, which runs every project (default 900;
+//                             never below HARNESS_GATE_DEADLINE_S; with HARNESS_GATE_DEADLINE_S=0 there is none)
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
 //   HARNESS_SESSION_ID / HARNESS_MODEL / HARNESS_RUNTIME / HARNESS_ISSUE
@@ -64,6 +66,20 @@ import { MAX_FAILED_FILES, RPC_TIMEOUT_RE } from "../lib/vitest-stage-reporter.m
 export const GATE_RUNS_SCHEMA = 1;
 export { EXIT_DEADLINE };
 export const DEFAULT_DEADLINE_S = 560;
+// GOZS-1808: a harness branch (`all_on_branch`) runs every project: 460-635 s of stages alone in gate-runs.jsonl,
+// plus up to 240 s waiting for a slot with HARNESS_GATE_SLOTS=2. 560 s cut 6 of 20 such runs with 124.
+export const DEFAULT_DEADLINE_ALL_S = 900;
+
+/**
+ * Deadline in seconds of a gate run (0 = none). Only a branch of `all_on_branch` (plan why "all-branch") gets the
+ * longer one; product branches keep HARNESS_GATE_DEADLINE_S (default 560).
+ * @param {{ why?: string, env?: Record<string, string | undefined> }} input
+ */
+export function gateDeadlineS({ why = "", env = process.env } = {}) {
+  const base = envNumber("HARNESS_GATE_DEADLINE_S", DEFAULT_DEADLINE_S, env);
+  if (base <= 0 || why !== "all-branch") return base;
+  return Math.max(base, envNumber("HARNESS_GATE_DEADLINE_ALL_S", DEFAULT_DEADLINE_ALL_S, env));
+}
 export const LOG_KEEP_FILES = 200;
 export const LOG_KEEP_DAYS = 14;
 /** Value of a gate-runs.jsonl context field that could not be determined (never a silent null). */
@@ -629,8 +645,8 @@ function parseArgs(argv) {
   return opts;
 }
 
-function envNumber(name, fallback) {
-  const raw = process.env[name];
+function envNumber(name, fallback, env = process.env) {
+  const raw = env[name];
   if (raw === undefined || raw === "") return fallback;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
@@ -928,8 +944,6 @@ export async function main(argv, deps = {}) {
   const verbose = process.env.HARNESS_GATE_VERBOSE === "1";
   const slots = Math.trunc(envNumber("HARNESS_GATE_SLOTS", DEFAULT_SLOTS));
   const waitMs = envNumber("HARNESS_GATE_WAIT_S", DEFAULT_WAIT_MS / 1000) * 1000;
-  const deadlineS = envNumber("HARNESS_GATE_DEADLINE_S", DEFAULT_DEADLINE_S);
-  const deadlineAt = deadlineS > 0 ? started + deadlineS * 1000 : 0;
   const lockDir = process.env.HARNESS_GATE_LOCK_DIR || path.join(path.dirname(telemetryDir), "locks");
 
   const used = new Set();
@@ -959,6 +973,9 @@ export async function main(argv, deps = {}) {
   } catch {
     plan = { selected: null, skipped: [], why: "no-diff", triggers: {} };
   }
+  // GOZS-1808: the deadline counts from `started` (wait included) but depends on the plan.
+  const deadlineS = gateDeadlineS({ why: plan.why });
+  const deadlineAt = deadlineS > 0 ? started + deadlineS * 1000 : 0;
   // GOZS-1833 (G3): stages the diff does not need (build without Next code). CI still runs them all.
   let stagePlan = { skip: [], why: "no-config", triggers: {} };
   try {
