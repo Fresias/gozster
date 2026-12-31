@@ -88,6 +88,12 @@ export const TABLAS = [
   { nombre: "mensajes", fks: { organizacion_id: "organizaciones", conversacion_id: "conversaciones", remitente_id: "perfiles" } },
   { nombre: "push_suscripciones", fks: { usuario_id: "perfiles" } },
   { nombre: "push_cola", fks: { destinatario_id: "perfiles", mensaje_id: "mensajes", sesion_id: "registro_sesiones" } },
+  // GOZS-1853: avisos de «Actividad» que cada persona descartó en Inicio.
+  {
+    nombre: "actividad_descartes",
+    fks: { organizacion_id: "organizaciones", usuario_id: "perfiles", sesion_id: "registro_sesiones" },
+    opcional: true,
+  },
   {
     nombre: "alumno_historial_dolor",
     fks: { organizacion_id: "organizaciones",

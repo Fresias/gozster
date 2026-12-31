@@ -822,4 +822,26 @@ GRANT EXECUTE ON FUNCTION public.descartar_actividad(text, uuid) TO authenticate
 COMMENT ON FUNCTION public.descartar_actividad(text, uuid) IS
   'Inicio · Actividad: oculta un aviso solo para quien llama. No toca la sesión. INVOKER, idempotente.';
 
+-- ---------------------------------------------------------------------------
+-- Respaldo: la tabla nueva se suma a las restaurables (mismo patrón que 20261231251000).
+-- ---------------------------------------------------------------------------
+DO $$
+DECLARE
+  c_firma CONSTANT text := 'public.restaurar_filas_respaldo(text,jsonb)';
+  c_ancla CONSTANT text := '''bajas_head_coach_votos'', ''ejercicios'',';
+  v_def text := pg_get_functiondef(c_firma::regprocedure);
+BEGIN
+  IF position('actividad_descartes' IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  IF position(c_ancla IN v_def) = 0 THEN
+    RAISE EXCEPTION '% no contiene el anclaje esperado', c_firma;
+  END IF;
+  EXECUTE replace(
+    v_def, c_ancla,
+    '''bajas_head_coach_votos'', ''actividad_descartes'', ''ejercicios'','
+  );
+END;
+$$;
+
 COMMIT;
