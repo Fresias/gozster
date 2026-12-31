@@ -5,6 +5,7 @@ import {
   leerCanvasLayoutEntrenador,
   parsearCanvasLayout,
 } from "@/lib/canvas-layout-entrenador";
+import { reconciliarColumnas } from "@/lib/canvas-paneles-ficha";
 
 const CANVAS_LAYOUT_DEBOUNCE_MS = 800;
 
@@ -15,17 +16,25 @@ interface LayoutColumns {
 
 const DEFAULT_LAYOUT_COLUMNS_V2: LayoutColumns = {
   left: ["routine_workbench", "metricas_1rm"],
-  right: ["salud_anamnesis", "administracion", "activity_feed"],
+  right: ["puesta_a_punto", "salud_anamnesis", "administracion", "activity_feed"],
 };
 
 const DEFAULT_ISLAND_ORDER = [
   "timeline",
   "routine_workbench",
   "metricas_1rm",
+  "puesta_a_punto",
   "salud_anamnesis",
   "administracion",
   "activity_feed",
 ];
+
+/** Todos los paneles de la ficha: los que cuenta y lista «Personalizar paneles». */
+export const PANELES_FICHA: readonly string[] = DEFAULT_ISLAND_ORDER;
+
+/** El mismo valor para cada panel: nada plegado (`false`) o todo a la vista (`true`). */
+const paraTodos = (valor: boolean): Record<string, boolean> =>
+  Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, valor]));
 
 /** Cómo se llama cada panel en la pantalla. */
 export const NOMBRE_PANEL: Readonly<Record<string, string>> = {
@@ -33,6 +42,7 @@ export const NOMBRE_PANEL: Readonly<Record<string, string>> = {
   activity_feed: "Actividad",
   routine_workbench: "Rutina",
   metricas_1rm: "Cargas y 1RM",
+  puesta_a_punto: "Puesta a punto",
   salud_anamnesis: "Salud y molestias",
   administracion: "Gestión administrativa",
 };
@@ -57,22 +67,8 @@ export function useCanvasFicha(viewerId: string | null) {
 
   const [layoutColumns, setLayoutColumns] = React.useState<LayoutColumns>(DEFAULT_LAYOUT_COLUMNS_V2);
 
-  const [collapsedIslands, setCollapsedIslands] = React.useState<Record<string, boolean>>({
-    timeline: false,
-    activity_feed: false,
-    routine_workbench: false,
-    metricas_1rm: false,
-    salud_anamnesis: false,
-    administracion: false,
-  });
-  const [visibleIslands, setVisibleIslands] = React.useState<Record<string, boolean>>({
-    timeline: true,
-    activity_feed: true,
-    routine_workbench: true,
-    metricas_1rm: true,
-    salud_anamnesis: true,
-    administracion: true,
-  });
+  const [collapsedIslands, setCollapsedIslands] = React.useState<Record<string, boolean>>(() => paraTodos(false));
+  const [visibleIslands, setVisibleIslands] = React.useState<Record<string, boolean>>(() => paraTodos(true));
   const [isConfigModalOpen, setIsConfigModalOpen] = React.useState(false);
 
   // GOZS-1590: el layout persiste por entrenador en la DB (debounce); localStorage es solo caché.
@@ -128,22 +124,8 @@ export function useCanvasFicha(viewerId: string | null) {
 
   const resetLayout = () => {
     setLayoutColumns(DEFAULT_LAYOUT_COLUMNS_V2);
-    setCollapsedIslands({
-      timeline: false,
-      activity_feed: false,
-      routine_workbench: false,
-      metricas_1rm: false,
-      salud_anamnesis: false,
-      administracion: false,
-    });
-    setVisibleIslands({
-      timeline: true,
-      activity_feed: true,
-      routine_workbench: true,
-      metricas_1rm: true,
-      salud_anamnesis: true,
-      administracion: true,
-    });
+    setCollapsedIslands(paraTodos(false));
+    setVisibleIslands(paraTodos(true));
     setIsFeedRailCollapsed(false);
     if (typeof window !== "undefined" && window.localStorage) {
       try {
@@ -157,8 +139,8 @@ export function useCanvasFicha(viewerId: string | null) {
       leftColumn: DEFAULT_LAYOUT_COLUMNS_V2.left,
       rightColumn: DEFAULT_LAYOUT_COLUMNS_V2.right,
       order: DEFAULT_ISLAND_ORDER,
-      collapsed: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, false])),
-      visible: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, true])),
+      collapsed: paraTodos(false),
+      visible: paraTodos(true),
       feedRail: false,
     });
     announce("Orden de los paneles restablecido");
@@ -179,10 +161,10 @@ export function useCanvasFicha(viewerId: string | null) {
         const parsed = JSON.parse(savedV2);
         if (parsed && typeof parsed === "object") {
           if (Array.isArray(parsed.leftColumn) && Array.isArray(parsed.rightColumn)) {
-            setLayoutColumns({
-              left: parsed.leftColumn,
-              right: parsed.rightColumn,
-            });
+            // Lo guardado puede ser anterior a un panel: lo nuevo entra en su lugar por defecto.
+            setLayoutColumns(
+              reconciliarColumnas({ left: parsed.leftColumn, right: parsed.rightColumn }, DEFAULT_LAYOUT_COLUMNS_V2),
+            );
           }
           if (parsed.collapsed && typeof parsed.collapsed === "object") {
             setCollapsedIslands((prev) => ({ ...prev, ...parsed.collapsed }));
@@ -213,22 +195,8 @@ export function useCanvasFicha(viewerId: string | null) {
               leftColumn: DEFAULT_LAYOUT_COLUMNS_V2.left,
               rightColumn: DEFAULT_LAYOUT_COLUMNS_V2.right,
               order: DEFAULT_ISLAND_ORDER,
-              collapsed: {
-                timeline: false,
-                activity_feed: false,
-                routine_workbench: false,
-                metricas_1rm: false,
-                salud_anamnesis: false,
-                administracion: false,
-              },
-              visible: {
-                timeline: true,
-                activity_feed: true,
-                routine_workbench: true,
-                metricas_1rm: true,
-                salud_anamnesis: true,
-                administracion: true,
-              },
+              collapsed: paraTodos(false),
+              visible: paraTodos(true),
               feedRail: false,
             })
           );
@@ -251,7 +219,11 @@ export function useCanvasFicha(viewerId: string | null) {
       if (cancelado || lectura.estado !== "ok" || layoutTocadoRef.current) return;
       const remoto = lectura.layout;
       if (remoto) {
-        setLayoutColumns({ left: remoto.leftColumn, right: remoto.rightColumn });
+        // Igual que con la caché: un layout guardado antes de un panel nuevo lo recibe en su lugar por defecto.
+        // No se escribe nada al leer: el panel queda guardado la próxima vez que el coach cambie algo.
+        setLayoutColumns(
+          reconciliarColumnas({ left: remoto.leftColumn, right: remoto.rightColumn }, DEFAULT_LAYOUT_COLUMNS_V2),
+        );
         if (remoto.collapsed) setCollapsedIslands((prev) => ({ ...prev, ...remoto.collapsed }));
         if (remoto.visible) setVisibleIslands((prev) => ({ ...prev, ...remoto.visible }));
         if (typeof remoto.feedRail === "boolean") setIsFeedRailCollapsed(remoto.feedRail);
@@ -464,16 +436,29 @@ export function useCanvasFicha(viewerId: string | null) {
   };
 
   const mostrarTodas = () => {
-    const allVisible = {
-      timeline: true,
-      activity_feed: true,
-      routine_workbench: true,
-      metricas_1rm: true,
-      salud_anamnesis: true,
-      administracion: true,
-    };
+    // Lo que guardó una versión más nueva (un panel que acá no existe) queda como estaba.
+    const allVisible = { ...visibleIslands, ...paraTodos(true) };
     setVisibleIslands(allVisible);
     saveLayoutToStorage(layoutColumns, collapsedIslands, isFeedRailCollapsed, allVisible);
+  };
+
+  /** ¿El panel está en la ficha de quien mira? Oculto o fuera de las columnas, no hay adónde ir. */
+  const panelALaVista = (id: string) =>
+    visibleIslands[id] !== false && (layoutColumns.left.includes(id) || layoutColumns.right.includes(id));
+
+  /**
+   * Lleva a un panel de la ficha sin tocar la URL: lo despliega si está plegado, lo trae a la vista (la hoja le
+   * deja lugar a la cabecera pegajosa con `scroll-margin-top`) y le pasa el foco a su título.
+   */
+  const irAPanel = (id: string) => {
+    if (!panelALaVista(id)) return;
+    if (collapsedIslands[id]) toggleCollapseIsland(id);
+    if (typeof requestAnimationFrame !== "function") return;
+    // Con el panel ya desplegado en el DOM: plegado no tiene alto y el foco caería en algo oculto.
+    requestAnimationFrame(() => {
+      document.getElementById(`isla-${id}`)?.scrollIntoView?.({ block: "start" });
+      document.getElementById(`isla-${id}-titulo`)?.focus?.({ preventScroll: true });
+    });
   };
 
   /** Lo que toda isla recibe del canvas: plegado, arrastre, movimiento y ancho. */
@@ -544,6 +529,8 @@ export function useCanvasFicha(viewerId: string | null) {
     mostrarTodas,
     resetLayout,
     propsIsla,
+    panelALaVista,
+    irAPanel,
   };
 }
 
