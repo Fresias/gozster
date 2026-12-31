@@ -55,6 +55,16 @@ export {
   ArrowRight,
 } from "./icons-iniciales";
 
+/** GOZS-1841: «Plataforma» (zona del superadmin): escudo con tilde. Fuera del JS inicial (se carga diferido). */
+export function ShieldCheck(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M12 3 4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6l-8-3z" />
+      <path d="m9 12 2 2 4-4" />
+    </BaseIcon>
+  );
+}
+
 export function ChevronsUpDown(props: IconProps) {
   return (
     <BaseIcon {...props}>

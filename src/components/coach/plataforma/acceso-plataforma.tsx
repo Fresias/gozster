@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ShieldCheck } from "@/components/ui/icons-iniciales";
+import { ShieldCheck } from "@/components/ui/icons";
 import { RUTA_PLATAFORMA } from "@/lib/plataforma";
 import { cn } from "@/lib/utils";
 import { usePermisosStudio } from "@/store/use-organizacion";

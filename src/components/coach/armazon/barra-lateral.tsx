@@ -31,12 +31,19 @@ import {
 import { cn } from "@/lib/utils";
 import { EstadoConexion, StudioNavLinkIcon } from "./piezas";
 import { ConFichaUrl } from "./ficha-url";
-import { EnlacePlataformaLateral } from "@/components/coach/plataforma/acceso-plataforma";
+import { usePermisosStudio } from "@/store/use-organizacion";
 
 // GOZS-1773: el selector de organización solo se ve con contexto multi-org (cargado después del arranque):
 // fuera del JS inicial de /studio.
 const SelectorOrganizacion = dynamic(
   () => import("@/components/coach/organizacion/selector-organizacion").then((m) => m.SelectorOrganizacion),
+  { ssr: false },
+);
+
+// GOZS-1841: el acceso a «Plataforma» es solo del superadmin: se carga con `import()` recién cuando
+// `verPlataforma` es true, fuera del JS inicial de /studio (presupuesto de `check-bundle-budget`).
+const EnlacePlataformaLateral = dynamic(
+  () => import("@/components/coach/plataforma/acceso-plataforma").then((m) => m.EnlacePlataformaLateral),
   { ssr: false },
 );
 
@@ -154,6 +161,7 @@ export function BarraLateral({
   menuCuenta,
 }: PropsBarraLateral) {
   const secciones = useSeccionesVisibles();
+  const verPlataforma = usePermisosStudio().verPlataforma;
   "use no memo"; // Igual que el armazón antes de partirlo: sin React Compiler.
   return (
     <aside className="s-lado hidden md:flex flex-col">
@@ -262,7 +270,9 @@ export function BarraLateral({
       </nav>
 
       {/* GOZS-1841: bloque «Plataforma» (solo superadmin), entre la navegación y el pie de cuenta. */}
-      <EnlacePlataformaLateral navClase={navClase} conTooltip={conTooltip} plegada={isSidebarCollapsed} />
+      {verPlataforma && (
+        <EnlacePlataformaLateral navClase={navClase} conTooltip={conTooltip} plegada={isSidebarCollapsed} />
+      )}
 
       {/* Pie: Vista del alumno + menú de cuenta */}
       <div className="s-lado__pie">

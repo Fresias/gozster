@@ -12,7 +12,9 @@ import {
   Users,
 } from "@/components/ui/icons-iniciales";
 import { seccionOcultaPorPermisos, type PermisosStudio } from "@/lib/permisos-org";
-import { RUTA_PLATAFORMA } from "@/lib/plataforma";
+
+/** GOZS-1841: ruta del panel del superadmin. Vive acá (y no en `lib/plataforma`) para no sumar ese módulo al JS inicial. */
+export const RUTA_PLATAFORMA = "/studio/plataforma";
 
 /**
  * Registro único de las secciones de `/studio`: ruta, rótulo, grupo, ícono y título. De acá salen la barra

@@ -3,7 +3,7 @@
  * se prueban solas y la vista solo las muestra.
  */
 
-export const RUTA_PLATAFORMA = "/studio/plataforma";
+export { RUTA_PLATAFORMA } from "@/lib/secciones-studio";
 
 export const SLUG_VALIDO = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const SLUG_MIN = 3;
