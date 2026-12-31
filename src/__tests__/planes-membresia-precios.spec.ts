@@ -162,14 +162,14 @@ describe("GOZS-141: planes_membresia_precios (PGlite)", () => {
   it("no permite dos precios para el mismo plan y fecha", async () => {
     await db.exec(
       `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde)
-       VALUES ('${PLAN_ANTIGUO}', 23000, '2027-01-01')`
+       VALUES ('${PLAN_ANTIGUO}', 23000, ${HOY_AR} + 400)`
     );
     await expect(
       como(
         "authenticated",
         ADMIN,
         `INSERT INTO public.planes_membresia_precios (plan_membresia_id, precio, vigente_desde)
-         VALUES ('${PLAN_ANTIGUO}', 1, '2027-01-01')`
+         VALUES ('${PLAN_ANTIGUO}', 1, ${HOY_AR} + 400)`
       )
     ).rejects.toThrow(/duplicate key|unique/);
   });
