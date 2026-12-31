@@ -6,7 +6,7 @@ de prod y con la CLI. Los agentes no escriben en prod.
 
 ## Qué entra
 
-Prod tiene hasta `20261231245000`. El pase aplica 16 migraciones, en este orden (las aplica
+Prod tiene hasta `20261231245000`. El pase aplica 17 migraciones, en este orden (las aplica
 `supabase db push`):
 
 | Migración | Qué hace con datos existentes |
@@ -18,6 +18,7 @@ Prod tiene hasta `20261231245000`. El pase aplica 16 migraciones, en este orden 
 | `20261231253000_gabriel_alumno_de_gonzalo` | La membresía de Gabriel queda ALUMNO, sin finanzas, con Gonzalo como profesor. |
 | `20261231254000` … `20261231260000` | Funciones y RLS; `dias_rutina.repetible` (default `false`). |
 | `20261231261000_baja_alumno_membresia_org` | Alumnos con `estado_cuenta = 'BAJA_ADMINISTRATIVA'` → membresía `BAJA`. |
+| `20261231262000_org_de_serie_y_sparring_por_padre` | Solo reemplaza dos funciones de trigger (INSERT de `registro_series` y `sparring_box` toman la org del padre). No toca filas. |
 
 Edge Functions que cambian (`git diff --stat origin/main origin/develop -- supabase/functions`):
 `alta-alumno-directa`, `resetear-password-alumno`, `invitacion-miembro` (nueva) y `_shared`.

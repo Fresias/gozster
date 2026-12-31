@@ -6,10 +6,10 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { aplicarMigracion, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./helpers/pglite-migrada";
 
 // GOZS-1835 · Ensayo del pase multi-org a prod. Prod tiene hasta 20261231245000; el pase aplica
-// 20261231246000…261000. Dev ya las tiene y no tiene la réplica de prod (GOZS-1771 cancelada), así que
+// 20261231246000…262000. Dev ya las tiene y no tiene la réplica de prod (GOZS-1771 cancelada), así que
 // el antes/después se ensaya acá: base migrada hasta 245000 + datos sintéticos con la forma de prod
 // (Gonzalo, Gabriel ADMIN que también entrena, alumnos con sesiones, series, planes, cobros, pagos y chat),
-// foto con scripts/pase-multi-org/2-foto.sql, las 16 migraciones y otra foto. Sin datos reales.
+// foto con scripts/pase-multi-org/2-foto.sql, las 17 migraciones y otra foto. Sin datos reales.
 
 const PRIMERA_PENDIENTE = "20261231246000";
 const PASE = path.resolve(__dirname, "../../scripts/pase-multi-org");
@@ -202,10 +202,10 @@ describe.each(["ENTRENADOR", "ADMIN"])("GOZS-1835 · pase multi-org con Gonzalo 
     despues = await foto(db);
   }, 300_000);
 
-  it("el pase son las 16 migraciones 246000…261000 y el chequeo previo da luz verde", () => {
-    expect(pendientes).toHaveLength(16);
+  it("el pase son las 17 migraciones 246000…262000 y el chequeo previo da luz verde", () => {
+    expect(pendientes).toHaveLength(17);
     expect(pendientes[0]).toMatch(/^20261231246000_/);
-    expect(pendientes.at(-1)).toMatch(/^20261231261000_/);
+    expect(pendientes.at(-1)).toMatch(/^20261231262000_/);
     expect(precheck).toMatchObject({
       gonzalo_existe: 1, admins_sin_gonzalo: 1, entrenadores_sin_gonzalo: 0, organizaciones_existe: 0, perfiles_total: 6,
     });
