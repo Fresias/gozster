@@ -84,6 +84,7 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
                 nombre: ej.nombre,
                 num: serie.numero_serie,
                 valor: rpeReal ?? rpeObjetivo ?? 8,
+                objetivo: rpeObjetivo,
               })
             }
           >

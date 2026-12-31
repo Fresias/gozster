@@ -241,6 +241,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
                           nombre: item.nombre,
                           num: itemSet.numero_serie,
                           valor: itemRpeReal ?? itemRpeObj ?? 8,
+                          objetivo: itemRpeObj,
                         })
                       }
                     >
