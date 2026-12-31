@@ -50,15 +50,12 @@ function gateRepo(branch: string, gate: string) {
 }
 
 function runGate(dir: string, extraEnv: Record<string, string>) {
-  const env = { ...process.env };
-  // El host puede definir slots, plazos o una cola compartida: este gate solo usa los de su repo temporal.
-  for (const k of ["HARNESS_GATE_LOCK_DIR", "HARNESS_GATE_DEADLINE_S", "HARNESS_GATE_DEADLINE_ALL_S", "HARNESS_GATE_ALL"]) delete env[k];
   const telemetryDir = path.join(dir, ".git", "harness", "telemetry");
-  const res = spawnSync(resolveBash(), [gateScript], {
-    cwd: dir,
-    encoding: "utf8",
-    env: { ...env, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "2", ...extraEnv },
-  });
+  const gateEnv: NodeJS.ProcessEnv = { ...process.env, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "2" };
+  // El host puede definir plazos o una cola compartida: este gate solo usa los de su repo temporal.
+  for (const k of ["HARNESS_GATE_LOCK_DIR", "HARNESS_GATE_DEADLINE_S", "HARNESS_GATE_DEADLINE_ALL_S", "HARNESS_GATE_ALL"]) delete gateEnv[k];
+  Object.assign(gateEnv, extraEnv);
+  const res = spawnSync(resolveBash(), [gateScript], { cwd: dir, encoding: "utf8", env: gateEnv });
   const runs = readFileSync(path.join(telemetryDir, "gate-runs.jsonl"), "utf8").trim().split("\n");
   return { code: res.status ?? 1, out: (res.stdout || "") + (res.stderr || ""), row: JSON.parse(runs.at(-1) ?? "{}") };
 }
