@@ -205,6 +205,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/auditoria-historial.tsx": "L09",
   // GOZS-1769: multi-org (Equipo, selector de organización, permisos). Nace en 0.
   "src/components/coach/organizacion/*": "L09",
+  // GOZS-1841: panel «Plataforma» del superadmin. Nace en 0.
+  "src/app/(coach)/studio/plataforma/page.tsx": "L09",
+  "src/components/coach/plataforma/*": "L09",
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
   "src/components/coach/alta-alumno/*": "L10",
