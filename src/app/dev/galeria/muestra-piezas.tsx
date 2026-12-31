@@ -19,8 +19,10 @@ import {
   StudioSelect,
   StudioTabs,
   StudioToaster,
+  type EstadoBoton,
 } from "@/components/coach/glass";
 import { StudioAccordion } from "@/components/coach/glass/studio-accordion";
+import { StudioBotonEstado } from "@/components/coach/glass/studio-boton-estado";
 import { StudioTabsSeccion } from "@/components/coach/glass/studio-tabs-seccion";
 import { PersonaFila } from "@/components/coach/persona-fila";
 import { AgendaDia, AgendaMesDia } from "@/components/ui/agenda";
@@ -57,6 +59,16 @@ const COLUMNAS: ColumnDef<Fila>[] = [
 
 const nada = () => {};
 
+const ESTADOS_BOTON: { value: EstadoBoton; label: string }[] = [
+  { value: "reposo", label: "Reposo" },
+  { value: "curso", label: "En curso" },
+  { value: "hecho", label: "Hecho" },
+  { value: "error", label: "Error" },
+];
+const ROTULOS_INVITAR = { reposo: "Enviar invitación", curso: "Enviando…", hecho: "Enviada" };
+const ROTULOS_ASIGNAR = { reposo: "Asignar rutina", curso: "Asignando…", hecho: "Asignada" };
+const ANUNCIOS_INVITAR = { curso: "Enviando la invitación…", hecho: "Invitación enviada.", error: "No pudimos enviar la invitación." };
+
 function Pieza({ nombre, children }: { nombre: string; children: React.ReactNode }) {
   return (
     <section data-testid={`pieza-${nombre}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
@@ -77,6 +89,7 @@ export function MuestraPiezas() {
   const [texto, setTexto] = React.useState("");
   const [confirma, setConfirma] = React.useState(false);
   const [descarta, setDescarta] = React.useState(false);
+  const [estadoBoton, setEstadoBoton] = React.useState<EstadoBoton>("reposo");
 
   return (
     <div className="s-pagina">
@@ -91,6 +104,33 @@ export function MuestraPiezas() {
           <StudioButton disabled>Deshabilitado</StudioButton>
           <StudioButton plano variant="outline" size="sm">Plano (fila o tarjeta)</StudioButton>
           <StudioIconButton aria-label="Filtros"><Filter className="s-ic s-ic-16" /></StudioIconButton>
+        </div>
+      </Pieza>
+
+      <Pieza nombre="StudioBotonEstado: reposo, en curso, hecho y error">
+        <div style={enFila}>
+          {ESTADOS_BOTON.map((e) => (
+            <StudioBotonEstado key={e.value} estado={e.value} rotulos={ROTULOS_INVITAR} anuncios={ANUNCIOS_INVITAR} data-testid={`boton-estado-${e.value}`} />
+          ))}
+          {/* Quinto estado de la v10 (pieza 19): deshabilitado, por ejemplo sin conexión. */}
+          <StudioBotonEstado estado="reposo" disabled rotulos={ROTULOS_INVITAR} data-testid="boton-estado-deshabilitado" />
+        </div>
+        <div style={enFila}>
+          {ESTADOS_BOTON.map((e) => (
+            <StudioBotonEstado key={e.value} plano variant="outline" size="sm" estado={e.value} rotulos={ROTULOS_ASIGNAR} />
+          ))}
+        </div>
+        {/* En vivo: las pestañas cambian el estado; un clic en reposo o en error lo manda a «en curso» (el reintento). */}
+        <div style={enFila}>
+          <StudioTabs<EstadoBoton> aria-label="Estado del botón" value={estadoBoton} onChange={setEstadoBoton} options={ESTADOS_BOTON} />
+          <StudioBotonEstado
+            estado={estadoBoton}
+            rotulos={ROTULOS_INVITAR}
+            anuncios={ANUNCIOS_INVITAR}
+            icono={<Plus className="s-ic s-ic-16" />}
+            onClick={() => setEstadoBoton("curso")}
+            data-testid="boton-estado-vivo"
+          />
         </div>
       </Pieza>
 

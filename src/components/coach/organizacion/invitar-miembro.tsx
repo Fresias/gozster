@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
+import { StudioBotonEstado } from "@/components/coach/glass/studio-boton-estado";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -42,6 +43,13 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   const [error, setError] = React.useState<string | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
   const guardando = React.useRef(false);
+  /**
+   * Lo que se intentó mandar cuando el envío no llegó (sin conexión o falla del servicio). Mientras el formulario
+   * siga igual, repetirlo tal cual puede andar y el botón ofrece «Reintentar»; un rechazo (mail repetido, sin
+   * permiso) no se arregla reintentando y deja el botón como estaba.
+   */
+  const [sinLlegar, setSinLlegar] = React.useState<string | null>(null);
+  const pedido = [email, rol, tambienEntrena].join("\n");
   /** GOZS-1781: el mail no salió; se muestra el enlace para compartir. */
   const [enlace, setEnlace] = React.useState<string | null>(null);
   const [copiado, setCopiado] = React.useState(false);
@@ -55,14 +63,17 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
     guardando.current = true;
     setIsSaving(true);
     setError(null);
+    setSinLlegar(null);
     try {
       const r = await onInvitar({ email, rol, tambienEntrena: rol === "HEAD_COACH" && tambienEntrena });
       if (r.ok) {
         const link = enlaceDe(r.data);
         if (link) setEnlace(link);
         else onListo(email.trim().toLowerCase(), true);
+      } else {
+        setError(r.error.mensaje);
+        if (r.error.codigo === "red") setSinLlegar(pedido);
       }
-      else setError(r.error.mensaje);
     } finally {
       guardando.current = false;
       setIsSaving(false);
@@ -159,15 +170,20 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
         <StudioButton type="button" variant="outline" onClick={onCancelar} data-testid="invitar-cancelar">
           Cancelar
         </StudioButton>
-        <StudioButton
+        {/* Con éxito el formulario se va (cierra o muestra el enlace): «hecho» no llega a verse acá. */}
+        <StudioBotonEstado
           type="button"
+          estado={isSaving ? "curso" : sinLlegar === pedido ? "error" : "reposo"}
+          rotulos={{ reposo: "Enviar invitación", curso: "Enviando…", hecho: "Enviada" }}
+          anuncios={{
+            curso: "Enviando la invitación…",
+            hecho: "Invitación enviada.",
+            error: "No pudimos enviar la invitación. Revisá la conexión y probá de nuevo.",
+          }}
           onClick={() => void enviar()}
-          disabled={isSaving || sinConexion}
-          aria-busy={isSaving || undefined}
+          disabled={sinConexion}
           data-testid="invitar-enviar"
-        >
-          {isSaving ? "Enviando…" : "Enviar invitación"}
-        </StudioButton>
+        />
       </div>
     </form>
   );
