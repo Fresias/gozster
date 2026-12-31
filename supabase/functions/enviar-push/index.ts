@@ -23,11 +23,13 @@ import {
   avisarVersionNueva,
   esAvisoVersionNueva,
   procesarCola,
+  refProyecto,
   type PushPayload,
   type SuscripcionPush,
 } from "./handler.ts";
 
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const PROJECT_REF = refProyecto(Deno.env.get("SUPABASE_URL"));
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, SERVICE_KEY!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -39,7 +41,7 @@ webpush.setVapidDetails(
 );
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST" || !autorizado(req.headers.get("Authorization"), SERVICE_KEY)) {
+  if (req.method !== "POST" || !autorizado(req.headers.get("Authorization"), SERVICE_KEY, PROJECT_REF)) {
     return new Response(JSON.stringify({ error: "No autorizado" }), { status: 401 });
   }
 

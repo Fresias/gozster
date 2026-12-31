@@ -352,8 +352,17 @@ describe("v5: signals en la salida (solo post, escaneo acotado)", () => {
     ["orch.content-file-outside", "error: --content-file /tmp/r.md resolves outside the current working directory"],
   ];
 
+  // GOZS-1834 (O3): las señales orch.* solo cuentan si el comando corrió el CLI de Multica.
+  const cliPost = (output: string) =>
+    normalize({
+      session_id: "s-v5",
+      hook_event_name: "PostToolUse",
+      tool_name: "Bash",
+      tool_input: { command: '"$MULTICA_CLI_PATH" issue comment add GOZS-1 --content-file ./r.md' },
+      tool_response: { stdout: output, stderr: "", interrupted: false },
+    });
   it.each(cases)("%s", (id, output) => {
-    const ev = buildEvent(shellPost(output), { allowed: true });
+    const ev = buildEvent(id.startsWith("orch.") ? cliPost(output) : shellPost(output), { allowed: true });
     expect(ev.signals).toEqual([id]);
   });
 
