@@ -99,6 +99,7 @@ export function PersonasPlataforma(p: PersonasPlataformaProps) {
               </span>
             </span>
             <StudioButton
+              plano
               size="touch"
               variant="outline"
               disabled={p.sinConexion}

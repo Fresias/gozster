@@ -65,7 +65,7 @@ export function HojaMasStudio({
             </div>
           ))}
           {/* GOZS-1841: zona del superadmin, separada de la navegación de la org. */}
-          <FilaPlataformaMas onElegir={cerrar} />
+          <FilaPlataformaMas onElegir={cerrar} pathname={pathname} />
 
           {/* Accesos rápidos */}
           <div className="s-mas__acciones">

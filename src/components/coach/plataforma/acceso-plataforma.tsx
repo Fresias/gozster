@@ -53,9 +53,8 @@ export function EnlacePlataformaLateral({
 }
 
 /** GOZS-1841 (spec §1): en celular, última fila de la hoja «Más», bajo su propio rótulo. */
-export function FilaPlataformaMas({ onElegir }: { onElegir?: () => void }) {
+export function FilaPlataformaMas({ onElegir, pathname }: { onElegir?: () => void; pathname: string | null }) {
   const permisos = usePermisosStudio();
-  const pathname = usePathname();
   if (!permisos.verPlataforma) return null;
   const activa = pathname?.startsWith(RUTA_PLATAFORMA) ?? false;
   return (
