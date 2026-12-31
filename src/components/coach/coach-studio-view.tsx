@@ -37,7 +37,6 @@ import { useCuotaInicio } from "@/components/coach/inicio/use-cuota-inicio";
 import { useIndicadoresInicio } from "@/components/coach/inicio/use-indicadores-inicio";
 import { useDirectorioInicio } from "@/components/coach/inicio/use-directorio-inicio";
 import { ResumenInicio } from "@/components/coach/inicio/resumen-inicio";
-import { InicioEnVivo } from "@/components/coach/inicio/inicio-en-vivo";
 import { useEsMovil } from "@/components/coach/glass/studio-button";
 import { DirectorioInicio } from "@/components/coach/inicio/directorio-inicio";
 import { ModalesInicio } from "@/components/coach/inicio/modales-inicio";
@@ -53,6 +52,14 @@ const SIN_ESTANCADOS: AlumnoEstancado[] = [];
 // shell prerenderizado (`useEsMovil` da false en el servidor) no hace falta. Fuera del JS inicial.
 const InicioMovilConectado = dynamic(() =>
   import("@/components/coach/inicio/inicio-movil-conectado").then((m) => m.InicioMovilConectado),
+);
+
+// GOZS-1853: «Entrenando ahora» y «Actividad» se piden por red después del arranque; su chunk tampoco
+// viaja en el JS inicial de /studio (presupuesto de build). Con su propio límite (`loading: () => null`)
+// para no suspender la sección entera mientras baja (GOZS-1444).
+const InicioEnVivo = dynamic(
+  () => import("@/components/coach/inicio/inicio-en-vivo").then((m) => m.InicioEnVivo),
+  { loading: () => null },
 );
 
 interface PropsCoachStudioView {

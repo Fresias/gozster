@@ -732,4 +732,10 @@ describe("Inicio en vivo · hoja 28 y contratos", () => {
     expect(vista.indexOf("<InicioEnVivo")).toBeGreaterThan(vista.indexOf("<ResumenInicio"));
     expect(vista.indexOf("<InicioEnVivo")).toBeLessThan(vista.indexOf("<DirectorioInicio"));
   });
+
+  it("el contenedor no suma JS inicial a /studio: Inicio lo carga con next/dynamic", () => {
+    const vista = fs.readFileSync(path.resolve(__dirname, "../components/coach/coach-studio-view.tsx"), "utf8");
+    expect(vista).toContain('import("@/components/coach/inicio/inicio-en-vivo")');
+    expect(vista).not.toMatch(/^import .*inicio\/inicio-en-vivo"/m);
+  });
 });

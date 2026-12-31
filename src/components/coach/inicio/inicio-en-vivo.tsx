@@ -10,13 +10,10 @@ import {
   type AvisoActividad,
   type SeriesSesionEnVivo,
 } from "@/lib/inicio-en-vivo";
-import {
-  desmarcarDescarteActividad,
-  marcarDescarteActividad,
-  useInicioStudioSync,
-} from "@/store/use-inicio-studio-sync";
+import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import { ActividadInicio } from "./actividad-inicio";
 import { EntrenandoAhora } from "./entrenando-ahora";
+import { desmarcarDescarteActividad, marcarDescarteActividad, useDescartesActividad } from "./descartes-actividad";
 import { useMinutoEnVivo } from "./use-minuto-en-vivo";
 
 export interface InicioEnVivoProps {
@@ -50,7 +47,7 @@ export function InicioEnVivo({ userId, isLiveMode, isOnline, onEscribirle, ahora
 
   const bloqueVivo = useInicioStudioSync((s) => (userId && s.userId === userId ? s.entrenandoAhora : null));
   const bloqueActividad = useInicioStudioSync((s) => (userId && s.userId === userId ? s.actividad : null));
-  const descartados = useInicioStudioSync((s) => s.descartesActividad);
+  const descartados = useDescartesActividad(userId);
 
   const activo = isLiveMode && isOnline && Boolean(resincronizar);
   const ahoraMs = useMinutoEnVivo(activo ? resincronizar : null, ahoraFijo);
@@ -80,14 +77,14 @@ export function InicioEnVivo({ userId, isLiveMode, isOnline, onEscribirle, ahora
   const descartar = (aviso: AvisoActividad) => {
     setErrorDescarte(false);
     // Sale de la vista en el acto; si la base no lo guarda, vuelve.
-    marcarDescarteActividad(aviso.id);
+    marcarDescarteActividad(userId, aviso.id);
     servicio()
       .then(async (s) => {
         await s.descartarAvisoActividad(aviso);
         void s.quitarAvisoDeLaCopiaLocal(userId, aviso.id);
       })
       .catch(() => {
-        desmarcarDescarteActividad(aviso.id);
+        desmarcarDescarteActividad(userId, aviso.id);
         setErrorDescarte(true);
       });
   };

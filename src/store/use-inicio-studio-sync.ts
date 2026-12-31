@@ -78,15 +78,8 @@ interface EstadoInicioStudioSync {
   kpisMes: BloqueKpisMes | null;
   entrenandoAhora: BloqueEntrenandoAhora | null;
   actividad: BloqueActividad | null;
-  /**
-   * Avisos de «Actividad» que esta persona descartó en esta pantalla y que la copia del servidor todavía
-   * puede traer (un `sync_studio` que salió antes). En memoria y por cuenta: se va con el resto al salir.
-   */
-  descartesActividad: ReadonlySet<string>;
   tambienEntrena: boolean | null;
 }
-
-const SIN_DESCARTES: ReadonlySet<string> = new Set();
 
 const VACIO: EstadoInicioStudioSync = {
   userId: null,
@@ -97,7 +90,6 @@ const VACIO: EstadoInicioStudioSync = {
   kpisMes: null,
   entrenandoAhora: null,
   actividad: null,
-  descartesActividad: SIN_DESCARTES,
   tambienEntrena: null,
 };
 
@@ -121,7 +113,6 @@ export function publicarBloquesInicio(entrada: {
     kpisMes: b.kpis_mes ?? null,
     entrenandoAhora: b.entrenando_ahora ?? null,
     actividad: b.actividad ?? null,
-    descartesActividad: previo.userId === entrada.userId ? previo.descartesActividad : SIN_DESCARTES,
     tambienEntrena: entrada.tambienEntrena,
   };
   const igual = (Object.keys(siguiente) as Array<keyof EstadoInicioStudioSync>).every(
@@ -135,24 +126,8 @@ export function olvidarBloquesInicio(): void {
   useInicioStudioSync.setState({ ...VACIO }, true);
 }
 
-/** Oculta en el acto un aviso de «Actividad» que la persona acaba de descartar (`id` del aviso). */
-export function marcarDescarteActividad(avisoId: string): void {
-  const previo = useInicioStudioSync.getState().descartesActividad;
-  if (previo.has(avisoId)) return;
-  useInicioStudioSync.setState({ descartesActividad: new Set(previo).add(avisoId) });
-}
-
-/** El descarte no llegó a guardarse: el aviso vuelve a verse. */
-export function desmarcarDescarteActividad(avisoId: string): void {
-  const previo = useInicioStudioSync.getState().descartesActividad;
-  if (!previo.has(avisoId)) return;
-  const siguiente = new Set(previo);
-  siguiente.delete(avisoId);
-  useInicioStudioSync.setState({ descartesActividad: siguiente });
-}
-
 /** Lectura puntual (fuera de render) de un bloque para `userId`; null si no llegó o es de otra cuenta. */
-export function bloqueInicioDe<K extends keyof Omit<EstadoInicioStudioSync, "userId" | "rol" | "descartesActividad">>(
+export function bloqueInicioDe<K extends keyof Omit<EstadoInicioStudioSync, "userId" | "rol">>(
   userId: string | null | undefined,
   clave: K,
 ): EstadoInicioStudioSync[K] | null {
