@@ -563,7 +563,7 @@ export async function buscarPersonas(texto: string, c?: ClienteOrg): Promise<Res
     const { data, error } = await db
       .from("perfiles")
       .select("id, nombre_completo, email")
-      .or(`nombre_completo.ilike.*${q}*,email.ilike.*${q}*`)
+      .or(`nombre_completo.ilike.%${q}%,email.ilike.%${q}%`)
       .order("nombre_completo")
       .limit(20);
     if (error) return { ok: false, error: traducirError(error) };

@@ -337,7 +337,8 @@ export interface DetalleOrgProps {
   org: OrganizacionPlataforma;
   esActiva: boolean;
   sinConexion: boolean;
-  ahora: number;
+  /** `null` hasta montar (shell estático): sin hora no se muestra el vencimiento. */
+  ahora: number | null;
   equipo: { estado: EstadoCarga; miembros: MiembroEquipo[]; invitaciones: InvitacionPendiente[] };
   catalogo: { estado: EstadoCarga; habilitado: boolean | null; guardando: boolean };
   onOperar: () => void;
@@ -350,8 +351,8 @@ export interface DetalleOrgProps {
 
 const ROTULO_ROL: Record<string, string> = { HEAD_COACH: "Head coach", COACH: "Coach" };
 
-function textoVence(i: InvitacionPendiente, ahora: number): string {
-  const dias = i.expiraAt ? diasHasta(i.expiraAt, ahora) : null;
+function textoVence(i: InvitacionPendiente, ahora: number | null): string {
+  const dias = i.expiraAt && ahora !== null ? diasHasta(i.expiraAt, ahora) : null;
   if (dias === null) return "Invitación pendiente";
   if (dias === 0) return "Invitación pendiente · vence hoy";
   return `Invitación pendiente · vence en ${dias} ${dias === 1 ? "día" : "días"}`;
