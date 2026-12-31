@@ -43,7 +43,9 @@ export function PanelPlataforma() {
   const permisos = usePermisosStudio();
   const estadoStore = useOrganizacion((s) => s.estado);
   const elegirOrg = useOrganizacion((s) => s.elegirOrg);
-  const activa = useOrganizacion(orgActivaDe);
+  // Selectores primitivos: `orgActivaDe` arma un objeto nuevo por llamada para no superadmin (loop de render).
+  const activaId = useOrganizacion((s) => orgActivaDe(s)?.id ?? null);
+  const activaNombre = useOrganizacion((s) => orgActivaDe(s)?.nombre ?? "");
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
   const sinConexion = !isOnline;
   const permitido = permisos.verPlataforma;
@@ -64,7 +66,9 @@ export function PanelPlataforma() {
     habilitado: null,
     guardando: false,
   });
-  const [ahora] = React.useState(() => Date.now());
+  // Hora del cliente después de montar: el shell estático no puede leer la hora al prerenderizar.
+  const [ahora, setAhora] = React.useState<number | null>(null);
+  React.useEffect(() => setAhora(Date.now()), []);
   const [pestana, setPestana] = React.useState<Pestana>("organizaciones");
 
   // Acceso: solo superadmin. La base rechaza igual (RLS / RPC con `es_superadmin()`); esto evita la pantalla vacía.
@@ -100,7 +104,7 @@ export function PanelPlataforma() {
     if (permitido) void cargarOrgs();
   }, [permitido, cargarOrgs]);
 
-  const seleccionada = orgs.find((o) => o.id === seleccionadaId) ?? orgs.find((o) => o.id === activa?.id) ?? orgs[0] ?? null;
+  const seleccionada = orgs.find((o) => o.id === seleccionadaId) ?? orgs.find((o) => o.id === activaId) ?? orgs[0] ?? null;
   const selId = seleccionada?.id ?? null;
 
   const cargarEquipo = React.useCallback(async (orgId: string) => {
@@ -124,7 +128,7 @@ export function PanelPlataforma() {
 
   const operar = React.useCallback(
     async (org: { id: string; nombre: string }) => {
-      if (org.id === activa?.id) return;
+      if (org.id === activaId) return;
       // El store todavía no conoce una org recién creada: se suma antes de elegirla.
       const enStore = useOrganizacion.getState().organizaciones;
       if (!enStore.some((o) => o.id === org.id)) {
@@ -138,7 +142,7 @@ export function PanelPlataforma() {
       }
       await elegirOrg(org.id);
     },
-    [activa?.id, elegirOrg, orgs],
+    [activaId, elegirOrg, orgs],
   );
 
   if (!permitido) return null;
@@ -162,7 +166,7 @@ export function PanelPlataforma() {
     if (r.ok) {
       setCatalogo({ estado: "listo", habilitado, guardando: false });
       toast.success(habilitado ? `Catálogo habilitado para ${org.nombre}` : `Catálogo deshabilitado para ${org.nombre}`);
-      if (org.id === activa?.id) useOrganizacion.setState({ catalogoHabilitado: habilitado });
+      if (org.id === activaId) useOrganizacion.setState({ catalogoHabilitado: habilitado });
     } else {
       setCatalogo((c) => ({ ...c, guardando: false }));
       toast.error(r.error.mensaje);
@@ -184,13 +188,15 @@ export function PanelPlataforma() {
     if (r.ok) {
       toast.success(`${persona.nombre} ahora está en ${orgs.find((o) => o.id === destinoId)?.nombre ?? "otra organización"}`);
       void cargarOrgs();
+      // El equipo del detalle abierto puede ser el de origen o el de destino: se vuelve a leer.
+      if (selId) void cargarEquipo(selId);
     }
     return r;
   };
 
   return (
     <section className="space-y-4" data-testid="plataforma-panel">
-      <BandaPlataforma orgNombre={activa?.nombre ?? ""} />
+      <BandaPlataforma orgNombre={activaNombre} />
       <header>
         <h1 className="text-2xl font-semibold">Plataforma</h1>
         <p className="text-sm text-muted-foreground">Solo visible para superadmin</p>
@@ -217,7 +223,7 @@ export function PanelPlataforma() {
                 estado={estadoOrgs}
                 orgs={orgs}
                 seleccionadaId={selId}
-                activaId={activa?.id ?? null}
+                activaId={activaId ?? null}
                 sinConexion={sinConexion}
                 onElegir={(id) => {
                   setSeleccionadaId(id);
@@ -231,7 +237,7 @@ export function PanelPlataforma() {
               <div className={verDetalle ? undefined : "hidden lg:block"}>
                 <DetalleOrgPlataforma
                   org={seleccionada}
-                  esActiva={seleccionada.id === activa?.id}
+                  esActiva={seleccionada.id === activaId}
                   sinConexion={sinConexion}
                   ahora={ahora}
                   equipo={equipo}
