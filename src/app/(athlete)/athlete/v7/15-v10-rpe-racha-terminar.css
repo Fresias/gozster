@@ -42,7 +42,7 @@
   border-radius: var(--md-sys-shape-corner-full);
   border: 0.1875rem solid currentColor;
   border-right-color: transparent;
-  animation: a-v10-gira 0.7s linear infinite;
+  animation: a-v10-gira 0.7s linear infinite; /* excepción funcional: spinner */
   flex: none;
 }
 @keyframes a-v10-gira { to { transform: rotate(1turn); } }
@@ -279,7 +279,7 @@
 }
 /* El relleno acompaña el tiempo real del hold (1,2 s, mismo valor que MANTENER_MS). */
 .theme-athlete[data-v7] .a-mantener[data-manteniendo="true"] > .a-mantener-llena {
-  animation: a-mantener-llena 1.2s linear forwards;
+  animation: a-mantener-llena 1.2s linear forwards; /* excepción funcional: igual a MANTENER_MS */
 }
 @keyframes a-mantener-llena { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) {
