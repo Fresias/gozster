@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1779-1","timestamp":"2026-12-28T03:09:27.236Z","task":"GOZS-1779","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"Al enmendar un ADR, verificar cada afirmación (claims del JWT, revocación de sesiones) contra las migraciones vigentes y no contra el texto original del ADR.","verified":true,"tags":["db","studio","ui","qa","harness"]}
