@@ -13,6 +13,11 @@ export interface ErrorSeccionProps {
   forma?: "bloque" | "aviso";
   onReintentar?: () => void;
   reintentando?: boolean;
+  /**
+   * Solo `bloque`. Con `false` no lleva `role="alert"`: lo anuncia quien lo contiene, una sola vez (la ficha,
+   * donde la misma falla aparece en varios paneles a la vez).
+   */
+  anunciar?: boolean;
   onCerrar?: () => void;
   className?: string;
   "data-testid"?: string;
@@ -27,6 +32,7 @@ export function ErrorSeccion({
   forma = "aviso",
   onReintentar,
   reintentando = false,
+  anunciar = true,
   onCerrar,
   className,
   "data-testid": testId,
@@ -48,7 +54,11 @@ export function ErrorSeccion({
 
   if (forma === "bloque") {
     return (
-      <div role="alert" className={className ? `s-vacio ${className}` : "s-vacio"} data-testid={testId}>
+      <div
+        role={anunciar ? "alert" : undefined}
+        className={className ? `s-vacio ${className}` : "s-vacio"}
+        data-testid={testId}
+      >
         <span className="s-vacio__ic s-c-error">
           <AlertTriangle className="s-ic s-ic-24" aria-hidden="true" />
         </span>

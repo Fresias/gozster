@@ -360,6 +360,7 @@ function CoachStudioViewContenido({
     kpis,
     kpisError,
     molestiasActivas,
+    cargaMolestias,
     conteoClasesHoy,
     setConteoClasesHoy,
     totalParaRevisar,
@@ -901,6 +902,9 @@ function CoachStudioViewContenido({
           currentUserAccesoFinanciero={accesoFinanciero}
           dolorActivo={dolorActivoAlumno}
           onDolorEstadoChange={handleDolorEstadoChange}
+          fuentesPedidas={isLiveInicio}
+          cargaMolestias={cargaMolestias}
+          onReintentarMolestias={cargarMolestias}
           onQuickSwap={handleOpenQuickSwapFromAlert}
         />
         </div>

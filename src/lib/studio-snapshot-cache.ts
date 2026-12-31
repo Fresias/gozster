@@ -10,6 +10,7 @@
 
 import { CLAVES_BLOQUES_INICIO, type BloquesInicioStudio } from "@/store/use-inicio-studio-sync";
 import { purgarPrepintadoStudio } from "@/lib/studio-prepintado";
+import { purgarAltosFicha } from "@/lib/ficha-altos-cache";
 
 export const NOMBRE_CACHE_STUDIO = "gozs-studio-snapshot-v1";
 export const VERSION_ESQUEMA_STUDIO = 1;
@@ -197,6 +198,8 @@ export async function purgarSnapshotStudio(): Promise<void> {
   usuarioActivo = null;
   // GOZS-1560 (R-01): la pintura previa del Inicio se va con el snapshot, sincrónicamente.
   purgarPrepintadoStudio();
+  // R-01: los altos recordados de los paneles de la ficha son de la cuenta que se va.
+  purgarAltosFicha();
   const cacheStorage = almacen();
   if (!cacheStorage) return;
   try {

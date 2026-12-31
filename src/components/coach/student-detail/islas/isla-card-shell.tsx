@@ -1,8 +1,16 @@
 import * as React from "react";
+import { ViewTransition } from "react";
+import { ErrorSeccion } from "@/components/coach/error-seccion";
+import { CargaFichaContexto } from "@/components/coach/student-detail/carga-ficha-contexto";
 import { LienzoFichaContexto } from "@/components/coach/student-detail/lienzo-ficha-contexto";
 import { IconButton } from "@/components/ui/icon-button";
 import { ChevronDown } from "@/components/ui/icons";
 import { PanelAncho, PanelAsa, PanelQuitar } from "@/components/ui/panel-controles";
+import { Skeleton } from "@/components/ui/skeleton";
+import { textoDeFalla, TIPO_REVELA, type FuenteFicha } from "@/lib/ficha-carga";
+
+/** Silueta → contenido: solo con la Transition `revela` (el resto de los cambios del panel no se anima). */
+const REVELA_CUERPO = { [TIPO_REVELA]: "s-vt-revela", default: "none" };
 
 export interface IslaCardShellProps {
   id: string;
@@ -43,6 +51,12 @@ export interface IslaCardShellProps {
   canMoveDown?: boolean;
   canMoveLeft?: boolean;
   canMoveRight?: boolean;
+  /**
+   * De qué fuentes de la ficha sale lo que muestra (`src/lib/ficha-carga.ts`). Sin esto valen las de su id
+   * (por defecto, `ficha_alumno`): el panel tiene silueta y falla sin escribir nada. Un panel que lee por su
+   * cuenta pasa `[]` y muestra siempre su contenido.
+   */
+  fuentes?: readonly FuenteFicha[];
 }
 
 export function IslaCardShell({
@@ -77,11 +91,33 @@ export function IslaCardShell({
   canMoveDown = true,
   canMoveLeft = false,
   canMoveRight = false,
+  fuentes,
 }: IslaCardShellProps) {
   // Qué panel está levantado y qué hace un toque en el asa: lo da la ficha. Fuera de ella no hay lienzo.
   const lienzo = React.useContext(LienzoFichaContexto);
   const levantado = isCanvasMode && lienzo?.levantadoId === id;
   const esEntero = (currentWidth ?? 0) >= 100;
+
+  // Carga de la ficha por fuente de datos: mientras la fuente de este panel no llegó por primera vez va su
+  // silueta, y si falló, la falla con «Reintentar». Lo decide la ficha; fuera de ella siempre va el contenido.
+  const carga = React.useContext(CargaFichaContexto);
+  const vista = carga?.vistaDe(id, fuentes) ?? null;
+  const silueta = vista?.tipo === "silueta";
+  const falla = vista?.tipo === "falla" ? vista : null;
+  const conContenido = !silueta && !falla;
+  const textoFalla = falla ? textoDeFalla(falla.fuente, falla.sinAcceso, title) : null;
+  const altoReservado = conContenido ? undefined : carga?.altoDe(id);
+
+  // Con el contenido a la vista se recuerda cuánto mide el cuerpo: es el alto que reserva la próxima silueta.
+  const cuerpoRef = React.useRef<HTMLDivElement>(null);
+  const alMedir = carga?.alMedir;
+  React.useEffect(() => {
+    const cuerpo = cuerpoRef.current;
+    if (!alMedir || !conContenido || isCollapsed || !cuerpo || typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(() => alMedir(id, cuerpo.offsetHeight));
+    observador.observe(cuerpo);
+    return () => observador.disconnect();
+  }, [alMedir, conContenido, isCollapsed, id]);
 
   const handleHandleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === "Escape" && isCanvasMode && lienzo?.levantadoId) {
@@ -117,6 +153,8 @@ export function IslaCardShell({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       data-arrastrando={levantado ? "true" : undefined}
+      aria-busy={silueta ? true : undefined}
+      data-carga={silueta ? "silueta" : falla ? "falla" : undefined}
       className={`s-card group relative text-card-foreground ${
         isDragTarget
           ? "border-2 border-primary bg-accent"
@@ -152,8 +190,9 @@ export function IslaCardShell({
           <div className="s-isla-cab__tit flex min-w-0 flex-wrap items-baseline gap-2">
             {/* Con id y foco por código: adonde llega quien viene de otro panel (`irAPanel`). */}
             <h2 id={`isla-${id}-titulo`} tabIndex={-1} className="s-t-bs truncate text-foreground">{title}</h2>
-            {meta && <span className="s-t-sec min-w-0 tabular-nums text-subtle-foreground" title={typeof meta === "string" ? meta : undefined}>{meta}</span>}
-            {badge && accion && <div className="shrink-0 self-center">{badge}</div>}
+            {/* El dato, la insignia y las pestañas salen de lo que todavía no llegó: van con el contenido. */}
+            {conContenido && meta && <span className="s-t-sec min-w-0 tabular-nums text-subtle-foreground" title={typeof meta === "string" ? meta : undefined}>{meta}</span>}
+            {conContenido && badge && accion && <div className="shrink-0 self-center">{badge}</div>}
           </div>
 
           <IconButton
@@ -176,8 +215,8 @@ export function IslaCardShell({
 
         {/* A la derecha: insignia o pestañas; en Personalizar, el ancho y quitar */}
         <div className="flex min-w-0 max-w-full items-center gap-2 empty:hidden">
-          {!accion && badge}
-          {!isCollapsed && accion}
+          {conContenido && !accion && badge}
+          {conContenido && !isCollapsed && accion}
           {isCanvasMode && onResizeWidth && (
             <PanelAncho
               id={`isla-${id}-ancho`}
@@ -207,11 +246,62 @@ export function IslaCardShell({
         className={`s-t-sec px-5 pb-4 text-muted-foreground ${isCollapsed ? "block" : "hidden"}`}
         data-testid={`isla-collapsed-summary-${id}`}
       >
-        {compactSummary || <span>Panel colapsado. Hacé clic para ver los detalles.</span>}
+        {silueta ? (
+          <>
+            <span className="sr-only">Cargando {title}</span>
+            <Skeleton shape="text" style={{ width: "60%" }} />
+          </>
+        ) : textoFalla ? (
+          <span>{textoFalla.titulo}</span>
+        ) : (
+          compactSummary || <span>Panel colapsado. Hacé clic para ver los detalles.</span>
+        )}
       </div>
 
-      {/* Cuerpo principal: queda montado al plegar */}
-      <div className={isCollapsed ? "hidden" : "block"}>{children}</div>
+      {/* Cuerpo principal: queda montado al plegar. En la ficha, la silueta se funde en el contenido cuando
+          llega su fuente (`revela`); el contenido no se dibuja debajo de la silueta: todavía no hay dato. */}
+      {carga ? (
+        <ViewTransition update={REVELA_CUERPO} default="none">
+          <div ref={cuerpoRef} className={isCollapsed ? "hidden" : "block"}>
+            {silueta ? (
+              <div
+                className="s-isla-cuerpo flex flex-col gap-3"
+                style={{ minHeight: altoReservado }}
+                data-testid={`isla-silueta-${id}`}
+              >
+                <span className="sr-only">Cargando {title}</span>
+                <Skeleton shape="title" />
+                <Skeleton shape="text" style={{ width: "90%" }} />
+                <Skeleton shape="text" style={{ width: "70%" }} />
+                <Skeleton className="min-h-16 flex-1" />
+              </div>
+            ) : falla && textoFalla ? (
+              <div
+                className="s-isla-cuerpo flex flex-col justify-center"
+                style={{ minHeight: altoReservado }}
+                data-testid={`isla-falla-${id}`}
+              >
+                <ErrorSeccion
+                  forma="bloque"
+                  // Una sola región viva anuncia las fallas de la ficha: la misma fuente falla en varios paneles.
+                  anunciar={false}
+                  className="s-vacio--compacto"
+                  titulo={textoFalla.titulo}
+                  detalle={textoFalla.detalle}
+                  // Sin acceso (42501) reintentar no sirve: no se ofrece.
+                  onReintentar={falla.sinAcceso ? undefined : () => carga.reintentar(falla.fuente)}
+                  reintentando={falla.reintentando}
+                  testIdReintentar={`isla-reintentar-${id}`}
+                />
+              </div>
+            ) : (
+              children
+            )}
+          </div>
+        </ViewTransition>
+      ) : (
+        <div className={isCollapsed ? "hidden" : "block"}>{children}</div>
+      )}
     </div>
   );
 }

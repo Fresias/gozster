@@ -3,12 +3,13 @@ import { addTransitionType } from "react";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import type { EstadoAdherencia } from "@/components/coach/adherencia-card";
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
+import { TIPO_REVELA } from "@/lib/ficha-carga";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { AlumnoCuestionarioInicial, DiaRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
 
-/** GOZS-1375 · Tipo de la Transition con la que se revela un dato diferido de la ficha. */
-export const TIPO_REVELA = "revela";
+/** GOZS-1375 · Tipo de la Transition con la que se revela un dato diferido de la ficha (vive en `ficha-carga.ts`). */
+export { TIPO_REVELA };
 
 interface Entrada {
   alumno: Perfil;

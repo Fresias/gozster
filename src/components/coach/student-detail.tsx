@@ -35,6 +35,7 @@ import {
 } from "@/components/coach/student-detail/islas";
 import { armarActividadFicha } from "@/components/coach/student-detail/actividad-ficha";
 import { CabeceraFicha } from "@/components/coach/student-detail/cabecera-ficha";
+import { CargaFichaContexto } from "@/components/coach/student-detail/carga-ficha-contexto";
 import { bloqueCascada } from "@/components/coach/student-detail/cascada-ficha";
 import { ChatResponsableCard } from "@/components/coach/student-detail/chat-responsable-card";
 import { ConfigurarIslasDialog } from "@/components/coach/student-detail/configurar-islas-dialog";
@@ -54,6 +55,7 @@ import { RutinaPestanas, type FiltroRutinaRegistros } from "@/components/coach/s
 import { SuscripcionCard } from "@/components/coach/student-detail/suscripcion-card";
 import { useBloquesFicha } from "@/components/coach/student-detail/use-bloques-ficha";
 import { NOMBRE_PANEL, PANELES_FICHA, useCanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { useCargaFicha } from "@/components/coach/student-detail/use-carga-ficha";
 import { useChatFicha } from "@/components/coach/student-detail/use-chat-ficha";
 import { useDolorFicha } from "@/components/coach/student-detail/use-dolor-ficha";
 import { useEquipoFicha } from "@/components/coach/student-detail/use-equipo-ficha";
@@ -61,6 +63,7 @@ import { useFichaFinanzas } from "@/components/coach/student-detail/use-ficha-fi
 import { useNivelVistaFicha } from "@/components/coach/student-detail/use-nivel-vista-ficha";
 import { ChipButton } from "@/components/ui/chip";
 import { fechaCorta } from "@/lib/fechas-ar";
+import type { EstadoFuente } from "@/lib/ficha-carga";
 import { mensajeDeError } from "@/lib/mensaje-error";
 import { planActivoDirectorio } from "@/lib/plan-activo-directorio";
 import { comprobarPuestaAPunto, hayLineaDeCuota, type LineaPuesta } from "@/lib/puesta-a-punto";
@@ -104,6 +107,14 @@ export interface StudentDetailProps {
     nuevoEstado: EstadoDolor,
   ) => Promise<boolean | void> | void;
   onQuickSwap?: (alert: CriticalAlert) => void;
+  /**
+   * Carga por fuente de datos (`src/lib/ficha-carga.ts`). `fuentesPedidas`: quien abre la ficha pide
+   * `ficha_alumno` y la parte comercial de este alumno, así que los paneles las esperan desde el primer render.
+   */
+  fuentesPedidas?: boolean;
+  /** Cómo va la lectura de las molestias del coach (una de las fuentes de la ficha). Sin dato, no se espera. */
+  cargaMolestias?: EstadoFuente;
+  onReintentarMolestias?: () => void;
   onPreviewAthlete?: (alumno: Perfil) => void;
   onAssignRoutine?: (alumno: Perfil) => void;
   onEditProfile?: (alumno: Perfil) => void;
@@ -150,6 +161,9 @@ export function StudentDetail({
   dolorActivo: dolorActivoProp = null,
   onDolorEstadoChange,
   onQuickSwap,
+  fuentesPedidas,
+  cargaMolestias,
+  onReintentarMolestias,
   onPreviewAthlete,
   onAssignRoutine,
   onEditProfile,
@@ -235,6 +249,14 @@ export function StudentDetail({
     montoReal,
   } = finanzas;
   const canvas = useCanvasFicha(currentUserId);
+  // Carga por fuente de datos: qué panel muestra su silueta, su falla o su contenido (`IslaCardShell`).
+  const { carga, avisoCarga } = useCargaFicha({
+    alumnoId: alumno.id,
+    fuentesPedidas,
+    userId: currentUserId,
+    cargaMolestias,
+    onReintentarMolestias,
+  });
 
   // GOZS-1374: «Editar perfil» abre la hoja propia salvo que el padre inyecte otra acción.
   const [editarPerfilAbierto, setEditarPerfilAbierto] = React.useState(false);
@@ -723,6 +745,10 @@ export function StudentDetail({
       >
         {canvas.liveAnnouncement}
       </div>
+      {/* El único aviso de la carga: una frase cuando la ficha terminó de cargar o cuando algo falló. */}
+      <p role="status" className="sr-only" data-testid="ficha-carga-aviso">
+        {avisoCarga}
+      </p>
 
       {/* Banner de Modo Canvas / Personalizar. La ayuda dice solo lo que la ficha hace; lo que pasa al mover se
           anuncia en la región viva de arriba (una sola), no acá. */}
@@ -836,6 +862,7 @@ export function StudentDetail({
             Se dibujan solo los paneles que este cliente conoce: un id guardado por una versión más nueva
             sigue en el layout (no se pierde al guardar) pero no deja un bloque vacío.
             `-mt-1 pt-1`: el lienzo recorta lo que se sale, y un panel levantado sube 4 px. */}
+        <CargaFichaContexto.Provider value={carga}>
         <LienzoFichaContexto.Provider value={canvas.lienzo}>
           <div
             data-testid="student-detail-grid-columns"
@@ -888,6 +915,7 @@ export function StudentDetail({
             })}
           </div>
         </LienzoFichaContexto.Provider>
+        </CargaFichaContexto.Provider>
       </div>
 
       {/* Diálogo de Configuración de Visibilidad de Islas en el Canvas */}

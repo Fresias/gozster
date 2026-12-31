@@ -29,7 +29,10 @@ describe("OPT-03 · el chunk de la ficha no carga", () => {
     expect(useCoachStudioStore.getState().fichaAlumno[ALUMNO.id]).toMatchObject({ estado: "error", sinAcceso: false });
   });
 
-  it("la ficha muestra el error inline con «Reintentar» en el cuestionario y en la adherencia", async () => {
+  // «Ficha · carga por paneles»: la falla de `ficha_alumno` ya no se dibuja adentro de cada tarjeta (la
+  // adherencia) sino en el panel que sale de esa fuente, con su «Reintentar». El cuestionario de Membresía, que
+  // no depende de esa fuente para dibujarse, conserva su error en línea.
+  it("la ficha muestra la falla con «Reintentar» en el panel que sale de `ficha_alumno` y en el cuestionario", async () => {
     useCoachStudioStore.setState({ isLiveDatabase: true, fichaAlumno: {} });
     await useCoachStudioStore.getState().cargarFichaAlumno(ALUMNO.id);
     const r = render(
@@ -51,7 +54,10 @@ describe("OPT-03 · el chunk de la ficha no carga", () => {
     for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(r.getByTestId("coach-cuestionario-error")).toBeTruthy();
     expect(r.getByTestId("btn-reintentar-cuestionario")).toBeTruthy();
-    expect(r.getByTestId("adherencia-error")).toBeTruthy();
+    expect(r.getByTestId("isla-falla-routine_workbench")).toBeTruthy();
+    expect(r.getByTestId("isla-reintentar-routine_workbench")).toBeTruthy();
+    // Ni «cargando» para siempre ni silueta: terminó en falla.
     expect(r.queryByTestId("adherencia-cargando")).toBeNull();
+    expect(r.queryByTestId("isla-silueta-routine_workbench")).toBeNull();
   });
 });
