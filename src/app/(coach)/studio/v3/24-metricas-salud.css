@@ -1,0 +1,115 @@
+/* Studio v3 · 24 · Métricas · «Lesiones y molestias» (componentes nuevos, tanda 2)
+   Matriz alumno × zona del cuerpo: lo declarado en el cuestionario cruzado con el dolor activo.
+   <Card class="s-zonas"> · leyenda · titular · <table class="s-tabla s-zonas__tabla"> (768 px o más) o
+   <ul class="s-zonas__lista"> (celular) · detalle de la fila elegida.
+   El grado no va solo por color: número de EVA adentro, forma por grado (leve redonda, moderado de puntas
+   redondeadas, alto cuadrada) y lleno o suave según esté sin atender o atendido. Dolor alto, en rojo (MARCA §4.3).
+   Solo tokens de 01; sin movimiento propio. */
+
+.theme-studio[data-v3] .s-zonas { display: flex; flex-direction: column; min-width: 0; }
+.theme-studio[data-v3] .s-zonas__cuerpo { display: grid; gap: 16px; min-width: 0; padding: 16px; }
+@media (min-width: 1024px) { .theme-studio[data-v3] .s-zonas__cuerpo { padding: 20px; } }
+
+.theme-studio[data-v3] .s-zonas__titular { display: grid; gap: 4px; min-width: 0; }
+.theme-studio[data-v3] .s-zonas__titular > p { margin: 0; }
+.theme-studio[data-v3] .s-zonas__bajada { color: var(--s-fg-2); font-size: 1rem; line-height: 1.375rem; font-weight: 500; }
+.theme-studio[data-v3] .s-zonas__aviso {
+  display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px;
+  border-radius: var(--s-r-sm); background: var(--s-aviso-bg); color: var(--s-aviso-fg);
+  font-size: 0.875rem; line-height: 1.25rem; font-weight: 500;
+}
+
+/* Leyenda: cada marca con su texto al lado */
+.theme-studio[data-v3] .s-zonas__leyenda {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 0; padding: 0; list-style: none;
+  color: var(--s-fg-2); font-size: 0.75rem; line-height: 1rem; font-weight: 500;
+}
+.theme-studio[data-v3] .s-zonas__leyenda > li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* Marcas */
+.theme-studio[data-v3] .s-zonas__punto { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--s-line); vertical-align: middle; }
+.theme-studio[data-v3] .s-zonas__anillo {
+  display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border: 2px solid var(--s-fg); border-radius: 50%; vertical-align: middle;
+}
+/* Declarada y con dolor: el anillo de lo declarado rodea la marca del dolor */
+.theme-studio[data-v3] .s-zonas__anillo:has(> .s-zonas__marca) { width: auto; height: auto; padding: 2px; border-radius: var(--s-r-sm); }
+.theme-studio[data-v3] .s-zonas__marca {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  min-width: 24px; height: 24px; padding: 0 5px; border: 1px solid transparent; vertical-align: middle;
+  font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace;
+  font-size: 0.75rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-zonas__marca > .s-ic { width: 12px; height: 12px; }
+/* Sin atender: llena. La forma dice el grado. */
+.theme-studio[data-v3] .s-zonas__marca[data-grado="leve"] { border-radius: var(--s-r-full); background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-zonas__marca[data-grado="moderado"] { border-radius: var(--s-r-xs); background: var(--s-aviso); color: var(--s-aviso-on); }
+.theme-studio[data-v3] .s-zonas__marca[data-grado="alto"] { border-radius: 0; background: var(--s-error); color: var(--s-error-on); }
+/* Atendido: suave y con borde, misma forma */
+.theme-studio[data-v3] .s-zonas__marca[data-estado="atendido"][data-grado="leve"] { background: var(--s-surface-2); border-color: var(--s-line-control); color: var(--s-fg); }
+.theme-studio[data-v3] .s-zonas__marca[data-estado="atendido"][data-grado="moderado"] { background: var(--s-aviso-bg); border-color: var(--s-aviso); color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-zonas__marca[data-estado="atendido"][data-grado="alto"] { background: var(--s-error-bg); border-color: var(--s-error); color: var(--s-error-fg); }
+
+/* Tabla: una columna para el alumno y diez iguales para las zonas. Si no entra, se desplaza dentro de su marco. */
+.theme-studio[data-v3] .s-zonas__tabla { min-width: 760px; table-layout: fixed; }
+.theme-studio[data-v3] .s-zonas__tabla th:first-child { width: 220px; }
+.theme-studio[data-v3] .s-zonas__tabla thead th.s-zonas__col {
+  height: auto; padding: 8px 2px; text-align: center; vertical-align: bottom; white-space: normal;
+  font-family: var(--s-f-sans), "Geist", system-ui, sans-serif;
+  font-size: 0.75rem; line-height: 1rem; font-weight: 500; letter-spacing: 0; text-transform: none;
+}
+.theme-studio[data-v3] .s-zonas__tabla tbody th.s-zonas__alumno {
+  height: var(--s-h-fila-compacta); padding: 0 12px;
+  border-bottom: 1px solid var(--s-line-soft); background: transparent; color: var(--s-fg);
+  font-family: var(--s-f-sans), "Geist", system-ui, sans-serif;
+  font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; letter-spacing: 0; text-transform: none;
+}
+.theme-studio[data-v3] .s-zonas__tabla tbody tr:last-child > th.s-zonas__alumno { border-bottom: 0; }
+.theme-studio[data-v3] .s-zonas__persona { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: var(--s-h-fila-compacta); cursor: pointer; }
+.theme-studio[data-v3] .s-zonas__fila { cursor: pointer; }
+.theme-studio[data-v3] .s-zonas__tabla tbody tr.s-zonas__fila[data-elegida="true"] { background: var(--s-sel-soft); box-shadow: inset 3px 0 0 var(--s-fg); }
+.theme-studio[data-v3] .s-zonas__fila[data-elegida="true"] > .s-zonas__alumno { font-weight: 600; }
+.theme-studio[data-v3] .s-zonas__tabla td.s-zonas__celda { padding: 4px 2px; text-align: center; }
+/* Pie: cuántos alumnos por zona (solo con todas las filas a la vista) */
+.theme-studio[data-v3] .s-zonas__tabla .s-zonas__total > th {
+  height: var(--s-h-fila-compacta); padding: 0 12px; border-bottom: 0; background: transparent; color: var(--s-fg-2);
+  font-family: var(--s-f-sans), "Geist", system-ui, sans-serif;
+  font-size: 0.75rem; line-height: 1rem; font-weight: 500; letter-spacing: 0; text-transform: none;
+}
+.theme-studio[data-v3] .s-zonas__tabla td.s-zonas__n {
+  padding: 4px 2px; border-bottom: 0; text-align: center; color: var(--s-fg);
+  font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-zonas__tabla td.s-zonas__n[data-vacio="true"] { color: var(--s-fg-3); font-weight: 500; }
+
+/* Detalle de la fila elegida */
+.theme-studio[data-v3] .s-zonas__detalle { display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--s-r-sm); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-zonas__detalle-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.theme-studio[data-v3] .s-zonas__detalle-accion { margin-left: auto; }
+/* La ficha neutra tiene el color de la superficie hundida: sobre ella toma el de la tarjeta, con borde */
+.theme-studio[data-v3] :is(.s-zonas__detalle-cab, .s-zonas__item-cab) > .s-chip:not(.s-chip--error):not(.s-chip--aviso) { background: var(--s-surface); border-color: var(--s-line); }
+.theme-studio[data-v3] .s-zonas__pares { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .theme-studio[data-v3] .s-zonas__pares { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; } }
+.theme-studio[data-v3] .s-zonas__nota { display: block; color: var(--s-fg-2); font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
+
+/* Celular (bajo 768 px): una lista por alumno con sus zonas como fichas */
+.theme-studio[data-v3] .s-zonas__lista { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-zonas__item { display: grid; gap: 10px; min-width: 0; padding: 14px 0; border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-zonas__item:first-child { padding-top: 0; }
+.theme-studio[data-v3] .s-zonas__item:last-child { padding-bottom: 0; border-bottom: 0; }
+.theme-studio[data-v3] .s-zonas__item-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.theme-studio[data-v3] .s-zonas__item-nombre {
+  flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--s-fg); font-size: 0.875rem; line-height: 1.25rem; font-weight: 600;
+}
+.theme-studio[data-v3] .s-zonas__chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-chip.s-zonas__chip {
+  height: auto; min-height: 32px; max-width: 100%; padding: 3px 10px 3px 4px; gap: 6px; white-space: normal;
+  border-color: var(--s-line); background: var(--s-surface); color: var(--s-fg);
+}
+.theme-studio[data-v3] .s-zonas__acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.theme-studio[data-v3] .s-zonas__item-detalle { min-width: 0; padding: 12px; border-radius: var(--s-r-sm); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-zonas__item-detalle[hidden] { display: none; }
+
+/* Final de la lista por páginas */
+.theme-studio[data-v3] .s-zonas__pie { padding-inline: 0; padding-bottom: 0; border-top: 1px solid var(--s-line-soft); }

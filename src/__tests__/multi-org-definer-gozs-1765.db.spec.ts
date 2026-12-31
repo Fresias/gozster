@@ -82,6 +82,9 @@ const FAMILIAS: Record<string, string[]> = {
   // Métricas · «Alumnos que siguen» (20261231264000): INVOKER, entra a la superficie porque lee el rol y el directorio
   // por private. El detalle por rol y por org, con cohortes sembradas, está en metricas-permanencia-cohorte.db.spec.ts.
   "métricas de permanencia": ["obtener_permanencia_cohortes"],
+  // Métricas · Lesiones y molestias: INVOKER que leen con la RLS de quien llama (detalle, con consentimiento y
+  // sin texto libre, en metricas-salud-matriz.db.spec.ts).
+  "métricas de salud": ["metricas_salud_matriz", "metricas_salud_rutina"],
 };
 
 // Superficie RPC con acceso privilegiado: DEFINER directas o envoltorios que llaman a private (GOZS-1369).

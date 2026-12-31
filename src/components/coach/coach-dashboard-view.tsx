@@ -19,6 +19,7 @@ import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
 import { AssignRoutinePreviewModal } from "@/components/coach/assign-routine-preview-modal";
 import type { Perfil } from "@/types/database.types";
 import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload-feed";
+import { MetricasSaludCard } from "@/components/coach/metricas-salud/metricas-salud-card";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
@@ -383,6 +384,9 @@ export function CoachDashboardView({
           getLabelsAlumno={getLabelsAlumno}
         />
       </div>
+
+      {/* Lesiones y molestias: cuestionario inicial × dolor activo. Solo con datos reales; se lee al entrar. */}
+      {isLive && <MetricasSaludCard userId={userId} sinConexion={!isOnline} onVerFicha={handleSelectAlumno} />}
 
       {/* Modal de Asignación Urgente de Rutinas */}
       <AssignPlanModal
