@@ -430,3 +430,116 @@
   gap: 8px;
 }
 
+
+/* ───── GOZS-1847 · Cuestionario inicial v10 (pieza 04): sin style inline, rem y tokens --a-* ───── */
+.theme-athlete[data-v7] .a-cuest {
+  display: grid;
+  gap: 0.75rem;
+  animation: a-cuest-entra var(--md-sys-motion-spatial-default) both;
+}
+
+@keyframes a-cuest-entra {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+
+/* Par de movimiento reducido: el cuestionario aparece sin deslizarse. */
+@media (prefers-reduced-motion: reduce) {
+  .theme-athlete[data-v7] .a-cuest {
+    animation: none;
+  }
+}
+
+.theme-athlete[data-v7] .a-cuest-cab {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.875rem;
+}
+
+.theme-athlete[data-v7] .a-cuest-cab--hecho {
+  gap: 0.625rem;
+  padding: 1rem;
+}
+
+.theme-athlete[data-v7] .a-cuest-titulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.theme-athlete[data-v7] .a-cuest-fila {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem 0.875rem;
+}
+
+/* Objetivos táctiles de 48 px o más en el gimnasio. */
+.theme-athlete[data-v7] .a-cuest .a-chips button {
+  min-height: 3rem;
+  padding: 0 1rem;
+}
+
+.theme-athlete[data-v7] .a-cuest .a-opt {
+  min-height: 3.5rem;
+  align-content: center;
+}
+
+/* Selección con relleno y tilde, no solo color. */
+.theme-athlete[data-v7] .a-cuest .a-opt[aria-pressed="true"] .a-ck {
+  color: var(--a-sel-line);
+}
+
+.theme-athlete[data-v7] .a-cuest-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid;
+  border-radius: 1rem;
+}
+
+.theme-athlete[data-v7] .a-cuest-aviso > div {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.theme-athlete[data-v7] .a-cuest-aviso .a-i {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.125rem;
+}
+
+.theme-athlete[data-v7] .a-cuest-aviso--er {
+  background: var(--a-bad-soft);
+  color: var(--a-bad-fg);
+  border-color: var(--a-bad);
+}
+
+.theme-athlete[data-v7] .a-cuest-aviso--av {
+  background: var(--a-rec-bg);
+  color: var(--a-rec-fg);
+  border-color: var(--a-rec-line);
+}
+
+/* Pie pegado: «Enviar respuestas» queda al alcance del pulgar, respetando el área segura. */
+.theme-athlete[data-v7] .a-cuest-pie {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.5rem;
+  margin-inline: -0.25rem;
+  padding: 0.75rem 0.25rem calc(0.75rem + env(safe-area-inset-bottom, 0rem));
+  background: var(--a-bg);
+  border-top: 0.0625rem solid var(--a-line);
+}
+
+.theme-athlete[data-v7] .a-cuest-pie .a-btn {
+  min-height: 3.5rem;
+}
