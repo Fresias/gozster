@@ -10,7 +10,7 @@ import {
 import type { StudentDetailProps } from "@/components/coach/student-detail";
 import { bloqueCascada } from "@/components/coach/student-detail/cascada-ficha";
 import { IdentidadFicha } from "@/components/coach/student-detail/identidad-ficha";
-import type { CanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { PANELES_FICHA, type CanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
 import type { FichaFinanzas } from "@/components/coach/student-detail/use-ficha-finanzas";
 import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
 import { Badge } from "@/components/ui/badge";
@@ -261,7 +261,7 @@ export function CabeceraFicha({
               className="cursor-pointer"
             >
               <span>
-                Personalizar paneles ({Object.values(visibleIslands).filter(Boolean).length}/6)
+                Personalizar paneles ({PANELES_FICHA.filter((id) => visibleIslands[id] !== false).length}/{PANELES_FICHA.length})
               </span>
             </StudioMenuItem>
             <StudioMenuItem

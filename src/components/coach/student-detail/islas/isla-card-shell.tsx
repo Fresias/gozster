@@ -131,7 +131,8 @@ export function IslaCardShell({
           )}
 
           <div className="s-isla-cab__tit flex min-w-0 flex-wrap items-baseline gap-2">
-            <h2 className="s-t-bs truncate text-foreground">{title}</h2>
+            {/* Con id y foco por código: adonde llega quien viene de otro panel (`irAPanel`). */}
+            <h2 id={`isla-${id}-titulo`} tabIndex={-1} className="s-t-bs truncate text-foreground">{title}</h2>
             {meta && <span className="s-t-sec min-w-0 tabular-nums text-subtle-foreground" title={typeof meta === "string" ? meta : undefined}>{meta}</span>}
             {badge && accion && <div className="shrink-0 self-center">{badge}</div>}
           </div>

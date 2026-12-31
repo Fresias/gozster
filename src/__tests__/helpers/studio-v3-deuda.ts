@@ -127,6 +127,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L04 · ficha (islas)
   "src/components/coach/student-detail/*": "L04",
   "src/components/coach/student-detail/islas/*": "L04",
+  // Panel «Puesta a punto» de la ficha (componentes nuevos). Nace en 0.
+  "src/components/coach/student-detail/islas/isla-puesta-a-punto.tsx": "L04",
   "src/components/coach/historical-loads-drawer.tsx": "L04",
   "src/components/coach/student-pain-alerts.tsx": "L04",
   // L05 · Cobros

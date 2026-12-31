@@ -70,6 +70,7 @@ Lo que ve el coach en `/studio`. Las tablas, RPC, enums e identificadores conser
 | **Cuota** | Lo que se cobra por un período de la membresía, con su fecha de vencimiento (`public.cobros`). | El pago (`public.pagos`), que es el registro de que se cobró. |
 | **Ficha** | La pantalla de un alumno en Studio. Está dividida en **paneles**. | «Isla»: queda solo en el código (`islas/`, ids, `data-testid`). |
 | **Personalizar paneles** | Elegir qué paneles se ven en las fichas. El orden y lo elegido son de quien mira y se guardan en su cuenta. | «Configurar islas». No cambia lo que ve el alumno. |
+| **Puesta a punto** | El panel de la ficha que comprueba, con lo que ya está cargado, si el alumno tiene todo en orden: cuota (solo para quien ve finanzas), rutina, entrenamiento, cuestionario y dolor. Cada línea queda **en orden**, **para mirar** o **falta**, y lleva al panel donde se resuelve (`src/lib/puesta-a-punto.ts`). | «Para revisar hoy», la lista de Inicio con todos los alumnos. Tampoco es el resumen de la ficha: no lo reemplaza y no cambia nada. |
 | **Ver como alumno** | La muestra de la rutina de un alumno tal como la ve en su app, sin guardar nada. | «Vista previa de…». **Vista del alumno** es otra cosa: el enlace que abre la app del alumno (`/athlete`). |
 | **Historial de cambios** | El registro de quién cambió qué (`public.auditoria_cambios`). Los ids se muestran con su nombre. | «Auditoría», «Registro de cambios». |
 | **Modalidad** | «Funcional», «Boxeo» o «Rutina online», siempre escrita. | Letras sueltas (F, B, P). |

@@ -100,3 +100,66 @@
   .theme-studio[data-v3] .s-salud-estado [role="radio"],
   .theme-studio[data-v3] .s-salud-estado [role="tab"] { padding-left: 10px; padding-right: 10px; }
 }
+
+/* ───────── Ir a un panel desde otro: el título no queda debajo del encabezado pegajoso ───────── */
+.theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: 4.5rem; }
+@media (max-width: 47.9375rem) {
+  .theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: calc(3.75rem + var(--s-safe-top)); }
+}
+
+/* ───────── Puesta a punto (v10, GOZS-1849) ─────────
+   Medidor «N de M», una comprobación por fila de 3,5 rem: marca, texto con su evidencia (mono) y, a la derecha,
+   «En orden» o la acción primaria. Solo la fila pendiente lleva acción y se distingue por forma (borde y fondo),
+   no solo por color. El estado va también escrito para el lector de pantalla. Sin animación propia: el medidor
+   cambia de golpe, así que no hay par de movimiento reducido que declarar. */
+.theme-studio[data-v3] .s-puesta__medidor {
+  display: block; inline-size: 100%; block-size: 0.375rem; margin: 0 0 0.75rem;
+  border: 0; border-radius: var(--s-r-full); background: var(--s-surface-2); color: var(--s-ok);
+  appearance: none; overflow: hidden;
+}
+.theme-studio[data-v3] .s-puesta__medidor::-webkit-progress-bar { background: var(--s-surface-2); border-radius: var(--s-r-full); }
+.theme-studio[data-v3] .s-puesta__medidor::-webkit-progress-value { background: var(--s-ok); border-radius: var(--s-r-full); }
+.theme-studio[data-v3] .s-puesta__medidor::-moz-progress-bar { background: var(--s-ok); border-radius: var(--s-r-full); }
+.theme-studio[data-v3] .s-puesta__lista { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-isla-cuerpo > .s-aviso { margin-block-end: 0.75rem; }
+.theme-studio[data-v3] .s-puesta__linea {
+  display: grid; grid-template-columns: 1.125rem minmax(0, 1fr) auto; align-items: center; gap: 0.125rem 0.625rem;
+  min-height: 3.5rem; margin: 0 -0.5rem; padding: 0.375rem 0.5rem;
+  border: 0.0625rem solid transparent; border-radius: var(--s-r-sm);
+}
+.theme-studio[data-v3] .s-puesta__marca { display: grid; place-items: center; inline-size: 1.125rem; block-size: 1.125rem; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-puesta__marca > .s-ic { inline-size: 1.125rem; block-size: 1.125rem; }
+.theme-studio[data-v3] .s-puesta__txt { display: grid; gap: 0.0625rem; min-width: 0; }
+.theme-studio[data-v3] .s-puesta__rotulo { color: var(--s-fg); font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-puesta__dato {
+  font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace; font-size: 0.75rem; line-height: 1rem;
+  font-variant-numeric: tabular-nums; color: var(--s-fg-3); overflow-wrap: anywhere;
+}
+/* En orden: ícono + texto, sin acción. El estado ya está escrito en el rótulo para el lector. */
+.theme-studio[data-v3] .s-puesta__ok {
+  display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.5rem;
+  border-radius: var(--s-r-full); background: var(--s-ok-bg); color: var(--s-ok-fg);
+  font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
+}
+.theme-studio[data-v3] .s-puesta__ir { display: flex; align-items: center; min-width: 0; }
+/* Acción primaria de la fila pendiente: 2,75 rem de alto (objetivo de 44 px). */
+.theme-studio[data-v3] .s-puesta__ir > .s-btn { min-height: 2.75rem; }
+/* Para mirar · falta: borde y fondo, además del color de la marca. */
+.theme-studio[data-v3] .s-puesta__linea[data-estado="orden"] .s-puesta__marca { color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-puesta__linea[data-estado="mirar"] { background: var(--s-aviso-bg); border-color: var(--s-aviso); }
+.theme-studio[data-v3] .s-puesta__linea[data-estado="mirar"] .s-puesta__marca { color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-puesta__linea[data-estado="mirar"] .s-puesta__dato { color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-puesta__linea[data-estado="falta"] { background: var(--s-error-bg); border-color: var(--s-error); }
+.theme-studio[data-v3] .s-puesta__linea[data-estado="falta"] .s-puesta__marca { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-puesta__linea[data-estado="falta"] .s-puesta__dato { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-puesta__pie {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem; padding-top: 0.75rem; border-top: 0.0625rem solid var(--s-line-soft);
+}
+.theme-studio[data-v3] .s-puesta__pie > p { flex: 1 1 12rem; min-width: 0; margin: 0; }
+/* Columna angosta: la acción baja a su renglón, a plomo con el texto. */
+@container (max-width: 21.25rem) {
+  .theme-studio[data-v3] .s-puesta__linea { grid-template-columns: 1.125rem minmax(0, 1fr); }
+  .theme-studio[data-v3] .s-puesta__ir,
+  .theme-studio[data-v3] .s-puesta__ok { grid-column: 2; justify-self: start; }
+}
