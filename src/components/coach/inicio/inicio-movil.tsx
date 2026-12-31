@@ -30,6 +30,7 @@ import {
   type AlumnoFicha,
   type FichaInicio,
 } from "@/lib/inicio-fichas";
+import { FranjaCuotas, type CuotasPorEstado } from "./franja-cuotas";
 
 /** Filas a la vista antes de «Ver todos». */
 const FILAS = 4;
@@ -63,6 +64,8 @@ export interface InicioMovilProps {
   porCobrar: number | null;
   cobrosPorCobrar: CobroHojaInicio[];
   cobrosCobrados: CobroHojaInicio[];
+  /** GOZS-1848: alumnos por estado de cuota para la franja «Cuotas». Sin dato o sin permiso, no hay franja. */
+  cuotasPorEstado?: CuotasPorEstado;
   onSelectAlumno: (alumnoId: string) => void;
   onRenovar: (alumnoId: string) => void;
   onAsignarRutina: (alumnoId: string) => void;
@@ -158,6 +161,7 @@ export function InicioMovil(props: InicioMovilProps) {
     porCobrar,
     cobrosPorCobrar,
     cobrosCobrados,
+    cuotasPorEstado,
     onSelectAlumno,
     onRenovar,
     onAsignarRutina,
@@ -209,6 +213,9 @@ export function InicioMovil(props: InicioMovilProps) {
           ))}
           <span className="sr-only">Cargando Inicio…</span>
         </div>
+        {veCuotas ? (
+          <span className="s-inicio-esqueleto s-inicio-esqueleto--cuotas" aria-hidden="true" data-testid="inicio-cuotas-cargando" />
+        ) : null}
       </div>
     );
   }
@@ -410,6 +417,8 @@ export function InicioMovil(props: InicioMovilProps) {
           </ul>
         </section>
       )}
+
+      {veCuotas && cuotasPorEstado ? <FranjaCuotas cuotas={cuotasPorEstado} onSelectAlumno={onSelectAlumno} /> : null}
 
       <HojaCobrado
         abierta={hojaCobrado}

@@ -770,6 +770,7 @@ function CoachStudioViewContenido({
               conteoInicial={conteoInicial}
               personas={personas}
               esCuotaAlDia={esCuotaAlDia}
+              resolverEstadoCuota={resolverEstadoCuota}
               sinEntrenarInicio={sinEntrenarInicio}
               alumnosSinPlan={alumnosSinPlan}
               molestiasActivas={molestiasActivas}
