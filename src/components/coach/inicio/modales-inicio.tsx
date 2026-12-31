@@ -227,6 +227,14 @@ export function ModalesInicio({
             if (alumnoId) altaPendienteRef.current = alumnoId;
             return sincronizarStudio({ forzar: true });
           }}
+          // Pasos del resultado: el alta ya se cerró. La rutina se asigna con la ventana de siempre; si el
+          // alumno nuevo todavía no llegó a la lista, se abre su ficha (ahí también se asigna).
+          onAsignarRutina={(alumnoId) => {
+            const alumno = alumnos.find((a) => a.id === alumnoId);
+            if (alumno) setAssignRoutineTarget(alumno);
+            else abrirFichaEnUrl(alumnoId);
+          }}
+          onAbrirFicha={(alumnoId) => abrirFichaEnUrl(alumnoId)}
         />
       )}
 

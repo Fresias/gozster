@@ -107,6 +107,7 @@ Antes de armar algo, buscalo acá y en la galería.
 | `ErrorSeccion` | `src/components/coach/error-seccion.tsx` | Error de carga con «Reintentar»: `bloque` si falta todo, `aviso` si algo cargó |
 | `CargarMas` | `src/components/coach/cargar-mas.tsx` | Final de una lista por páginas |
 | `EmptyState`, `Skeleton` | `src/components/ui/empty-state.tsx`, `src/components/ui/skeleton.tsx` | Vacío y carga fuera de una tabla |
+| `Stepper` | `src/components/ui/stepper.tsx` | Proceso por pasos. Horizontal en un asistente o como índice de un formulario largo; con `orientation="vertical"`, una lista con el dato de cada paso y lo que se abre en el actual (el resultado del alta, `v3/20-alta-proximos-pasos.css`) |
 
 Los estados de `DataTable` son propiedades, no ramas de la pantalla: `cargando` (esqueleto), `error` (recibe un `ErrorSeccion`), `emptyTitle`, `emptyDescription` y `emptyAction`. Un filtro sin resultados ofrece «Quitar filtros».
 

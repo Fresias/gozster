@@ -268,8 +268,11 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
     }
 
     // GOZS-1781: aviso al head coach (best effort: el alta ya quedó hecha y el aviso no la deshace).
+    // La cantidad de avisos creados vuelve en la respuesta: Studio solo dice «le avisamos al head coach»
+    // cuando la base lo registró de verdad (un COACH de la organización, con head coach activo).
+    let avisosAlta = 0;
     if (rolPerfil === "ALUMNO" && deps.registrarAvisoAlta) {
-      await deps.registrarAvisoAlta(creado.id, entrenadorId).catch(() => 0);
+      avisosAlta = await deps.registrarAvisoAlta(creado.id, entrenadorId).catch(() => 0);
     }
 
     // 6. Credenciales por email (best effort: la respuesta ya las entrega al entrenador)
@@ -283,6 +286,7 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
       email,
       password_temporal: passwordTemporal,
       email_enviado: emailEnviado,
+      aviso_head_coach: avisosAlta > 0,
       sexo,
       peso_corporal_kg: pesoCorporalKg,
       mensaje: emailEnviado

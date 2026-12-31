@@ -115,6 +115,7 @@ export function MuestraComponentes() {
         </div></Card>
         <Card><div className="s-card__cuerpo" style={{ display: "grid", gap: 12 }}>
           <Stepper current="datos" steps={[{ id: "alumno", label: "Alumno", status: "done" }, { id: "datos", label: "Membresía", status: "current" }, { id: "salud", label: "Salud", status: "incomplete" }, { id: "fin", label: "Confirmar" }]} />
+          <Stepper orientation="vertical" aria-label="Próximos pasos" current="acceso" steps={[{ id: "cuenta", label: "Cuenta creada", status: "done", detail: "Hoy" }, { id: "acceso", label: "Compartir el acceso", status: "current", detail: "WhatsApp o copiar", content: <p className="s-t-sec">Lo que se abre en el paso actual mide lo que necesita.</p> }, { id: "rutina", label: "Asignar una rutina", detail: "Sin rutina" }, { id: "cuestionario", label: "Pedir el cuestionario", status: "skipped", detail: "Para después" }]} />
           <Progress value={62} valueText="62 %" /><Progress value={90} tone="warning" valueText="90 %" />
           <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
             <ProgressRing value={75} showValue /><ProgressRing value={40} size="lg" tone="error" showValue />

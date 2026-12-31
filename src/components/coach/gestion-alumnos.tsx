@@ -415,6 +415,11 @@ export function GestionAlumnos({
           puedeAltaAuxiliar={rol === "ADMIN"}
           puedeRegistrarCobro={veFinanzas && puedeOperarFinanzas(rol)}
           onInvited={() => useCoachStudioStore.getState().sincronizarStudio({ forzar: true })}
+          // Pasos del resultado que se resuelven en la ficha (rutina y pago): el alta ya se cerró.
+          onAbrirFicha={(alumnoId) => {
+            anotarOrigenFicha();
+            router.push(rutaFichaAlumno(alumnoId), { transitionTypes: [TIPO_FICHA_ENTRA] });
+          }}
         />
       )}
     </section>

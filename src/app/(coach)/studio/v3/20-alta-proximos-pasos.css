@@ -1,0 +1,63 @@
+/* Studio v3 · 20 · Alta · próximos pasos
+   El resultado del alta (K49) es una lista de pasos (K21 en vertical): el paso abierto lleva el resaltado,
+   los hechos van con tilde y los que quedan para después, tachados.
+   Sin altos fijos ni textos en un solo renglón: cada paso mide lo que necesita y lo que no entra baja de
+   renglón (bajo 768 px el alta es una hoja inferior). Solo tokens de 01; el movimiento reducido lo resuelve 09. */
+
+/* ───────── K21 · lista vertical (`Stepper orientation="vertical"`) ───────── */
+.theme-studio[data-v3] .s-pasos.s-pasos--vertical { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 2px; }
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso { position: relative; isolation: isolate; display: block; border-radius: var(--s-r-sm); }
+/* El resaltado es del paso abierto: una capa detrás de su contenido, que aparece al abrirse */
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso[aria-current="step"]::before {
+  content: ""; position: absolute; inset: 0; z-index: var(--s-z-fondo);
+  border-radius: inherit; background: var(--s-surface);
+  box-shadow: var(--s-elev-1), inset 0 0 0 1px var(--s-line-soft);
+  animation: s-fade var(--s-mo-efecto-lento) backwards;
+}
+.theme-studio[data-v3] .s-paso__fila { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: var(--s-h-fila); padding: 8px 12px; }
+.theme-studio[data-v3] .s-paso__marca { display: grid; place-items: center; flex: none; width: 24px; height: 24px; }
+.theme-studio[data-v3] .s-paso__ic { display: grid; place-items: center; flex: none; color: var(--s-fg-2); }
+/* El título se ve en todos los pasos y en cualquier ancho (en la tira horizontal, bajo 768 solo el actual) */
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso > .s-paso__fila > .s-paso__txt { display: block; flex: 1 1 12ch; min-width: 0; color: var(--s-fg); line-height: 1.25rem; overflow-wrap: anywhere; }
+.theme-studio[data-v3] .s-paso__dato {
+  flex: 0 1 auto; min-width: 0; margin-left: auto;
+  font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; line-height: 1rem; font-weight: 500;
+  font-variant-numeric: tabular-nums; color: var(--s-fg-3); text-align: right; overflow-wrap: anywhere;
+}
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso[data-hecho="true"] > .s-paso__fila > .s-paso__txt { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso[aria-current="step"] .s-paso__ic { color: var(--s-fg); }
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso[data-estado="omitido"] > .s-paso__fila > .s-paso__txt { color: var(--s-fg-3); text-decoration: line-through; }
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso[data-estado="omitido"] .s-paso__n { background: transparent; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-pasos--vertical > .s-paso[data-estado="omitido"] .s-paso__ic { color: var(--s-plata-2); }
+/* Lo que se abre en el paso: alineado con el ícono, debajo del título */
+.theme-studio[data-v3] .s-paso__abre {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start;
+  padding: 0 12px 12px 46px;
+  font-weight: 400;
+  animation: s-fade var(--s-mo-efecto-lento) var(--s-ret-contenido) backwards;
+}
+.theme-studio[data-v3] .s-paso__abre > p { margin: 0; }
+/* En una caja angosta el dato baja debajo del título y lo abierto usa todo el ancho */
+@container (max-width: 460px) {
+  .theme-studio[data-v3] .s-paso__dato { flex-basis: 100%; margin-left: 0; padding-left: 34px; text-align: left; }
+  .theme-studio[data-v3] .s-paso__abre { padding-left: 12px; }
+}
+
+/* ───────── K49 · el resultado como lista de pasos ───────── */
+.theme-studio[data-v3] .s-resultado.s-resultado--pasos { grid-template-columns: minmax(0, 1fr); justify-items: stretch; padding: 4px 0 0; text-align: left; }
+.theme-studio[data-v3] .s-proximos__sello { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--s-ok-bg); color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-proximos__caja { min-width: 0; border-radius: var(--s-r-md); background: var(--s-surface-2); padding: 4px 6px 6px; }
+.theme-studio[data-v3] .s-proximos__barra { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 0 4px 0 10px; }
+.theme-studio[data-v3] .s-proximos__barra > p { margin: 0; }
+.theme-studio[data-v3] .s-proximos__tramos { display: flex; gap: 4px; margin-right: auto; }
+.theme-studio[data-v3] .s-proximos__tramo { width: 20px; height: 4px; border-radius: var(--s-r-full); background: var(--s-plata); }
+.theme-studio[data-v3] .s-proximos__tramo[data-estado="hecho"] { background: var(--s-fg); }
+.theme-studio[data-v3] .s-proximos__tramo[data-estado="actual"] { background: var(--s-plata-2); }
+.theme-studio[data-v3] .s-proximos__tramo[data-estado="omitido"] { background: transparent; box-shadow: inset 0 0 0 1px var(--s-plata-2); }
+.theme-studio[data-v3] .s-proximos__nota { margin: 0; padding: 6px 12px 8px; }
+/* Pie: «Listo» y «Seguir» van juntos; bajo 768 bajan de renglón y se reparten el ancho */
+.theme-studio[data-v3] .s-proximos__pie { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-proximos__pie { flex: 1 1 auto; }
+  .theme-studio[data-v3] .s-proximos__pie > .s-btn { flex: 1 1 0; }
+}
