@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Activity, ClipboardList, CreditCard, Dumbbell, Settings, Timer, TrendingUp } from "@/components/ui/icons";
+import { Activity, CheckSquare, ClipboardList, CreditCard, Dumbbell, Settings, Timer, TrendingUp } from "@/components/ui/icons";
 import { SettingRow } from "@/components/ui/setting-row";
 
 /** Qué paneles («islas» en el código) se ven en la ficha. */
@@ -43,6 +43,7 @@ export function ConfigurarIslasDialog({ canvas }: { canvas: CanvasFicha }) {
             { id: "metricas_1rm", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },
             { id: "salud_anamnesis", desc: "Anamnesis, molestias y bitácora del coach", icon: Activity },
             { id: "administracion", desc: "Cuotas, historial de pagos y equipo", icon: CreditCard },
+            { id: "puesta_a_punto", desc: "Qué está en orden y qué conviene revisar", icon: CheckSquare },
           ].map((item) => (
             <SettingRow
               key={item.id}

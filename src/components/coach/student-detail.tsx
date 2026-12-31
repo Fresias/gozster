@@ -29,6 +29,7 @@ import {
   IslaMetricas1RM,
   IslaSaludAnamnesis,
   IslaAdministrativa,
+  IslaPuestaAPunto,
   type ActivityFeedItem,
 } from "@/components/coach/student-detail/islas";
 import { armarActividadFicha } from "@/components/coach/student-detail/actividad-ficha";
@@ -50,7 +51,7 @@ import { ResumenFicha } from "@/components/coach/student-detail/resumen-ficha";
 import { RutinaPestanas, type FiltroRutinaRegistros } from "@/components/coach/student-detail/rutina-pestanas";
 import { SuscripcionCard } from "@/components/coach/student-detail/suscripcion-card";
 import { useBloquesFicha } from "@/components/coach/student-detail/use-bloques-ficha";
-import { useCanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { PANELES_FICHA, useCanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
 import { useChatFicha } from "@/components/coach/student-detail/use-chat-ficha";
 import { useDolorFicha } from "@/components/coach/student-detail/use-dolor-ficha";
 import { useEquipoFicha } from "@/components/coach/student-detail/use-equipo-ficha";
@@ -58,6 +59,8 @@ import { useFichaFinanzas } from "@/components/coach/student-detail/use-ficha-fi
 import { useNivelVistaFicha } from "@/components/coach/student-detail/use-nivel-vista-ficha";
 import { fechaCorta } from "@/lib/fechas-ar";
 import { mensajeDeError } from "@/lib/mensaje-error";
+import { planActivoDirectorio } from "@/lib/plan-activo-directorio";
+import { comprobarPuestaAPunto, hayLineaDeCuota, type LineaPuesta } from "@/lib/puesta-a-punto";
 
 export { TIPO_REVELA } from "@/components/coach/student-detail/use-bloques-ficha";
 
@@ -284,6 +287,50 @@ export function StudentDetail({
     }
   };
 
+  // «Puesta a punto»: las comprobaciones salen de lo que la ficha ya cargó (ninguna lectura nueva).
+  // La cuota entra solo si la base la mandó: `vista_alumnos` proyecta `cuota = NULL` a quien no ve finanzas.
+  const cuotaDeLaBase = (alumno as Perfil & { cuota?: string | null }).cuota;
+  const veCuota = hayLineaDeCuota(cuotaDeLaBase, puedeVerFinanzas);
+  const puesta = React.useMemo(() => {
+    if (!adherencia) return null;
+    // «Sin rutina» como en Inicio: cuenta la rutina activa, también la que la fila del directorio ya conoce.
+    const planes = rutinaActiva ? [rutinaActiva, ...historialPlanes] : historialPlanes;
+    const rutina = planActivoDirectorio(alumno as Parameters<typeof planActivoDirectorio>[0], planes);
+    return comprobarPuestaAPunto({
+      cuota: veCuota ? { estado: estadoCuotaFicha, vencimiento: fechaFinReal } : null,
+      rutina: rutina ? { fechaFin: "fecha_fin" in rutina ? rutina.fecha_fin : null } : null,
+      entreno: {
+        sesionesSemana: adherencia.semanas[adherencia.semanas.length - 1]?.sesiones ?? 0,
+        objetivoSemanal: adherencia.objetivo,
+        diasSinEntrenar: adherencia.diasSinEntrenar,
+        nuncaEntreno: adherencia.nuncaEntreno,
+        alta: alumno.created_at ?? null,
+      },
+      cuestionario: { respondido: cuestionario?.completado_at ?? null, requerido: cuestionarioRequerido },
+      dolor: dolorLocal,
+      hoy: new Date(),
+    });
+  }, [
+    adherencia,
+    alumno,
+    rutinaActiva,
+    historialPlanes,
+    veCuota,
+    estadoCuotaFicha,
+    fechaFinReal,
+    cuestionario,
+    cuestionarioRequerido,
+    dolorLocal,
+  ]);
+  const estadoPuesta =
+    estadoAdherencia === "error" || cuestionarioError ? "error" : estadoAdherencia === "cargando" || !puesta ? "cargando" : "listo";
+  const irDesdePuesta = (linea: LineaPuesta) => {
+    // «Entrenó esta semana» se ve en Registros; la rutina, en su pestaña.
+    if (linea.id === "semana") onTabChange("registros_sesiones");
+    else if (linea.id === "rutina") onTabChange("rutina_actual");
+    canvas.irAPanel(linea.panel);
+  };
+
   const adherenciaNode = (
     // GOZS-1375: esqueleto (alto reservado, h-44) → dato con `s-vt-revela` cuando llega en una Transition `revela`.
     <ViewTransition update="s-vt-revela" default="none">
@@ -434,6 +481,22 @@ export function StudentDetail({
                 ? () => onQuickSwap(chatActivePainAlert)
                 : undefined
             }
+          />
+        );
+
+      case "puesta_a_punto":
+        // «Volver a comprobar» es la relectura que la ficha ya tiene (`ficha_alumno`); sin ficha en vivo no va.
+        return (
+          <IslaPuestaAPunto
+            key="puesta_a_punto"
+            {...canvas.propsIsla(islandId)}
+            estado={estadoPuesta}
+            puesta={puesta}
+            onIrAPanel={irDesdePuesta}
+            panelALaVista={canvas.panelALaVista}
+            onRecargar={estadoFicha ? reintentarFicha : undefined}
+            recargando={estadoFicha === "cargando"}
+            sinConexion={isOffline}
           />
         );
 
@@ -692,7 +755,9 @@ export function StudentDetail({
         data-testid="student-detail-modular-canvas"
         className="space-y-4 pt-1 max-w-full overflow-x-hidden"
       >
-        {/* Grilla balanceada en 2 columnas en desktop (≥ 960px) y 1 columna en < 960px */}
+        {/* Grilla balanceada en 2 columnas en desktop (≥ 960px) y 1 columna en < 960px.
+            Se dibujan solo los paneles que este cliente conoce: un id guardado por una versión más nueva
+            sigue en el layout (no se pierde al guardar) pero no deja un bloque vacío. */}
         <div
           data-testid="student-detail-grid-columns"
           className="grid grid-cols-1 min-[960px]:grid-cols-12 gap-4 items-start w-full max-w-full overflow-x-hidden"
@@ -703,7 +768,7 @@ export function StudentDetail({
             className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-8"
           >
             {canvas.layoutColumns.left
-              .filter((id) => canvas.visibleIslands[id] !== false)
+              .filter((id) => canvas.visibleIslands[id] !== false && PANELES_FICHA.includes(id))
               .map((id, index) => (
                 <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 2 : 4)}>
                   {renderIsland(id)}
@@ -717,7 +782,7 @@ export function StudentDetail({
             className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-4"
           >
             {canvas.layoutColumns.right
-              .filter((id) => canvas.visibleIslands[id] !== false)
+              .filter((id) => canvas.visibleIslands[id] !== false && PANELES_FICHA.includes(id))
               .map((id, index) => (
                 <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 3 : 4)}>
                   {renderIsland(id)}
