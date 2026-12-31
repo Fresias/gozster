@@ -148,6 +148,10 @@
 .theme-studio[data-v3] .s-inicio-esqueleto--corta { display: block; width: 36%; height: 12px; border-radius: var(--s-r-sm); }
 .theme-studio[data-v3] .s-inicio-esqueleto--boton { flex: none; display: block; width: 92px; height: 44px; border-radius: var(--s-r-full); }
 @keyframes s-inicio-pulso { 50% { opacity: 0.5; } }
+/* Par de movimiento reducido junto al @keyframes (v10): el esqueleto queda en color plano. */
+@media (prefers-reduced-motion: reduce) {
+  .theme-studio[data-v3] .s-inicio-esqueleto { animation: none; }
+}
 
 /* Los controles responden al puntero fino solamente (sin hover pegado en el celular). */
 @media (hover: hover) and (pointer: fine) {
@@ -178,3 +182,49 @@
 .theme-studio[data-v3] .s-btn.s-inicio-ficha[aria-pressed="true"] { background: var(--s-primary); color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-btn.s-inicio-fila__persona { justify-content: flex-start; gap: 12px; padding: 0; border-radius: var(--s-r-sm); font-weight: inherit; }
 .theme-studio[data-v3] .s-btn.s-inicio-fila--mas { justify-content: space-between; min-height: 52px; padding: 10px 16px; border-radius: 0; }
+
+/* GOZS-1848 · Franja «Cuotas» (rescate del medidor de Duet `Studio-movil-inicio`, v10 pieza 06 · Duet A).
+   Cuatro números tocables: tocar uno despliega quiénes son en la misma pantalla. Solo rem y tokens --s-*;
+   cada número y cada nombre mide al menos 3 rem (48 pt), por encima del mínimo de 44. Sin animación propia. */
+.theme-studio[data-v3] .s-inicio-cuotas {
+  display: grid; gap: 0.75rem; padding: 1rem; border-radius: var(--s-r-lg); background: var(--s-surface);
+}
+.theme-studio[data-v3] .s-inicio-cuotas__titulo { margin: 0; padding: 0 0.25rem; font-size: 1.375rem; font-weight: 700; line-height: 1.2; }
+.theme-studio[data-v3] .s-inicio-cuotas__numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; }
+.theme-studio[data-v3] .s-btn.s-inicio-cuotas__numero {
+  display: grid; place-content: center; justify-items: center; gap: 0.125rem; overflow: visible;
+  min-width: 0; min-height: 4rem; height: auto; padding: 0.25rem 0.125rem; border: 0; border-radius: var(--s-r-md);
+  background: var(--s-surface-2); color: var(--s-fg); font: inherit; white-space: normal; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.theme-studio[data-v3] .s-inicio-cuotas__valor {
+  font-family: var(--s-f-display), "Archivo", system-ui, sans-serif; font-size: 1.5rem; font-weight: 800; line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+/* El estado se lee por el rótulo; el color del número solo lo refuerza (tokens AA en día y noche). */
+.theme-studio[data-v3] .s-inicio-cuotas__numero[data-estado="al_dia"] .s-inicio-cuotas__valor { color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-inicio-cuotas__numero[data-estado="por_vencer"] .s-inicio-cuotas__valor { color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-inicio-cuotas__numero[data-estado="vencida"] .s-inicio-cuotas__valor { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-inicio-cuotas__rotulo {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.8125rem; font-weight: 500; color: var(--s-fg-2);
+}
+.theme-studio[data-v3] .s-btn.s-inicio-cuotas__numero[aria-expanded="true"] { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-inicio-cuotas__numero[aria-expanded="true"] :is(.s-inicio-cuotas__valor, .s-inicio-cuotas__rotulo) { color: inherit; }
+.theme-studio[data-v3] .s-inicio-cuotas__ayuda { margin: 0; padding: 0 0.25rem; font-size: 0.9375rem; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-inicio-cuotas__quienes { display: grid; gap: 0.25rem; }
+.theme-studio[data-v3] .s-inicio-cuotas__subtitulo {
+  margin: 0; padding: 0 0.25rem; font-size: 0.9375rem; font-weight: 600; color: var(--s-fg-2); font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-inicio-cuotas__lista { margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-inicio-cuotas__lista > li + li { border-top: 0.0625rem solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-btn.s-inicio-cuotas__persona {
+  display: flex; justify-content: flex-start; width: 100%; min-height: 3rem; height: auto; padding: 0 0.25rem;
+  border: 0; border-radius: var(--s-r-sm); background: transparent; color: var(--s-fg); font: inherit; font-weight: 600;
+  text-align: left; white-space: normal; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.theme-studio[data-v3] .s-inicio-esqueleto--cuotas { display: block; height: 9rem; border-radius: var(--s-r-lg); }
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-btn.s-inicio-cuotas__numero:not([aria-expanded="true"]):hover { background: var(--s-line-soft); }
+  .theme-studio[data-v3] .s-btn.s-inicio-cuotas__persona:hover { background: var(--s-surface-2); }
+}

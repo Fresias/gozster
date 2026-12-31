@@ -12,7 +12,9 @@ import type { DolorActivo } from "@/lib/dolor";
 import { esCobroVencido, type CobroItem } from "@/store/use-cobros-store";
 import type { ConteoDirectorio } from "@/services/vista-alumnos-service";
 import type { Perfil } from "@/types/database.types";
+import { estaDeBaja } from "@/lib/baja-alumno";
 import { InicioMovil, type CobroHojaInicio } from "./inicio-movil";
+import { agruparCuotas } from "./franja-cuotas";
 
 interface PropsInicioMovilConectado {
   kpis: KpisNegocio | null;
@@ -25,6 +27,8 @@ interface PropsInicioMovilConectado {
   conteoInicial: ConteoDirectorio | undefined;
   personas: Perfil[];
   esCuotaAlDia: (alumno: Perfil) => boolean;
+  /** Estado de cuota del directorio (AL_DIA, PENDIENTE, VENCIDA, EN_PAUSA, SIN_PLAN). */
+  resolverEstadoCuota: (alumno: Perfil) => string | null;
   sinEntrenarInicio: Perfil[];
   alumnosSinPlan: Perfil[];
   molestiasActivas: DolorActivo[];
@@ -50,6 +54,7 @@ export function InicioMovilConectado({
   conteoInicial,
   personas,
   esCuotaAlDia,
+  resolverEstadoCuota,
   sinEntrenarInicio,
   alumnosSinPlan,
   molestiasActivas,
@@ -81,6 +86,11 @@ export function InicioMovilConectado({
   const alDia = React.useMemo(
     () => personas.filter(esCuotaAlDia).map((a) => ({ alumnoId: a.id, alumnoNombre: a.nombre_completo || "Alumno" })),
     [personas, esCuotaAlDia],
+  );
+  // GOZS-1848: franja «Cuotas» con el mismo estado que el directorio; sin las bajas y solo con permiso.
+  const cuotasPorEstado = React.useMemo(
+    () => (veFinanzas ? agruparCuotas(personas.filter((a) => !estaDeBaja(a)), resolverEstadoCuota) : undefined),
+    [veFinanzas, personas, resolverEstadoCuota],
   );
   const activos =
     kpis?.alumnos_activos || personas.filter((a) => a.estado_membresia === "ACTIVA").length;
@@ -143,6 +153,7 @@ export function InicioMovilConectado({
       porCobrar={porCobrar}
       cobrosPorCobrar={cobrosPorCobrar}
       cobrosCobrados={cobrosCobrados}
+      cuotasPorEstado={cuotasPorEstado}
       onSelectAlumno={(id) => abrirFichaEnUrl(id)}
       onRenovar={(id) => {
         pedirCobroDeAlumno(id);
