@@ -107,12 +107,18 @@ BEGIN
   v_head := COALESCE((SELECT private.es_admin()), false);
 
   WITH alcance AS MATERIALIZED (
-    -- HEAD_COACH: miembros activos de su organización. COACH: sus asignados (mis_alumnos() ya pide
-    -- membresía ACTIVA en mi organización). El filtro por org va escrito aunque la RLS también lo corte.
+    -- HEAD_COACH: miembros activos de su organización. COACH: sus asignados con membresía ACTIVA en mi
+    -- organización. Desde 20261231261000 (GOZS-1824) mis_alumnos() también devuelve al alumno con la
+    -- membresía en BAJA (para el historial), así que el estado va escrito en las dos ramas.
+    -- El filtro por org va escrito aunque la RLS también lo corte.
     SELECT p.id, p.nombre_completo
     FROM public.perfiles p
     WHERE (
-            (NOT v_head AND p.id IN (SELECT private.mis_alumnos()))
+            (NOT v_head AND p.id IN (SELECT private.mis_alumnos()) AND p.id IN (
+                  SELECT m.perfil_id
+                  FROM public.organizacion_miembros m
+                  WHERE m.organizacion_id = v_org AND m.estado = 'ACTIVO'
+                ))
             OR (v_head AND p.id IN (
                   SELECT m.perfil_id
                   FROM public.organizacion_miembros m

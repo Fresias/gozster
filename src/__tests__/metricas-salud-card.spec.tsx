@@ -180,6 +180,19 @@ beforeAll(async () => {
   await precargarSupabaseDiferido();
 });
 
+/** Storage en memoria: Node 22+ trae un `localStorage` global propio que tapa el de jsdom. */
+function storageEnMemoria(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; },
+    clear: () => m.clear(),
+    getItem: (k) => (m.has(k) ? m.get(k)! : null),
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, String(v)),
+  };
+}
+
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   reiniciarArranqueStudio();
@@ -187,8 +200,10 @@ beforeEach(() => {
   red.estado.tablas = [];
   red.estado.matriz = pagina(TODAS);
   red.estado.rutina = rutinaDe([]);
-  localStorage.clear();
-  sessionStorage.clear();
+  // Node 22+ trae un `localStorage` global propio que tapa el de jsdom: storage en memoria, como en
+  // isla-puesta-a-punto.spec.tsx.
+  vi.stubGlobal("localStorage", storageEnMemoria());
+  vi.stubGlobal("sessionStorage", storageEnMemoria());
 });
 
 afterEach(() => {
