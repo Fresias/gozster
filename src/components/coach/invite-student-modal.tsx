@@ -630,7 +630,7 @@ export function InviteStudentModal({
             /* Tarjeta de contingencia y resumen */
             <>
               <DialogBody>
-                <AltaExitosaResumen alta={alta}>
+                <AltaExitosaResumen alta={alta} nombre={nombreLimpio}>
                   <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
                     <StudioButton
                       type="button"

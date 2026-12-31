@@ -8,6 +8,8 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
+import { AlertTriangle, CloudOff, RotateCcw } from "@/components/ui/icons";
+import { EMAIL_RE } from "@/components/coach/alta-alumno/datos-alta";
 import type { DatosInvitacion, ResultadoOrg, RolInvitable } from "@/services/organizacion-service";
 
 const OPCIONES_ROL: SegmentedOption<RolInvitable>[] = [
@@ -39,7 +41,9 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   const [email, setEmail] = React.useState("");
   const [rol, setRol] = React.useState<RolInvitable>("COACH");
   const [tambienEntrena, setTambienEntrena] = React.useState(false);
+  /** Error del campo (validación en el borde) y error del envío (el servidor rechazó o falló). */
   const [error, setError] = React.useState<string | null>(null);
+  const [errorEnvio, setErrorEnvio] = React.useState<string | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
   const guardando = React.useRef(false);
   /** GOZS-1781: el mail no salió; se muestra el enlace para compartir. */
@@ -52,9 +56,14 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
       setError("Ingresá el mail de la persona.");
       return;
     }
+    if (!EMAIL_RE.test(email.trim())) {
+      setError("Escribí un correo completo.");
+      return;
+    }
     guardando.current = true;
     setIsSaving(true);
     setError(null);
+    setErrorEnvio(null);
     try {
       const r = await onInvitar({ email, rol, tambienEntrena: rol === "HEAD_COACH" && tambienEntrena });
       if (r.ok) {
@@ -62,7 +71,7 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
         if (link) setEnlace(link);
         else onListo(email.trim().toLowerCase(), true);
       }
-      else setError(r.error.mensaje);
+      else setErrorEnvio(r.error.mensaje);
     } finally {
       guardando.current = false;
       setIsSaving(false);
@@ -118,14 +127,17 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
       className="flex flex-col gap-4"
       data-testid="invitar-miembro-form"
     >
-      <Field label="Mail" error={error ?? undefined}>
+      <Field label="Mail" error={error ?? undefined} help="Le enviamos un enlace por correo.">
         <Input
           type="email"
           inputMode="email"
           autoComplete="email"
           className="text-base"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (error) setError(null);
+          }}
           data-testid="invitar-email"
         />
       </Field>
@@ -150,9 +162,37 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
           data-testid="invitar-tambien-entrena"
         />
       ) : null}
+      {errorEnvio ? (
+        <Alert
+          variant="destructive"
+          role="alert"
+          icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="invitar-error-envio"
+        >
+          <p className="s-t-strong">No se pudo enviar la invitación</p>
+          <p>{errorEnvio} Tu correo sigue acá.</p>
+          <StudioButton
+            type="button"
+            variant="outline"
+            size="touch"
+            className="mt-2"
+            onClick={() => void enviar()}
+            disabled={isSaving || sinConexion}
+            data-testid="invitar-reintentar"
+          >
+            <RotateCcw className="s-ic s-ic-16" aria-hidden="true" />
+            Reintentar
+          </StudioButton>
+        </Alert>
+      ) : null}
       {sinConexion ? (
-        <Alert variant="default" data-testid="invitar-sin-conexion">
-          Disponible al volver la señal.
+        <Alert
+          variant="default"
+          role="status"
+          icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="invitar-sin-conexion"
+        >
+          Sin conexión. Disponible al volver la señal.
         </Alert>
       ) : null}
       <div className="flex justify-end gap-2">
@@ -189,7 +229,7 @@ export function InvitarMiembroDialog({ open, onOpenChange, ...form }: InvitarMie
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent fullOnMobile aria-labelledby="invitar-miembro-titulo" data-testid="invitar-miembro-dialog">
         <DialogHeader>
-          <DialogTitle id="invitar-miembro-titulo">Invitar al equipo</DialogTitle>
+          <DialogTitle id="invitar-miembro-titulo">Invitar a tu equipo</DialogTitle>
         </DialogHeader>
         <DialogBody>
           {open ? <FormularioInvitar {...form} onCancelar={() => onOpenChange(false)} /> : null}
