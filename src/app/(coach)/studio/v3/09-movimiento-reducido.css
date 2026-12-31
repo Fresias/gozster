@@ -48,6 +48,8 @@
   /* Pastilla de acceso de Equipo (21): presionada conserva su forma */
   .theme-studio[data-v3] .s-acceso__pastilla:active { border-radius: var(--s-r-full); }
   .theme-studio[data-v3] [data-arrastrando="true"] { transform: none; }
+  /* Panel de la ficha levantado: mismo selector que la regla de 15, que si no le gana a la de arriba. */
+  .theme-studio[data-v3] .s-card[id^="isla-"][data-arrastrando="true"] { transform: none; }
 
   /* Guardando: el anillo no gira; queda un anillo partido fijo */
   .theme-studio[data-v3] .s-btn[aria-busy="true"]::before { border-right-color: transparent; }

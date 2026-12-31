@@ -21,7 +21,7 @@ import type { Perfil } from "@/types/database.types";
  * Cobertura de todos los flujos posibles que un entrenador puede ejecutar en el Canvas de Islas:
  * 1. Mover elementos (arriba, abajo, izquierda, derecha, separar a fila propia, límites de fila)
  * 2. Drag & Drop (dragstart, dragover con drop zone indicator, dragleave, drop en destino, self-drop seguro)
- * 3. Modificar elementos (resize horizontal -/+, límites duros de 25% y 75%, suma 100%)
+ * 3. Modificar elementos (ancho del panel: medio, su columna, o entero, las dos; un botón que conmuta)
  * 4. Activar/Desactivar (Modo Canvas ON/OFF, switches de visibilidad de las 6 islas, reset layout)
  * 5. Tocar elementos (colapso [-]/[+] sin desmontar estado, resumen compacto)
  * 6. Flujo clínico & bitácora (segmented control de dolor, auto-guardado onBlur en bitácora, anamnesis)
@@ -171,7 +171,9 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       expect(html).not.toContain("➡️");
     });
 
-    it("1.5 Una isla en fila compartida en Personalizar exhibe botón '⤢' para separarse a su propia fila completa (100%)", () => {
+    // Reescrito con «Ficha · personalizar paneles»: el botón «⤢» de la fila compartida (que la ficha nunca
+    // llegó a mostrar) es ahora el botón de ancho del panel, que lo pasa a ocupar las dos columnas.
+    it("1.5 Un panel medio en Personalizar exhibe el botón de ancho para pasar a ocupar las dos columnas (100%)", () => {
       const html = renderToStaticMarkup(
         <IslaCardShell
           id="shared-elem"
@@ -180,7 +182,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
           onToggleCollapse={vi.fn()}
           isCanvasMode={true}
           isSharedRow={true}
-          currentWidth={50}
+          currentWidth={67}
           onResizeWidth={vi.fn()}
           onSeparateRow={vi.fn()}
         >
@@ -188,8 +190,11 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
         </IslaCardShell>
       );
 
-      expect(html).toContain('data-testid="separate-row-shared-elem"');
-      expect(html).toContain('aria-label="Expandir a todo el ancho"');
+      const boton = html.match(/<button[^>]*data-testid="ancho-shared-elem"[^>]*>/);
+      expect(boton).not.toBeNull();
+      expect(boton![0]).toContain('aria-label="Panel Isla Compartida a lo ancho"');
+      expect(boton![0]).toContain('aria-pressed="false"');
+      expect(boton![0]).toContain('title="Ocupar las dos columnas"');
     });
   });
 
@@ -260,83 +265,54 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
   });
 
   // =========================================================================
-  // 3. FLUJO DE MODIFICAR ELEMENTOS (RESIZE HORIZONTAL -/+ Y ANCHOS RELATIVOS)
+  // 3. FLUJO DE MODIFICAR ELEMENTOS (ANCHO DEL PANEL: MEDIO O ENTERO)
+  // Reescrito con «Ficha · personalizar paneles»: los botones −/+ con porcentaje y límites de 25 % y 75 %
+  // (que la ficha nunca llegó a mostrar: `isSharedRow` era siempre `false`) dejan su lugar a un solo botón que
+  // conmuta entre los dos anchos que existen. Los clics y el teclado se prueban en ficha-paneles-ancho.spec.tsx.
   // =========================================================================
-  describe("3. Modificar Elementos (Resize Horizontal y Límites Rígidos)", () => {
-    it("3.1 En fila compartida (Personalizar activo), expone botones de decremento (-), incremento (+) y porcentaje actual", () => {
-      const html = renderToStaticMarkup(
+  describe("3. Modificar Elementos (Ancho del panel: medio o entero)", () => {
+    const panel = (currentWidth: number, extra: Partial<React.ComponentProps<typeof IslaCardShell>> = {}) =>
+      renderToStaticMarkup(
         <IslaCardShell
           id="resize-sample"
           title="Resize Sample"
           isCollapsed={false}
           onToggleCollapse={vi.fn()}
           isCanvasMode={true}
-          isSharedRow={true}
-          currentWidth={50}
+          isSharedRow={currentWidth < 100}
+          currentWidth={currentWidth}
           onResizeWidth={vi.fn()}
           onSeparateRow={vi.fn()}
+          {...extra}
         >
           <div>Contenido</div>
         </IslaCardShell>
       );
+    const botonAncho = (html: string) => html.match(/<button[^>]*data-testid="ancho-resize-sample"[^>]*>/)?.[0];
 
-      expect(html).toContain('data-testid="resize-dec-resize-sample"');
-      expect(html).toContain('data-testid="resize-inc-resize-sample"');
-      expect(html).toContain("50 %");
+    it("3.1 Un panel medio (Personalizar activo) expone un solo botón de ancho, sin presionar, y ya no hay −/+ ni porcentaje", () => {
+      for (const ancho of [67, 33]) {
+        const html = panel(ancho);
+        expect(botonAncho(html)).toContain('aria-pressed="false"');
+        expect(botonAncho(html)).toContain('title="Ocupar las dos columnas"');
+        expect(html).not.toContain('data-testid="resize-dec-resize-sample"');
+        expect(html).not.toContain('data-testid="resize-inc-resize-sample"');
+        expect(html).not.toContain('data-testid="separate-row-resize-sample"');
+        expect(html).not.toMatch(/\d+ %/);
+      }
     });
 
-    it("3.2 Límite inferior: desactiva el botón de reducción (-) cuando el ancho es <= 25%", () => {
-      const html = renderToStaticMarkup(
-        <IslaCardShell
-          id="resize-min"
-          title="Resize Min"
-          isCollapsed={false}
-          onToggleCollapse={vi.fn()}
-          isCanvasMode={true}
-          isSharedRow={true}
-          currentWidth={25}
-          onResizeWidth={vi.fn()}
-          onSeparateRow={vi.fn()}
-        >
-          <div>Contenido</div>
-        </IslaCardShell>
-      );
-
-      const decMatch = html.match(/<button[^>]*data-testid="resize-dec-resize-min"[^>]*>/);
-      expect(decMatch).not.toBeNull();
-      expect(decMatch![0]).toContain('disabled=""');
-
-      const incMatch = html.match(/<button[^>]*data-testid="resize-inc-resize-min"[^>]*>/);
-      expect(incMatch).not.toBeNull();
-      expect(incMatch![0]).not.toContain('disabled=""');
-      expect(html).toContain("25 %");
+    it("3.2 Un panel entero (100) expone el mismo botón presionado, para volver a su columna", () => {
+      const html = panel(100);
+      expect(botonAncho(html)).toContain('aria-pressed="true"');
+      expect(botonAncho(html)).toContain('title="Volver a su columna"');
+      // El nombre no cambia con el estado: lo que cambia es `aria-pressed`.
+      expect(botonAncho(html)).toContain('aria-label="Panel Resize Sample a lo ancho"');
     });
 
-    it("3.3 Límite superior: desactiva el botón de incremento (+) cuando el ancho es >= 75%", () => {
-      const html = renderToStaticMarkup(
-        <IslaCardShell
-          id="resize-max"
-          title="Resize Max"
-          isCollapsed={false}
-          onToggleCollapse={vi.fn()}
-          isCanvasMode={true}
-          isSharedRow={true}
-          currentWidth={75}
-          onResizeWidth={vi.fn()}
-          onSeparateRow={vi.fn()}
-        >
-          <div>Contenido</div>
-        </IslaCardShell>
-      );
-
-      const incMatch = html.match(/<button[^>]*data-testid="resize-inc-resize-max"[^>]*>/);
-      expect(incMatch).not.toBeNull();
-      expect(incMatch![0]).toContain('disabled=""');
-
-      const decMatch = html.match(/<button[^>]*data-testid="resize-dec-resize-max"[^>]*>/);
-      expect(decMatch).not.toBeNull();
-      expect(decMatch![0]).not.toContain('disabled=""');
-      expect(html).toContain("75 %");
+    it("3.3 Sin Personalizar, o sin quien cambie el ancho, el botón no está", () => {
+      expect(botonAncho(panel(67, { isCanvasMode: false }))).toBeUndefined();
+      expect(botonAncho(panel(67, { onResizeWidth: undefined }))).toBeUndefined();
     });
   });
 

@@ -108,6 +108,7 @@ Antes de armar algo, buscalo acá y en la galería.
 | `CargarMas` | `src/components/coach/cargar-mas.tsx` | Final de una lista por páginas |
 | `EmptyState`, `Skeleton` | `src/components/ui/empty-state.tsx`, `src/components/ui/skeleton.tsx` | Vacío y carga fuera de una tabla |
 | `Stepper` | `src/components/ui/stepper.tsx` | Proceso por pasos. Horizontal en un asistente o como índice de un formulario largo; con `orientation="vertical"`, una lista con el dato de cada paso y lo que se abre en el actual (el resultado del alta, `v3/20-alta-proximos-pasos.css`) |
+| `PanelAsa`, `PanelAncho`, `PanelQuitar` | `src/components/ui/panel-controles.tsx` | Encabezado de un panel que el usuario reordena, ensancha y quita (la ficha en Personalizar): asa que se arrastra y recibe las flechas, conmutador entre su columna y todo el ancho, y quitar. Botones de ícono dentro del encabezado, de 48 px con el dedo |
 
 Los estados de `DataTable` son propiedades, no ramas de la pantalla: `cargando` (esqueleto), `error` (recibe un `ErrorSeccion`), `emptyTitle`, `emptyDescription` y `emptyAction`. Un filtro sin resultados ofrece «Quitar filtros».
 

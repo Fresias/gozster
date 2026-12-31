@@ -1,4 +1,4 @@
-/* Ficha del alumno: resumen, encabezado de isla, días de la rutina y filas desplegables. */
+/* Ficha del alumno: resumen, encabezado de isla, días de la rutina, filas desplegables y personalizar paneles. */
 
 /* ───────── Resumen: cuatro indicadores ───────── */
 .theme-studio[data-v3] .s-ficha-resumen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -105,6 +105,32 @@
 .theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: 4.5rem; }
 @media (max-width: 47.9375rem) {
   .theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: calc(3.75rem + var(--s-safe-top)); }
+}
+
+/* ───────── Personalizar paneles: asa, ancho y panel levantado ─────────
+   El asa, el ancho y quitar son botones de ícono (K2) dentro del encabezado del panel: miden 48 px con el dedo
+   sobre su propia caja y no sobresalen de la tarjeta (el lienzo recorta lo que se sale por los costados). */
+.theme-studio[data-v3] .s-isla-asa { cursor: grab; }
+.theme-studio[data-v3] .s-isla-asa[aria-pressed="true"] { cursor: grabbing; }
+/* Al mover un panel o cambiarle el ancho con el teclado, el foco vuelve a su control: como el título, no queda
+   debajo del encabezado pegajoso. */
+.theme-studio[data-v3] .s-isla-asa,
+.theme-studio[data-v3] .s-isla-ancho { scroll-margin-top: 72px; }
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-isla-asa { scroll-margin-top: calc(60px + var(--s-safe-top)); }
+}
+/* Con una sola columna (bajo 960 px, el celular incluido) no hay ancho que elegir: el control no se ofrece. */
+@media (max-width: 959px) {
+  .theme-studio[data-v3] .s-isla-ancho { display: none; }
+}
+/* Panel levantado (con el asa, o mientras se lo arrastra): sube apenas y toma el borde de tinta, como una
+   tarjeta elegida. Solo `transform`, sin la escala ni el giro de M15: en una tarjeta de este tamaño la sacarían
+   de su columna. Con «reducir movimiento» no sube (su par está en 09) y queda el borde. */
+.theme-studio[data-v3] .s-card[id^="isla-"][draggable="true"] { transition: transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-card[id^="isla-"][data-arrastrando="true"] {
+  border-style: solid; border-color: var(--s-fg);
+  box-shadow: inset 0 0 0 1px var(--s-fg), var(--s-elev-3);
+  transform: translateY(-4px);
 }
 
 /* ───────── Puesta a punto (v10, GOZS-1849) ─────────

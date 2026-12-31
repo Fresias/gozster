@@ -1,7 +1,8 @@
 import * as React from "react";
+import { LienzoFichaContexto } from "@/components/coach/student-detail/lienzo-ficha-contexto";
 import { IconButton } from "@/components/ui/icon-button";
-import { ChevronDown, GripVertical, Maximize2, Minus, Plus } from "@/components/ui/icons";
-import { formatearPorcentaje } from "@/lib/formato";
+import { ChevronDown } from "@/components/ui/icons";
+import { PanelAncho, PanelAsa, PanelQuitar } from "@/components/ui/panel-controles";
 
 export interface IslaCardShellProps {
   id: string;
@@ -28,10 +29,15 @@ export interface IslaCardShellProps {
   onMoveDown?: () => void;
   onMoveLeft?: () => void;
   onMoveRight?: () => void;
+  /** Lo mismo que `onResizeWidth(1)`: el panel pasa a ocupar las dos columnas. El encabezado usa `onResizeWidth`. */
   onSeparateRow?: () => void;
+  /** Cambia el ancho: positivo, entero (las dos columnas); negativo, medio (su columna). */
   onResizeWidth?: (delta: number) => void;
+  /** Ancho en por ciento de la ficha: 100 es entero; menos, medio. */
   currentWidth?: number;
+  /** El panel comparte la fila con la otra columna (es medio). Dato del lienzo; el encabezado lee `currentWidth`. */
   isSharedRow?: boolean;
+  /** Quita el panel de la ficha (se vuelve a poner desde «Agregar» o desde «Personalizar paneles»). */
   onHide?: () => void;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
@@ -62,18 +68,31 @@ export function IslaCardShell({
   onMoveDown,
   onMoveLeft,
   onMoveRight,
-  onSeparateRow,
+  onSeparateRow: _onSeparateRow,
   onResizeWidth,
   currentWidth,
-  isSharedRow = false,
-  onHide: _onHide,
+  isSharedRow: _isSharedRow,
+  onHide,
   canMoveUp = true,
   canMoveDown = true,
   canMoveLeft = false,
   canMoveRight = false,
 }: IslaCardShellProps) {
+  // Qué panel está levantado y qué hace un toque en el asa: lo da la ficha. Fuera de ella no hay lienzo.
+  const lienzo = React.useContext(LienzoFichaContexto);
+  const levantado = isCanvasMode && lienzo?.levantadoId === id;
+  const esEntero = (currentWidth ?? 0) >= 100;
+
   const handleHandleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === "ArrowUp" && canMoveUp && onMoveUp) {
+    if (e.key === "Escape" && isCanvasMode && lienzo?.levantadoId) {
+      // Esc apoya el panel que esté levantado, también desde el asa de otro (donde se lo estaba por dejar).
+      e.preventDefault();
+      lienzo.apoyar();
+    } else if (e.shiftKey && onResizeWidth && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      // Mayús con flecha: a lo ancho o de vuelta a su columna. Sin Mayús, las flechas mueven el panel.
+      e.preventDefault();
+      onResizeWidth(e.key === "ArrowRight" ? 1 : -1);
+    } else if (e.key === "ArrowUp" && canMoveUp && onMoveUp) {
       e.preventDefault();
       onMoveUp();
     } else if (e.key === "ArrowDown" && canMoveDown && onMoveDown) {
@@ -97,6 +116,7 @@ export function IslaCardShell({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
+      data-arrastrando={levantado ? "true" : undefined}
       className={`s-card group relative text-card-foreground ${
         isDragTarget
           ? "border-2 border-primary bg-accent"
@@ -117,17 +137,16 @@ export function IslaCardShell({
       <div className={`s-isla-cab ${accion ? "s-isla-cab--accion" : ""}`}>
         <div className="flex min-w-0 items-center gap-2">
           {isCanvasMode && (
-            <IconButton
-              variant="ghost"
-              size="sm"
+            <PanelAsa
+              id={`isla-${id}-asa`}
               aria-label={`Arrastrar panel ${title}`}
               data-testid={`drag-handle-${id}`}
               title="Arrastrá el panel o usá las flechas del teclado para reordenarlo"
+              levantado={lienzo ? levantado : undefined}
+              onClick={lienzo ? () => lienzo.alTocarAsa(id) : undefined}
               onKeyDown={handleHandleKeyDown}
               className="shrink-0"
-            >
-              <GripVertical className="s-ic s-ic-20" aria-hidden="true" />
-            </IconButton>
+            />
           )}
 
           <div className="s-isla-cab__tit flex min-w-0 flex-wrap items-baseline gap-2">
@@ -155,48 +174,30 @@ export function IslaCardShell({
           </IconButton>
         </div>
 
-        {/* A la derecha: insignia o pestañas, y el ancho en Personalizar */}
+        {/* A la derecha: insignia o pestañas; en Personalizar, el ancho y quitar */}
         <div className="flex min-w-0 max-w-full items-center gap-2 empty:hidden">
           {!accion && badge}
           {!isCollapsed && accion}
-          {isCanvasMode && isSharedRow && onResizeWidth && (
-            <div className="s-grupo-btn items-center gap-1 border border-input px-1">
-              <IconButton
-                variant="ghost"
-                size="sm"
-                onClick={() => onResizeWidth(-5)}
-                disabled={(currentWidth ?? 50) <= 25}
-                data-testid={`resize-dec-${id}`}
-                aria-label="Reducir ancho en la fila (-5%)"
-                title="Reducir ancho en la fila (-5%)"
-              >
-                <Minus className="s-ic s-ic-16" aria-hidden="true" />
-              </IconButton>
-              <span className="s-t-num select-none px-1 text-foreground">{formatearPorcentaje(currentWidth ?? 50, 0)}</span>
-              <IconButton
-                variant="ghost"
-                size="sm"
-                onClick={() => onResizeWidth(+5)}
-                disabled={(currentWidth ?? 50) >= 75}
-                data-testid={`resize-inc-${id}`}
-                aria-label="Aumentar ancho en la fila (+5%)"
-                title="Aumentar ancho en la fila (+5%)"
-              >
-                <Plus className="s-ic s-ic-16" aria-hidden="true" />
-              </IconButton>
-              {onSeparateRow && (
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  onClick={onSeparateRow}
-                  data-testid={`separate-row-${id}`}
-                  aria-label="Expandir a todo el ancho"
-                  title="Expandir a todo el ancho"
-                >
-                  <Maximize2 className="s-ic s-ic-16" aria-hidden="true" />
-                </IconButton>
-              )}
-            </div>
+          {isCanvasMode && onResizeWidth && (
+            <PanelAncho
+              id={`isla-${id}-ancho`}
+              entero={esEntero}
+              onClick={() => onResizeWidth(esEntero ? -1 : 1)}
+              aria-label={`Panel ${title} a lo ancho`}
+              title={esEntero ? "Volver a su columna" : "Ocupar las dos columnas"}
+              data-testid={`ancho-${id}`}
+              className="shrink-0"
+            />
+          )}
+          {isCanvasMode && onHide && (
+            <PanelQuitar
+              id={`isla-${id}-quitar`}
+              onClick={onHide}
+              aria-label={`Quitar panel ${title} de la ficha`}
+              title="Quitar de la ficha"
+              data-testid={`quitar-${id}`}
+              className="shrink-0"
+            />
           )}
         </div>
       </div>

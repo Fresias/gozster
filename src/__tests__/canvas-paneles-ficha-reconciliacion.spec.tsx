@@ -43,6 +43,7 @@ import { fireEvent, render, within, type RenderResult } from "@/test-utils/no-de
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { ConfigurarIslasDialog } from "@/components/coach/student-detail/configurar-islas-dialog";
 import { NOMBRE_PANEL, PANELES_FICHA, type CanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { parsearComoClienteV2 } from "@/__tests__/helpers/canvas-cliente-v2";
 import { parsearCanvasLayout, type CanvasLayoutV2 } from "@/lib/canvas-layout-entrenador";
 import { reconciliarColumnas } from "@/lib/canvas-paneles-ficha";
 import type { Perfil } from "@/types/database.types";
@@ -248,7 +249,10 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
     expect(ordenColumna(ficha, "right")).toEqual(["isla-puesta-a-punto", "isla-routine-workbench", "isla-administrativa", "isla-salud-anamnesis", "isla-activity-feed"]);
   });
 
-  it("GIVEN el panel ya reconciliado WHEN el coach cambia algo THEN se guarda con el panel adentro y con la misma forma (version 2)", async () => {
+  // Reescrito con «Ficha · personalizar paneles»: lo que se guarda es ahora la forma v3 (la v2 más el ancho por
+  // panel). Lo que el caso cuidaba sigue en pie y se comprueba con el lector de la versión anterior: un cliente
+  // viejo lo lee y encuentra todos los paneles en las dos columnas de siempre.
+  it("GIVEN el panel ya reconciliado WHEN el coach cambia algo THEN se guarda con el panel adentro, en la forma v3 que un cliente v2 sigue leyendo", async () => {
     db.filas.set(COACH, layout(["routine_workbench", "metricas_1rm"], ["salud_anamnesis", "administracion", "activity_feed"]));
     vi.useFakeTimers();
     const ficha = abrirFicha();
@@ -258,11 +262,15 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
 
     expect(db.upserts).toBe(1);
     expect(guardado()).toMatchObject({
-      version: 2,
+      version: 3,
       leftColumn: ["metricas_1rm", "routine_workbench"],
       rightColumn: ["puesta_a_punto", "salud_anamnesis", "administracion", "activity_feed"],
     });
-    // Un cliente viejo lo sigue leyendo: es un layout v2 válido.
+    // Un cliente viejo lo sigue leyendo: las dos columnas están, con todos los paneles.
+    expect(parsearComoClienteV2(guardado())).toMatchObject({
+      leftColumn: ["metricas_1rm", "routine_workbench"],
+      rightColumn: ["puesta_a_punto", "salud_anamnesis", "administracion", "activity_feed"],
+    });
     expect(parsearCanvasLayout(guardado())).not.toBeNull();
   });
 
