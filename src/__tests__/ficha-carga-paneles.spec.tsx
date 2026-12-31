@@ -78,6 +78,7 @@ import {
 } from "@/lib/ficha-carga";
 import { useCoachStudioStore, type FichaAlumnoEstado } from "@/store/use-coach-studio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
+import { storageEnMemoria } from "./helpers/storage-en-memoria";
 
 let raiz: Root | null = null;
 let caja: HTMLDivElement;
@@ -124,6 +125,7 @@ beforeEach(() => {
     addListener() {},
     removeListener() {},
   })) as unknown as typeof window.matchMedia;
+  vi.stubGlobal("localStorage", storageEnMemoria());
   localStorage.clear();
   purgarAltosFicha();
   informe.reportarErrorApp.mockClear();

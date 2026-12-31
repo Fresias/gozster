@@ -12,6 +12,7 @@ import {
 } from "@/lib/ficha-altos-cache";
 import { purgarSnapshotStudio } from "@/lib/studio-snapshot-cache";
 import { resetStores } from "@/lib/session-scope";
+import { storageEnMemoria } from "./helpers/storage-en-memoria";
 
 /**
  * «Ficha · carga por paneles» · el alto que reserva la silueta de un panel es el último que ese panel tuvo
@@ -25,11 +26,13 @@ const BRUNO = "bbbbbbbb-0000-4000-8000-000000000002";
 const guardado = () => JSON.parse(window.localStorage.getItem(CLAVE_ALTOS_FICHA) ?? "null") as { u: string; a: Record<string, number> } | null;
 
 beforeEach(() => {
+  vi.stubGlobal("localStorage", storageEnMemoria());
   purgarAltosFicha();
   window.localStorage.clear();
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("alto recordado por panel y por cuenta", () => {
@@ -89,7 +92,7 @@ describe("alto recordado por panel y por cuenta", () => {
 describe("qué altos valen la pena", () => {
   it("un ajuste chico no se vuelve a escribir", () => {
     recordarAltoFicha(ANA, 2, "routine_workbench", 400);
-    const escribir = vi.spyOn(Storage.prototype, "setItem");
+    const escribir = vi.spyOn(window.localStorage, "setItem");
     expect(recordarAltoFicha(ANA, 2, "routine_workbench", 400 + AJUSTE_CHICO_PX - 1)).toBe(false);
     expect(recordarAltoFicha(ANA, 2, "routine_workbench", 400 - AJUSTE_CHICO_PX + 1)).toBe(false);
     expect(escribir).not.toHaveBeenCalled();
@@ -128,7 +131,7 @@ describe("qué altos valen la pena", () => {
   });
 
   it("con el almacenamiento lleno o bloqueado no rompe: queda en memoria por esta pestaña", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
       throw new DOMException("QuotaExceededError");
     });
     expect(() => recordarAltoFicha(ANA, 2, "routine_workbench", 400)).not.toThrow();

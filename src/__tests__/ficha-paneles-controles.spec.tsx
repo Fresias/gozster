@@ -69,6 +69,7 @@ import { IslaCardShell } from "@/components/coach/student-detail/islas";
 import { LienzoFichaContexto } from "@/components/coach/student-detail/lienzo-ficha-contexto";
 import { NOMBRE_PANEL, PANELES_FICHA, useCanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
 import { PanelAncho, PanelAsa, PanelQuitar } from "@/components/ui/panel-controles";
+import { storageEnMemoria } from "./helpers/storage-en-memoria";
 
 const leer = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
 const sinComentarios = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -239,6 +240,7 @@ const DE_HOY = ["routine_workbench", "metricas_1rm", "puesta_a_punto", "salud_an
 const AJENOS = PANELES_FICHA.filter((id) => id !== "timeline" && !DE_HOY.includes(id));
 /** Deja en la caché local (la de quien mira, o «default» sin sesión) los paneles ajenos como quitados. */
 function quitarAjenos(duenio: string) {
+  vi.stubGlobal("localStorage", storageEnMemoria());
   localStorage.clear();
   if (AJENOS.length === 0) return;
   const visible = Object.fromEntries(AJENOS.map((id) => [id, false]));

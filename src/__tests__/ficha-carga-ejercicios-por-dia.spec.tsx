@@ -69,6 +69,7 @@ import { purgarAltosFicha } from "@/lib/ficha-altos-cache";
 import { PANELES_FICHA } from "@/lib/ficha-paneles-registro";
 import { useCoachStudioStore, type FichaAlumnoEstado } from "@/store/use-coach-studio";
 import type { DiaRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
+import { storageEnMemoria } from "./helpers/storage-en-memoria";
 
 const PANEL = "ejercicios_por_dia";
 const ALUMNA = "e1c4b000-0000-4000-8000-00000000000a";
@@ -200,6 +201,7 @@ describe("«Ejercicios por día» dentro de la carga de la ficha: una sola silue
       addListener() {},
       removeListener() {},
     })) as unknown as typeof window.matchMedia;
+    vi.stubGlobal("localStorage", storageEnMemoria());
     localStorage.clear();
     purgarAltosFicha();
     cargarFichaAlumno.mockClear();
