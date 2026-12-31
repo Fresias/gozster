@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
+import { Input } from "@/components/ui/input";
 import { StudioButton } from "@/components/coach/glass";
 import { AlertTriangle, Check, CloudOff, Copy, RotateCcw, Timer } from "@/components/ui/icons";
 import { fechaHora } from "@/lib/fechas-ar";
@@ -65,8 +66,9 @@ export function EnlaceAcceso({
   return (
     <div className="s-enlace" data-testid={`${id}-bloque`}>
       <div className="s-enlace__url">
-        <input
+        <Input
           ref={cajaRef}
+          size="lg"
           readOnly
           aria-label={rotulo}
           className="s-enlace__caja"
