@@ -126,7 +126,7 @@ describe("GOZS-1850 · 13 Equipo · invitar", () => {
     await fireEvent.click(r.getByTestId("invitar-enviar"));
     const aviso = r.getByTestId("invitar-error-envio");
     expect(aviso.getAttribute("role")).toBe("alert");
-    expect(aviso.textContent).toContain("No se pudo enviar la invitación");
+    expect(aviso.textContent).toContain("No pudimos enviar la invitación");
     expect(aviso.textContent).toContain("Tu correo sigue acá.");
     expect((r.getByTestId("invitar-email") as HTMLInputElement).value).toBe("Ana@Ficticio.ar");
     await fireEvent.click(r.getByTestId("invitar-reintentar"));

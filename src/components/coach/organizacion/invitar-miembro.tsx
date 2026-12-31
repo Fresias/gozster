@@ -169,7 +169,7 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
           icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
           data-testid="invitar-error-envio"
         >
-          <p className="s-t-strong">No se pudo enviar la invitación</p>
+          <p className="s-t-strong">No pudimos enviar la invitación</p>
           <p>{errorEnvio} Tu correo sigue acá.</p>
           <StudioButton
             type="button"
