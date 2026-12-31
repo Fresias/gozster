@@ -101,12 +101,6 @@
   .theme-studio[data-v3] .s-salud-estado [role="tab"] { padding-left: 10px; padding-right: 10px; }
 }
 
-/* ───────── Ir a un panel desde otro: el título no queda debajo del encabezado pegajoso ───────── */
-.theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: 4.5rem; }
-@media (max-width: 47.9375rem) {
-  .theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: calc(3.75rem + var(--s-safe-top)); }
-}
-
 /* ───────── Personalizar paneles: asa, ancho y panel levantado ─────────
    El asa, el ancho y quitar son botones de ícono (K2) dentro del encabezado del panel: miden 48 px con el dedo
    sobre su propia caja y no sobresalen de la tarjeta (el lienzo recorta lo que se sale por los costados). */
@@ -131,6 +125,12 @@
   border-style: solid; border-color: var(--s-fg);
   box-shadow: inset 0 0 0 1px var(--s-fg), var(--s-elev-3);
   transform: translateY(-4px);
+}
+
+/* ───────── Ir a un panel desde otro: el título no queda debajo del encabezado pegajoso ───────── */
+.theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: 4.5rem; }
+@media (max-width: 47.9375rem) {
+  .theme-studio[data-v3] .s-card[id^="isla-"] { scroll-margin-top: calc(3.75rem + var(--s-safe-top)); }
 }
 
 /* ───────── Puesta a punto (v10, GOZS-1849) ─────────

@@ -141,7 +141,7 @@ describe("B · Hojas: tamaño con el dedo, panel levantado y ancho en una column
   const hoja15 = leer("src/app/(coach)/studio/v3/15-ficha-alumno.css");
   const hoja09 = leer("src/app/(coach)/studio/v3/09-movimiento-reducido.css");
   const bloque = sinComentarios(
-    hoja15.slice(hoja15.indexOf("/* ───────── Personalizar paneles: asa, ancho y panel levantado"), hoja15.indexOf("/* ───────── Puesta a punto: una comprobación por línea")),
+    hoja15.slice(hoja15.indexOf("/* ───────── Personalizar paneles: asa, ancho y panel levantado"), hoja15.indexOf("/* ───────── Ir a un panel desde otro")),
   );
   const reglas15 = reglasCss(hoja15);
   const LEVANTADO = '.theme-studio[data-v3] .s-card[id^="isla-"][data-arrastrando="true"]';
