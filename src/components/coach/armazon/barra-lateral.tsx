@@ -31,6 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { EstadoConexion, StudioNavLinkIcon } from "./piezas";
 import { ConFichaUrl } from "./ficha-url";
+import { EnlacePlataformaLateral } from "@/components/coach/plataforma/acceso-plataforma";
 
 // GOZS-1773: el selector de organización solo se ve con contexto multi-org (cargado después del arranque):
 // fuera del JS inicial de /studio.
@@ -259,6 +260,9 @@ export function BarraLateral({
           </div>
         ))}
       </nav>
+
+      {/* GOZS-1841: bloque «Plataforma» (solo superadmin), entre la navegación y el pie de cuenta. */}
+      <EnlacePlataformaLateral navClase={navClase} conTooltip={conTooltip} plegada={isSidebarCollapsed} />
 
       {/* Pie: Vista del alumno + menú de cuenta */}
       <div className="s-lado__pie">
