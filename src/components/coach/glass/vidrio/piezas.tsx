@@ -64,6 +64,7 @@ export function BotonVidrio({
   size = "default",
   loading = false,
   done = false,
+  error = false,
   block = false,
   disabled,
   className,
@@ -71,6 +72,9 @@ export function BotonVidrio({
   type = "button",
   ...resto
 }: StudioButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  // Falló (K1): como en `Button`, la marca no se pone mientras corre el reintento. El vidrio «tinted» toma el
+  // fondo de la clase, así que el color del error entra por la clase y no por una regla aparte.
+  const fallo = error && !loading;
   return (
     <>
       <HojaVidrio />
@@ -82,13 +86,14 @@ export function BotonVidrio({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       data-hecho={done || undefined}
+      data-error={fallo || undefined}
       data-variante={variant}
       data-alto={ALTO_BOTON[size]}
       data-cuadrado={size === "icon" || undefined}
       className={cn(
         AMBITO_VIDRIO,
         "s-vidrio-boton",
-        COLOR_BOTON[variant],
+        fallo ? PELIGRO_SUAVE : COLOR_BOTON[variant],
         size === "icon" && "px-0",
         block && "w-full",
         className,

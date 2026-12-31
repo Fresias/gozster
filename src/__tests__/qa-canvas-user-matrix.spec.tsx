@@ -351,11 +351,12 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       expect(html).toContain("Personalizar");
     });
 
-    it("4.2 La opción 'Personalizar paneles' del menú ⋯ exhibe el contador de visibilidad 6/6 por defecto", () => {
+    it("4.2 La opción 'Personalizar paneles' del menú ⋯ exhibe el contador de visibilidad 7/7 por defecto", () => {
       const html = renderDefaultStudentDetail({ headerMenuOpen: true });
 
+      // Siete paneles desde que existe «Puesta a punto»: el total sale de la lista de paneles, no de un número fijo.
       expect(html).toContain('data-testid="btn-configurar-islas"');
-      expect(html).toContain("6/6");
+      expect(html).toContain("7/7");
     });
 
     it("4.3 En modo Zen normal (!isCanvasMode), no se renderiza asa ni flechas visibles", () => {

@@ -3,7 +3,8 @@
 import * as React from "react";
 import { supabase } from "@/lib/supabase/client";
 import { DEFAULT_ATHLETE_ID, useAthleteStore } from "@/store/use-athlete-store";
-import { Check } from "@/components/athlete/icons";
+import { Check, CloudOff, TriangleAlert } from "@/components/athlete/icons";
+import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { AlumnoCuestionarioInicial } from "@/types/database.types";
 import {
   aRegistroCuestionario,
@@ -41,6 +42,7 @@ export function CuestionarioInicial({
   const cuestionarioInicial = useAthleteStore((s) => s.cuestionarioInicial);
   const setCuestionarioInicial = useAthleteStore((s) => s.setCuestionarioInicial);
   const saveCuestionarioInicial = useAthleteStore((s) => s.saveCuestionarioInicial);
+  const isOnline = useOfflineQueueStore((s) => s.isOnline);
 
   const effectiveAthleteId =
     athleteId ||
@@ -60,6 +62,8 @@ export function CuestionarioInicial({
   const [isSaving, setIsSaving] = React.useState(false);
   const savingRef = React.useRef(false);
   const [feedbackMessage, setFeedbackMessage] = React.useState<string | null>(null);
+  /** GOZS-1847: el guardado falló; se muestra el aviso de error con reintento. */
+  const [errorGuardado, setErrorGuardado] = React.useState<string | null>(null);
 
   // Si ya lo envió desde otro dispositivo, el servidor manda: se muestra el resumen.
   React.useEffect(() => {
@@ -104,18 +108,26 @@ export function CuestionarioInicial({
     savingRef.current = true;
     setIsSaving(true);
     setFeedbackMessage(null);
-    const res = await saveCuestionarioInicial({
-      alumno_id: effectiveAthleteId,
-      ...aRegistroCuestionario(r),
-      respuestas_extra: { comentarios: comentarios.trim(), completado_por: effectiveAthleteName },
-    });
-    savingRef.current = false;
-    setIsSaving(false);
+    setErrorGuardado(null);
+    let res: { success: boolean; error?: string };
+    try {
+      res = await saveCuestionarioInicial({
+        alumno_id: effectiveAthleteId,
+        ...aRegistroCuestionario(r),
+        respuestas_extra: { comentarios: comentarios.trim(), completado_por: effectiveAthleteName },
+      });
+    } catch {
+      res = { success: false };
+    } finally {
+      // Si el guardado lanza, el botón no queda trabado en «Guardando…».
+      savingRef.current = false;
+      setIsSaving(false);
+    }
     if (res.success) {
       setFeedbackMessage("Listo, guardamos tus respuestas. Tu coach ya puede verlas.");
       onComplete?.();
     } else {
-      setFeedbackMessage(res.error || "Ocurrió un error al guardar. Intentá de nuevo.");
+      setErrorGuardado(res.error || "Tus respuestas siguen acá. Reintentá.");
     }
   };
 
@@ -142,7 +154,14 @@ export function CuestionarioInicial({
       onClick={onClick}
       data-testid={testId}
     >
-      {tarjeta ? <span className="a-t-bs">{texto}</span> : texto}
+      {tarjeta ? (
+        <span className="a-t-bs">
+          {activo && <Check width={20} height={20} className="a-i a-ck" aria-hidden="true" />}
+          {texto}
+        </span>
+      ) : (
+        texto
+      )}
     </button>
   );
 
@@ -161,26 +180,26 @@ export function CuestionarioInicial({
     ];
     if (comentario) filas.push(["Comentarios", comentario, "comentarios"]);
     return (
-      <div className="flex flex-col gap-3" data-testid="cuestionario-inicial-container">
+      <div className="a-cuest" data-testid="cuestionario-inicial-container">
         {feedbackMessage && (
           <p role="status" className="a-info a-t-sec" data-testid="cuestionario-feedback-msg">
             {feedbackMessage}
           </p>
         )}
-        <section className="a-card" style={{ padding: 16, display: "grid", gap: 10 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <section className="a-card a-cuest-cab a-cuest-cab--hecho">
+          <div className="a-cuest-titulo">
             <h1 className="a-t-h">Cuestionario inicial</h1>
             <span className="a-chip a-ok a-t-label" data-testid="cuestionario-completado-badge">
               <Check width={12} height={12} className="a-i" /> Completado
             </span>
           </div>
-          <p className="a-t-sec a-muted" style={{ margin: 0 }}>
+          <p className="a-t-sec a-muted m-0">
             Tu coach ve estas respuestas en el Coach Studio. Si algo cambió, contáselo por el chat.
           </p>
         </section>
         <div className="flex flex-col gap-3" data-testid="cuestionario-resumen-card">
           {filas.map(([titulo, valor, clave]) => (
-            <div key={clave} className="a-card" style={{ padding: "12px 14px", display: "grid", gap: 2 }}>
+            <div key={clave} className="a-card a-cuest-fila">
               <span className="a-t-label a-muted">{titulo}</span>
               <span className="a-t-bs" data-testid={`cuestionario-resumen-${clave}`}>{valor || "Sin respuesta"}</span>
             </div>
@@ -191,9 +210,9 @@ export function CuestionarioInicial({
   }
 
   return (
-    <div className="flex flex-col gap-3" data-testid="cuestionario-inicial-container">
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
-        <section className="a-card" style={{ padding: 14, display: "grid", gap: 4 }}>
+    <div className="a-cuest" data-testid="cuestionario-inicial-container">
+      <form onSubmit={handleSubmit} noValidate aria-busy={isSaving} className="flex flex-col gap-3">
+        <section className="a-card a-cuest-cab">
           <h1 className="a-t-h" id="cuestionario-inicial-titulo">Cuestionario inicial</h1>
           {obligatorio ? (
             <span className="a-t-sec a-muted" data-testid="cuestionario-obligatorio-badge">
@@ -325,14 +344,33 @@ export function CuestionarioInicial({
           data-testid="input-comentarios"
         />
 
-        {feedbackMessage && (
-          <p role="alert" className="a-info a-t-sec" data-testid="cuestionario-feedback-msg">
-            {feedbackMessage}
-          </p>
-        )}
-        <button type="submit" disabled={isSaving} className="a-btn a-gym" data-testid="submit-cuestionario-btn">
-          {isSaving ? "Guardando…" : "Enviar respuestas"}
-        </button>
+        <div className="a-cuest-pie">
+          {errorGuardado ? (
+            <div role="alert" className="a-cuest-aviso a-cuest-aviso--er" data-testid="cuestionario-feedback-msg">
+              <TriangleAlert className="a-i" aria-hidden="true" />
+              <div>
+                <strong className="a-t-bs">No se pudieron guardar tus respuestas</strong>
+                <span className="a-t-sec">{errorGuardado}</span>
+              </div>
+            </div>
+          ) : feedbackMessage ? (
+            <p role="alert" className="a-info a-t-sec" data-testid="cuestionario-feedback-msg">
+              {feedbackMessage}
+            </p>
+          ) : null}
+          {!isOnline && (
+            <div role="status" className="a-cuest-aviso a-cuest-aviso--av" data-testid="cuestionario-sin-conexion">
+              <CloudOff className="a-i" aria-hidden="true" />
+              <div>
+                <strong className="a-t-bs">Sin conexión</strong>
+                <span className="a-t-sec">Tus respuestas quedan en el teléfono y se envían al volver la señal.</span>
+              </div>
+            </div>
+          )}
+          <button type="submit" disabled={isSaving} className="a-btn a-gym" data-testid="submit-cuestionario-btn">
+            {isSaving ? "Guardando…" : errorGuardado ? "Reintentar" : "Enviar respuestas"}
+          </button>
+        </div>
       </form>
     </div>
   );

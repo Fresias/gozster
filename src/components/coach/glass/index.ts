@@ -24,11 +24,15 @@ export { StudioTabs } from "./studio-tabs";
 // Las pestañas con paneles (`StudioTabsSeccion`) se importan de "@/components/coach/glass/studio-tabs-seccion" y el
 // acordeón (`StudioAccordion`) de "@/components/coach/glass/studio-accordion": este índice viaja en el JS inicial de
 // Studio y solo los usan Rutinas y la ficha.
+// El botón con estado (`StudioBotonEstado`) se importa de "@/components/coach/glass/studio-boton-estado" por lo mismo:
+// su ícono de reintentar vive en `ui/icons.tsx`, que no entra al JS inicial (GOZS-1708).
 export { StudioThemeToggle } from "./studio-theme-toggle";
 export { StudioToaster } from "./studio-toaster";
 export type {
+  EstadoBoton,
   StudioAccordionItem,
   StudioAccordionProps,
+  StudioBotonEstadoProps,
   StudioButtonProps,
   StudioIconButtonProps,
   StudioInputProps,

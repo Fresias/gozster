@@ -3,12 +3,13 @@
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
+import { StudioBotonEstado } from "@/components/coach/glass/studio-boton-estado";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
-import { AlertTriangle, CloudOff, RotateCcw } from "@/components/ui/icons";
+import { CloudOff } from "@/components/ui/icons";
 import { EMAIL_RE } from "@/components/coach/alta-alumno/datos-alta";
 import type { DatosInvitacion, ResultadoOrg, RolInvitable } from "@/services/organizacion-service";
 
@@ -41,11 +42,17 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   const [email, setEmail] = React.useState("");
   const [rol, setRol] = React.useState<RolInvitable>("COACH");
   const [tambienEntrena, setTambienEntrena] = React.useState(false);
-  /** Error del campo (validación en el borde) y error del envío (el servidor rechazó o falló). */
+  /** Motivo bajo el campo: validación en el borde o lo que respondió el envío. */
   const [error, setError] = React.useState<string | null>(null);
-  const [errorEnvio, setErrorEnvio] = React.useState<string | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
   const guardando = React.useRef(false);
+  /**
+   * Lo que se intentó mandar cuando el envío no llegó (sin conexión o falla del servicio). Mientras el formulario
+   * siga igual, repetirlo tal cual puede andar y el botón ofrece «Reintentar»; un rechazo (mail repetido, sin
+   * permiso) no se arregla reintentando y deja el botón como estaba.
+   */
+  const [sinLlegar, setSinLlegar] = React.useState<string | null>(null);
+  const pedido = [email, rol, tambienEntrena].join("\n");
   /** GOZS-1781: el mail no salió; se muestra el enlace para compartir. */
   const [enlace, setEnlace] = React.useState<string | null>(null);
   const [copiado, setCopiado] = React.useState(false);
@@ -63,15 +70,17 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
     guardando.current = true;
     setIsSaving(true);
     setError(null);
-    setErrorEnvio(null);
+    setSinLlegar(null);
     try {
       const r = await onInvitar({ email, rol, tambienEntrena: rol === "HEAD_COACH" && tambienEntrena });
       if (r.ok) {
         const link = enlaceDe(r.data);
         if (link) setEnlace(link);
         else onListo(email.trim().toLowerCase(), true);
+      } else {
+        setError(r.error.mensaje);
+        if (r.error.codigo === "red") setSinLlegar(pedido);
       }
-      else setErrorEnvio(r.error.mensaje);
     } finally {
       guardando.current = false;
       setIsSaving(false);
@@ -134,10 +143,7 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
           autoComplete="email"
           className="text-base"
           value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            if (error) setError(null);
-          }}
+          onChange={(e) => setEmail(e.target.value)}
           data-testid="invitar-email"
         />
       </Field>
@@ -162,29 +168,6 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
           data-testid="invitar-tambien-entrena"
         />
       ) : null}
-      {errorEnvio ? (
-        <Alert
-          variant="destructive"
-          role="alert"
-          icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
-          data-testid="invitar-error-envio"
-        >
-          <p className="s-t-strong">No pudimos enviar la invitación</p>
-          <p>{errorEnvio} Tu correo sigue acá.</p>
-          <StudioButton
-            type="button"
-            variant="outline"
-            size="touch"
-            className="mt-2"
-            onClick={() => void enviar()}
-            disabled={isSaving || sinConexion}
-            data-testid="invitar-reintentar"
-          >
-            <RotateCcw className="s-ic s-ic-16" aria-hidden="true" />
-            Reintentar
-          </StudioButton>
-        </Alert>
-      ) : null}
       {sinConexion ? (
         <Alert
           variant="default"
@@ -199,15 +182,20 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
         <StudioButton type="button" variant="outline" onClick={onCancelar} data-testid="invitar-cancelar">
           Cancelar
         </StudioButton>
-        <StudioButton
+        {/* Con éxito el formulario se va (cierra o muestra el enlace): «hecho» no llega a verse acá. */}
+        <StudioBotonEstado
           type="button"
+          estado={isSaving ? "curso" : sinLlegar === pedido ? "error" : "reposo"}
+          rotulos={{ reposo: "Enviar invitación", curso: "Enviando…", hecho: "Enviada" }}
+          anuncios={{
+            curso: "Enviando la invitación…",
+            hecho: "Invitación enviada.",
+            error: "No pudimos enviar la invitación. Revisá la conexión y probá de nuevo.",
+          }}
           onClick={() => void enviar()}
-          disabled={isSaving || sinConexion}
-          aria-busy={isSaving || undefined}
+          disabled={sinConexion}
           data-testid="invitar-enviar"
-        >
-          {isSaving ? "Enviando…" : "Enviar invitación"}
-        </StudioButton>
+        />
       </div>
     </form>
   );

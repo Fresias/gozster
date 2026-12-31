@@ -17,6 +17,7 @@ import { ConfirmarCerrarSesionSheet } from "@/components/athlete/confirmar-cerra
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { CuestionarioInicial } from "@/components/athlete/cuestionario-inicial";
 import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
+import { BotonMantener } from "@/components/athlete/boton-mantener";
 import {
   ExercisePreviewCard,
   crearControlLongPress,
@@ -27,6 +28,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  CloudOff,
   MessageSquare,
   Pencil,
   Settings,
@@ -130,9 +132,21 @@ export function RutinaDelDia() {
     stopTimer,
     cleanDiaTitle,
     isAllWorkoutCompleted,
+    isOnline,
   } = useLiveWorkout();
 
   const [confirmingFinish, setConfirmingFinish] = React.useState(false);
+  const [errorTerminar, setErrorTerminar] = React.useState(false);
+  // GOZS-1846: si el cierre falla, la tarjeta queda abierta con «Reintentar» y las series intactas.
+  const terminarConfirmado = async () => {
+    setErrorTerminar(false);
+    try {
+      await handleTerminarEntrenamiento();
+      setConfirmingFinish(false);
+    } catch {
+      setErrorTerminar(true);
+    }
+  };
   // GOZS-1577 (C3): misma estimación que Inicio; con el día del plan, la misma entrada.
   const duracionDiaMinutos = React.useMemo(() => {
     const delPlan = currentSession.dia_id
@@ -535,36 +549,59 @@ export function RutinaDelDia() {
             </button>
           )}
 
-          {confirmingFinish ? (
+          {confirmingFinish || errorTerminar ? (
+            // GOZS-1846 (v10 · pieza 03): paso 2, mantener para terminar.
             <div
-              className="a-card a-confirm p-3.5 grid gap-2.5"
+              className="a-card a-confirm a-terminar p-3.5"
               role="alert"
+              aria-busy={isFinishing || undefined}
               data-testid="confirmar-terminar-card"
             >
-              <b className="a-t-bs">
-                Te {remainingSets === 1 ? "falta 1 serie" : `faltan ${remainingSets} series`}.
-              </b>
-              <span className="a-t-sec a-muted">Lo que registraste se guarda igual.</span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  className="a-btn a-soft a-pill"
-                  onClick={() => setConfirmingFinish(false)}
-                  data-testid="terminar-seguir-btn"
-                >
-                  Seguir
-                </button>
-                <button
-                  type="button"
+              <b className="a-terminar-titulo">¿Terminás ahora?</b>
+              <div className="a-terminar-resumen">
+                <b className="a-t-bs">
+                  Te {remainingSets === 1 ? "falta 1 serie" : `faltan ${remainingSets} series`}.
+                </b>
+                <span className="a-t-sec a-muted">Lo que registraste se guarda igual.</span>
+              </div>
+              {errorTerminar && (
+                <div className="a-v10-aviso a-v10-aviso--er" role="alert" data-testid="terminar-error">
+                  <TriangleAlert />
+                  <div>
+                    <b>No se pudo cerrar la sesión</b>
+                    <span>Tus series están a salvo. Reintentá.</span>
+                  </div>
+                </div>
+              )}
+              {!isOnline && !errorTerminar && (
+                <div className="a-v10-aviso a-v10-aviso--av" role="status" data-testid="terminar-offline">
+                  <CloudOff />
+                  <div>
+                    <b>Sin conexión</b>
+                    <span>La sesión se cierra en el teléfono y sube después.</span>
+                  </div>
+                </div>
+              )}
+              <div className="a-terminar-pila">
+                <BotonMantener
                   className="a-btn a-pill"
+                  testId="terminar-confirmar-btn"
+                  disabled={isFinishing}
+                  onCompletar={() => void terminarConfirmado()}
+                >
+                  {isFinishing ? "Guardando sesión…" : errorTerminar ? "Mantené para reintentar" : "Mantené para terminar"}
+                </BotonMantener>
+                <button
+                  type="button"
+                  className="a-btn a-soft a-pill a-terminar-cancelar"
                   disabled={isFinishing}
                   onClick={() => {
                     setConfirmingFinish(false);
-                    void handleTerminarEntrenamiento();
+                    setErrorTerminar(false);
                   }}
-                  data-testid="terminar-confirmar-btn"
+                  data-testid="terminar-seguir-btn"
                 >
-                  {isFinishing ? "Guardando…" : "Terminar"}
+                  Cancelar
                 </button>
               </div>
             </div>

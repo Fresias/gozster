@@ -109,6 +109,7 @@ describe("Studio v3 · los controles salen de los envoltorios (etapa 5b)", () =>
     expect(usa('import { Button } from "@/components/ui/button";')).toEqual(["button"]);
     expect(usa('import {\n  Tabs,\n} from "../ui/tabs";')).toEqual(["tabs"]);
     expect(usa('const m = await import("@/components/ui/dropdown-menu");')).toEqual(["dropdown-menu"]);
+    expect(usa('import { BotonEstado, type EstadoBoton } from "@/components/ui/boton-estado";')).toEqual(["boton-estado"]);
     expect(usa('import { ButtonGroup } from "@/components/ui/button-group"; import { Select } from "@/components/ui/select";')).toEqual([]);
   });
 
@@ -116,7 +117,7 @@ describe("Studio v3 · los controles salen de los envoltorios (etapa 5b)", () =>
     const nuevos = Object.entries(hoy).flatMap(([a, usa]) =>
       usa.filter((c) => !CONTROL_DIRECTO_PERMITIDO[a]?.includes(c)).map((c) => `${a} · ui/${c}`),
     );
-    expect(nuevos, "Usar StudioButton, StudioTabs o StudioMenu de @/components/coach/glass (con `plano` si se repite)").toEqual([]);
+    expect(nuevos, "Usar StudioButton, StudioBotonEstado, StudioTabs o StudioMenu de @/components/coach/glass (con `plano` si se repite)").toEqual([]);
   });
 
   it("los permisos que ya no se usan se quitan de la lista", () => {

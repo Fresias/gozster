@@ -21,6 +21,11 @@ export interface ButtonProps
   loading?: boolean;
   /** Studio v3 (K1, M12): hecho. Marca `data-hecho` para el tilde que confirma. */
   done?: boolean;
+  /**
+   * Studio v3 (K1): falló. Marca `data-error` y toma el color de error; va siempre con ícono y texto.
+   * No deshabilita: un clic reintenta. Mientras `loading` (el reintento en curso) la marca no se pone.
+   */
+  error?: boolean;
   /** Studio v3 (K1): ocupa el ancho disponible. */
   block?: boolean;
 }
@@ -86,6 +91,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       type = "button",
       loading = false,
       done = false,
+      error = false,
       block = false,
       disabled,
       ...props
@@ -99,6 +105,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={disabled || loading}
         aria-busy={loading || undefined}
         data-hecho={done || undefined}
+        data-error={(error && !loading) || undefined}
         className={cn(
           "inline-flex items-center justify-center rounded-lg font-medium transition-all duration-150 select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
           variantClasses[variant],

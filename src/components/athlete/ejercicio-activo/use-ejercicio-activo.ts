@@ -115,6 +115,7 @@ export function useEjercicioActivo() {
     nombre: string;
     num: number;
     valor: number;
+    objetivo: number | null;
   } | null>(null);
   const [aproxSaltada, setAproxSaltada] = React.useState<Record<string, boolean>>({});
   const [aproxHechasPorEj, setAproxHechasPorEj] = React.useState<Record<string, boolean[]>>({});

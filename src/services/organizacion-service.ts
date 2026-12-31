@@ -37,6 +37,8 @@ export interface InvitacionPendiente {
   id: string;
   email: string;
   rol: RolInvitable;
+  /** GOZS-1841: vencimiento (`expira_at`); `null` si la base no lo devolvió. */
+  expiraAt?: string | null;
 }
 
 export interface VotoBaja {
@@ -130,7 +132,7 @@ const MENSAJES: Record<CodigoErrorOrg, string> = {
   sin_permiso: "No tenés permiso para esta acción.",
   nombre_existente: "Ya existe una organización con ese nombre.",
   invalido: "Revisá los datos e intentá de nuevo.",
-  red: "No se pudo completar. Revisá la conexión e intentá de nuevo.",
+  red: "No pudimos completar la acción. Revisá la conexión e intentá de nuevo.",
 };
 
 const fallo = (codigo: CodigoErrorOrg, mensaje?: string): { ok: false; error: ErrorOrg } => ({
@@ -385,12 +387,14 @@ export async function invitarMiembro(datos: DatosInvitacion, c?: ClienteOrg): Pr
 }
 
 export async function listarInvitaciones(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<InvitacionPendiente[]>> {
-  const r = await llamar<Array<{ id: string; email: string; rol: RolInvitable }> | null>(
+  const r = await llamar<Array<{ id: string; email: string; rol: RolInvitable; expira_at?: string | null }> | null>(
     RPC_PENDIENTES.listarInvitaciones,
     { p_organizacion_id: organizacionId },
     c,
   );
-  return r.ok ? { ok: true, data: (r.data ?? []).map((i) => ({ id: i.id, email: i.email, rol: i.rol })) } : r;
+  return r.ok
+    ? { ok: true, data: (r.data ?? []).map((i) => ({ id: i.id, email: i.email, rol: i.rol, expiraAt: i.expira_at ?? null })) }
+    : r;
 }
 
 export const cambiarRolMiembro = (perfilId: string, rol: RolInvitable, c?: ClienteOrg) =>
@@ -461,3 +465,149 @@ export const descartarAvisoAlta = (avisoId: string, c?: ClienteOrg) =>
 
 export const fijarOrgActiva = (organizacionId: string, c?: ClienteOrg) =>
   llamar(RPC_PENDIENTES.fijarOrgActiva, { p_organizacion_id: organizacionId }, c);
+
+// ---------------------------------------------------------------------------------------------------
+// GOZS-1841: panel «Plataforma» del superadmin. Todo pasa por la RLS y las RPC existentes (`es_superadmin()`
+// en la base); la UI solo oculta lo que el rol no puede.
+// ---------------------------------------------------------------------------------------------------
+
+export interface OrganizacionPlataforma extends Organizacion {
+  /** Head coaches y coaches activos; `null` si no se pudo contar. */
+  miembros: number | null;
+  headCoaches: number | null;
+}
+
+async function contarMiembros(db: ClienteOrg, organizacionId: string, roles: RolOrganizacion[]): Promise<number | null> {
+  const r = await db
+    .from("organizacion_miembros")
+    .select("id", { count: "exact", head: true })
+    .eq("organizacion_id", organizacionId)
+    .eq("estado", "ACTIVO")
+    .in("rol", roles);
+  return r.error ? null : ((r.count as number | null) ?? 0);
+}
+
+/** Organizaciones con conteos de equipo, head coaches y alumnos (la RLS deja al superadmin leer todas). */
+export async function listarOrganizacionesPlataforma(c?: ClienteOrg): Promise<ResultadoOrg<OrganizacionPlataforma[]>> {
+  try {
+    const db = await cliente(c);
+    const { data, error } = await db.from("organizaciones").select("id, nombre, slug").is("deleted_at", null).order("nombre");
+    if (error) return { ok: false, error: traducirError(error) };
+    const filas = (data ?? []) as Array<{ id: string; nombre: string; slug: string }>;
+    const conteos = await Promise.all(
+      filas.map((o) =>
+        Promise.all([
+          contarMiembros(db, o.id, ["HEAD_COACH", "COACH"]),
+          contarMiembros(db, o.id, ["HEAD_COACH"]),
+          contarMiembros(db, o.id, ["ALUMNO"]),
+        ]),
+      ),
+    );
+    return {
+      ok: true,
+      data: filas.map((o, i) => {
+        const [miembros = null, headCoaches = null, alumnos = null] = conteos[i] ?? [];
+        return { ...o, miembros, headCoaches, alumnos };
+      }),
+    };
+  } catch {
+    return fallo("red");
+  }
+}
+
+/** Alta con slug elegido (spec §3.1). La base valida superadmin, nombre y slug otra vez. */
+export async function crearOrganizacionConSlug(nombre: string, slug: string, c?: ClienteOrg): Promise<ResultadoOrg<string>> {
+  const limpio = nombre.trim();
+  const s = slug.trim();
+  if (!limpio) return fallo("invalido", "El nombre es obligatorio.");
+  if (!s) return fallo("invalido", "El slug es obligatorio.");
+  try {
+    const { data, error } = await (await cliente(c)).rpc("crear_organizacion", { p_nombre: limpio, p_slug: s });
+    if (error) {
+      if (error.code === "23505") {
+        const msg = (error.message ?? "").toLowerCase();
+        return fallo("nombre_existente", msg.includes("slug") ? "Ya existe una organización con ese slug" : MENSAJES.nombre_existente);
+      }
+      if (error.code === "22023" && (error.message ?? "").toLowerCase().includes("slug")) {
+        return fallo("invalido", "Solo minúsculas, números y guiones");
+      }
+      return { ok: false, error: traducirError(error) };
+    }
+    return { ok: true, data: data as string };
+  } catch {
+    return fallo("red");
+  }
+}
+
+export interface PersonaPlataforma {
+  perfilId: string;
+  nombre: string;
+  email: string | null;
+  rol: RolOrganizacion;
+  organizacionId: string;
+}
+
+/**
+ * Personas de la organización activa del superadmin (la RLS de `perfiles` ya acota a esa org; spec §6.2,
+ * decisión: solo la activa). Nombre o mail, hasta 20 resultados.
+ */
+export async function buscarPersonas(texto: string, c?: ClienteOrg): Promise<ResultadoOrg<PersonaPlataforma[]>> {
+  const q = texto
+    .trim()
+    .replace(/[%_*,()\\"']/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (q.length < 2) return { ok: true, data: [] };
+  try {
+    const db = await cliente(c);
+    const { data, error } = await db
+      .from("perfiles")
+      .select("id, nombre_completo, email")
+      .or(`nombre_completo.ilike.%${q}%,email.ilike.%${q}%`)
+      .order("nombre_completo")
+      .limit(20);
+    if (error) return { ok: false, error: traducirError(error) };
+    const perfiles = (data ?? []) as Array<{ id: string; nombre_completo: string | null; email: string | null }>;
+    if (perfiles.length === 0) return { ok: true, data: [] };
+    const m = await db
+      .from("organizacion_miembros")
+      .select("perfil_id, rol, organizacion_id")
+      .eq("estado", "ACTIVO")
+      .in(
+        "perfil_id",
+        perfiles.map((p) => p.id),
+      );
+    if (m.error) return { ok: false, error: traducirError(m.error) };
+    const porPerfil = new Map(
+      ((m.data ?? []) as Array<{ perfil_id: string; rol: RolOrganizacion; organizacion_id: string }>).map((f) => [f.perfil_id, f]),
+    );
+    return {
+      ok: true,
+      data: perfiles.flatMap((p) => {
+        const mm = porPerfil.get(p.id);
+        if (!mm) return [];
+        return [{ perfilId: p.id, nombre: p.nombre_completo?.trim() || p.email || "Sin nombre", email: p.email, rol: mm.rol, organizacionId: mm.organizacion_id }];
+      }),
+    };
+  } catch {
+    return fallo("red");
+  }
+}
+
+/** Mover a una persona de organización (spec §3.2), con los errores de la RPC en texto claro. */
+export async function moverPersona(perfilId: string, organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<true>> {
+  try {
+    const { error } = await (await cliente(c)).rpc("mover_persona_org", { p_perfil_id: perfilId, p_organizacion_id: organizacionId });
+    if (!error) return { ok: true, data: true };
+    const msg = (error.message ?? "").toLowerCase();
+    if (msg.includes("head coach")) {
+      return fallo("invalido", "Esa organización necesita al menos un head coach. Invitá o ascendé a otra persona antes.");
+    }
+    if (msg.includes("ya está en esa organiz")) return fallo("invalido", "Ya está en esa organización");
+    if (msg.includes("elegí primero")) return fallo("invalido", "Elegí primero la organización de la persona.");
+    if (error.code === "42501") return fallo("sin_permiso", "Solo el superadmin puede mover personas");
+    return { ok: false, error: traducirError(error) };
+  } catch {
+    return fallo("red");
+  }
+}

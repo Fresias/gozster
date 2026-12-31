@@ -87,7 +87,7 @@ El vidrio (Liquid Glass) está **apagado por defecto**. Se prende al compilar co
 - **No lleva:** paneles, tarjetas, tablas, ventanas ni formularios. Dentro de una ventana, solo sus botones.
 - **Lo que se repite** por fila o por tarjeta usa el mismo envoltorio con `plano`.
 
-Las pantallas no se enteran: importan de `@/components/coach/glass` y el envoltorio dibuja un modo o el otro. No importan `ui/button`, `ui/tabs` ni `ui/dropdown-menu`; las excepciones están en `CONTROL_DIRECTO_PERMITIDO`.
+Las pantallas no se enteran: importan de `@/components/coach/glass` y el envoltorio dibuja un modo o el otro. No importan `ui/button`, `ui/boton-estado`, `ui/tabs` ni `ui/dropdown-menu`; las excepciones están en `CONTROL_DIRECTO_PERMITIDO`.
 
 La librería (`src/components/liquid-glass`) no se edita. Lo que Studio le cambia va en `PARCHES` de `scripts/glass-vendor.mjs` o en las perillas que ella exporta (`src/components/coach/glass/vidrio/luz.ts`).
 
@@ -124,6 +124,7 @@ Los estados de `DataTable` son propiedades, no ramas de la pantalla: `cargando` 
 | Pieza | Uso |
 | :--- | :--- |
 | `StudioButton`, `StudioIconButton` | Acciones. Una principal por zona; `destructive` solo para lo que no se deshace |
+| `StudioBotonEstado` | Acción de un clic que cuenta lo que pasó en el mismo botón: reposo, en curso, hecho o error (un clic reintenta). No reemplaza una hoja ni una confirmación (se importa de `src/components/coach/glass/studio-boton-estado.tsx`; el primitivo es `BotonEstado`) |
 | `StudioTabs`, `StudioTabsSeccion` | Elegir una vista; la segunda, pestañas con paneles (se importa de `src/components/coach/glass/studio-tabs-seccion.tsx` para no sumar JS inicial) |
 | `StudioSelect`, `StudioInput` | Filtro y buscador de una barra. En un formulario van `Select` e `Input` dentro de `Field` |
 | `StudioMenu` | Acciones secundarias |
@@ -141,7 +142,7 @@ Los estados de `DataTable` son propiedades, no ramas de la pantalla: `cargando` 
 | `toast` | `src/components/ui/toast.tsx` | Aviso pasajero. Lo dibuja solo `AvisosStudio`, en el armazón |
 | `Alert` | `src/components/ui/alert.tsx` | Lo que tiene que quedar a la vista en la página |
 
-Mientras guarda, el botón muestra el verbo en curso («Guardando…») y no se puede volver a enviar. Un error deja la ventana abierta y se lee adentro.
+Mientras guarda, el botón muestra el verbo en curso («Guardando…») y no se puede volver a enviar. Un error deja la ventana abierta y se lee adentro. Si lo que falló se arregla repitiendo el envío, el botón puede pasar a error (`error` en `StudioButton`, o el estado `error` de `StudioBotonEstado`): toma el color del error, siempre con ícono y «Reintentar», y el motivo se sigue leyendo adentro. En ese estado el nombre accesible de `StudioBotonEstado` empieza por lo que se lee («Reintentar: Enviar invitación»); en los demás es la acción.
 
 ## 7. Secciones y formatos
 
