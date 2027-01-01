@@ -414,8 +414,17 @@ html.a-lp-activo * {
 }
 
 .theme-athlete[data-v7] .a-btn[disabled] {
-  opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* GOZS-1889: deshabilitado con par de tokens en vez de opacidad (gris claro sobre gris medio no llegaba a AA).
+   --a-fg-2 sobre --a-surface-2: 9,5:1 de día y 10:1 de noche. Guardando (aria-busy) conserva su aspecto. */
+.theme-athlete[data-v7] .a-btn[disabled]:not([aria-busy="true"]) {
+  opacity: 1;
+  background: var(--a-surface-2);
+  color: var(--a-fg-2);
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .theme-athlete[data-v7] .a-btn.a-ghost {

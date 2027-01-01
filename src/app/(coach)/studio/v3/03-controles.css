@@ -100,7 +100,15 @@
 }
 
 .theme-studio[data-v3] .s-btn[disabled],
-.theme-studio[data-v3] .s-btn[aria-disabled="true"] { opacity: var(--s-deshabilitado); cursor: not-allowed; }
+.theme-studio[data-v3] .s-btn[aria-disabled="true"] { cursor: not-allowed; }
+/* GOZS-1889: par de tokens en vez de opacidad (gris sobre gris no llegaba a AA). --s-fg-3 sobre --s-surface-2
+   es un par garantizado de 4,5:1 en día y noche. El enlace no tiene fondo: solo baja a --s-fg-3. */
+.theme-studio[data-v3] .s-btn[disabled]:not([aria-busy="true"]):not(.s-btn--enlace),
+.theme-studio[data-v3] .s-btn[aria-disabled="true"]:not([aria-busy="true"]):not(.s-btn--enlace) {
+  opacity: 1; background: var(--s-surface-2); color: var(--s-fg-3); border-color: transparent;
+}
+.theme-studio[data-v3] .s-btn--enlace[disabled],
+.theme-studio[data-v3] .s-btn--enlace[aria-disabled="true"] { opacity: 1; color: var(--s-fg-3); }
 
 /* Guardando: <button class="s-btn" aria-busy="true" disabled> (M12) */
 .theme-studio[data-v3] .s-btn[aria-busy="true"] { opacity: 1; cursor: progress; }
