@@ -1,0 +1,55 @@
+/* Studio v3 · 20 · Alta, Equipo, Bajas y enlace de acceso — versión 10 puntos (GOZS-1850, piezas 11, 12, 14 y 18).
+   Sin hex, rgba ni px: colores y radios salen de tokens `--s-*`; medidas en rem.
+   Sin animación propia: no necesita par de movimiento reducido. */
+
+/* 11 · Próximos pasos después del alta: título en voz del coach y lista con marca y estado. */
+.theme-studio[data-v3] .s-alta-pasos { display: grid; gap: 0.5rem; width: 100%; text-align: left; }
+.theme-studio[data-v3] .s-alta-pasos__titulo {
+  margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; letter-spacing: -0.01em; color: var(--s-fg);
+}
+.theme-studio[data-v3] .s-alta-pasos__lista {
+  display: grid; margin: 0.25rem 0 0; padding: 0; list-style: none;
+  border: 0.0625rem solid var(--s-line-soft); border-radius: var(--s-r-sm);
+}
+.theme-studio[data-v3] .s-alta-paso {
+  display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem;
+}
+.theme-studio[data-v3] .s-alta-paso + .s-alta-paso { border-top: 0.0625rem solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-alta-paso > .s-t-strong { flex: 1; min-width: 0; }
+.theme-studio[data-v3] .s-alta-paso__marca {
+  display: inline-grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem;
+  border: 0.125rem solid var(--s-line-control); border-radius: var(--s-r-full); color: var(--s-on-primary);
+}
+.theme-studio[data-v3] .s-alta-paso[data-estado="hecho"] .s-alta-paso__marca { border-color: var(--s-primary); background: var(--s-primary); }
+.theme-studio[data-v3] .s-alta-paso[data-estado="actual"] { background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-alta-paso[data-estado="actual"] .s-alta-paso__marca { border-color: var(--s-primary); }
+.theme-studio[data-v3] .s-alta-paso[data-estado="pendiente"] > .s-t-strong { color: var(--s-fg-2); }
+
+/* 12 · Fila de invitación pendiente: avatar neutro, mail y rol en dos líneas, estado con ícono. */
+.theme-studio[data-v3] .s-equipo-invitacion {
+  display: flex; align-items: center; gap: 0.75rem; min-height: 4rem; padding: 0.5rem;
+}
+.theme-studio[data-v3] .s-equipo-invitacion__av { flex: none; background: var(--s-surface-2); color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-equipo-invitacion__texto { display: grid; flex: 1; min-width: 0; }
+
+/* 14 · Bajas · oferta de retención: datos clave en grilla (GOZS-1850). */
+.theme-studio[data-v3] .s-baja-hechos {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; margin: 0;
+}
+.theme-studio[data-v3] .s-baja-hecho {
+  display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--s-line-soft); border-radius: var(--s-r-sm); background: var(--s-surface-2);
+}
+.theme-studio[data-v3] .s-baja-hecho > dd { margin: 0; color: var(--s-fg); }
+
+/* 18 · Enlace de acceso: caja monoespaciada seleccionable + «Copiar» de 2,75 rem; caducidad con fecha y hora. */
+.theme-studio[data-v3] .s-enlace { display: grid; gap: 0.5rem; }
+.theme-studio[data-v3] .s-enlace__url { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; }
+.theme-studio[data-v3] .s-enlace__caja {
+  min-height: 2.75rem; width: 100%; padding: 0 0.75rem;
+  font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.875rem; color: var(--s-fg);
+  background: var(--s-surface-2); border: 0.0625rem solid var(--s-line-control); border-radius: var(--s-r-sm);
+  text-overflow: ellipsis; user-select: all;
+}
+.theme-studio[data-v3] .s-enlace__caja:focus-visible { outline: 0.125rem solid var(--s-primary); outline-offset: 0.125rem; }
+.theme-studio[data-v3] .s-enlace__acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }

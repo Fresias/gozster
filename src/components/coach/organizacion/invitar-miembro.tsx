@@ -4,11 +4,14 @@ import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
 import { StudioBotonEstado } from "@/components/coach/glass/studio-boton-estado";
+import { EnlaceAcceso } from "@/components/coach/enlace-acceso";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
+import { CloudOff } from "@/components/ui/icons";
+import { EMAIL_RE } from "@/components/coach/alta-alumno/datos-alta";
 import type { DatosInvitacion, ResultadoOrg, RolInvitable } from "@/services/organizacion-service";
 
 const OPCIONES_ROL: SegmentedOption<RolInvitable>[] = [
@@ -40,6 +43,7 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   const [email, setEmail] = React.useState("");
   const [rol, setRol] = React.useState<RolInvitable>("COACH");
   const [tambienEntrena, setTambienEntrena] = React.useState(false);
+  /** Motivo bajo el campo: validación en el borde o lo que respondió el envío. */
   const [error, setError] = React.useState<string | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
   const guardando = React.useRef(false);
@@ -52,12 +56,15 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   const pedido = [email, rol, tambienEntrena].join("\n");
   /** GOZS-1781: el mail no salió; se muestra el enlace para compartir. */
   const [enlace, setEnlace] = React.useState<string | null>(null);
-  const [copiado, setCopiado] = React.useState(false);
 
   const enviar = async () => {
     if (guardando.current || sinConexion) return;
     if (!email.trim()) {
       setError("Ingresá el mail de la persona.");
+      return;
+    }
+    if (!EMAIL_RE.test(email.trim())) {
+      setError("Escribí un correo completo.");
       return;
     }
     guardando.current = true;
@@ -81,33 +88,20 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
   };
 
   if (enlace) {
-    const copiar = async () => {
-      try {
-        await navigator.clipboard.writeText(enlace);
-        setCopiado(true);
-      } catch {
-        setCopiado(false);
-      }
-    };
     return (
       <div className="flex flex-col gap-4" data-testid="invitar-enlace-panel">
         <Alert variant="warning" data-testid="invitar-sin-mail">
-          No pudimos mandar el mail. La invitación quedó creada: compartí este enlace con la persona. Sirve una
-          sola vez y vence en 7 días.
+          No pudimos mandar el mail. La invitación quedó creada: compartí este enlace con la persona.
         </Alert>
-        <Field label="Enlace de invitación">
-          <Input
-            readOnly
-            className="text-base"
-            value={enlace}
-            onFocus={(e) => e.currentTarget.select()}
-            data-testid="invitar-enlace"
-          />
-        </Field>
+        {/* GOZS-1850 · v10 pieza 18: el enlace en caja monoespaciada y «Copiar» que confirma si funcionó. */}
+        <EnlaceAcceso
+          url={enlace}
+          rotulo="Enlace de invitación"
+          ayuda="Sirve una sola vez y vence en 7 días."
+          testIdCopiar="invitar-copiar-enlace"
+          data-testid="invitar-enlace"
+        />
         <div className="flex justify-end gap-2">
-          <StudioButton type="button" variant="outline" onClick={() => void copiar()} data-testid="invitar-copiar-enlace">
-            {copiado ? "Copiado" : "Copiar enlace"}
-          </StudioButton>
           <StudioButton
             type="button"
             onClick={() => onListo(email.trim().toLowerCase(), false)}
@@ -129,7 +123,7 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
       className="flex flex-col gap-4"
       data-testid="invitar-miembro-form"
     >
-      <Field label="Mail" error={error ?? undefined}>
+      <Field label="Mail" error={error ?? undefined} help="Le enviamos un enlace por correo.">
         <Input
           type="email"
           inputMode="email"
@@ -162,8 +156,13 @@ export function FormularioInvitar({ onInvitar, onListo, onCancelar, sinConexion 
         />
       ) : null}
       {sinConexion ? (
-        <Alert variant="default" data-testid="invitar-sin-conexion">
-          Disponible al volver la señal.
+        <Alert
+          variant="default"
+          role="status"
+          icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="invitar-sin-conexion"
+        >
+          Sin conexión. Disponible al volver la señal.
         </Alert>
       ) : null}
       <div className="flex justify-end gap-2">
@@ -205,7 +204,7 @@ export function InvitarMiembroDialog({ open, onOpenChange, ...form }: InvitarMie
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent fullOnMobile aria-labelledby="invitar-miembro-titulo" data-testid="invitar-miembro-dialog">
         <DialogHeader>
-          <DialogTitle id="invitar-miembro-titulo">Invitar al equipo</DialogTitle>
+          <DialogTitle id="invitar-miembro-titulo">Invitar a tu equipo</DialogTitle>
         </DialogHeader>
         <DialogBody>
           {open ? <FormularioInvitar {...form} onCancelar={() => onOpenChange(false)} /> : null}

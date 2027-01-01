@@ -11,18 +11,70 @@ import { estadoDeCobro } from "@/lib/estado-cuota";
 import { CuotaBadge } from "@/components/coach/cuota-badge";
 import { type AltaExitosa, resolverMensajeAlta } from "./datos-alta";
 
+/**
+ * Próximos pasos después del alta (GOZS-1850, v10 pieza 11): la cuenta ya existe; falta compartir el
+ * acceso (las credenciales de abajo) y asignarle una rutina. Cada paso dice su estado con marca y texto.
+ */
+export const PASOS_ALTA = [
+  { id: "crear", titulo: "Crear alumno", estado: "hecho" },
+  { id: "acceso", titulo: "Compartir el acceso", estado: "actual" },
+  { id: "rutina", titulo: "Asignar rutina", estado: "pendiente" },
+] as const;
+
+function ProximosPasos({ nombre }: { nombre?: string }) {
+  const quedan = PASOS_ALTA.filter((p) => p.estado !== "hecho").length;
+  return (
+    <section className="s-alta-pasos" aria-labelledby="alta-pasos-titulo" data-testid="alta-proximos-pasos">
+      <p className="s-t-label text-subtle-foreground">Alta</p>
+      <h3 id="alta-pasos-titulo" className="s-alta-pasos__titulo">
+        {nombre ? `¡${nombre} ya está en tu equipo!` : "¡Ya está en tu equipo!"}
+      </h3>
+      <p className="s-t-sec text-muted-foreground">Quedan {quedan} pasos para que pueda entrenar.</p>
+      <ol className="s-alta-pasos__lista">
+        {PASOS_ALTA.map((p) => (
+          <li
+            key={p.id}
+            className="s-alta-paso"
+            data-estado={p.estado}
+            aria-current={p.estado === "actual" ? "step" : undefined}
+            data-testid={`alta-paso-${p.id}`}
+          >
+            <span className="s-alta-paso__marca" aria-hidden="true">
+              {p.estado === "hecho" ? <Check className="s-ic s-ic-16" /> : null}
+            </span>
+            <span className="s-t-strong">{p.titulo}</span>
+            {p.estado === "hecho" ? (
+              <Chip variant="success" icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}>
+                Hecho
+              </Chip>
+            ) : p.estado === "actual" ? (
+              <span className="s-sr">(paso actual)</span>
+            ) : (
+              <span className="s-sr">(pendiente)</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** Resumen del alta exitosa: credenciales, avisos de persistencia parcial y lo confirmado (K49 · resultado). */
 export function AltaExitosaResumen({
   alta,
+  nombre,
   children,
 }: {
   alta: AltaExitosa;
+  /** Nombre del alumno, para el título en voz del coach. */
+  nombre?: string;
   children?: React.ReactNode;
 }) {
   const advertencias = alta.advertencias ?? [];
   const mensaje = resolverMensajeAlta(alta.mensaje);
   return (
     <div className="s-resultado" data-testid="alta-alumno-success">
+      <ProximosPasos nombre={nombre?.trim() || undefined} />
       <Alert
         variant="success"
         role="status"

@@ -4,6 +4,9 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Chip } from "@/components/ui/chip";
+import { AlertTriangle, Check, CloudOff, RotateCcw, Timer, User } from "@/components/ui/icons";
+import { PersonaAvatar } from "@/components/coach/persona-fila";
 import { StudioButton } from "@/components/coach/glass";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
@@ -75,15 +78,15 @@ function FilaMiembro({ m, pedido, onAbrir }: { m: MiembroEquipo; pedido: PedidoB
         type="button"
         onClick={onAbrir}
         className="min-h-16 w-full touch-manipulation transition-colors"
+        leading={<PersonaAvatar nombre={m.nombre} />}
         title={<span className="font-semibold select-text">{m.nombre}</span>}
-        detail={finanzas ? `${entrena} · ${finanzas}` : entrena}
-        meta={
-          <Badge variant={m.rol === "HEAD_COACH" ? "default" : "neutral"} className={m.rol === "HEAD_COACH" ? "bg-primary text-primary-foreground" : undefined}>
-            {ROTULO_ROL[m.rol]}
-          </Badge>
-        }
+        detail={[ROTULO_ROL[m.rol], entrena, finanzas].filter(Boolean).join(" · ")}
         trailing={
-          <span className="flex gap-1">
+          <span className="flex flex-wrap justify-end gap-1">
+            {/* v10 (GOZS-1850): el estado va con ícono y texto; el color solo no alcanza. */}
+            <Chip variant="success" icon={<Check className="s-ic" aria-hidden="true" />} data-testid={`equipo-estado-${m.perfilId}`}>
+              Activo
+            </Chip>
             {m.rol === "COACH" && m.veFinanzas ? <Badge variant="success">Finanzas</Badge> : null}
             {pedido && pedido.estado === "PENDIENTE" ? (
               <Badge variant="warning" data-testid={`equipo-baja-pendiente-${m.perfilId}`}>
@@ -127,9 +130,15 @@ export function EquipoVista(p: EquipoVistaProps) {
   if (p.estado === "cargando") cuerpo = <Esqueleto />;
   else if (p.estado === "error")
     cuerpo = (
-      <Alert variant="destructive" data-testid="equipo-error">
-        No pudimos cargar el equipo.{" "}
-        <StudioButton variant="link" onClick={p.onReintentar} data-testid="equipo-reintentar">
+      <Alert
+        variant="destructive"
+        role="alert"
+        icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+        data-testid="equipo-error"
+      >
+        <p className="s-t-strong">No pudimos cargar el equipo.</p>
+        <StudioButton variant="outline" size="touch" className="mt-2" onClick={p.onReintentar} data-testid="equipo-reintentar">
+          <RotateCcw className="s-ic s-ic-16" aria-hidden="true" />
           Reintentar
         </StudioButton>
       </Alert>
@@ -139,6 +148,7 @@ export function EquipoVista(p: EquipoVistaProps) {
       <EmptyState
         icon={<Users aria-hidden="true" />}
         title="Todavía no invitaste a nadie"
+        description="Sumá a un coach para repartir los alumnos."
         action={accionInvitar}
         data-testid="equipo-vacio"
       />
@@ -159,10 +169,17 @@ export function EquipoVista(p: EquipoVistaProps) {
         {invitaciones.length > 0 ? (
           <Grupo titulo="Invitaciones">
             {invitaciones.map((i) => (
-              <li key={i.id} className="flex min-h-16 items-center gap-3 px-2" data-testid={`equipo-invitacion-${i.id}`}>
-                <span className="min-w-0 flex-1 truncate select-text">{i.email}</span>
-                <Badge variant="neutral">{ROTULO_ROL[i.rol]}</Badge>
-                <Badge variant="warning">Invitación pendiente</Badge>
+              <li key={i.id} className="s-equipo-invitacion" data-testid={`equipo-invitacion-${i.id}`}>
+                <span className="s-avatar s-equipo-invitacion__av" aria-hidden="true">
+                  <User className="s-ic s-ic-16" />
+                </span>
+                <span className="s-equipo-invitacion__texto">
+                  <span className="truncate select-text">{i.email}</span>
+                  <span className="s-t-sec text-muted-foreground">{ROTULO_ROL[i.rol]}</span>
+                </span>
+                <Chip variant="warning" icon={<Timer className="s-ic" aria-hidden="true" />}>
+                  Invitación pendiente
+                </Chip>
               </li>
             ))}
           </Grupo>
@@ -174,7 +191,7 @@ export function EquipoVista(p: EquipoVistaProps) {
     <section className="space-y-4" data-testid="studio-equipo">
       <PageHeader title="Equipo" description={p.orgNombre || undefined} actions={accionInvitar} />
       {p.sinConexion ? (
-        <Alert variant="default" data-testid="equipo-sin-conexion">
+        <Alert variant="default" role="status" icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />} data-testid="equipo-sin-conexion">
           Sin conexión. Ves la última lista.
         </Alert>
       ) : null}
