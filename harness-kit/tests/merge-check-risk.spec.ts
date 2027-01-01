@@ -101,7 +101,7 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
   });
 
   it("GIVEN producto WHEN solo aprueba @qa-eng THEN falta la aprobación de @Fresias", () => {
-    expect(riskErrors(["src/app/page.tsx", lesson], [qa()])).toEqual(["risk: nivel medium requiere la aprobación de @Fresias en GitHub."]);
+    expect(riskErrors(["src/app/page.tsx", lesson], [qa()])).toEqual(["risk: nivel medium requiere la aprobación de Gabriel (Fresias en GitHub)."]);
     expect(riskErrors(["src/app/page.tsx", lesson], [qa(), owner()])).toEqual([]);
   });
 
@@ -111,7 +111,7 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
   });
 
   it("GIVEN harness WHEN solo aprueba @qa-eng THEN falta la aprobación de @Fresias", () => {
-    expect(riskErrors(["harness/project.json", lesson], [qa()])).toEqual(["risk: nivel high requiere la aprobación de @Fresias en GitHub."]);
+    expect(riskErrors(["harness/project.json", lesson], [qa()])).toEqual(["risk: nivel high requiere la aprobación de Gabriel (Fresias en GitHub)."]);
   });
 
   it("trampa: en riesgo alto un CHANGES_REQUESTED posterior de @qa-eng sigue anulando", () => {

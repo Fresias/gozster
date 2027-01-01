@@ -51,13 +51,13 @@ describe("modo off: interruptor sin revertir código (solo reglas de la lista ce
   });
 
   it("una regla apagada no bloquea, no se registra como observe y no tapa una regla de seguridad posterior", () => {
-    const rules = withModes({ "multica.agent-list": "off" });
-    const res = run("multica agent list", rules);
+    const rules = withModes({ "gh.prefer-pr-status": "off" });
+    const res = run("gh pr view 12", rules);
     expect(res.allowed).toBe(true);
     expect(res.observe).toBeFalsy();
     expect(res.ruleId).toBeUndefined();
-    expect(res.observed ?? []).not.toContain("multica.agent-list");
-    expect(run(`multica agent list && ${FORCE_PUSH}`, rules)).toMatchObject({ allowed: false, ruleId: "git.force-push" });
+    expect(res.observed ?? []).not.toContain("gh.prefer-pr-status");
+    expect(run(`gh pr view 12 && ${FORCE_PUSH}`, rules)).toMatchObject({ allowed: false, ruleId: "git.force-push" });
   });
 
   it("rules.local.json del proyecto apaga shell.native-read, remediate.native-read y multica.prefer-ctx", () => {
@@ -112,12 +112,29 @@ describe("remediate.session-bloat (L-005): dispara por contexto de la última ll
     return { post, add };
   }
 
-  it("los umbrales por defecto son ctxWarn 150000 y ctxStrong 220000 y salen de rules.json", () => {
+  it("los umbrales por defecto (L-006: ctxStrong 185000 y callsStrongDelta 60) salen de rules.json", () => {
     const declared = (loadRules({ repoRoot }) as Array<Record<string, unknown>>).find((r) => r.id === "remediate.session-bloat");
-    expect(declared).toMatchObject({ ctxWarn: 150_000, ctxStrong: 220_000, cacheReadWarn: 10_000_000, callsWarn: 90, cacheReadStrong: 20_000_000 });
+    expect(declared).toMatchObject({ ctxWarn: 150_000, ctxStrong: 185_000, cacheReadWarn: 10_000_000, callsWarn: 90, cacheReadStrong: 20_000_000, callsStrongDelta: 60 });
   });
 
-  it("nivel 1 a 150 K y nivel 2 a 220 K, una vez cada uno; nunca pide cerrar la sesión ni bloquea", () => {
+  it("L-006: el nivel 2 dispara 60 llamadas después del nivel 1 aunque el contexto baje (compactación / turno reanudado)", () => {
+    const s = session("ctx-delta");
+    s.add(line("m1", 150_000, {}, 10));
+    const first = s.post();
+    expect(first.matchDetail).toBe("nivel 1: ctx 150000, cache_read 150000, llamadas 10");
+    for (let i = 0; i < 59; i++) s.add(line(`a${i}`, 90_000, {}, 1));
+    expect(s.post().ruleId).toBeUndefined();
+    s.add(line("a59", 90_000, {}, 1));
+    const second = s.post();
+    expect(second).toMatchObject({ allowed: true, inject: true, ruleId: "remediate.session-bloat" });
+    expect(second.context).toContain("Contexto muy grande");
+    expect(second.matchDetail).toContain("nivel 2 (por delta de 60 llamadas)");
+    expect(second.matchDetail).toContain("llamadas 70");
+    s.add(line("b1", 90_000, {}, 100));
+    expect(s.post().ruleId).toBeUndefined();
+  });
+
+  it("nivel 1 a 150 K y nivel 2 a 185 K, una vez cada uno; nunca pide cerrar la sesión ni bloquea", () => {
     const s = session("ctx-crece");
     s.add(line("m1", 149_999));
     expect(s.post().ruleId).toBeUndefined();
@@ -255,7 +272,8 @@ describe("multica.prefer-until: wakeups por intervalo corto o cron -> wakeups po
       "multica issue wakeup create --help",
       "multica chat wakeup create -h",
       "multica issue wakeup create GOZS-1 --kind at --at 2026-12-26T09:00:00Z",
-      "multica issue wakeup create GOZS-1 --after 30m",
+      // L-006 (GOZS-1896): `--after` menor a 60m ya bloquea; el one-shot de 60m o más pasa.
+      "multica issue wakeup create GOZS-1 --after 60m",
       "multica chat wakeup create --at 2026-12-26T09:00:00Z --message hola",
       "multica issue wakeup create GOZS-1 --event task.completed --filter-agent-id 123e4567",
       "multica issue wakeup create GOZS-1 --until-pr checks",
@@ -304,9 +322,10 @@ describe("gh.pr-checkout-detach: reescritura de `gh pr checkout <n>`", () => {
       ["gh pr checkout 12 || echo 'no se pudo'", `${DETACH(12)} || echo 'no se pudo'`],
       ["gh pr checkout 1 && echo 'gh pr view 2'", `${DETACH(1)} && echo 'gh pr view 2'`],
       // Formas reales de L-004 (la mayoría de los ~60 usos): con redirección y con un filtro de salida.
+      // `cd repo` y no el nombre del checkout: con shell.redundant-cd en enforce (GOZS-1896) ese `cd` se quitaría.
       ["gh pr checkout 123 2>&1", `{ ${DETACH(123)}; } 2>&1`],
-      ["cd gozster && gh pr checkout 1152 2>&1 | tail -2 && git log --oneline -3", `cd gozster && { ${DETACH(1152)}; } 2>&1 | tail -2 && git log --oneline -3`],
-      ["cd gozster; gh pr checkout 1176 2>/dev/null; git log --oneline -15", `cd gozster; { ${DETACH(1176)}; } 2>/dev/null; git log --oneline -15`],
+      ["cd repo && gh pr checkout 1152 2>&1 | tail -2 && git log --oneline -3", `cd repo && { ${DETACH(1152)}; } 2>&1 | tail -2 && git log --oneline -3`],
+      ["cd repo; gh pr checkout 1176 2>/dev/null; git log --oneline -15", `cd repo; { ${DETACH(1176)}; } 2>/dev/null; git log --oneline -15`],
       ["gh pr checkout 9 | head -n 5", `{ ${DETACH(9)}; } | head -n 5`],
     ] as const) {
       const res = run(command);

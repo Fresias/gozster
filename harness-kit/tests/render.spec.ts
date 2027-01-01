@@ -446,7 +446,7 @@ describe("GOZS-986: harness-render valida allowlist cerrada OBSERVE_ALLOWED_RULE
       JSON.stringify([
         { id: "shell.polling", mode: "observe" },
         { id: "remediate.native-read", mode: "observe" },
-        { id: "shell.covert-wait", mode: "observe" },
+        { id: "gh.prefer-pr-status", mode: "observe" },
       ]),
     );
     const render = spawnSync(process.execPath, [renderScript, overlay], { encoding: "utf8" });

@@ -29,11 +29,11 @@ describe("(1) read.oversize exime binarios", () => {
   const png = path.join(tmp, "foto.png");
   const blob = path.join(tmp, "datos.bin");
   const text = path.join(tmp, "grande.txt");
-  writeFileSync(png, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(400, 0x0a)]));
-  writeFileSync(blob, Buffer.concat([Buffer.alloc(400, 0x0a), Buffer.from([0x00])]));
-  writeFileSync(text, "x\n".repeat(400));
+  writeFileSync(png, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(600, 0x0a)]));
+  writeFileSync(blob, Buffer.concat([Buffer.alloc(600, 0x0a), Buffer.from([0x00])]));
+  writeFileSync(text, "x\n".repeat(600));
 
-  it("GIVEN un Read/read_file de un PNG con > 300 bytes 0x0A WHEN evalúa el guard THEN permite", () => {
+  it("GIVEN un Read/read_file de un PNG con > 500 bytes 0x0A WHEN evalúa el guard THEN permite", () => {
     for (const runtime of ["claude-code", "antigravity", "gemini-cli"]) {
       expect(run({ phase: "pre", kind: "read", runtime, filePath: png }), runtime).toMatchObject({ allowed: true });
     }
@@ -43,7 +43,7 @@ describe("(1) read.oversize exime binarios", () => {
     expect(run({ phase: "pre", kind: "read", runtime: "claude-code", filePath: blob })).toMatchObject({ allowed: true });
   });
 
-  it("GIVEN un archivo de texto de 400 líneas sin rango THEN sigue bloqueando", () => {
+  it("GIVEN un archivo de texto de 600 líneas sin rango THEN sigue bloqueando", () => {
     expect(run({ phase: "pre", kind: "read", runtime: "claude-code", filePath: text })).toMatchObject({ allowed: false, ruleId: "read.oversize" });
   });
 });
@@ -59,7 +59,7 @@ describe("(12) umbrales leídos de rules.json (maxLines)", () => {
     expect(res.reason).toContain("> 50");
   });
 
-  it("GIVEN el maxLines por defecto (300) THEN el mismo archivo pasa", () => {
+  it("GIVEN el maxLines por defecto (500) THEN el mismo archivo pasa", () => {
     expect(run({ phase: "pre", kind: "read", runtime: "claude-code", filePath: file })).toMatchObject({ allowed: true });
   });
 
@@ -93,11 +93,11 @@ describe("(2) sugerencia del circuit-breaker runtime-aware", () => {
 });
 
 describe("(3) -h/--help nunca bloquea", () => {
-  const rules = withModes({ "multica.agent-list": "enforce", "gh.prefer-pr-status": "enforce", "multica.prefer-ctx": "enforce" });
+  const rules = withModes({ "gh.prefer-pr-status": "enforce", "multica.prefer-ctx": "enforce" });
 
   it.each([
-    ["multica agent list --help", "claude-code"],
-    ["multica agent list -h", "claude-code"],
+    ["multica issue get --help", "antigravity"],
+    ["multica issue children -h", "antigravity"],
     ['& "$env:MULTICA_CLI_PATH" issue get --help', "antigravity"],
     ["gh pr view --help", "claude-code"],
     ["gh pr checks -h", "antigravity"],
@@ -106,7 +106,7 @@ describe("(3) -h/--help nunca bloquea", () => {
   });
 
   it("GIVEN la misma invocación sin --help THEN sigue bloqueando en enforce", () => {
-    expect(run(shell("multica agent list"), rules)).toMatchObject({ allowed: false, ruleId: "multica.agent-list" });
+    expect(run(shell("multica issue get GOZS-1", { runtime: "antigravity" }), rules)).toMatchObject({ allowed: false, ruleId: "multica.prefer-ctx" });
     expect(run(shell("gh pr view 5"), rules)).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-status" });
   });
 });
@@ -132,19 +132,15 @@ describe("(4) shell.polling: umbrales y esperas encubiertas", () => {
     expect(run(shell("timeout 600 gh run watch 123"), rules)).toMatchObject({ allowed: true });
   });
 
-  it("GIVEN Wait-Process o Get-CimInstance … CommandLine THEN queda registrado en observe (shell.covert-wait) sin bloquear", () => {
+  it("GIVEN Wait-Process o Get-CimInstance … CommandLine THEN se permite sin ruleId (GOZS-1896: shell.covert-wait se eliminó)", () => {
     for (const command of [
       "Wait-Process -Id 4242",
       'Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "vitest" }',
     ]) {
-      expect(run(shell(command, { runtime: "antigravity" })), command).toMatchObject({ allowed: true, observe: true, ruleId: "shell.covert-wait" });
+      const res = run(shell(command, { runtime: "antigravity" }));
+      expect(res, command).toMatchObject({ allowed: true });
+      expect(res.ruleId, command).toBeUndefined();
     }
-    expect(run(shell("Get-CimInstance Win32_OperatingSystem"))).not.toMatchObject({ ruleId: "shell.covert-wait" });
-  });
-
-  it("GIVEN shell.covert-wait en enforce THEN bloquea", () => {
-    const rules = withModes({ "shell.covert-wait": "enforce" });
-    expect(run(shell("Wait-Process -Id 4242"), rules)).toMatchObject({ allowed: false, ruleId: "shell.covert-wait" });
   });
 });
 

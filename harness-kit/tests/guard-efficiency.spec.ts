@@ -39,31 +39,20 @@ function withModes(modes: Record<string, "observe" | "enforce" | "off">) {
 const enforce = (id: string) => withModes({ [id]: "enforce" });
 const shell = (command: string, extra: Call = {}): Call => ({ kind: "shell", command, ...extra });
 
-describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición de comando)", () => {
-  it("GIVEN `multica agent list` en enforce THEN bloquea y apunta a multica-ctx --agents", () => {
+describe("GOZS-993 commit 1: multica.prefer-ctx (posición de comando); GOZS-1896: multica.agent-list retirada", () => {
+  it("GIVEN `multica agent list` en cualquier forma THEN se permite sin ruleId (GOZS-1896: la regla se eliminó)", () => {
     for (const command of [
       "multica agent list --output json",
       '& "$env:MULTICA_CLI_PATH" agent list --output json',
       '"$MULTICA_CLI_PATH" agent list',
-      "cd gozster && multica agent list",
       "FOO=1 multica.exe agent list",
     ]) {
-      const res = evaluateRules(shell(command), { repoRoot, rules: enforce("multica.agent-list") });
-      expect(res, command).toMatchObject({ allowed: false, ruleId: "multica.agent-list" });
-      expect(res.reason).toContain("multica-ctx.mjs --agents");
+      const res = evaluateRules(shell(command), { repoRoot });
+      expect(res, command).toMatchObject({ allowed: true });
+      expect(res.ruleId, command).toBeUndefined();
     }
-  });
-
-  it("GIVEN el texto `multica agent list` fuera de posición de comando THEN no dispara", () => {
-    for (const command of [
-      'echo "multica agent list"',
-      "rg -n 'multica agent list' AGENTS.md",
-      "git commit -m 'evitar multica agent list'",
-      "multica issue list --limit 5 --output json",
-    ]) {
-      const res = evaluateRules(shell(command), { repoRoot, rules: enforce("multica.agent-list") });
-      expect(res.ruleId, command).not.toBe("multica.agent-list");
-    }
+    const loaded = loadRules({ repoRoot }) as Array<{ id: string }>;
+    expect(loaded.some((r) => r.id === "multica.agent-list")).toBe(false);
   });
 
   it("GIVEN issue get / comment list / children crudos en Antigravity THEN multica.prefer-ctx; en Claude Code no", () => {
@@ -83,9 +72,7 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
     expect(write.ruleId).not.toBe("multica.prefer-ctx");
   });
 
-  it("GIVEN las reglas del repo (agent-list en observe desde GOZS-1302; L-005: prefer-ctx apagada en rules.local.json) THEN ninguna bloquea; en observe prefer-ctx queda registrada", () => {
-    const a = evaluateRules(shell("multica agent list"), { repoRoot });
-    expect(a).toMatchObject({ allowed: true, observe: true, ruleId: "multica.agent-list" });
+  it("GIVEN las reglas del repo (L-005: prefer-ctx apagada en rules.local.json) THEN no bloquea; en observe prefer-ctx queda registrada", () => {
     const off = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot });
     expect(off.allowed).toBe(true);
     expect(off.ruleId).toBeUndefined();
@@ -98,9 +85,8 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
     expect(c.reason).toContain("multica-post.mjs");
   });
 
-  it("GIVEN override observe en rules.local THEN ambas vuelven a solo registrar (siguen en la allowlist)", () => {
-    const rules = withModes({ "multica.agent-list": "observe", "multica.prefer-ctx": "observe" });
-    expect(evaluateRules(shell("multica agent list"), { repoRoot, rules })).toMatchObject({ allowed: true, observe: true, ruleId: "multica.agent-list" });
+  it("GIVEN override observe en rules.local THEN prefer-ctx vuelve a solo registrar (sigue en la allowlist)", () => {
+    const rules = withModes({ "multica.prefer-ctx": "observe" });
     expect(evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot, rules })).toMatchObject({
       allowed: true,
       observe: true,
@@ -109,7 +95,7 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
   });
 
   it("GIVEN una regla de seguridad en la misma llamada THEN la eficiencia nunca la tapa", () => {
-    const res = evaluateRules(shell("multica agent list && git push --force"), { repoRoot, rules: enforce("multica.agent-list") });
+    const res = evaluateRules(shell("multica issue get GOZS-1 && git push --force", { runtime: "antigravity" }), { repoRoot, rules: enforce("multica.prefer-ctx") });
     expect(res).toMatchObject({ allowed: false, ruleId: "git.force-push" });
   });
 });
@@ -240,24 +226,30 @@ describe("GOZS-1129 (8): remediate.workdir-abs retirada (Claude Code pide rutas 
 });
 
 describe("GOZS-993: cada intervención se activa/desactiva de forma independiente (AC)", () => {
-  const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status"];
+  const ids = ["multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status"];
 
-  it("GIVEN las reglas del repo (GOZS-1302 + L-004 + L-005) THEN ninguna de las 5 actúa: 3 en observe y 2 apagadas en rules.local.json", () => {
+  it("GIVEN las reglas del repo (GOZS-1302 + L-004 + L-005 + GOZS-1896) THEN prefer-pr-status en observe, redundant-cd en enforce y 2 apagadas en rules.local.json", () => {
     const loaded = loadRules({ repoRoot }) as Array<{ id: string; mode?: string }>;
-    const off = ["multica.prefer-ctx", "shell.native-read"];
+    const expected: Record<string, string | undefined> = {
+      "multica.prefer-ctx": "off",
+      "shell.native-read": "off",
+      "gh.prefer-pr-status": "observe",
+      "shell.redundant-cd": undefined, // enforce (sin mode)
+    };
     for (const id of ids) {
       expect(loaded.some((r) => r.id === id), id).toBe(true);
-      expect(loaded.find((r) => r.id === id)?.mode, id).toBe(off.includes(id) ? "off" : "observe");
+      expect(loaded.find((r) => r.id === id)?.mode, id).toBe(expected[id]);
     }
   });
 
   it("GIVEN una sola regla en enforce THEN solo esa actúa; las demás siguen en observe", () => {
-    const rules = withModes({ "gh.prefer-pr-status": "enforce", "multica.agent-list": "observe" });
+    const agy = (command: string) => shell(command, { runtime: "antigravity" });
+    const rules = withModes({ "gh.prefer-pr-status": "enforce", "multica.prefer-ctx": "observe" });
     expect(evaluateRules(shell("gh pr view 1"), { repoRoot, rules }).allowed).toBe(false);
-    expect(evaluateRules(shell("multica agent list"), { repoRoot, rules })).toMatchObject({ allowed: true, observe: true });
-    const off = withModes({ "multica.agent-list": "enforce", "gh.prefer-pr-status": "observe" });
+    expect(evaluateRules(agy("multica issue get GOZS-1"), { repoRoot, rules })).toMatchObject({ allowed: true, observe: true });
+    const off = withModes({ "multica.prefer-ctx": "enforce", "gh.prefer-pr-status": "observe" });
     expect(evaluateRules(shell("gh pr view 1"), { repoRoot, rules: off })).toMatchObject({ allowed: true, observe: true });
-    expect(evaluateRules(shell("multica agent list"), { repoRoot, rules: off }).allowed).toBe(false);
+    expect(evaluateRules(agy("multica issue get GOZS-1"), { repoRoot, rules: off }).allowed).toBe(false);
   });
 });
 
@@ -318,10 +310,13 @@ describe("GOZS-993 commit 2: shell.redundant-cd (única reescritura) + remediate
     expect(cc("cd gozster && git push --force")).toMatchObject({ allowed: false, ruleId: "git.force-push" });
   });
 
-  it("GIVEN rules.json del repo (observe) THEN no reescribe y queda registrada", () => {
+  it("GIVEN rules.json del repo (GOZS-1896: enforce) THEN reescribe; con override observe no reescribe y queda registrada", () => {
     const res = evaluateRules(shell("cd gozster && git status", { runtime: "claude-code", cwd }), { repoRoot });
-    expect(res).toMatchObject({ allowed: true, observe: true, ruleId: "shell.redundant-cd" });
-    expect(res.rewrite).toBeUndefined();
+    expect(res).toMatchObject({ allowed: true, ruleId: "shell.redundant-cd", rewrite: { command: "git status" } });
+    expect(res.observe).toBeFalsy();
+    const obs = evaluateRules(shell("cd gozster && git status", { runtime: "claude-code", cwd }), { repoRoot, rules: withModes({ "shell.redundant-cd": "observe" }) });
+    expect(obs).toMatchObject({ allowed: true, observe: true, ruleId: "shell.redundant-cd" });
+    expect(obs.rewrite).toBeUndefined();
   });
 
   it("GIVEN guard-cli (AC) THEN devuelve updatedInput en Claude Code y overwrite en Antigravity, 0 bloqueos", () => {

@@ -4017,7 +4017,7 @@ export function analyzeV5(rawEvents, options = {}) {
         withField++;
         // GOZS-1834: sin `orch` guardado, se deriva del comando con el detector vigente (eventos anteriores al fix).
         const orchView = e.kind === "shell" && !(Array.isArray(e.orch) && e.orch.length) ? { ...e, orch: detectOrch(e.cmd) } : e;
-        for (const sig of new Set(countableSignals(e.signals.filter(Boolean).map(String), orchView, signalExtensions))) {
+        for (const sig of new Set(countableSignals(e.signals.filter(Boolean).map(String), orchView, signalExtensions, e.cmd))) {
           // El pre y el post de una misma llamada no cuentan dos veces la misma señal.
           const key = `${s.id}\u0000${e.id != null && e.id !== "" ? e.id : `#${i}`}\u0000${sig}`;
           if (seen.has(key)) continue;

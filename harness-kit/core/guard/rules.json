@@ -20,9 +20,9 @@
   {
     "id": "read.oversize",
     "target": "read",
-    "maxLines": 300,
-    "description": "Reading >300 lines requires bounded read",
-    "message": "File has >300 lines. To prevent context token waste, search with rg/Grep first or call Read with offset and limit (<=300 lines)."
+    "maxLines": 500,
+    "description": "Reading a file with >500 lines requires a bounded read (<=300 lines per call)",
+    "message": "File has >500 lines. To prevent context token waste, search with rg/Grep first or call Read with offset and limit (<=300 lines per call)."
   },
   {
     "id": "read.guard-installed",
@@ -126,22 +126,15 @@
   {
     "id": "shell.oversize-cat",
     "target": "shell",
-    "maxLines": 300,
-    "description": "cat, or head/tail -n >300, of a file with >300 lines is forbidden",
-    "message": "This would print >300 lines of a >300-line file. Search with rg -n first, then print a bounded range."
+    "maxLines": 500,
+    "description": "cat, or head/tail -n >500, of a file with >500 lines is forbidden",
+    "message": "This would print >500 lines of a >500-line file. Search with rg -n first, then print a bounded range."
   },
   {
     "id": "shell.polling",
     "target": "shell",
     "description": "Active waits/polling (>5s without local check, or any wait in a loop or paired with gh/multica status polling) are forbidden",
     "message": "Polling prohibido. Para CI: `node harness-kit/core/scripts/harness-pr-status.mjs <n> --wait-checks` (una sola llamada) o `multica issue wakeup --until-pr checks`. Para hijos/estados: `--until-children-done` / `--until-status`. Para esperar un servidor local en E2E, juntá la espera y la verificación (`Invoke-WebRequest`/`curl`/`Test-NetConnection`/`Get-NetTCPConnection` contra `localhost`) en un solo comando."
-  },
-  {
-    "id": "shell.covert-wait",
-    "target": "shell",
-    "mode": "observe",
-    "description": "L-003: covert waits on another process (Wait-Process, Get-CimInstance/Get-WmiObject filtering by CommandLine) instead of foreground work",
-    "message": "Espera encubierta (Wait-Process / Get-CimInstance … CommandLine): corré el trabajo en primer plano en una sola llamada bloqueante."
   },
   {
     "id": "shell.premature-full-test",
@@ -201,8 +194,7 @@
   {
     "id": "shell.redundant-cd",
     "target": "shell",
-    "mode": "observe",
-    "description": "L-003 #7b: only rewrite — drops a leading `cd <dir> &&` when basename(cwd) === <dir> and <cwd>/<dir> does not exist (Claude Code updatedInput / Antigravity overwrite)",
+    "description": "L-003 #7b (enforce since GOZS-1896): only rewrite — drops a leading `cd <dir> &&` when basename(cwd) === <dir> and <cwd>/<dir> does not exist (Claude Code updatedInput / Antigravity overwrite)",
     "message": "Ya estás en <dir> (el cwd persiste entre llamadas): se quitó el prefijo `cd <dir>` y se ejecutó el resto."
   },
   {
@@ -275,11 +267,12 @@
     "phase": "post",
     "target": "all",
     "ctxWarn": 150000,
-    "ctxStrong": 220000,
+    "ctxStrong": 185000,
     "cacheReadWarn": 10000000,
     "callsWarn": 90,
     "cacheReadStrong": 20000000,
-    "description": "L-005: warns once when the context of the latest API call of a Claude Code session reaches ctxWarn tokens and once more at ctxStrong (evaluated in code from the transcript). Without ctx it falls back to cumulative cache_read (cacheReadWarn / cacheReadStrong) or callsWarn tool calls. It never asks to close the session",
+    "callsStrongDelta": 60,
+    "description": "L-005: warns once when the context of the latest API call of a Claude Code session reaches ctxWarn tokens and once more at ctxStrong or callsStrongDelta tool calls after the first warning (L-006: autocompaction runs near 200K; evaluated in code from the transcript). Without ctx it falls back to cumulative cache_read (cacheReadWarn / cacheReadStrong) or callsWarn tool calls. It never asks to close the session",
     "message": "Contexto grande: cada llamada nueva lo relee entero. Terminá el paso en curso, dejá el estado en .harness/progress.md y no abras trabajo nuevo; el contexto se compacta solo y el estado se reinyecta."
   },
   {

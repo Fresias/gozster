@@ -21,6 +21,17 @@ export function isHarnessPath(rel) {
   return /^(harness|harness-kit|\.github|\.claude|\.agents|\.gemini|\.opencode)\//.test(p) || /^(AGENTS|CLAUDE)\.md$/.test(p);
 }
 
+/**
+ * L-006 (orch.plain-mention): how the owner is named in texts agents paste into Multica comments. A bare
+ * `@<github-user>` there is plain text that notifies nobody, so it is never printed: `<owner_name> (<owner> en GitHub)`.
+ */
+export function ownerLabel(authorizers) {
+  const owner = authorizers && typeof authorizers.owner === "string" ? authorizers.owner.trim() : "";
+  const name = authorizers && typeof authorizers.owner_name === "string" ? authorizers.owner_name.trim() : "";
+  if (!owner) return name || "el dueño del repo";
+  return name ? `${name} (${owner} en GitHub)` : `${owner} en GitHub`;
+}
+
 /** GOZS-1165: approvals per risk level. owner = GitHub review APPROVED by authorizers.owner; agents = reviews whose body starts with APPROVED. GOZS-1373: high = @qa-eng + owner (qa-eng-claude archivado). */
 export const RISK_APPROVALS = { low: { owner: false, agents: 1 }, medium: { owner: true, agents: 1 }, high: { owner: true, agents: 1 } };
 const RISK_ORDER = ["low", "medium", "high"];
@@ -627,7 +638,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     const need = RISK_APPROVALS[risk];
     const got = countApprovals(pr.reviews, project.authorizers?.owner, pr.approvalHeads || pr.headRefOid || null);
     if (got.agents < need.agents) errors.push(`risk: nivel ${risk} requiere ${need.agents} review(s) APPROVED de agentes (@qa-eng); hay ${got.agents}.`);
-    if (need.owner && !got.ownerApproved) errors.push(`risk: nivel ${risk} requiere la aprobación de @${project.authorizers?.owner} en GitHub.`);
+    if (need.owner && !got.ownerApproved) errors.push(`risk: nivel ${risk} requiere la aprobación de ${ownerLabel(project.authorizers)}.`);
   }
 
   return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, risk, errors, warnings };
