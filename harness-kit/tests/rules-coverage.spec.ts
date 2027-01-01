@@ -56,7 +56,7 @@ function collectCanonicalRuleIds(): Set<string> {
 }
 
 // Fixtures reales ya presentes en el repo (evitan directorios temporales):
-// guard-core.mjs tiene > 300 líneas y hay migraciones existentes.
+// guard-core.mjs tiene > 500 líneas y hay migraciones existentes.
 const oversizeFile = path.join(guardDir, "guard-core.mjs");
 // `remediate.session-bloat` lee el consumo de la sesión de un transcript: uno sintético con 11 M de cache_read.
 const bloatDir = mkdtempSync(path.join(tmpdir(), "harness-session-bloat-"));
@@ -93,7 +93,6 @@ const coverage: Record<string, Record<string, unknown>> = {
   "multica.issue-bounded": { kind: "shell", command: "multica issue list --output json" },
   "multica.search-bounded": { kind: "shell", command: "multica issue search 'login bug'" },
   "multica.daemon-protect": { kind: "shell", command: "pkill multica" },
-  "multica.agent-list": { kind: "shell", command: "multica agent list --output json" },
   "multica.prefer-ctx": { kind: "shell", runtime: "antigravity", command: "multica issue get GOZS-1 --output json" },
   "shell.cat-lockfile": { kind: "shell", command: "cat package-lock.json" },
   "shell.env-leak": { kind: "shell", command: "cat .env" },
@@ -123,7 +122,6 @@ const coverage: Record<string, Record<string, unknown>> = {
   "multica.prefer-until": { kind: "shell", command: "multica issue wakeup create GOZS-1 --every 10m" },
   "multica.post-required": { kind: "shell", command: "multica issue comment add GOZS-1 --content-file ../reply.md" },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
-  "shell.covert-wait": { kind: "shell", command: "Wait-Process -Id 4242" },
   "shell.premature-full-test": {
     kind: "shell",
     command: "npm test",
@@ -388,10 +386,10 @@ describe("H-05 (GOZS-84): reglas `call` del catálogo 2.0 — casos allow", () =
     }
   }
 
-  it("GIVEN head/tail -n >300 o -N sobre un archivo >300 líneas THEN bloquea con shell.oversize-cat", () => {
+  it("GIVEN head/tail -n >500 o -N sobre un archivo >500 líneas THEN bloquea con shell.oversize-cat", () => {
     for (const command of [
-      "head -n 400 harness-kit/core/guard/guard-core.mjs",
-      "tail -400 harness-kit/core/guard/guard-core.mjs",
+      "head -n 600 harness-kit/core/guard/guard-core.mjs",
+      "tail -600 harness-kit/core/guard/guard-core.mjs",
       "tail -n +2 harness-kit/core/guard/guard-core.mjs",
     ]) {
       expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId).toBe("shell.oversize-cat");

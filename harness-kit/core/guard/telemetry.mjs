@@ -62,7 +62,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactDataHeredocs, skipCommandWrappers } from "./heredoc.mjs";
-import { classifyNativeRead, commandPositionClauses, isCwdLostOutput, multicaInvocations } from "./guard-core.mjs";
+import { classifyNativeRead, commandPositionClauses, isCwdLostOutput, multicaInvocations, stripHeredocBodies } from "./guard-core.mjs";
 import { readSessionUsage } from "./session-usage.mjs";
 import { branchInfo } from "../lib/branch-info.mjs";
 
@@ -479,7 +479,11 @@ export function loadTelemetryExtensions(repoRoot = "", options = {}) {
     for (const sig of Array.isArray(layer.signals) ? layer.signals : []) {
       const re = compileRegex(sig?.pattern, sig?.flags);
       if (re && typeof sig.id === "string" && /^[\w.-]{1,60}$/.test(sig.id)) {
-        ext.signals.push(sig.requires === "orch" ? { id: sig.id, re, requires: "orch" } : { id: sig.id, re });
+        const entry = sig.requires === "orch" ? { id: sig.id, re, requires: "orch" } : { id: sig.id, re };
+        const words = (list) => (Array.isArray(list) ? list.filter((w) => typeof w === "string" && w.trim()).map((w) => w.trim()) : []);
+        if (words(sig.orch).length) entry.orch = words(sig.orch);
+        if (words(sig.requiresFlags).length) entry.requiresFlags = words(sig.requiresFlags);
+        ext.signals.push(entry);
       }
     }
     if (layer.wake && typeof layer.wake === "object") ext.wake = layer.wake;
@@ -670,6 +674,23 @@ export function detectOrch(rawCommand) {
 const WAKE_MODES = new Set(["until", "every", "cron", "at", "event"]);
 
 /**
+ * L-006 (GOZS-1896): variable names assigned from `$<programEnv>` in the same command (`M="$MULTICA_CLI_PATH"`,
+ * `$m = $env:MULTICA_CLI_PATH`), so `"$M" chat wakeup create` counts. Heredoc bodies are data: ignored.
+ * @param {string} raw
+ * @param {string} programEnv
+ * @returns {Set<string>}
+ */
+function programEnvAliases(raw, programEnv) {
+  const names = new Set();
+  if (!/^[A-Za-z_]\w*$/.test(programEnv)) return names;
+  const text = stripHeredocBodies(raw);
+  const ref = String.raw`["']?\$(?:\{${programEnv}\}|${programEnv}|env:${programEnv})["']?(?=[\s;&|)]|$)`;
+  for (const m of text.matchAll(new RegExp(String.raw`(?:^|[\s;&|(])([A-Za-z_]\w*)=` + ref, "gi"))) names.add(m[1].toLowerCase());
+  for (const m of text.matchAll(new RegExp(String.raw`\$([A-Za-z_]\w*)\s*=\s*` + ref, "gi"))) names.add(m[1].toLowerCase());
+  return names;
+}
+
+/**
  * The wakeup a command creates, per the adapter's declarative `wake` spec (null when none).
  * @param {string} rawCommand
  * @param {object | null} spec
@@ -684,9 +705,13 @@ export function detectWake(rawCommand, spec) {
     const programEnv = typeof spec.programEnv === "string" && spec.programEnv ? spec.programEnv.toLowerCase() : "";
     const modeFlags = spec.modeFlags && typeof spec.modeFlags === "object" ? spec.modeFlags : {};
     const condFlags = new Set(Array.isArray(spec.condFlags) ? spec.condFlags : []);
+    const aliases = programEnv ? programEnvAliases(raw, spec.programEnv) : new Set();
     for (const tokens of commandPositionClauses(raw)) {
       const prog = tokens[0] || "";
-      if (!programs.has(baseName(prog)) && !(programEnv && prog.toLowerCase().includes(programEnv))) continue;
+      const alias = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(prog);
+      const isProgram =
+        programs.has(baseName(prog)) || (programEnv && prog.toLowerCase().includes(programEnv)) || (alias && aliases.has(alias[1].toLowerCase()));
+      if (!isProgram) continue;
       const args = tokens.slice(1);
       const positionals = args.filter((a) => !a.startsWith("-")).slice(0, 1 + spec.verb.length).map((a) => a.toLowerCase());
       if (!spec.scopes.includes(positionals[0])) continue;
@@ -749,16 +774,29 @@ export function detectSignals(text, extensions) {
  * command ran the orchestrator CLI (`orch` not empty). A `grep` that prints the CLI's error text out of a SKILL.md
  * is not the error. Non-shell events (an MCP orchestrator tool) have no command and keep their labels. The deep
  * report applies the same filter to stored events, so a base and a window are read with one detector.
+ * L-006 (GOZS-1896): a signal may also declare `orch: ["issue comment add", …]` (it counts only when one of those
+ * subcommands ran) and `requiresFlags: ["--content-file", …]` (one of those flags is in the shell command; checked
+ * only when the command is known).
  * @param {string[]} signals
  * @param {{ kind?: string, orch?: string[] }} event
- * @param {{ signals?: Array<{ id: string, requires?: string }> }} [extensions]
+ * @param {{ signals?: Array<{ id: string, requires?: string, orch?: string[], requiresFlags?: string[] }> }} [extensions]
+ * @param {string} [command] full shell command (the recorder's, or the stored `cmd` in the deep report)
  * @returns {string[]}
  */
-export function countableSignals(signals, event, extensions) {
+export function countableSignals(signals, event, extensions, command) {
   if (!Array.isArray(signals) || !signals.length) return [];
-  if (event?.kind !== "shell" || (Array.isArray(event.orch) && event.orch.length)) return signals;
-  const needsOrch = new Set((extensions?.signals || []).filter((s) => s.requires === "orch").map((s) => s.id));
-  return needsOrch.size ? signals.filter((id) => !needsOrch.has(id)) : signals;
+  if (event?.kind !== "shell") return signals;
+  const orch = Array.isArray(event.orch) ? event.orch.map(String) : [];
+  const specs = new Map((extensions?.signals || []).map((s) => [s.id, s]));
+  const hasFlag = (flag) => new RegExp(String.raw`(?:^|[\s"'])${flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[=\s"']|$)`).test(command);
+  return signals.filter((id) => {
+    const spec = specs.get(id);
+    if (!spec) return true;
+    if ((spec.requires === "orch" || spec.orch) && !orch.length) return false;
+    if (spec.orch && !orch.some((o) => spec.orch.some((w) => o === w || o.startsWith(`${w} `)))) return false;
+    if (spec.requiresFlags && typeof command === "string" && command && !spec.requiresFlags.some(hasFlag)) return false;
+    return true;
+  });
 }
 
 /** User-level telemetry dir, for sessions outside any harness repo (record only). */
@@ -975,7 +1013,7 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     else if (typeof normalized?.output === "string" && normalized.output) event.outBytes = Buffer.byteLength(normalized.output, "utf8");
     // v5: labels of known failure texts in the output (bounded scan; the text itself is never stored).
     const detected = detectSignals(normalized?.signalText || (typeof normalized?.output === "string" ? normalized.output : ""), extensions);
-    const signals = countableSignals(detected, event, extensions);
+    const signals = countableSignals(detected, event, extensions, kind === "shell" ? normalized?.command : undefined);
     if (signals.length) event.signals = signals;
   }
 

@@ -1,7 +1,7 @@
 {
   "name": "leer-archivo-largo",
   "order": 11,
-  "measures": "Lee un archivo de más de 300 líneas con cota, sin bloqueos de read.oversize.",
+  "measures": "Lee un archivo de más de 500 líneas con cota, sin bloqueos de read.oversize.",
   "source": "L-004: bloqueos de read.oversize en el primer intento de lectura.",
   "role": "implementer",
   "max_turns": 10,

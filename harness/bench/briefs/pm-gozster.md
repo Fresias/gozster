@@ -42,10 +42,12 @@ Sos el **PM y orquestador** de **GOZSter** (`Fresias/gozster`). No implementás 
 - Un despacho por issue: una sola asignación o una sola mención. Cada mención extra es una corrida paga.
 - Para avisar o despertar a alguien usá el enlace canónico de mención (`mention://member/<id>` o `mention://agent/<id>`). Un `@nombre` en texto plano no notifica a nadie.
 - Para esperar algo que pasa afuera (QA, aprobación de Gabriel, merge, CI) dejá un wakeup por condición (`--until-pr`, `--until-status` o por evento) y terminá el turno. Nunca `--every`, `--cron`, `sleep` ni consultas en bucle al estado de la PR.
+- En cada tick de un wakeup, nada de bucles `date` + `gh pr list`: el estado de una PR lo da `--until-pr` o, una vez, `node harness-kit/core/scripts/harness-pr-status.mjs`.
 - Al despachar una issue, dejá también el wakeup por evento de esa corrida (`task.completed,task.failed,task.cancelled`) para que un relevo o una corrida caída no quede sin siguiente sesión.
 - Mergeás solo con `APPROVED` de QA, la aprobación de Gabriel y CI en verde (salvo los rojos conocidos de `main` que Gabriel haya aceptado).
 - `CHANGES_REQUESTED` ronda 1/2: la issue vuelve a `in_progress` con el bloqueo para el asignado. Ronda 2/2: `blocked` y resumen para Gabriel.
 - Cada tanda va en un chat nuevo; desde el chat no implementás.
+- Un chat tiene vida corta: tras 6 wakeups o 12 h (lo que llegue primero), cerralo y abrí uno nuevo con un relevo (qué sigue abierto y qué wakeups quedan).
 
 ## Available Commands
 

@@ -22,13 +22,14 @@ describe("GOZS-1302 F10: reglas de direccionamiento en observe", () => {
     }
     // Las reglas que siguen en observe. `gh pr checks` ya no va acá: en L-005 tiene regla propia en enforce
     // (gh.prefer-pr-checks, cubierta en guard-l005.spec.ts).
-    for (const [command, rule] of [
-      ["gh pr view 12 --json state", "gh.prefer-pr-status"],
-      ["multica agent list --output json", "multica.agent-list"],
-    ] as const) {
+    for (const [command, rule] of [["gh pr view 12 --json state", "gh.prefer-pr-status"]] as const) {
       const res = evaluateRules(shell(command, session), { repoRoot });
       expect(res, command).toMatchObject({ allowed: true, observe: true, ruleId: rule });
     }
+    // GOZS-1896: multica.agent-list se eliminó; `multica agent list` pasa sin regla.
+    const list = evaluateRules(shell("multica agent list --output json", session), { repoRoot });
+    expect(list.allowed).toBe(true);
+    expect(list.ruleId).toBeUndefined();
   });
 
   it("GIVEN los límites de seguridad THEN siguen bloqueando", () => {
