@@ -29,7 +29,10 @@ const HEAD_A: MiembroEquipo = { perfilId: "hc-a", nombre: "Gonzalo S.", email: "
 const HEAD_B: MiembroEquipo = { perfilId: "hc-b", nombre: "Marcos R.", email: "m@ficticio.ar", rol: "HEAD_COACH", veFinanzas: false, tambienEntrena: false, alumnos: 1 };
 
 const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
-const tick = () => new Promise((r) => setTimeout(r, 0));
+/** Vacía la cola de microtareas: las lecturas mockeadas ya resueltas llegan al estado (sin esperas arbitrarias). */
+const tick = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
 
 function vista(yoId: string): EquipoVistaProps {
   return {
