@@ -178,10 +178,6 @@
   transition-timing-function: var(--md-sys-motion-easing-standard);
 }
 
-.theme-athlete[data-v7] .a-btn[disabled] {
-  opacity: 0.38;
-}
-
 /* Estado "guardando": <button class="a-btn" aria-busy="true" disabled> */
 .theme-athlete[data-v7] .a-btn[aria-busy="true"] {
   opacity: 1;
