@@ -74,6 +74,7 @@ Lo que ve el coach en `/studio`. Las tablas, RPC, enums e identificadores conser
 | **Ver como alumno** | La muestra de la rutina de un alumno tal como la ve en su app, sin guardar nada. | «Vista previa de…». **Vista del alumno** es otra cosa: el enlace que abre la app del alumno (`/athlete`). |
 | **Historial de cambios** | El registro de quién cambió qué (`public.auditoria_cambios`). Los ids se muestran con su nombre. | «Auditoría», «Registro de cambios». |
 | **Modalidad** | «Funcional», «Boxeo» o «Rutina online», siempre escrita. | Letras sueltas (F, B, P). |
+| **Alumnos que siguen** | La tarjeta de Métricas que toma las altas de un mes (una **cohorte**) y cuenta cuántas siguen al cierre de cada uno de los 6 meses siguientes. «Sigue» quien no estaba de baja a ese cierre. La curva está **firme** desde el mes a partir del cual ningún mes pierde más de un alumno (`src/lib/permanencia-cohorte.ts`, `docs/specs/metricas-alumnos-que-siguen.md`). | «Alumnos activos», que cuenta a los de hoy. Tampoco es un historial: la baja es el estado actual, así que quien se fue y volvió cuenta como que siguió. |
 
 ### Estado de la cuota (`src/lib/estado-cuota.ts`, `CuotaBadge`)
 
