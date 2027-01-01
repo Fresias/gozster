@@ -4,6 +4,7 @@ import {
   AVISOS_VISIBLES,
   UMBRAL_SIN_DATOS_MS,
   avisosVisibles,
+  esperaRespuesta,
   estadoEjercicio,
   frescuraSesion,
   leerActividad,
@@ -124,6 +125,16 @@ describe("textos de «Entrenando ahora»", () => {
   });
 });
 
+const pagoCrudo = (n: number, extra: Record<string, unknown> = {}) => ({
+  id: `pago:00000000-0000-4000-8000-00000000c00${n}`,
+  tipo: "pago_informado",
+  ref_id: `00000000-0000-4000-8000-00000000c00${n}`,
+  alumno_id: `00000000-0000-4000-8000-00000000b00${n}`,
+  alumno_nombre: `Alumno ${n}`,
+  cuando: hace(30 * MIN),
+  monto: 45000,
+  ...extra,
+});
 const sesionTerminada = (n: number, extra: Record<string, unknown> = {}) => ({
   id: `sesion:00000000-0000-4000-8000-00000000d00${n}`,
   tipo: "sesion_terminada",
@@ -138,42 +149,67 @@ const sesionTerminada = (n: number, extra: Record<string, unknown> = {}) => ({
 });
 
 describe("leerActividad", () => {
-  it("solo sesiones terminadas: dolor, alta, sesión en curso y pagos informados no entran a esta sección", () => {
+  it("solo los dos tipos de esta sección: dolor, alta y sesión en curso viven en otra parte de Inicio", () => {
     const avisos = leerActividad({
       avisos: [
-        sesionTerminada(1),
-        { ...sesionTerminada(2), tipo: "pago_informado" },
+        pagoCrudo(1),
+        sesionTerminada(2),
         { ...sesionTerminada(3), tipo: "ALERTA_DOLOR" },
         { ...sesionTerminada(4), tipo: "ALTA_ALUMNO" },
         { ...sesionTerminada(5), tipo: "sesion_en_curso" },
       ],
     });
-    expect(avisos.map((a) => a.tipo)).toEqual(["sesion_terminada"]);
-    expect(avisos[0]!.refId).toBe("00000000-0000-4000-8000-00000000d001");
+    expect(avisos.map((a) => a.tipo)).toEqual(["pago_informado", "sesion_terminada"]);
   });
 
   it("un aviso repetido sale una vez; sin forma, lista vacía", () => {
-    expect(leerActividad({ avisos: [sesionTerminada(1), sesionTerminada(1)] })).toHaveLength(1);
+    expect(leerActividad({ avisos: [pagoCrudo(1), pagoCrudo(1)] })).toHaveLength(1);
     expect(leerActividad(undefined)).toEqual([]);
-    expect(leerActividad({ avisos: [{ tipo: "sesion_terminada" }, 3, null] })).toEqual([]);
+    expect(leerActividad({ avisos: [{ tipo: "pago_informado" }, 3, null] })).toEqual([]);
+  });
+
+  it("el monto oculto llega null y queda null; una sesión nunca lleva monto", () => {
+    const [pago, sesion] = leerActividad({
+      avisos: [pagoCrudo(1, { monto: null }), sesionTerminada(2, { monto: 99999 })],
+    });
+    expect(pago!.monto).toBeNull();
+    expect(sesion!.monto).toBeNull();
   });
 });
 
-describe("qué se descarta", () => {
-  const avisos = leerActividad({ avisos: [sesionTerminada(1), sesionTerminada(2)] });
+describe("qué ve cada rol y qué se descarta", () => {
+  const avisos = leerActividad({ avisos: [pagoCrudo(1), sesionTerminada(2)] });
 
-  it("sin descartes se ven todos; lo descartado no se ve", () => {
-    expect(avisosVisibles(avisos, {})).toHaveLength(2);
+  it("sin acceso a finanzas el pago informado no se dibuja, aunque llegara", () => {
+    expect(avisosVisibles(avisos, { finanzas: "ninguno" }).map((a) => a.tipo)).toEqual(["sesion_terminada"]);
+    expect(avisosVisibles(avisos, { finanzas: "lectura" })).toHaveLength(2);
+    expect(avisosVisibles(avisos, { finanzas: "completo" })).toHaveLength(2);
+  });
+
+  it("lo descartado no se ve", () => {
     const descartados = new Set([avisos[1]!.id]);
-    expect(avisosVisibles(avisos, { descartados }).map((a) => a.id)).toEqual([avisos[0]!.id]);
+    expect(avisosVisibles(avisos, { finanzas: "completo", descartados }).map((a) => a.tipo)).toEqual(["pago_informado"]);
+  });
+
+  it("solo al head coach le espera respuesta un pago; una sesión terminada no espera nada", () => {
+    expect(esperaRespuesta(avisos[0]!, "completo")).toBe(true);
+    expect(esperaRespuesta(avisos[0]!, "lectura")).toBe(false);
+    expect(esperaRespuesta(avisos[1]!, "completo")).toBe(false);
   });
 
   it("el tipo de descarte sale de una lista cerrada", () => {
+    expect(tipoDescarte("pago_informado")).toBe("PAGO_INFORMADO");
     expect(tipoDescarte("sesion_terminada")).toBe("SESION_TERMINADA");
   });
 });
 
 describe("textos de «Actividad»", () => {
+  it("pago con monto y sin monto", () => {
+    const [con, sin] = leerActividad({ avisos: [pagoCrudo(1), pagoCrudo(2, { monto: null })] });
+    expect(textoAviso(con!)).toMatch(/^Informó un pago de \$\s?45\.000/);
+    expect(textoAviso(sin!)).toBe("Informó un pago");
+  });
+
   it("sesión terminada, con y sin día, y la que se cerró sola", () => {
     const [a, b, c] = leerActividad({
       avisos: [

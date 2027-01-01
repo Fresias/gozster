@@ -97,7 +97,7 @@ export const TABLAS = [
   // GOZS-1853: avisos de «Actividad» que cada persona descartó en Inicio.
   {
     nombre: "actividad_descartes",
-    fks: { organizacion_id: "organizaciones", usuario_id: "perfiles", sesion_id: "registro_sesiones" },
+    fks: { organizacion_id: "organizaciones", usuario_id: "perfiles", sesion_id: "registro_sesiones", pago_id: "pagos" },
     opcional: true,
   },
   {

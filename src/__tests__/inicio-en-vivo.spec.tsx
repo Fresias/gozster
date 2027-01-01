@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Inicio · «Entrenando ahora» y «Actividad», con React de verdad sobre jsdom:
  *  A. «Entrenando ahora»: una sesión, varias (una clase de 12), ninguna, dato viejo, carga, error y series al desplegar;
- *  B. «Actividad»: sesiones terminadas (sin avisos de pago), descartar con foco estable, «ver más»;
+ *  B. «Actividad»: pago informado según rol (sin Confirmar ni Rechazar), descartar con foco estable, «ver más»;
  *  C. el contenedor: lee los bloques de `sync_studio`, no repite lo que vive en otra parte, descarta por persona;
  *  D. el reloj único de 60 s: pide la resincronización de siempre y se apaga con la pestaña oculta;
  *  E. la hoja 28 y el código: sin capas numéricas, sin flotar, sin temporizadores propios.
@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const red = vi.hoisted(() => ({
   rpc: [] as Array<{ fn: string; args: Record<string, unknown> }>,
   respuestas: {} as Record<string, (args: Record<string, unknown>) => { data: unknown; error: unknown }>,
+  finanzas: "completo" as "completo" | "lectura" | "ninguno",
   copiaLocal: [] as string[],
   fichas: [] as string[],
   sync: {
@@ -45,6 +46,7 @@ vi.mock("@/lib/studio-snapshot-cache", () => ({
   },
 }));
 vi.mock("@/components/coach/studio-local-first-provider", () => ({ useStudioLocalFirst: () => red.sync }));
+vi.mock("@/store/use-organizacion", () => ({ usePermisosStudio: () => ({ finanzas: red.finanzas }) }));
 vi.mock("@/lib/ficha-en-url", () => ({ abrirFichaEnUrl: (id: string) => void red.fichas.push(id) }));
 
 import { leerCssStudioV3, partesCssStudioV3, reglasCss } from "@/__tests__/helpers/studio-v3-css";
@@ -81,6 +83,16 @@ const sesionCruda = (n: number, extra: Record<string, unknown> = {}) => ({
   series_hechas: 7,
   ejercicio_actual: "Sentadilla",
   dolor: null,
+  ...extra,
+});
+const pagoCrudo = (n: number, extra: Record<string, unknown> = {}) => ({
+  id: `pago:${id("c", n)}`,
+  tipo: "pago_informado",
+  ref_id: id("c", n),
+  alumno_id: id("b", n),
+  alumno_nombre: `Alumno ${n}`,
+  cuando: hace(30 * MIN),
+  monto: 45000,
   ...extra,
 });
 const terminadaCruda = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -163,6 +175,7 @@ beforeEach(() => {
   red.copiaLocal.length = 0;
   red.fichas.length = 0;
   red.respuestas = {};
+  red.finanzas = "completo";
   red.sync = { listo: true, sincronizando: false, error: null, snapshot: null, resincronizar: vi.fn(async () => {}) };
 });
 
@@ -354,33 +367,53 @@ describe("Entrenando ahora · ninguna, dato viejo, carga y error", () => {
 
 function actividad(props: Partial<React.ComponentProps<typeof ActividadInicio>> = {}) {
   const onDescartar = vi.fn();
+  const onIrACobros = vi.fn();
   const onVerFicha = vi.fn();
   const onReintentar = vi.fn();
-  const lista = props.avisos === undefined ? avisos([terminadaCruda(1), terminadaCruda(2)]) : props.avisos;
+  const lista = props.avisos === undefined ? avisos([pagoCrudo(1), terminadaCruda(2)]) : props.avisos;
   montar(
     <ActividadInicio
       ahoraMs={AHORA}
+      finanzas="completo"
       cargando={false}
       error={false}
       onReintentar={onReintentar}
       onDescartar={onDescartar}
       onVerFicha={onVerFicha}
+      onIrACobros={onIrACobros}
       {...props}
       avisos={lista}
     />,
   );
-  return { onDescartar, onVerFicha, onReintentar };
+  return { onDescartar, onIrACobros, onVerFicha, onReintentar };
 }
 const aviso = (crudo: { id: string }) => uno(`actividad-aviso-${crudo.id}`);
 
-describe("Actividad · sesiones terminadas", () => {
-  it("sin avisos de pago: un pago informado que llegara no se dibuja y no hay acciones de cobro", () => {
-    actividad({ avisos: avisos([{ ...terminadaCruda(1), id: "pago:1", tipo: "pago_informado", monto: 45000 }, terminadaCruda(2)]) });
-    expect(uno("actividad-aviso-pago:1")).toBeNull();
-    expect(texto(uno("actividad-cuenta"))).toBe("1 aviso");
+describe("Actividad · pago informado según rol", () => {
+  it("head coach: ve el monto, se dice con texto que espera y el aviso lleva a Cobros (sin Confirmar ni Rechazar)", () => {
+    const { onIrACobros } = actividad();
+    const fila = aviso(pagoCrudo(1))!;
+    expect(texto(uno("actividad-aviso-texto", fila))).toMatch(/^Informó un pago de \$\s?45\.000/);
+    expect(texto(uno("actividad-aviso-estado", fila))).toBe("Espera tu confirmación");
+    expect(texto(uno("actividad-cuenta"))).toBe("2 avisos · 1 espera tu confirmación");
+    clic(uno("actividad-ir-a-cobros", fila));
+    expect(onIrACobros).toHaveBeenCalledTimes(1);
+    const botones = Array.from(uno("actividad-inicio")!.querySelectorAll("button")).map((b) => texto(b) || b.getAttribute("aria-label"));
+    expect(botones.join("|")).not.toMatch(/Confirmar|Rechazar/);
+  });
+
+  it("coach con finanzas en lectura: lee que lo confirma el head coach y no tiene a dónde ir a resolverlo", () => {
+    actividad({ finanzas: "lectura" });
+    const fila = aviso(pagoCrudo(1))!;
+    expect(texto(uno("actividad-aviso-estado", fila))).toBe("Lo confirma el head coach");
+    expect(uno("actividad-ir-a-cobros", fila)).toBeNull();
+    expect(texto(uno("actividad-cuenta"))).toBe("2 avisos");
+  });
+
+  it("monto oculto (llegó NULL): el aviso va sin monto", () => {
+    actividad({ avisos: avisos([pagoCrudo(1, { monto: null })]) });
+    expect(texto(uno("actividad-aviso-texto"))).toBe("Informó un pago");
     expect(texto(uno("actividad-inicio"))).not.toContain("$");
-    expect(uno("actividad-ir-a-cobros")).toBeNull();
-    expect(uno("actividad-aviso-estado")).toBeNull();
   });
 
   it("sesión terminada: lleva a la ficha y no espera respuesta", () => {
@@ -397,7 +430,7 @@ describe("Actividad · descartar y «ver más»", () => {
   it("dice qué hace descartar: lo oculta solo para vos y no borra nada", () => {
     actividad();
     expect(texto(uno("actividad-nota-descartar"))).toBe(
-      "Descartar un aviso lo oculta solo para vos. No borra nada: la sesión sigue en la ficha.",
+      "Descartar un aviso lo oculta solo para vos. No borra nada: el pago sigue en Cobros y la sesión, en la ficha.",
     );
   });
 
@@ -409,11 +442,13 @@ describe("Actividad · descartar y «ver más»", () => {
         <ActividadInicio
           avisos={lista}
           ahoraMs={AHORA}
+          finanzas="completo"
           cargando={false}
           error={false}
           onReintentar={() => {}}
           onDescartar={(a) => setLista((previa) => previa.filter((x) => x.id !== a.id))}
           onVerFicha={() => {}}
+          onIrACobros={() => {}}
         />
       );
     }
@@ -453,7 +488,6 @@ describe("Actividad · descartar y «ver más»", () => {
   it("vacía, carga y error", () => {
     actividad({ avisos: [] });
     expect(texto(uno("actividad-vacia"))).toContain("No hay actividad nueva.");
-    expect(texto(uno("actividad-vacia"))).toContain("Acá aparecen las sesiones terminadas de las últimas 24 horas.");
     act(() => raiz!.unmount());
     caja!.remove();
     actividad({ avisos: null, cargando: true });
@@ -486,18 +520,19 @@ function publicar(bloques: { entrenando_ahora?: unknown[]; actividad?: unknown[]
 }
 
 function contenedor(props: Partial<React.ComponentProps<typeof InicioEnVivo>> = {}) {
+  const navegar = vi.fn();
   const onEscribirle = vi.fn();
-  montar(<InicioEnVivo userId={USUARIO} isLiveMode isOnline onEscribirle={onEscribirle} {...props} />);
-  return { onEscribirle };
+  montar(<InicioEnVivo userId={USUARIO} isLiveMode isOnline navegar={navegar} onEscribirle={onEscribirle} {...props} />);
+  return { navegar, onEscribirle };
 }
 
 describe("Inicio en vivo · lee los bloques de sync_studio", () => {
   it("dibuja las dos secciones con lo que trajo el viaje del arranque, sin pedir nada más", async () => {
-    publicar({ entrenando_ahora: [sesionCruda(1), sesionCruda(2)], actividad: [terminadaCruda(3), terminadaCruda(4)] });
+    publicar({ entrenando_ahora: [sesionCruda(1), sesionCruda(2)], actividad: [pagoCrudo(3), terminadaCruda(4)] });
     contenedor();
     await asentar();
     expect(texto(uno("entrenando-cuenta"))).toBe("2 alumnos");
-    expect(texto(uno("actividad-cuenta"))).toBe("2 avisos");
+    expect(texto(uno("actividad-cuenta"))).toBe("2 avisos · 1 espera tu confirmación");
     // Dos sesiones: plegadas, no se pidió ninguna serie; el reloj no dispara nada al montar.
     expect(red.rpc).toEqual([]);
     expect(red.sync.resincronizar).not.toHaveBeenCalled();
@@ -545,17 +580,46 @@ describe("Inicio en vivo · lee los bloques de sync_studio", () => {
   });
 });
 
+describe("Inicio en vivo · por rol", () => {
+  const bloques = { entrenando_ahora: [sesionCruda(1)], actividad: [pagoCrudo(3), terminadaCruda(4)] };
+
+  it("head coach: el pago informado lleva a Cobros", () => {
+    publicar(bloques);
+    const { navegar } = contenedor();
+    clic(uno("actividad-ir-a-cobros"));
+    expect(navegar).toHaveBeenCalledWith("/studio/cobros");
+  });
+
+  it("coach sin finanzas: el pago no se dibuja aunque llegara; la sesión terminada sí", () => {
+    red.finanzas = "ninguno";
+    publicar(bloques);
+    contenedor();
+    expect(aviso(pagoCrudo(3))).toBeNull();
+    expect(aviso(terminadaCruda(4))).not.toBeNull();
+    expect(texto(uno("actividad-inicio"))).not.toContain("$");
+    expect(texto(uno("actividad-cuenta"))).toBe("1 aviso");
+  });
+
+  it("coach con finanzas: lo lee sin acción", () => {
+    red.finanzas = "lectura";
+    publicar(bloques);
+    contenedor();
+    expect(texto(uno("actividad-aviso-estado"))).toBe("Lo confirma el head coach");
+    expect(uno("actividad-ir-a-cobros")).toBeNull();
+  });
+});
+
 describe("Inicio en vivo · descartar por persona", () => {
-  const bloques = { entrenando_ahora: [], actividad: [terminadaCruda(3), terminadaCruda(4)] };
+  const bloques = { entrenando_ahora: [], actividad: [pagoCrudo(3), terminadaCruda(4)] };
 
   it("oculta el aviso en el acto, lo guarda en la base con tipo de lista cerrada e id, y lo saca de la copia local", async () => {
     publicar(bloques);
     contenedor();
-    clic(uno(`actividad-descartar-${terminadaCruda(3).id}`));
-    expect(aviso(terminadaCruda(3))).toBeNull();
+    clic(uno(`actividad-descartar-${pagoCrudo(3).id}`));
+    expect(aviso(pagoCrudo(3))).toBeNull();
     expect(aviso(terminadaCruda(4))).not.toBeNull();
     await asentar();
-    expect(red.rpc).toEqual([{ fn: "descartar_actividad", args: { p_tipo: "SESION_TERMINADA", p_id: id("d", 3) } }]);
+    expect(red.rpc).toEqual([{ fn: "descartar_actividad", args: { p_tipo: "PAGO_INFORMADO", p_id: id("c", 3) } }]);
     expect(red.copiaLocal).toEqual([USUARIO]);
     expect(uno("actividad-error-descarte")).toBeNull();
   });
@@ -565,7 +629,7 @@ describe("Inicio en vivo · descartar por persona", () => {
     contenedor();
     clic(uno(`actividad-descartar-${terminadaCruda(4).id}`));
     await asentar();
-    act(() => publicar({ entrenando_ahora: [], actividad: [terminadaCruda(3), terminadaCruda(4), terminadaCruda(5)] }));
+    act(() => publicar({ entrenando_ahora: [], actividad: [pagoCrudo(3), terminadaCruda(4), terminadaCruda(5)] }));
     expect(aviso(terminadaCruda(4))).toBeNull();
     expect(aviso(terminadaCruda(5))).not.toBeNull();
     expect(red.rpc[0]).toEqual({ fn: "descartar_actividad", args: { p_tipo: "SESION_TERMINADA", p_id: id("d", 4) } });
@@ -575,9 +639,9 @@ describe("Inicio en vivo · descartar por persona", () => {
     red.respuestas.descartar_actividad = () => ({ data: null, error: { code: "42501", message: "sin permiso" } });
     publicar(bloques);
     contenedor();
-    clic(uno(`actividad-descartar-${terminadaCruda(3).id}`));
+    clic(uno(`actividad-descartar-${pagoCrudo(3).id}`));
     await asentar();
-    expect(aviso(terminadaCruda(3))).not.toBeNull();
+    expect(aviso(pagoCrudo(3))).not.toBeNull();
     expect(texto(uno("actividad-error-descarte"))).toContain("No pudimos descartar el aviso.");
     expect(red.copiaLocal).toEqual([]);
   });
@@ -585,14 +649,14 @@ describe("Inicio en vivo · descartar por persona", () => {
   it("al cambiar de cuenta no quedan descartes de la anterior", async () => {
     publicar(bloques);
     contenedor();
-    clic(uno(`actividad-descartar-${terminadaCruda(3).id}`));
+    clic(uno(`actividad-descartar-${pagoCrudo(3).id}`));
     await asentar();
     act(() => raiz!.unmount());
     caja!.remove();
     const OTRA = "00000000-0000-4000-8000-00000000eeee";
     act(() => publicar(bloques, OTRA));
     contenedor({ userId: OTRA });
-    expect(aviso(terminadaCruda(3))).not.toBeNull();
+    expect(aviso(pagoCrudo(3))).not.toBeNull();
   });
 });
 
