@@ -120,6 +120,19 @@ function useCargaClasesHoy(isLiveMode: boolean, clasesProp: Clase[] | undefined)
 }
 
 /**
+ * GOZS-1887: cuántas clases hay hoy para el saludo de Inicio cuando el bloque no se dibuja (Inicio en el
+ * celular). Misma fuente y misma carga que el bloque: null mientras todavía no se sabe («—»).
+ */
+export function useConteoClasesHoy(isLiveMode: boolean, onConteoHoy: (conteo: number | null) => void): void {
+  const { clasesHoy, listas } = useClasesDeHoy({ isLiveMode });
+  useCargaClasesHoy(isLiveMode, undefined);
+  const conteoHoy = listas ? clasesHoy.length : null;
+  React.useEffect(() => {
+    onConteoHoy(conteoHoy);
+  }, [conteoHoy, onConteoHoy]);
+}
+
+/**
  * Bloque 'Clases de hoy' en Coach Studio (08 §4.1, objetivo Inicio.html).
  * - Cabecera con título `s-t-bs` y enlace "Ver agenda" (Studio v3 · L02-P07).
  * - Filas: hora `s-t-num`, clase, barra fina de ocupación y cupos "ocupados/capacidad"; la clase en curso
