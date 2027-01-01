@@ -14,12 +14,10 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
-import { CurvaPermanencia } from "@/components/coach/curva-permanencia";
 import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
 import { AssignRoutinePreviewModal } from "@/components/coach/assign-routine-preview-modal";
 import type { Perfil } from "@/types/database.types";
 import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload-feed";
-import { MetricasSaludCard } from "@/components/coach/metricas-salud/metricas-salud-card";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { StudioButton } from "@/components/coach/glass";
@@ -47,6 +45,16 @@ const HistoricalLoadsDrawer = dynamic(() =>
 );
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
+);
+// GOZS-1857: las tarjetas de Métricas «Alumnos que siguen» y «Lesiones y molestias» bajan en su propio
+// chunk para no sumar al JS inicial de /studio (presupuesto ADR-007 T03). Cada una trae su esqueleto.
+const CurvaPermanencia = dynamic(() =>
+  import("@/components/coach/curva-permanencia").then((m) => m.CurvaPermanencia),
+  { loading: () => null },
+);
+const MetricasSaludCard = dynamic(() =>
+  import("@/components/coach/metricas-salud/metricas-salud-card").then((m) => m.MetricasSaludCard),
+  { loading: () => null },
 );
 
 export interface CoachDashboardViewProps {
