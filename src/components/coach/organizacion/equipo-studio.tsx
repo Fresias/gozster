@@ -26,6 +26,7 @@ import { orgActivaDe, useOrganizacion, usePermisosStudio } from "@/store/use-org
 import { AvisosAltaAlumno } from "./avisos-alta-alumno";
 import { InvitarMiembroDialog } from "./invitar-miembro";
 import { OpcionesMiembro, type AccionesMiembro } from "./opciones-miembro";
+import { PrimerCobroTarjeta } from "./primer-cobro-tarjeta";
 
 const ROTULO_ROL: Record<string, string> = { HEAD_COACH: "Head coach", COACH: "Coach", ALUMNO: "Alumno" };
 
@@ -179,6 +180,10 @@ export function EquipoVista(p: EquipoVistaProps) {
       ) : null}
       {p.permisos.verAvisosAlta ? <AvisosAltaAlumno avisos={avisos} onDescartar={p.onDescartarAviso} /> : null}
       {cuerpo}
+      {/* GOZS-1865: el error y la falta de conexión ya los avisa la página; la tarjeta no los repite. */}
+      {p.permisos.gestionarEquipo && p.estado !== "error" ? (
+        <PrimerCobroTarjeta estado={p.estado} sinConexion={false} onReintentar={p.onReintentar} />
+      ) : null}
       {p.permisos.ajustesOrg ? (
         <section id="ajustes-organizacion" className="space-y-2 rounded-md border p-3" data-testid="ajustes-organizacion">
           <h2 className="font-semibold">Ajustes de la organización</h2>
