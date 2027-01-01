@@ -150,8 +150,7 @@ function runGate(r: ReturnType<typeof repo>, args: string[], env: Record<string,
   return new Promise<{ code: number; out: string; row: any }>((resolve) => {
     const child = spawn(process.execPath, [runner, "--repo", r.dir, ...args], {
       cwd: r.dir,
-      env: {
-        ...process.env,
+      env: { ...process.env,
         HARNESS_GATE_PROJECTS: undefined,
         HARNESS_VITEST_WORKERS: undefined,
         HARNESS_GATE_ISOLATE_WORKERS: undefined,
