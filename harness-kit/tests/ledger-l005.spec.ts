@@ -44,15 +44,29 @@ describe("L-005: criterio de salida de la ventana", () => {
     expect(Object.keys(ec.outcomes).sort()).toEqual(["funciono", "inconcluso", "no_funciono", "parcial"]);
   });
 
-  it("GIVEN el LEDGER WHEN se abre la ventana de L-005 THEN remite al criterio, tiene after.start válido y sigue en blocked hasta el cierre", () => {
+  it("GIVEN el LEDGER WHEN se cierra la ventana de L-005 antes de los 7 d THEN remite al criterio y queda completed con el cierre anticipado de Gabriel", () => {
     const entry = readJson("LEDGER.json").entries.find((e: any) => e.id === "L-005");
+    const targets = readJson("L-005-targets.json");
     expect(entry.window.exitCriteria).toContain("L-005-targets.json#exitCriteria");
-    // GOZS-1805: after.start registrado al terminar la validación en el host; el cierre previsto es a los 7 d.
+    // GOZS-1805: after.start registrado al terminar la validación en el host; el cierre previsto era a los 7 d.
     const start = Date.parse(entry.window.after.start);
     expect(Number.isFinite(start), `after.start inválido: ${entry.window.after.start}`).toBe(true);
-    expect(Date.parse(entry.window.after.plannedEnd) - start).toBe(entry.window.durationDays * 86400000);
-    expect(entry.window.after.end).toBeNull();
-    expect(entry.status).toBe("blocked");
+    expect(Date.parse(entry.window.after.plannedEnd) - start).toBe(targets.exitCriteria.duration.plannedDays * 86400000);
+    // GOZS-1894: cierre anticipado por decisión de Gabriel, con fecha y hora, antes del plannedEnd.
+    expect(entry.status).toBe("completed");
+    expect(entry.closed_at).toBe("2027-01-01T17:56:06Z");
+    expect(entry.window.after.end).toBe(entry.closed_at);
+    expect(Date.parse(entry.closed_at)).toBeLessThan(Date.parse(entry.window.after.plannedEnd));
+    expect(entry.window.after.earlyClose).toMatch(/Gabriel/);
+    expect(entry.metrics.after.replay.lostBlocks).toBe(0);
+    expect(entry.metrics.after.verdict).toMatch(/^parcial/);
+    const goals = entry.metrics.after.goals;
+    const hyp = targets.exitCriteria.decides.hypothesis;
+    expect(Object.keys(goals).sort()).toEqual([...hyp, ...targets.exitCriteria.decides.secondary, "lost_blocks"].sort());
+    // parcial = 0 perdidos y 3 o 4 de las 5 metas de la hipótesis.
+    const met = hyp.filter((id: string) => goals[id].met).length;
+    expect(met).toBeGreaterThanOrEqual(3);
+    expect(met).toBeLessThanOrEqual(4);
     // El almacén ~/.harness se quitó (decisión de Gabriel): queda solo la línea que lo explica, no sus datos.
     expect(entry.metrics.observedByStore).toBeUndefined();
     expect(entry.metrics.before.outsideRepoStore).not.toMatch(/^Ver /);
