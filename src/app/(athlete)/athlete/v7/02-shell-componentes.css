@@ -231,7 +231,7 @@
 
 /* GOZS-1888: si taparía «Empezar Día» (data-fab-cede), el botón de chat se corre hasta que el scroll lo libere. */
 .theme-athlete[data-v7] .a-fab {
-  transition: opacity var(--a-mo-conmuta-corta), transform var(--a-mo-conmuta-corta), visibility 0s;
+  transition: opacity var(--md-sys-motion-duration-short3), transform var(--md-sys-motion-duration-short3), visibility var(--md-sys-motion-duration-short3) step-start;
 }
 
 .theme-athlete[data-v7] .a-fab[data-cede] {
@@ -239,7 +239,7 @@
   transform: scale(0.6);
   visibility: hidden;
   pointer-events: none;
-  transition: opacity var(--a-mo-conmuta-corta), transform var(--a-mo-conmuta-corta), visibility 0s linear 150ms;
+  transition: opacity var(--md-sys-motion-duration-short3), transform var(--md-sys-motion-duration-short3), visibility var(--md-sys-motion-duration-short3) step-end;
 }
 
 /* ===== Componentes ===== */
