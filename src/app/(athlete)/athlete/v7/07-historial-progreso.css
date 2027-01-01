@@ -208,8 +208,8 @@
 
 /* En .a-logged la fila ya es var(--a-surface): botón tonal transparente y a la altura del chip de Video. */
 .theme-athlete[data-v7] .a-logged .a-ed {
-  width: 40px;
-  height: 40px;
+  width: 48px; /* GOZS-1888: objetivo táctil ≥ 48 px, a la altura del chip de Video */
+  height: 48px;
   border-radius: 12px;
   background: transparent;
 }

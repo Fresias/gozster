@@ -36,6 +36,7 @@ import { usePresencia } from "@/components/athlete/use-presencia";
 import { useCuestionarioPendiente } from "@/components/athlete/cuestionario-inicial-gate";
 import { usarCanalAlumno } from "@/lib/athlete/canales-realtime";
 import { protegerRaizDelHistorial } from "@/lib/athlete/historial-pestanas";
+import { useFabCede } from "@/components/athlete/use-fab-cede";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -504,6 +505,11 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   // GOZS-1701: Atrás desde la primera pantalla no sale de la app.
   React.useEffect(() => protegerRaizDelHistorial(), []);
 
+  // GOZS-1888: el botón de chat no tapa «Empezar Día» (ni otra acción con data-fab-cede).
+  const muestraFab = !ocultarNav && pathname === "/athlete";
+  const fabRef = React.useRef<HTMLButtonElement>(null);
+  const fabCede = useFabCede(fabRef, muestraFab) && !isAthleteChatOpen;
+
   const pendingSeriesCount = React.useMemo(
     () => pendingEvents.filter((ev) => SERIES_SET_ACTIONS.has(ev.action)).length,
     [pendingEvents],
@@ -630,8 +636,9 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {!ocultarNav && <AthleteBottomNav />}
-      {!ocultarNav && pathname === "/athlete" && (
+      {muestraFab && (
         <button
+          ref={fabRef}
           type="button"
           onClick={() => setAthleteChatOpen(!isAthleteChatOpen)}
           aria-expanded={isAthleteChatOpen}
@@ -644,6 +651,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
                 : `Chat con el coach, ${unreadChatCount} mensajes nuevos`
           }
           className="a-fab"
+          data-cede={fabCede ? "" : undefined}
           data-testid="athlete-chat-fab"
         >
           <MessageSquare width={24} height={24} className="a-i" />
