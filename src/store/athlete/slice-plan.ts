@@ -16,6 +16,7 @@ import {
   sincronizarAlumno,
   type BloqueChatSync,
   type BloqueConsentimientoSync,
+  type BloqueDiasEntrenoSync,
   type BloqueDolorSync,
   type BloquePlanSync,
   type BloqueRachaSync,
@@ -33,6 +34,7 @@ import {
 } from "@/services/sesion-alumno-service";
 import type { NivelVistaAlumno } from "@/types/database.types";
 import { useChatStore } from "../use-chat-store";
+import { useDiasEntrenoStore } from "../use-dias-entreno-store";
 import { useOfflineQueueStore } from "../use-offline-queue";
 import { actualizarPrimerAlumnoEnPlan, aplicarSeriesRemotasASesion, fusionarSesionesSemanaDesdeServidor, type PerfilConNombrePreferido, sincronizarUsaBarra } from "./helpers-sesion";
 import { fusionarPendientesFueraDeSesion } from "./helpers-sync";
@@ -183,6 +185,11 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
             else if (onlineAlInicio && respaldoChatPara !== alumnoId) {
               respaldoChatPara = alumnoId;
               void useChatStore.getState().syncWithSupabase(alumnoId);
+            }
+            // Días del alumno: vienen en el mismo pedido. Sin el bloque (servidor sin la migración,
+            // sin red o con error) no hay lectura de respaldo: queda lo guardado en el teléfono.
+            if (bloqueValido<BloqueDiasEntrenoSync>(datosSync?.diasEntreno, ["elegidos"])) {
+              useDiasEntrenoStore.getState().aplicarBloque(alumnoId, datosSync!.diasEntreno!);
             }
           }
           bloqueDolor = bloqueValido<BloqueDolorSync>(datosSync?.dolor, ["sesionId", "filas"]) ? datosSync!.dolor! : null;

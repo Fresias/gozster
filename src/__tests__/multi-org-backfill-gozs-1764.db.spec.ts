@@ -42,6 +42,7 @@ const CON_NOT_NULL = TABLAS.filter((t) => t !== "ejercicios");
  */
 const TABLAS_POSTERIORES = [
   "ejercicios_destacados", // Ficha · ejercicios por día (20261231270500)
+  "alumno_dias_entreno", // Días de entreno del alumno (20261231272000, GOZS-1854)
 ];
 const VIEJO = "2026-01-01T00:00:00Z";
 

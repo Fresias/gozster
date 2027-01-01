@@ -157,6 +157,7 @@ beforeAll(async () => {
       ('${A1}', '${CO_G}', 'INACTIVIDAD', 'Sin entrenar', '${ORG_GOZS}');
     INSERT INTO public.alumno_actividades (alumno_id, actividad, veces_por_semana, organizacion_id) VALUES ('${A1}', 'FUNCIONAL', 2, '${ORG_GOZS}');
     INSERT INTO public.alumno_cuestionario_inicial (alumno_id, organizacion_id) VALUES ('${A1}', '${ORG_GOZS}');
+    INSERT INTO public.alumno_dias_entreno (alumno_id, dias, hora, organizacion_id) VALUES ('${A1}', '{1,3,5}', '19:00', '${ORG_GOZS}');
     INSERT INTO public.clases_horario (id, actividad, dia_semana, hora_inicio, duracion_minutos, organizacion_id) VALUES
       ('${HOR_G}', 'FUNCIONAL', 1, '08:00', 60, '${ORG_GOZS}');
     INSERT INTO public.clases_fijas (alumno_id, horario_id, organizacion_id) VALUES ('${A1}', '${HOR_G}', '${ORG_GOZS}');

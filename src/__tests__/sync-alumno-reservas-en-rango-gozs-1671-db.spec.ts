@@ -119,7 +119,10 @@ describe("GOZS-1671 · sync_alumno acota las reservas al rango", () => {
     expect(ids(await sync(r2.version))).toEqual([reserva(4)]);
   });
 
-  it("respecto de OPT-01 solo cambian las dos subconsultas de reservas (mismo cuerpo, atributos y permisos)", async () => {
+  // Alumno · días y calendario (20261231272000) reemplazó sync_alumno para sumarle el bloque opcional
+  // `diasEntreno`, justo antes del RETURN. Este caso sigue trabando que nada más cambió: el bloque se
+  // compara entero y se saca; el resto tiene que ser OPT-01 con las dos subconsultas de reservas.
+  it("respecto de OPT-01 solo cambian las dos subconsultas de reservas y el bloque diasEntreno (mismo resto del cuerpo, atributos y permisos)", async () => {
     const definicion = async () =>
       (
         await db.query<{ src: string; atributos: string }>(
@@ -137,7 +140,26 @@ describe("GOZS-1671 · sync_alumno acota las reservas al rango", () => {
     expect(nueva.atributos).toBe(anterior.atributos);
 
     const lineas = (s: string) => s.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("--"));
-    const [antes, despues] = [lineas(anterior.src), lineas(nueva.src)];
+    const [antes, conDias] = [lineas(anterior.src), lineas(nueva.src)];
+    const BLOQUE_DIAS = [
+      "IF p_versiones ? 'diasEntreno' THEN",
+      "SELECT jsonb_build_object('dias', to_jsonb(de.dias), 'hora', to_char(de.hora, 'HH24:MI'))",
+      "INTO v_bloque",
+      "FROM public.alumno_dias_entreno de",
+      "WHERE de.alumno_id = v_uid;",
+      "v_ver := md5(coalesce(v_bloque::text, '-'));",
+      "IF p_versiones ->> 'diasEntreno' IS NOT DISTINCT FROM v_ver THEN",
+      "v_salida := v_salida || jsonb_build_object('diasEntreno', jsonb_build_object('version', v_ver, 'sinCambios', true));",
+      "ELSE",
+      "v_salida := v_salida || jsonb_build_object('diasEntreno', jsonb_build_object('version', v_ver, 'elegidos', v_bloque));",
+      "END IF;",
+      "END IF;",
+    ];
+    const inicioDias = conDias.indexOf(BLOQUE_DIAS[0]!);
+    expect(inicioDias).toBeGreaterThan(-1);
+    expect(conDias.slice(inicioDias, inicioDias + BLOQUE_DIAS.length)).toEqual(BLOQUE_DIAS);
+    expect(conDias.slice(inicioDias + BLOQUE_DIAS.length)).toEqual(["RETURN v_salida;", "END;"]);
+    const despues = [...conDias.slice(0, inicioDias), ...conDias.slice(inicioDias + BLOQUE_DIAS.length)];
     const quitadas = antes.filter((l) => !despues.includes(l));
     expect(quitadas).toHaveLength(2);
     for (const l of quitadas) expect(l).toContain("FROM public.reservas r WHERE r.alumno_id = v_uid)");

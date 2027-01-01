@@ -1163,6 +1163,14 @@ http
           }
           bloque("chat", contenido, md5(JSON.stringify(contenido)));
         }
+        // GOZS-1854: bloque `diasEntreno` (migración 20261231272000), solo si el cliente pide la clave.
+        if ("diasEntreno" in pv) {
+          const fila = (Array.isArray(fixtures.alumno_dias_entreno) ? fixtures.alumno_dias_entreno : []).find(
+            (d) => (d.alumno_id ?? uid) === uid,
+          );
+          const elegidos = fila ? { dias: fila.dias, hora: String(fila.hora).slice(0, 5) } : null;
+          bloque("diasEntreno", { elegidos }, md5(JSON.stringify(elegidos)));
+        }
         if (Object.keys(salida).length === 0) {
           return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
         }

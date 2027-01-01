@@ -121,6 +121,8 @@ export const TABLAS = [
     },
   },
   { nombre: "alumno_cuestionario_inicial", fks: { organizacion_id: "organizaciones", alumno_id: "perfiles" } },
+  // GOZS-1854: qué días y a qué hora entrena cada alumno (dice cuándo no está en su casa).
+  { nombre: "alumno_dias_entreno", fks: { organizacion_id: "organizaciones", alumno_id: "perfiles" }, opcional: true },
   { nombre: "feriados", fks: {} },
   { nombre: "errores_app", fks: { usuario_id: "perfiles" } },
   { nombre: "planes_membresia", fks: { organizacion_id: "organizaciones" } },

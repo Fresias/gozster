@@ -8,6 +8,7 @@ import {
   normalizarNombrePreferido,
 } from "@/lib/athlete/nombre";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
+import { DiasEntrenoEntrada } from "@/components/athlete/dias-entreno-entrada";
 import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { Check, ChevronRight, LogOut, X } from "@/components/athlete/icons";
 
@@ -20,6 +21,8 @@ export interface ConfiguracionAlumnoSheetProps {
   onCerrarSesion: () => void;
   /** Solo dentro de la rutina del día, que es donde vive el cuestionario. */
   onAbrirCuestionario?: () => void;
+  /** Cierra esta hoja y abre «¿Qué días vas a entrenar?» (nunca una hoja sobre otra). */
+  onAbrirDiasEntreno?: () => void;
 }
 
 /**
@@ -31,6 +34,7 @@ export function ConfiguracionAlumnoSheet({
   onClose,
   onCerrarSesion,
   onAbrirCuestionario,
+  onAbrirDiasEntreno,
 }: ConfiguracionAlumnoSheetProps) {
   const nivelVistaAlumno = useAthleteStore((s) => s.nivelVistaAlumno);
   const setNivelVistaAlumno = useAthleteStore((s) => s.setNivelVistaAlumno);
@@ -246,6 +250,7 @@ export function ConfiguracionAlumnoSheet({
                 <ChevronRight width={18} height={18} className="a-i" />
               </button>
             )}
+            {onAbrirDiasEntreno && <DiasEntrenoEntrada onAbrir={onAbrirDiasEntreno} testId="config-dias-entreno-btn" />}
 
             <button
               type="button"

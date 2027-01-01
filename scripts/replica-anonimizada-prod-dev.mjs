@@ -81,6 +81,8 @@ export const CONSERVAR = {
     "experiencia_nivel",
     "experiencia_disciplina",
   ],
+  // GOZS-1854: días ISO (1–7) de entrenamiento; la hora es `time` y no se clasifica.
+  alumno_dias_entreno: ["dias"],
   alumno_historial_dolor: ["zona_articular", "severidad", "momento_aparicion", "sintomas_alarma", "estado"],
   auditoria_cambios: ["entidad", "accion"],
   canvas_layout_entrenador: ["layout"],
