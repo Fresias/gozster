@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
+// GOZS-1867: solo los usa `modales-inicio.tsx`, que también es diferido; «Clases de hoy» vive en
+// `clases-hoy-diferido.tsx` para que este archivo no viaje en el JS inicial de /studio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
 // chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
 // esqueleto (y pierde el foco) al abrirlo en la primera carga.
@@ -73,20 +73,4 @@ export const QuickSwapModal = dynamic(() =>
 export const WhatsAppTemplateModal = dynamic(() =>
   import("@/components/coach/whatsapp-template-modal").then((m) => m.WhatsAppTemplateModal),
   { loading: () => null },
-);
-
-// ADR-007 T07 (GOZS-1545): «Clases de hoy» trae el store de clases (~35 KB, compartido con Agenda y
-// Athlete); sale del JS inicial y baja en paralelo a la hidratación. El hueco conserva el alto.
-export const ClasesHoyAtajosChat = dynamic(
-  () => import("@/components/coach/clases-hoy-atajos-chat").then((m) => m.ClasesHoyAtajosChat),
-  {
-    // GOZS-1560: con el bloque `clases_hoy` del snapshot el dato ya está; mientras baja el chunk queda
-    // el hueco sin esqueleto (`data-carga-diferida`: la pintura previa espera a que se reemplace).
-    loading: () =>
-      useInicioStudioSync.getState().clasesHoy ? (
-        <div className="h-full min-h-48" aria-hidden="true" data-carga-diferida="" />
-      ) : (
-        <Skeleton className="h-full min-h-48" />
-      ),
-  },
 );

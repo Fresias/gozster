@@ -39,7 +39,6 @@ import { useDirectorioInicio } from "@/components/coach/inicio/use-directorio-in
 import { ResumenInicio } from "@/components/coach/inicio/resumen-inicio";
 import { useEsMovil } from "@/components/coach/glass/studio-button";
 import { DirectorioInicio } from "@/components/coach/inicio/directorio-inicio";
-import { ModalesInicio } from "@/components/coach/inicio/modales-inicio";
 
 /** "Jueves 3 de diciembre" en hora del gimnasio: el SSR y el navegador escriben lo mismo (GOZS-1095, A2). */
 export function formatearFechaSaludo(now: Date): string {
@@ -60,6 +59,14 @@ const InicioMovilConectado = dynamic(() =>
 const InicioEnVivo = dynamic(
   () => import("@/components/coach/inicio/inicio-en-vivo").then((m) => m.InicioEnVivo),
   { loading: () => null },
+);
+
+// GOZS-1867: los modales de Inicio están todos cerrados en el primer render (cada uno ya se carga con
+// `import()` al abrirse): el contenedor también sale del JS inicial de /studio. Si se abre uno antes de que
+// llegue el chunk, el estado vive en esta vista y el modal aparece apenas carga.
+const ModalesInicio = dynamic(
+  () => import("@/components/coach/inicio/modales-inicio").then((m) => m.ModalesInicio),
+  { ssr: false },
 );
 
 interface PropsCoachStudioView {

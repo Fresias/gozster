@@ -722,6 +722,7 @@ export function InviteStudentModal({
             /* Resultado: próximos pasos (cuenta creada, acceso, rutina, cobro y cuestionario) */
             <AltaExitosaResumen
               alta={alta}
+              nombre={nombreLimpio}
               esAuxiliar={esAuxiliar}
               conCobro={conCobro}
               acceso={accesoDelAlta(alta, { acceso })}

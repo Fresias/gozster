@@ -6,7 +6,16 @@ import { Alert } from "@/components/ui/alert";
 import { ConfirmacionStudio } from "@/components/coach/confirmaciones";
 import { StudioButton } from "@/components/coach/glass";
 import { IconButton } from "@/components/ui/icon-button";
-import { Archive, Check, HelpCircle, Loader2 } from "@/components/ui/icons";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { AlertTriangle, Archive, Check, CloudOff, HelpCircle, Loader2, RotateCcw } from "@/components/ui/icons";
 import { formatearFechaBaja } from "@/lib/baja-alumno";
 import type { ResultadoMutacionAlumno } from "@/store/use-coach-studio";
 
@@ -200,14 +209,37 @@ function InfoTipBaja() {
   );
 }
 
+/** Un dato clave de la oferta de retención («Cuota» · «$25.000»), ya formateado. */
+export interface HechoBaja {
+  rotulo: string;
+  valor: string;
+}
+
 export interface DarDeBajaDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   nombre: string;
   onConfirmar: () => Promise<ResultadoMutacionAlumno>;
+  /**
+   * GOZS-1850 (v10, pieza 14): con esta acción la ventana primero ofrece una pausa. «Ofrecer pausa» es la acción
+   * primaria y «Dar de baja» queda de peligro pero secundaria. Sin ella, la confirmación de siempre.
+   */
+  onOfrecerPausa?: () => void;
+  /** Frase bajo el título de la oferta («Ana entrena desde mayo 2026.»). */
+  detalleOferta?: string;
+  /** Datos clave de la oferta (cuota, sesiones); los que no hay no se muestran. */
+  hechos?: readonly HechoBaja[];
 }
 
-export function DarDeBajaDialog({ open, onOpenChange, nombre, onConfirmar }: DarDeBajaDialogProps) {
+export function DarDeBajaDialog(props: DarDeBajaDialogProps) {
+  return props.onOfrecerPausa ? (
+    <OfertaPausaBaja {...props} onOfrecerPausa={props.onOfrecerPausa} />
+  ) : (
+    <ConfirmacionBaja {...props} />
+  );
+}
+
+function ConfirmacionBaja({ open, onOpenChange, nombre, onConfirmar }: DarDeBajaDialogProps) {
   const [isSaving, setIsSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const guardandoRef = React.useRef(false);
@@ -262,6 +294,147 @@ export function DarDeBajaDialog({ open, onOpenChange, nombre, onConfirmar }: Dar
       testIds={{ cancel: "dar-baja-cancelar", confirm: "dar-baja-confirmar", error: "dar-baja-error" }}
       data-testid="dar-baja-dialog"
     />
+  );
+}
+
+/**
+ * GOZS-1850 · v10 pieza 14 «Bajas · oferta de retención». La baja es irreversible para el día a día del alumno:
+ * la jerarquía empuja a pensar. Estados: registrando, error con «Reintentar» y sin conexión (no se registró).
+ */
+function OfertaPausaBaja({
+  open,
+  onOpenChange,
+  nombre,
+  onConfirmar,
+  onOfrecerPausa,
+  detalleOferta,
+  hechos = [],
+}: DarDeBajaDialogProps & { onOfrecerPausa: () => void }) {
+  const [isSaving, setIsSaving] = React.useState(false);
+  const [fallo, setFallo] = React.useState<"error" | "offline" | null>(null);
+  const guardandoRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (open) setFallo(null);
+  }, [open]);
+
+  const darDeBaja = async () => {
+    if (guardandoRef.current) return;
+    guardandoRef.current = true;
+    setIsSaving(true);
+    setFallo(null);
+    try {
+      const r = await onConfirmar();
+      if (r.ok) onOpenChange(false);
+      else setFallo(r.error === "offline" ? "offline" : "error");
+    } finally {
+      guardandoRef.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} busy={isSaving}>
+      <DialogContent
+        role="alertdialog"
+        aria-labelledby="dar-baja-titulo"
+        aria-describedby={detalleOferta ? "dar-baja-detalle" : undefined}
+        layout="sections"
+        size="sm"
+        data-testid="dar-baja-dialog"
+      >
+        <DialogHeader>
+          <span className="s-t-label" data-testid="dar-baja-eyebrow">
+            Antes de dar de baja
+          </span>
+          <DialogTitle id="dar-baja-titulo">
+            <span className="flex items-start gap-1">
+              <span className="min-w-0 break-words">¿Querés ofrecerle una pausa?</span>
+              <InfoTipBaja />
+            </span>
+          </DialogTitle>
+          {detalleOferta ? <DialogDescription id="dar-baja-detalle">{detalleOferta}</DialogDescription> : null}
+        </DialogHeader>
+        <DialogBody>
+          {hechos.length > 0 ? (
+            <dl className="s-baja-hechos" data-testid="dar-baja-hechos">
+              {hechos.map((h) => (
+                <div key={h.rotulo} className="s-baja-hecho">
+                  <dt className="s-t-label">{h.rotulo}</dt>
+                  <dd className="s-t-strong">{h.valor}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          {fallo === "error" ? (
+            <Alert
+              variant="destructive"
+              role="alert"
+              icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+              data-testid="dar-baja-error"
+            >
+              <p className="s-t-strong">No pudimos registrar la baja</p>
+              <p>Reintentá. {nombre} sigue activo.</p>
+              <StudioButton
+                type="button"
+                variant="outline"
+                size="touch"
+                className="mt-2"
+                onClick={() => void darDeBaja()}
+                disabled={isSaving}
+                data-testid="dar-baja-reintentar"
+              >
+                <RotateCcw className="s-ic s-ic-16" aria-hidden="true" />
+                Reintentar
+              </StudioButton>
+            </Alert>
+          ) : null}
+          {fallo === "offline" ? (
+            <Alert
+              variant="warning"
+              role="status"
+              icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
+              data-testid="dar-baja-sin-conexion"
+            >
+              <p className="s-t-strong">Sin conexión</p>
+              <p>Mostramos los últimos datos guardados. La baja no se registró.</p>
+            </Alert>
+          ) : null}
+        </DialogBody>
+        <DialogFooter>
+          <StudioButton
+            type="button"
+            variant="destructive-soft"
+            size="touch"
+            disabled={isSaving}
+            aria-busy={isSaving || undefined}
+            onClick={() => void darDeBaja()}
+            data-testid="dar-baja-confirmar"
+          >
+            {isSaving ? (
+              <>
+                <Loader2 className="s-ic s-ic-16 animate-spin" aria-hidden="true" />
+                Registrando baja…
+              </>
+            ) : (
+              "Dar de baja"
+            )}
+          </StudioButton>
+          <StudioButton
+            type="button"
+            size="touch"
+            disabled={isSaving}
+            onClick={() => {
+              onOpenChange(false);
+              onOfrecerPausa();
+            }}
+            data-testid="dar-baja-ofrecer-pausa"
+          >
+            Ofrecer pausa
+          </StudioButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

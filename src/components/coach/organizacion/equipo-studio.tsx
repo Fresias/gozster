@@ -4,8 +4,10 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { StudioButton, StudioIconButton } from "@/components/coach/glass";
+import { Chip } from "@/components/ui/chip";
+import { AlertTriangle, Check, CloudOff, RotateCcw, Timer, User } from "@/components/ui/icons";
 import { PersonaAvatar } from "@/components/coach/persona-fila";
+import { StudioButton, StudioIconButton } from "@/components/coach/glass";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
 import { PageHeader } from "@/components/ui/page-header";
@@ -31,6 +33,7 @@ import { AvisosAltaAlumno } from "./avisos-alta-alumno";
 import { ConfirmarPedirBaja } from "./baja-head-coach";
 import { InvitarMiembroDialog } from "./invitar-miembro";
 import { OpcionesMiembro, type AccionesMiembro } from "./opciones-miembro";
+import { PrimerCobroTarjeta } from "./primer-cobro-tarjeta";
 
 const ROTULO_ROL: Record<string, string> = { HEAD_COACH: "Head coach", COACH: "Coach", ALUMNO: "Alumno" };
 
@@ -87,6 +90,7 @@ interface FilaMiembroProps {
 function FilaMiembro({ m, pedido, headCoaches, vista, onMas, onBaja }: FilaMiembroProps) {
   const aprobados = pedido?.votos.filter((v) => v.aprobo).length ?? 0;
   const entrena = m.rol === "HEAD_COACH" && !m.tambienEntrena ? "No entrena" : `Entrena · ${cuantosAlumnos(m.alumnos)}`;
+  const finanzas = m.rol === "HEAD_COACH" ? "Finanzas completas" : m.veFinanzas ? null : "Sin finanzas";
   return (
     <li>
       <ListRow
@@ -95,9 +99,13 @@ function FilaMiembro({ m, pedido, headCoaches, vista, onMas, onBaja }: FilaMiemb
         className="s-acceso-fila min-h-16 has-[[aria-expanded=true]]:z-[var(--s-z-abierta)]"
         leading={<PersonaAvatar nombre={m.nombre} />}
         title={<span className="font-semibold select-text">{m.nombre}</span>}
-        detail={m.perfilId === vista.yoId ? `${entrena} · vos` : entrena}
+        detail={[ROTULO_ROL[m.rol], m.perfilId === vista.yoId ? `${entrena} · vos` : entrena, finanzas].filter(Boolean).join(" · ")}
         trailing={
           <div className="s-acceso-fila__acciones">
+            {/* v10 (GOZS-1850): el estado va con ícono y texto; el color solo no alcanza. */}
+            <Chip variant="success" icon={<Check className="s-ic" aria-hidden="true" />} data-testid={`equipo-estado-${m.perfilId}`}>
+              Activo
+            </Chip>
             {pedido && pedido.estado === "PENDIENTE" ? (
               <Badge variant="warning" data-testid={`equipo-baja-pendiente-${m.perfilId}`}>
                 Baja pendiente {aprobados}/{pedido.necesarias}
@@ -185,9 +193,15 @@ export function EquipoVista(p: EquipoVistaProps) {
   if (p.estado === "cargando") cuerpo = <Esqueleto />;
   else if (p.estado === "error")
     cuerpo = (
-      <Alert variant="destructive" data-testid="equipo-error">
-        No pudimos cargar el equipo.{" "}
-        <StudioButton variant="link" onClick={p.onReintentar} data-testid="equipo-reintentar">
+      <Alert
+        variant="destructive"
+        role="alert"
+        icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+        data-testid="equipo-error"
+      >
+        <p className="s-t-strong">No pudimos cargar el equipo.</p>
+        <StudioButton variant="outline" size="touch" className="mt-2" onClick={p.onReintentar} data-testid="equipo-reintentar">
+          <RotateCcw className="s-ic s-ic-16" aria-hidden="true" />
           Reintentar
         </StudioButton>
       </Alert>
@@ -197,6 +211,7 @@ export function EquipoVista(p: EquipoVistaProps) {
       <EmptyState
         icon={<Users aria-hidden="true" />}
         title="Todavía no invitaste a nadie"
+        description="Sumá a un coach para repartir los alumnos."
         action={accionInvitar}
         data-testid="equipo-vacio"
       />
@@ -233,10 +248,17 @@ export function EquipoVista(p: EquipoVistaProps) {
         {invitaciones.length > 0 ? (
           <Grupo titulo="Invitaciones">
             {invitaciones.map((i) => (
-              <li key={i.id} className="flex min-h-16 items-center gap-3 px-2" data-testid={`equipo-invitacion-${i.id}`}>
-                <span className="min-w-0 flex-1 truncate select-text">{i.email}</span>
-                <Badge variant="neutral">{ROTULO_ROL[i.rol]}</Badge>
-                <Badge variant="warning">Invitación pendiente</Badge>
+              <li key={i.id} className="s-equipo-invitacion" data-testid={`equipo-invitacion-${i.id}`}>
+                <span className="s-avatar s-equipo-invitacion__av" aria-hidden="true">
+                  <User className="s-ic s-ic-16" />
+                </span>
+                <span className="s-equipo-invitacion__texto">
+                  <span className="truncate select-text">{i.email}</span>
+                  <span className="s-t-sec text-muted-foreground">{ROTULO_ROL[i.rol]}</span>
+                </span>
+                <Chip variant="warning" icon={<Timer className="s-ic" aria-hidden="true" />}>
+                  Invitación pendiente
+                </Chip>
               </li>
             ))}
           </Grupo>
@@ -251,12 +273,16 @@ export function EquipoVista(p: EquipoVistaProps) {
     <section className="space-y-4" data-testid="studio-equipo">
       <PageHeader title="Equipo" description={descripcion || undefined} actions={accionInvitar} />
       {p.sinConexion ? (
-        <Alert variant="default" data-testid="equipo-sin-conexion">
+        <Alert variant="default" role="status" icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />} data-testid="equipo-sin-conexion">
           Sin conexión. Ves la última lista.
         </Alert>
       ) : null}
       {p.permisos.verAvisosAlta ? <AvisosAltaAlumno avisos={avisos} onDescartar={p.onDescartarAviso} /> : null}
       {cuerpo}
+      {/* GOZS-1865: el error y la falta de conexión ya los avisa la página; la tarjeta no los repite. */}
+      {p.permisos.gestionarEquipo && p.estado !== "error" ? (
+        <PrimerCobroTarjeta estado={p.estado} sinConexion={false} onReintentar={p.onReintentar} />
+      ) : null}
       {p.permisos.ajustesOrg ? (
         <section id="ajustes-organizacion" className="space-y-2 rounded-md border p-3" data-testid="ajustes-organizacion">
           <h2 className="font-semibold">Ajustes de la organización</h2>

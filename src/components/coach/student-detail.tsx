@@ -62,8 +62,9 @@ import { useEquipoFicha } from "@/components/coach/student-detail/use-equipo-fic
 import { useFichaFinanzas } from "@/components/coach/student-detail/use-ficha-finanzas";
 import { useNivelVistaFicha } from "@/components/coach/student-detail/use-nivel-vista-ficha";
 import { ChipButton } from "@/components/ui/chip";
-import { fechaCorta } from "@/lib/fechas-ar";
+import { fechaCorta, mesAnio } from "@/lib/fechas-ar";
 import type { EstadoFuente } from "@/lib/ficha-carga";
+import { formatearNumero } from "@/lib/formato";
 import { mensajeDeError } from "@/lib/mensaje-error";
 import { planActivoDirectorio } from "@/lib/plan-activo-directorio";
 import { comprobarPuestaAPunto, hayLineaDeCuota, type LineaPuesta } from "@/lib/puesta-a-punto";
@@ -734,6 +735,14 @@ export function StudentDetail({
         onOpenChange={setDarDeBajaAbierto}
         nombre={alumno.nombre_completo}
         onConfirmar={() => cambiarEstadoCuentaAlumno(alumno.id, "BAJA_ADMINISTRATIVA")}
+        onOfrecerPausa={() => useCoachStudioStore.getState().openChatForAlumno(alumno.id)}
+        detalleOferta={
+          alumno.created_at ? `${alumno.nombre_completo} entrena desde ${mesAnio(alumno.created_at)}.` : undefined
+        }
+        hechos={[
+          ...(puedeVerFinanzas && tienePlanComercialReal && montoReal ? [{ rotulo: "Cuota", valor: montoReal }] : []),
+          ...(typeof totalSesionesFicha === "number" ? [{ rotulo: "Sesiones", valor: formatearNumero(totalSesionesFicha, 0) }] : []),
+        ]}
       />
 
       {/* Región accesible aria-live para anunciar reordenamiento y cambios de personalización */}

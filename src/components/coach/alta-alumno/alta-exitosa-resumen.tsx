@@ -26,6 +26,8 @@ import {
 
 export interface AltaExitosaResumenProps {
   alta: AltaExitosa;
+  /** Nombre del alumno, para el título en voz del coach (GOZS-1850, v10 pieza 11). */
+  nombre?: string;
   /** Alta de un entrenador auxiliar: solo tiene cuenta y acceso. */
   esAuxiliar?: boolean;
   /**
@@ -81,6 +83,7 @@ const nombreActividad = (actividad: string) =>
  */
 export function AltaExitosaResumen({
   alta,
+  nombre,
   esAuxiliar = false,
   conCobro = true,
   acceso = null,
@@ -110,6 +113,7 @@ export function AltaExitosaResumen({
   const advertencias = alta.advertencias ?? [];
   const conAlumno = Boolean(alta.alumno_id);
   const hayOmitibles = pasos.some((p) => p.omitible);
+  const nombreLimpio = nombre?.trim();
 
   // Al cambiar el paso abierto, el control que tenía el foco puede haberse ido con su paso («Pedir
   // cuestionario», o «Seguir» en el último): el foco pasa al pie en vez de perderse fuera de la ventana.
@@ -372,6 +376,11 @@ export function AltaExitosaResumen({
               <p>Podés completarlos desde la ficha del alumno.</p>
             </Alert>
           )}
+
+          {/* GOZS-1850 (v10 pieza 11): el título en voz del coach, con el nombre si lo hay. */}
+          <h3 className="s-alta-pasos__titulo" data-testid="alta-titulo">
+            {nombreLimpio ? `¡${nombreLimpio} ya está en tu equipo!` : "¡Ya está en tu equipo!"}
+          </h3>
 
           <div className="s-proximos__caja">
             <div className="s-proximos__barra">
