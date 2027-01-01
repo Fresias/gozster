@@ -19,14 +19,16 @@
 // Env:
 //   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 1; 0 = no queue). A branch
 //                             of `all_on_branch` takes every slot and runs alone (GOZS-1808)
-//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 240); then exit 75 without running
+//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 90; 240 for a branch of `all_on_branch`);
+//                             then exit 75 without running
 //   HARNESS_GATE_ALL=1        run every test project, whatever the diff says (same as --all)
 //   HARNESS_GATE_RPC_TIMEOUT_RED=1  a worker RPC timeout with no failed test is red again (default: green + infra_warn)
 //   HARNESS_GATE_PREFLIGHT=0  skip the quick checks of `gate_preflight`
-//   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
+//   HARNESS_GATE_DEADLINE_S   max seconds for the stages, counted from the slot (default 560; 0 = none); then exit
+//                             124, slot released
 //   HARNESS_GATE_DEADLINE_ALL_S  deadline on a branch of `all_on_branch`, which runs every project (default 1200;
 //                             never below HARNESS_GATE_DEADLINE_S; with HARNESS_GATE_DEADLINE_S=0 there is none).
-//                             There the gate runs alone and the deadline counts from when it got every slot
+//                             There the gate runs alone (it holds every slot)
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
 //   HARNESS_SESSION_ID / HARNESS_MODEL / HARNESS_RUNTIME / HARNESS_ISSUE
@@ -63,7 +65,7 @@ import {
   acquireGateSlot,
   describeHolders,
 } from "../lib/gate-lock.mjs";
-import { MAX_FAILED_FILES, RPC_TIMEOUT_RE } from "../lib/vitest-stage-reporter.mjs";
+import { MAX_FAILED_FILES, RPC_TIMEOUT_RE, countRpcTimeoutErrors } from "../lib/vitest-stage-reporter.mjs";
 
 export const GATE_RUNS_SCHEMA = 1;
 export { EXIT_DEADLINE };
@@ -73,6 +75,20 @@ export const DEFAULT_DEADLINE_S = 560;
 // Alone (exclusive) the full suite still took 812-830 s of tests (851-862 s total) with the host loaded: every
 // project ~1.6x slower than its 423-611 s, so 900 s left ~4% margin. 1200 s is ~1.4x the slowest complete run.
 export const DEFAULT_DEADLINE_ALL_S = 1200;
+// GOZS-1897 (L-006 D3): max wait for a slot on a product branch. The deadline now starts at the slot, so the wait
+// plus build + test must fit the external ceiling (`timeout 590`, Bash's 600 s): past 90 s, exit 75 instead of
+// starting a gate that the ceiling would kill. An exclusive (all-branch) gate keeps DEFAULT_WAIT_MS (240 s).
+export const DEFAULT_PRODUCT_WAIT_MS = 90_000;
+
+/**
+ * Max ms waiting for a slot: HARNESS_GATE_WAIT_S when set, else 90 s on a product branch and 240 s for an
+ * exclusive gate.
+ * @param {{ exclusive?: boolean, env?: Record<string, string | undefined> }} input
+ */
+export function gateWaitMs({ exclusive = false, env = process.env } = {}) {
+  const fallback = exclusive ? DEFAULT_WAIT_MS : DEFAULT_PRODUCT_WAIT_MS;
+  return envNumber("HARNESS_GATE_WAIT_S", fallback / 1000, env) * 1000;
+}
 
 /**
  * Deadline in seconds of a gate run (0 = none). Only a branch of `all_on_branch` (plan why "all-branch") gets the
@@ -285,6 +301,64 @@ export function selectProjects({ config, diff, branch = "", all = false, readSpe
   return { selected, skipped, why: "diff", triggers };
 }
 
+/** GOZS-1897: default worker cap of an isolated project (`gate_projects.isolate.max_workers` / env override). */
+export const DEFAULT_ISOLATE_WORKERS = 2;
+export const WORKERS_ENV = "HARNESS_VITEST_WORKERS";
+
+/**
+ * GOZS-1897 (L-006 D3): the test stage as sequential runs. `gate_projects.isolate` (project.json) is
+ * `{ projects: ["harness"], stage: "test", max_workers: 2 }`: those projects run after the rest, in their own
+ * vitest invocation capped at `max_workers` (HARNESS_GATE_ISOLATE_WORKERS overrides). The 19 real worker RPC
+ * timeouts of gate-runs.jsonl all came from runs where `harness` (child processes) shared workers with the rest.
+ * Returns null when the stage runs as one command (no config, another stage, or nothing isolated selected).
+ * @param {{ config?: any, selected?: string[] | null, stage?: string, env?: Record<string, string | undefined> }} input
+ * @returns {null | Array<{ projects: string[], env: Record<string, string> }>}
+ */
+export function isolateParts({ config, selected = null, stage = "", env = process.env } = {}) {
+  const iso = config?.isolate;
+  if (!iso || typeof iso !== "object") return null;
+  const isolated = Array.isArray(iso.projects) ? iso.projects.map(String).filter(Boolean) : [];
+  if (!isolated.length || stage !== String(iso.stage || "test")) return null;
+  const always = Array.isArray(config.always) ? config.always.map(String) : [];
+  const onPaths = config.on_paths && typeof config.on_paths === "object" ? Object.keys(config.on_paths) : [];
+  const all = Array.isArray(selected) ? selected.map(String) : [...new Set([...always, ...onPaths])];
+  const mine = all.filter((p) => isolated.includes(p));
+  if (!mine.length) return null;
+  const fallback = Number.isInteger(Number(iso.max_workers)) && Number(iso.max_workers) > 0 ? Number(iso.max_workers) : DEFAULT_ISOLATE_WORKERS;
+  const raw = Number(env.HARNESS_GATE_ISOLATE_WORKERS);
+  const workers = Number.isInteger(raw) && raw > 0 ? raw : fallback;
+  const rest = all.filter((p) => !isolated.includes(p));
+  const parts = [];
+  if (rest.length) parts.push({ projects: rest, env: { [PROJECTS_ENV]: rest.join(",") } });
+  parts.push({ projects: mine, env: { [PROJECTS_ENV]: mine.join(","), [WORKERS_ENV]: String(workers) } });
+  return parts;
+}
+
+/** GOZS-1897: one stage report out of the reports of the sequential runs of an isolated test stage. */
+export function mergeStageReports(reports) {
+  const list = reports.filter((r) => r && r.projects);
+  if (!list.length) return null;
+  if (list.length === 1 && reports.length === 1) return list[0];
+  const sum = (key) => list.reduce((n, r) => n + (Number(r[key]) || 0), 0);
+  const files = [];
+  for (const r of list) for (const f of Array.isArray(r.failed_files) ? r.failed_files : []) if (files.length < MAX_FAILED_FILES && !files.includes(f)) files.push(f);
+  return {
+    v: list[0].v ?? 1,
+    workers: list.map((r) => r.workers ?? null),
+    total_ms: sum("total_ms"),
+    projects: Object.assign({}, ...list.map((r) => r.projects)),
+    failed_tests: sum("failed_tests"),
+    failed_files: files,
+    failed_files_total: sum("failed_files_total"),
+    unhandled_errors: sum("unhandled_errors"),
+    rpc_timeout: list.some((r) => r.rpc_timeout === true),
+    rpc_timeout_errors: sum("rpc_timeout_errors"),
+    pending_tests: sum("pending_tests"),
+    // A run that wrote no report (died before the end) keeps the merged report from passing for complete.
+    ...(list.length < reports.length ? { incomplete: true } : {}),
+  };
+}
+
 /**
  * GOZS-1833 (G3): gate stages the diff lets skip. `gate_stage_paths` (project.json) is `{ <stage>: { paths, except? } }`:
  * the stage only runs when a changed file matches `paths` and not `except`. Same doubts as selectProjects run
@@ -353,6 +427,7 @@ function summaryFailed(text, label) {
 export function rpcTimeoutOnly({ rpcTimeout = false, report = null, output = "" }) {
   if (!rpcTimeout) return false;
   if (report?.projects) {
+    if (report.incomplete === true) return false; // GOZS-1897: a run of an isolated stage left no report
     const projects = Object.values(report.projects);
     const tests = projects.reduce((n, p) => n + (Number(p?.tests) || 0), 0);
     const failed = Math.max(Number(report.failed_tests) || 0, projects.reduce((n, p) => n + (Number(p?.failed) || 0), 0));
@@ -365,7 +440,7 @@ export function rpcTimeoutOnly({ rpcTimeout = false, report = null, output = "" 
   const failedFiles = summaryFailed(output, "Test Files");
   if (failedTests !== 0 || failedFiles !== 0 || failedTestsFromLog(output).files.length) return false;
   const caught = /caught (\d+) unhandled errors?/.exec(String(output));
-  const rpcSeen = (String(output).match(new RegExp(RPC_TIMEOUT_RE.source, "g")) || []).length;
+  const rpcSeen = countRpcTimeoutErrors(output);
   return Boolean(caught) && Number(caught[1]) >= 1 && Number(caught[1]) <= rpcSeen;
 }
 
@@ -698,13 +773,17 @@ function runStage(cmd, { cwd, env, logFd, verbose, deadlineAt, onChild }) {
     let kept = "";
     let timedOut = false;
     // Seen anywhere in the stage output, not only in the part kept (the marker may be cut between two chunks).
+    // GOZS-1897: the marker is a whole line, so `carry` is the unfinished last line; if it grows past 4 KB it gets
+    // a NUL in front, so its cut start never passes for the start of a line.
     let rpcTimeout = false;
     let carry = "";
     const onData = (chunk) => {
       const clean = redactSecrets(stripAnsi(chunk.toString("utf8")));
       if (!rpcTimeout) {
-        rpcTimeout = RPC_TIMEOUT_RE.test(carry + clean);
-        carry = (carry + clean).slice(-64);
+        const buf = carry + clean;
+        rpcTimeout = RPC_TIMEOUT_RE.test(buf);
+        carry = buf.slice(buf.lastIndexOf("\n") + 1);
+        if (carry.length > 4096) carry = `\u0000${carry.slice(-4096)}`;
       }
       try {
         if (logFd !== null && logFd !== undefined) writeSync(logFd, clean);
@@ -736,6 +815,16 @@ function runStage(cmd, { cwd, env, logFd, verbose, deadlineAt, onChild }) {
   });
 }
 
+/** `--layers "k=ms,..."` as `{ k: ms }`; a malformed pair is left out. */
+export function parseLayers(text) {
+  const layers = {};
+  for (const pair of String(text || "").split(",")) {
+    const m = /^([a-z][a-z0-9_]{0,23})=(\d{1,9})$/.exec(pair.trim());
+    if (m) layers[m[1]] = Number(m[2]);
+  }
+  return layers;
+}
+
 /**
  * gate-runs.jsonl row of a cut before the stages (harness drift, claim-check, ...): today's `exit 1` of
  * harness-gate.sh that left no trace. `failed_stage` is `preflight:<name>`; nothing ran, so no log and no stages.
@@ -749,11 +838,7 @@ function preflightRow({ repoRoot, telemetryDir, opts }) {
   const head = git(repoRoot, ["rev-parse", "HEAD"]);
   const context = runContext({ repoRoot, telemetryDir });
   const stamp = new Date(started).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const layers = {};
-  for (const pair of String(opts.layers || "").split(",")) {
-    const m = /^([a-z][a-z0-9_]{0,23})=(\d{1,9})$/.exec(pair.trim());
-    if (m) layers[m[1]] = Number(m[2]);
-  }
+  const layers = parseLayers(opts.layers);
   const row = {
     v: GATE_RUNS_SCHEMA,
     run_id: `${stamp}-${head.slice(0, 8) || "nohead"}-${process.pid}-pre`,
@@ -947,7 +1032,6 @@ export async function main(argv, deps = {}) {
   const stageReport = path.join(os.tmpdir(), `harness-gate-${runId}.json`);
   const verbose = process.env.HARNESS_GATE_VERBOSE === "1";
   const slots = Math.trunc(envNumber("HARNESS_GATE_SLOTS", DEFAULT_SLOTS));
-  const waitMs = envNumber("HARNESS_GATE_WAIT_S", DEFAULT_WAIT_MS / 1000) * 1000;
   const lockDir = process.env.HARNESS_GATE_LOCK_DIR || path.join(path.dirname(telemetryDir), "locks");
 
   const used = new Set();
@@ -977,8 +1061,7 @@ export async function main(argv, deps = {}) {
   } catch {
     plan = { selected: null, skipped: [], why: "no-diff", triggers: {} };
   }
-  // GOZS-1808: the deadline counts from `started` (wait included) but depends on the plan; an exclusive gate
-  // (all-branch) moves it by its wait once it holds every slot.
+  // GOZS-1808: the deadline depends on the plan. GOZS-1897: it is moved by the slot wait once the gate holds it.
   const deadlineS = gateDeadlineS({ why: plan.why });
   let deadlineAt = deadlineS > 0 ? started + deadlineS * 1000 : 0;
   // GOZS-1833 (G3): stages the diff does not need (build without Next code). CI still runs them all.
@@ -1015,6 +1098,8 @@ export async function main(argv, deps = {}) {
     cores: os.availableParallelism(),
     total_ms: 0,
     stages_ms: {},
+    // GOZS-1897: harness-gate.sh's checks before the runner (migrations, drift, lesson, ppc, claim_check).
+    layers_ms: parseLayers(opts.layers),
     // Telemetría v5 (all optional for readers; rows written before it do not have them).
     infra: null,
     rpc_timeout: false,
@@ -1134,6 +1219,7 @@ export async function main(argv, deps = {}) {
     // GOZS-1808: a branch of `all_on_branch` runs every project; with another gate beside it the test stage went
     // from ~560 s to 830-855 s and hit even the 900 s deadline. It takes every slot and runs alone.
     const exclusive = plan.why === "all-branch" && slots > 1;
+    const waitMs = gateWaitMs({ exclusive });
     const turns = exclusive
       ? `rama de arnés: corre sola, espera que terminen los otros gates (${slots} turnos)`
       : `${slots} gate(s) a la vez`;
@@ -1171,11 +1257,12 @@ export async function main(argv, deps = {}) {
       record.holders_at_start = slot.holdersAtStart;
       record.holders_peak = slot.holdersAtStart;
     }
+    // GOZS-1897 (L-006 D3): the deadline counts from the moment the gate holds its slot, on every branch. Counting
+    // the wait (up to 240 s) cut live product runs with 124; the external ceiling is kept by the shorter wait.
+    if (deadlineAt) deadlineAt += slot.waitedMs;
     if (exclusive) {
       // QA GOZS-1808: an exclusive gate waits for the others to finish (up to HARNESS_GATE_WAIT_S) and then runs
-      // ~850 s alone; counting that wait would cut it with 124 right after another gate. Its stages get the whole
-      // deadline from the moment it holds every slot. Product gates keep the wait inside the deadline.
-      if (deadlineAt) deadlineAt += slot.waitedMs;
+      // ~850 s alone.
       log(`[harness-gate] Rama de arnés: tomé los ${slots} turnos, el gate corre solo (los demás esperan en cola, no es un cuelgue).`);
     }
     beat = setInterval(() => {
@@ -1224,18 +1311,57 @@ export async function main(argv, deps = {}) {
       return finish(EXIT_DEADLINE);
     }
     writeSync(logFd, `\n===== etapa ${stage.name}: ${stage.cmd} =====\n`);
-    const res = await runStage(stage.cmd, {
-      cwd: repoRoot,
-      env: { ...stageEnv, HARNESS_GATE_STAGE: stage.name },
-      logFd,
-      verbose,
-      deadlineAt,
-      onChild: (child) => {
-        current = child;
-      },
-    });
+    const runOne = (extraEnv = {}) =>
+      runStage(stage.cmd, {
+        cwd: repoRoot,
+        env: { ...stageEnv, HARNESS_GATE_STAGE: stage.name, ...extraEnv },
+        logFd,
+        verbose,
+        deadlineAt,
+        onChild: (child) => {
+          current = child;
+        },
+      });
+    let parts = null;
+    try {
+      parts = isolateParts({ config: project.gate_projects, selected: plan.selected, stage: stage.name });
+    } catch {
+      parts = null;
+    }
+    let res;
+    let report;
+    if (!parts) {
+      res = await runOne();
+      report = readStageReport(stageReport);
+    } else {
+      // GOZS-1897: sequential runs of the same command, the isolated projects last with their worker cap.
+      res = { code: 0, ms: 0, output: "", rpcTimeout: false, timedOut: false };
+      const reports = [];
+      record.stage_parts = [];
+      for (const part of parts) {
+        const label = part.projects.join(",");
+        writeSync(logFd, `\n----- ${stage.name} [${label}]${part.env[WORKERS_ENV] ? ` workers=${part.env[WORKERS_ENV]}` : ""} -----\n`);
+        log(`[harness-gate] etapa ${stage.name}: corre ${label}${part.env[WORKERS_ENV] ? ` aparte, con ${part.env[WORKERS_ENV]} worker(s)` : ""}.`);
+        rmSync(stageReport, { force: true });
+        const one = await runOne(part.env);
+        const partReport = readStageReport(stageReport);
+        reports.push(partReport);
+        record.stage_parts.push({ projects: part.projects, ms: one.ms, exit_code: one.code, ...(part.env[WORKERS_ENV] ? { workers: Number(part.env[WORKERS_ENV]) } : {}) });
+        res.ms += one.ms;
+        res.output += `${res.output ? "\n" : ""}${one.output}`;
+        res.rpcTimeout = res.rpcTimeout || one.rpcTimeout === true || partReport?.rpc_timeout === true;
+        if (one.code !== 0 && res.code === 0) res.code = one.code;
+        if (one.timedOut) {
+          res.timedOut = true;
+          break;
+        }
+        // A real failure cuts the stage like the single run did; an RPC-timeout-only run lets the rest run.
+        if (one.code !== 0 && !rpcTimeoutOnly({ rpcTimeout: one.rpcTimeout === true || partReport?.rpc_timeout === true, report: partReport, output: one.output })) break;
+      }
+      rmSync(stageReport, { force: true });
+      report = mergeStageReports(reports);
+    }
     record.stages_ms[stage.name] = res.ms;
-    const report = readStageReport(stageReport);
     let stageRpc = res.rpcTimeout === true;
     let stageTests = null;
     if (report?.projects && !record.vitest) {

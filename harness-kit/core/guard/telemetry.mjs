@@ -436,7 +436,8 @@ export const SIGNALS = Object.freeze([
   { id: "gate.exit-75", re: /Sin turno \(código 75\)/ },
   { id: "gate.exit-124", re: /se cortó por plazo/ },
   { id: "clean.refused", re: /no está en la lista de temporales/ },
-  { id: "vitest.rpc-timeout", re: /Timeout calling "onTaskUpdate"/ },
+  // GOZS-1897: vitest's error line only, never a test title that quotes it.
+  { id: "vitest.rpc-timeout", re: /^[ \t]*Error: \[vitest-worker\]: Timeout calling "[^"\r\n]+"/m },
   { id: "agents-md.dirty", re: /^\s*M\s+AGENTS\.md/m },
 ]);
 
