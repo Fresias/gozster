@@ -1,0 +1,178 @@
+/* =====================================================================
+   Hoja «¿Qué días vas a entrenar?» («Alumno · días y calendario»).
+   Componentes: DiasEntrenoSheet (src/components/athlete/dias-entreno-sheet.tsx)
+   y DiasEntrenoEntrada (renglón de Inicio y de Configuración, sin CSS propio:
+   usa .a-card.a-row).
+
+   Es una hoja de la app (AthleteSheet: .a-sheet-wrap > .a-sheet > .a-sh-h) con
+   .a-chips, .a-mini-step y .a-btn. Acá solo va lo que es de esta hoja.
+   No se portaron las reglas «solo lienzo» del prototipo, ni su velo como botón,
+   ni su salida con data-sale (la hoja sale con data-saliendo, parte 12), ni las
+   filas de calendario como interruptores: queda un solo enlace de descarga.
+
+   Tipografía: clases .a-t-* en el marcado; esta parte no fija ningún tamaño.
+   Movimiento: solo transform y opacity, con los tokens de la parte 12; las
+   salidas las monta y desmonta usePresencia (data-saliendo). «Reducir
+   movimiento»: par propio al final (v10: cambios de estado instantáneos).
+   Táctil: los siete días van en cuatro columnas (4 + 3) para que cada uno mida
+   al menos 48 px en un teléfono de 320 px; días, horas, − y + miden 48 px con
+   cualquier puntero (no solo pointer: coarse); el enlace del archivo es un
+   .a-btn (52 px) y «Reintentar» un .a-link de 48 px.
+   ===================================================================== */
+.theme-athlete[data-v7] .a-agenda-dias {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__bajada {
+  margin-top: -8px;
+}
+
+/* Error con «Reintentar» (v10: «Tu elección sigue acá»). */
+.theme-athlete[data-v7] .a-agenda-dias__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__error .a-link {
+  min-width: 48px;
+  min-height: 48px;
+  padding-inline: 0;
+}
+
+/* Días: cuatro columnas (4 + 3). El ancho lo da la grilla; el alto mínimo es táctil. */
+.theme-athlete[data-v7] .a-agenda-dias__semana {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias .a-chips button {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias .a-agenda-dias__semana button {
+  min-width: 0;
+  padding: 0;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__rotulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__horas {
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__horas button {
+  padding-inline: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* «Otra»: − y + de media hora. Entra brotando y sale con data-saliendo (usePresencia). */
+.theme-athlete[data-v7] .a-agenda-dias__otra {
+  gap: 8px;
+  --a-dy: 0px;
+  animation: a-brota var(--md-sys-motion-spatial-default) backwards;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__otra button {
+  width: 48px;
+  height: 48px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__otra .a-mini-val {
+  min-width: 52px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__otra[data-saliendo],
+.theme-athlete[data-v7] .a-agenda-dias__exportar[data-saliendo] {
+  pointer-events: none;
+  animation: a-agenda-dias-sale var(--a-mo-sale-corta-dur) var(--md-sys-motion-easing-emphasized-accelerate) forwards;
+}
+
+@keyframes a-agenda-dias-sale {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* El evento, dicho antes de guardarlo (aria-live) */
+.theme-athlete[data-v7] .a-agenda-dias__resumen {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.theme-athlete[data-v7] .a-agenda-dias > .a-btn .a-i {
+  animation: a-pop var(--md-sys-motion-spatial-default) backwards;
+}
+
+/* Cómo terminó el guardado. La región está siempre (role=status); vacía no ocupa lugar. */
+.theme-athlete[data-v7] .a-agenda-dias__novedad:empty {
+  margin-top: -12px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__novedad > span {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--a-fg-2);
+  animation: a-sube var(--a-mo-entra) backwards;
+  --a-dy: 6px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__novedad .a-i {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Exportación: después de guardar, como acción secundaria */
+.theme-athlete[data-v7] .a-agenda-dias__exportar {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--a-line);
+  animation: a-sube var(--a-mo-entra) backwards;
+  --a-dy: 10px;
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__exportar .a-btn {
+  text-decoration: none;
+}
+
+/* «Días guardados»: aviso ok con el par tonal --a-ok-fg/--a-ok-bg (6,2:1 claro, 8:1 noche). */
+.theme-athlete[data-v7] .a-agenda-dias__novedad > .v-aviso--ok {
+  padding: 10px 14px;
+  background: var(--a-ok-bg);
+  color: var(--a-ok-fg);
+  border: 1px solid var(--a-ok-line);
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.theme-athlete[data-v7] .a-agenda-dias__novedad > .v-aviso--ok .a-i {
+  color: var(--a-ok-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-athlete[data-v7] .a-agenda-dias__otra,
+  .theme-athlete[data-v7] .a-agenda-dias__otra[data-saliendo],
+  .theme-athlete[data-v7] .a-agenda-dias__exportar,
+  .theme-athlete[data-v7] .a-agenda-dias__exportar[data-saliendo],
+  .theme-athlete[data-v7] .a-agenda-dias > .a-btn .a-i,
+  .theme-athlete[data-v7] .a-agenda-dias__novedad > span {
+    animation: none;
+  }
+}

@@ -20,13 +20,21 @@ import type {
  * mientras hay una en curso (o recién terminada) del mismo usuario comparten la respuesta.
  */
 
-export type NombreBloqueSync = "plan" | "sesiones" | "clases" | "racha" | "consentimiento" | "dolor" | "chat";
+export type NombreBloqueSync =
+  | "plan"
+  | "sesiones"
+  | "clases"
+  | "racha"
+  | "consentimiento"
+  | "dolor"
+  | "chat"
+  | "diasEntreno";
 
 /**
  * OPT-01 (GOZS-1652): bloques que solo vuelven si el cliente pide su clave (un `null` también la pide).
  * Los cuatro de siempre se piden siempre.
  */
-const BLOQUES_OPCIONALES = new Set<string>(["consentimiento", "dolor", "chat"]);
+const BLOQUES_OPCIONALES = new Set<string>(["consentimiento", "dolor", "chat", "diasEntreno"]);
 
 export type BloqueSync<T> = { version: string; sinCambios: true } | ({ version: string; sinCambios?: undefined } & T);
 
@@ -119,6 +127,11 @@ export interface BloqueChatSync {
   noLeidos: number;
 }
 
+/** Días del alumno: los días (ISO 1-7) y la hora («HH:MM», del gimnasio) que eligió, o null si no eligió. */
+export interface BloqueDiasEntrenoSync {
+  elegidos: { dias: number[]; hora: string } | null;
+}
+
 export interface RespuestaSyncAlumno {
   plan?: BloqueSync<BloquePlanSync>;
   sesiones?: BloqueSync<BloqueSesionesSync>;
@@ -127,6 +140,7 @@ export interface RespuestaSyncAlumno {
   consentimiento?: BloqueSync<BloqueConsentimientoSync>;
   dolor?: BloqueSync<BloqueDolorSync>;
   chat?: BloqueSync<BloqueChatSync>;
+  diasEntreno?: BloqueSync<BloqueDiasEntrenoSync>;
 }
 
 export type ResultadoSyncAlumno = { ok: true; datos: RespuestaSyncAlumno } | { ok: false; noDesplegada: boolean };

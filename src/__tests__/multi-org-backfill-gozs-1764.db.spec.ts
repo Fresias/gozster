@@ -58,6 +58,8 @@ DELETE FROM public.organizacion_features;
 DELETE FROM public.organizacion_miembros;
 DELETE FROM public.platform_admins;
 DELETE FROM public.organizaciones;
+-- GOZS-1854: alumno_dias_entreno (20261231272000) es posterior al backfill y reusa el trigger de organización.
+DROP TRIGGER IF EXISTS trg_organizacion_id_por_defecto ON public.alumno_dias_entreno;
 DROP FUNCTION IF EXISTS private.completar_organizacion_id();
 DROP FUNCTION IF EXISTS private.org_por_defecto();
 `;

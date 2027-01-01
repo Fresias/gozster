@@ -729,6 +729,8 @@ const SENDERS: Record<string, (ev: OfflineSyncEvent) => Promise<SendOutcome>> = 
   TRANSFERIR_CONVERSACION_GOZS: sendTransferirConversacionEvent,
   CAMBIAR_ESTADO_CONVERSACION: sendCambiarEstadoConversacionEvent,
   UPDATE_ALUMNO_NIVEL_VISTA: sendUpdateNivelVistaEvent,
+  // Días del alumno: diferido, igual que el sparring (Studio comparte esta cola y no lo usa).
+  GUARDAR_DIAS_ENTRENO: (ev) => import("@/lib/dias-entreno-cola").then((m) => m.enviarDiasEntrenoPendiente(ev)),
 };
 
 const RECHAZO_MSG: Record<string, string | null> = {
@@ -739,6 +741,7 @@ const RECHAZO_MSG: Record<string, string | null> = {
   TRANSFERIR_CONVERSACION_GOZS: "No pudimos transferir la conversación.",
   CAMBIAR_ESTADO_CONVERSACION: "No pudimos actualizar el estado de la conversación.",
   UPDATE_ALUMNO_NIVEL_VISTA: "No pudimos guardar el nivel de vista del alumno.",
+  GUARDAR_DIAS_ENTRENO: "No pudimos guardar tus días de entrenamiento.",
 };
 
 export const SYNC_REINTENTOS_AGOTADOS_MSG =

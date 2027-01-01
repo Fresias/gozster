@@ -119,6 +119,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"alumno_dias_entreno": {
+                  Row: {
+                    "alumno_id": string,"created_at": string,"dias": number[],"hora": string,"id": string,"organizacion_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alumno_id": string,"created_at"?: string,"dias": number[],"hora": string,"id"?: string,"organizacion_id"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "alumno_id"?: string,"created_at"?: string,"dias"?: number[],"hora"?: string,"id"?: string,"organizacion_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "alumno_dias_entreno_alumno_id_fkey"
+      columns: ["alumno_id"]
+isOneToOne: true
+      referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alumno_dias_entreno_organizacion_id_fkey"
+      columns: ["organizacion_id"]
+isOneToOne: false
+      referencedRelation: "organizaciones"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"alumno_historial_dolor": {
                   Row: {
                     "alumno_id": string,"created_at": string,"ejercicio_en_rutina_id": string | null,"ejercicio_id": string,"es_sintoma_alarma": boolean,"estado": string,"eva": number | null,"fecha_reporte": string,"id": string,"momento_aparicion": string | null,"notas_alumno": string | null,"notas_profesor": string | null,"numero_serie": number | null,"organizacion_id": string,"sesion_id": string | null,"severidad": string,"sintomas_alarma": (string)[],"updated_at": string,"zona_articular": string

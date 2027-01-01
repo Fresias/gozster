@@ -75,6 +75,7 @@ import {
 import { formatearPorcentaje } from "@/lib/formato";
 import { fechaCorta } from "@/lib/fechas-ar";
 import { InstalarAppCard } from "@/components/athlete/instalar-app-card";
+import { DiasEntrenoEntrada } from "@/components/athlete/dias-entreno-entrada";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
 import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 
@@ -1387,6 +1388,9 @@ export function InicioMisDias() {
           </section>
         </>
       )}
+
+      {/* Alumno · días y calendario: qué días de la semana entrena (la hoja vive en el armazón) */}
+      <DiasEntrenoEntrada />
 
       {/* Sheet Inferior: ¿Qué día querés hacer hoy? */}
       {isSheetOpen && (

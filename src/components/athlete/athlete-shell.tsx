@@ -23,6 +23,8 @@ import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useChatStore } from "@/store/use-chat-store";
+import { useDiasEntrenoStore } from "@/store/use-dias-entreno-store";
+import { DiasEntrenoSheet } from "@/components/athlete/dias-entreno-sheet";
 import { cn } from "@/lib/utils";
 import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Settings, Trophy } from "@/components/athlete/icons";
 import { ConfiguracionAlumnoSheet } from "@/components/athlete/configuracion-alumno-sheet";
@@ -295,7 +297,14 @@ function ControlesSesion({
           setLogoutDesdeConfig(true);
           setConfirmarLogoutAbierto(true);
         }}
+        onAbrirDiasEntreno={() => {
+          // Primero se cierra Configuración y el foco vuelve a su botón: la hoja de días lo devuelve ahí.
+          setConfigAbierta(false);
+          configBtnRef.current?.focus();
+          useDiasEntrenoStore.getState().abrirHoja();
+        }}
       />
+      <DiasEntrenoSheet />
       <ConfirmarCerrarSesionSheet
         isOpen={confirmarLogoutAbierto}
         onClose={() => {
