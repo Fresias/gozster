@@ -464,6 +464,26 @@ describe("Equipo · lectura en un viaje (listar_equipo_org)", () => {
     // Con otra org en el argumento no devuelve la activa por las dudas: rechaza.
     expect(await codigo(equipo(SUPER, ORG_GOZS))).toBe("42501");
   });
+
+  // GOZS-1886: el panel de plataforma, ante ese 42501, lee la tabla con la RLS de quien llama (misma consulta
+  // que `leerEquipoSinRpc`). El superadmin ve el equipo de una org que no es la activa; nadie más lo ve.
+  it("la lectura por tabla del panel: el superadmin ve el equipo de otra org; head coach y coach ajenos, nada", async () => {
+    const SQL_PANEL = `SELECT perfil_id AS id FROM public.organizacion_miembros
+      WHERE organizacion_id = '__ORG__' AND estado = 'ACTIVO' AND rol IN ('HEAD_COACH', 'COACH')`;
+    const panel = (sub: string, org: string) => ids(sub, SQL_PANEL.replace("__ORG__", org));
+    const propiosGozs = new Set([HC_G, HC_G2, CO_A, CO_B]);
+
+    // Sin org elegida y con PIRULO activa: igual ve el equipo de GOZS.
+    expect((await panel(SUPER, ORG_GOZS)).filter((id) => propiosGozs.has(id))).toEqual([...propiosGozs].sort());
+    await como(SUPER, `SELECT public.fijar_organizacion_activa($1)`, [ORG_PIRULO]);
+    expect((await panel(SUPER, ORG_GOZS)).filter((id) => propiosGozs.has(id))).toEqual([...propiosGozs].sort());
+
+    // El RPC sigue cerrado y la tabla no abre nada a los demás roles.
+    expect(await codigo(equipo(HC_P, ORG_GOZS))).toBe("42501");
+    expect(await panel(HC_P, ORG_GOZS)).toEqual([]);
+    expect(await panel(CO_P, ORG_GOZS)).toEqual([]);
+    expect(await panel(CO_A, ORG_PIRULO)).toEqual([]);
+  });
 });
 
 describe("Equipo · rastro en auditoria_cambios", () => {

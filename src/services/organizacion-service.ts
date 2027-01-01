@@ -350,9 +350,21 @@ export async function leerEquipo(organizacionId: string, c?: ClienteOrg): Promis
   }
 }
 
+/**
+ * Lista de miembros para el panel de plataforma. `listar_equipo_org` solo responde la org activa de quien
+ * llama (42501 para otra); GOZS-1886: ante ese rechazo se lee la tabla con la RLS de quien llama. El
+ * superadmin ve las filas de cualquier org (sin nombre ni mail fuera de la activa); otro rol no ve ninguna.
+ */
 export async function listarMiembros(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<MiembroEquipo[]>> {
   const r = await leerEquipo(organizacionId, c);
-  return r.ok ? { ok: true, data: r.data.miembros } : r;
+  if (r.ok) return { ok: true, data: r.data.miembros };
+  if (r.error.codigo !== "sin_permiso") return r;
+  try {
+    const directo = await leerEquipoSinRpc(organizacionId, await cliente(c));
+    return directo.ok ? { ok: true, data: directo.data.miembros } : directo;
+  } catch {
+    return fallo("red");
+  }
 }
 
 export async function leerCatalogoHabilitado(organizacionId: string, c?: ClienteOrg): Promise<ResultadoOrg<boolean>> {

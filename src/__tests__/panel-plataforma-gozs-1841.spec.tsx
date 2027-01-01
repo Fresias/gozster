@@ -318,6 +318,74 @@ describe("GOZS-1841 · vista", () => {
     expect(r.getByTestId("plataforma-invitar").hasAttribute("disabled")).toBe(true);
   });
 
+  it("GOZS-1886: el equipo de una org no activa (RPC 42501 → lectura por tabla) se lista sin error", async () => {
+    // Lo que responde la base al superadmin para GOZS cuando opera otra org: RPC rechazado, tabla visible y
+    // perfiles ocultos por la RLS de aislamiento.
+    const f = clienteFalso({
+      rpc: () => ({ data: null, error: { code: "42501", message: "Solo un head coach ve el equipo de su organización" } }),
+      responder: (l) =>
+        l.tabla === "organizacion_miembros"
+          ? { data: [{ perfil_id: "hc-g", rol: "HEAD_COACH", ve_finanzas: false, perfiles: null }] }
+          : { data: [] },
+    });
+    const m = await servicio.listarMiembros(GOZS.id, f.c);
+    expect(m.ok).toBe(true);
+    if (!m.ok) return;
+    const { r } = detalle({ org: GOZS, equipo: { estado: "listo", miembros: m.data, invitaciones: [] } });
+    expect(r.queryByTestId("plataforma-equipo-error")).toBeNull();
+    expect(r.getByTestId("plataforma-miembro-hc-g").textContent).toContain("Head coach");
+    expect(r.container.textContent).toContain("Para ver nombres y mails, operá esta organización.");
+  });
+});
+
+describe("GOZS-1886 · listarMiembros para el panel de plataforma", () => {
+  const RECHAZO = { data: null, error: { code: "42501", message: "Solo un head coach ve el equipo de su organización" } };
+
+  it("ante el 42501 del RPC lee organizacion_miembros de esa org, con la RLS de quien llama", async () => {
+    const f = clienteFalso({
+      rpc: () => RECHAZO,
+      responder: (l) =>
+        l.tabla === "organizacion_miembros"
+          ? {
+              data: [
+                { perfil_id: "co-g", rol: "COACH", ve_finanzas: false, perfiles: null },
+                { perfil_id: "hc-g", rol: "HEAD_COACH", ve_finanzas: false, perfiles: { nombre_completo: "Ana", email: "a@ficticio.ar" } },
+              ],
+            }
+          : { data: [] },
+    });
+    const r = await servicio.listarMiembros(GOZS.id, f.c);
+    expect(f.rpcs[0]).toEqual({ fn: "listar_equipo_org", args: { p_organizacion_id: GOZS.id } });
+    const tabla = f.llamadas.find((l) => l.tabla === "organizacion_miembros")!;
+    expect(op(tabla, "eq")).toEqual(["organizacion_id", GOZS.id]);
+    expect(r).toMatchObject({
+      ok: true,
+      data: [
+        { perfilId: "hc-g", rol: "HEAD_COACH", nombre: "Ana", email: "a@ficticio.ar" },
+        { perfilId: "co-g", rol: "COACH", nombre: "Sin nombre", email: null },
+      ],
+    });
+  });
+
+  it("un rol sin acceso no recibe filas ajenas: la tabla (RLS) devuelve vacío y el RPC sigue cerrado", async () => {
+    const f = clienteFalso({ rpc: () => RECHAZO, responder: () => ({ data: [] }) });
+    expect(await servicio.listarMiembros(GOZS.id, f.c)).toEqual({ ok: true, data: [] });
+    // leerEquipo (Equipo del head coach) no cambia: el rechazo sigue siendo un error.
+    expect(await servicio.leerEquipo(GOZS.id, clienteFalso({ rpc: () => RECHAZO }).c)).toMatchObject({
+      ok: false,
+      error: { codigo: "sin_permiso" },
+    });
+  });
+
+  it("otro error del RPC no se tapa con la lectura por tabla", async () => {
+    const f = clienteFalso({ rpc: () => ({ data: null, error: { code: "XX000", message: "boom" } }) });
+    expect(await servicio.listarMiembros(GOZS.id, f.c)).toMatchObject({ ok: false, error: { codigo: "red" } });
+    expect(f.llamadas).toHaveLength(0);
+  });
+});
+
+describe("GOZS-1841 · vista (panel)", () => {
+
   it("panel del superadmin: banda «Modo plataforma» con la org operada", () => {
     comoSuperadmin();
     vi.spyOn(servicio, "listarOrganizacionesPlataforma").mockResolvedValue({ ok: true, data: [GOZS, PIRULO] });
