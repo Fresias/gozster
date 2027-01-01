@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 import { PrimerCobroTarjeta } from "@/components/coach/organizacion/primer-cobro-tarjeta";
 import { EquipoVista, type EquipoVistaProps } from "@/components/coach/organizacion/equipo-studio";
 import { permisosStudio } from "@/lib/permisos-org";
-import { PRECIO_PRIMER_COBRO_ARS, textoPrecioArs } from "@/lib/precio-studio";
+import { ALUMNOS_AVISO_PRIMER_COBRO, muestraPrimerCobro, PRECIO_PRIMER_COBRO_ARS, textoPrecioArs } from "@/lib/precio-studio";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { partesCssStudioV3 } from "@/__tests__/helpers/studio-v3-css";
 
@@ -87,7 +87,8 @@ describe("GOZS-1865 · tarjeta Primer cobro", () => {
 function vista(extra: Partial<EquipoVistaProps> = {}): EquipoVistaProps {
   return {
     estado: "listo",
-    datos: { miembros: [], invitaciones: [], pedidos: [], avisos: [] },
+    // GOZS-1879: la tarjeta aparece desde el 3.er alumno activo; por defecto, el umbral justo.
+    datos: { miembros: [], totalAlumnos: 3, invitaciones: [], pedidos: [], avisos: [] },
     permisos: permisosStudio({ esSuperadmin: false, rol: "HEAD_COACH", veFinanzas: false }),
     orgNombre: "GOZS",
     yoId: "hc-a",
@@ -123,6 +124,85 @@ describe("GOZS-1865 · Primer cobro en Equipo", () => {
     const off = render(<EquipoVista {...vista({ sinConexion: true })} />);
     expect(off.getByTestId("equipo-sin-conexion")).toBeTruthy();
     expect(off.queryByTestId("primer-cobro-sin-conexion")).toBeNull();
+    expect(off.getByTestId("primer-cobro-monto").textContent).toBe("$3.000 ARS");
+  });
+});
+
+const HEAD = permisosStudio({ esSuperadmin: false, rol: "HEAD_COACH", veFinanzas: false });
+const conTotal = (totalAlumnos: number | null, extra: Partial<EquipoVistaProps> = {}) =>
+  vista({ datos: { miembros: [], totalAlumnos, invitaciones: [], pedidos: [], avisos: [] }, ...extra });
+
+describe("GOZS-1879 · regla de visibilidad de Primer cobro", () => {
+  it("umbral: 3 alumnos activos", () => {
+    expect(ALUMNOS_AVISO_PRIMER_COBRO).toBe(3);
+  });
+
+  it("head coach: 2 no, 3 y 4 sí; sin total conocido, no", () => {
+    expect(muestraPrimerCobro(true, 0)).toBe(false);
+    expect(muestraPrimerCobro(true, 2)).toBe(false);
+    expect(muestraPrimerCobro(true, 3)).toBe(true);
+    expect(muestraPrimerCobro(true, 4)).toBe(true);
+    expect(muestraPrimerCobro(true, null)).toBe(false);
+    expect(muestraPrimerCobro(true, undefined)).toBe(false);
+  });
+
+  it("sin gestionar el equipo (coach, alumno) no se muestra aunque haya alumnos", () => {
+    expect(muestraPrimerCobro(false, 3)).toBe(false);
+    expect(muestraPrimerCobro(false, 50)).toBe(false);
+  });
+
+  it("los roles: head coach y superadmin gestionan el equipo; coach y alumno no", () => {
+    const rol = (r: "HEAD_COACH" | "COACH" | "ALUMNO", esSuperadmin = false) =>
+      permisosStudio({ esSuperadmin, rol: r, veFinanzas: false }).gestionarEquipo;
+    expect(muestraPrimerCobro(rol("HEAD_COACH"), 3)).toBe(true);
+    expect(muestraPrimerCobro(rol("COACH", true), 3)).toBe(true);
+    expect(muestraPrimerCobro(rol("COACH"), 3)).toBe(false);
+    expect(muestraPrimerCobro(rol("ALUMNO"), 3)).toBe(false);
+  });
+});
+
+describe("GOZS-1879 · Primer cobro en Equipo según alumnos activos", () => {
+  it("GIVEN un head coach con 2 alumnos activos WHEN abre Equipo THEN no ve la tarjeta", () => {
+    const r = render(<EquipoVista {...conTotal(2)} />);
+    expect(r.getByTestId("studio-equipo")).toBeTruthy();
+    expect(r.queryByTestId("primer-cobro")).toBeNull();
+  });
+
+  it("GIVEN 2 alumnos WHEN da de alta el 3.º y vuelve a Equipo THEN ve la tarjeta con «$3.000 ARS»", () => {
+    const r = render(<EquipoVista {...conTotal(2)} />);
+    expect(r.queryByTestId("primer-cobro")).toBeNull();
+    r.rerender(<EquipoVista {...conTotal(3)} />);
+    expect(r.getByTestId("primer-cobro-monto").textContent).toBe("$3.000 ARS");
+  });
+
+  it("GIVEN 5 alumnos activos WHEN abre Equipo THEN sigue viendo la tarjeta", () => {
+    expect(render(<EquipoVista {...conTotal(5)} />).getByTestId("primer-cobro-monto").textContent).toBe("$3.000 ARS");
+  });
+
+  it("GIVEN 3 alumnos, uno en BAJA (la base informa 2 activos) WHEN abre Equipo THEN no ve la tarjeta", () => {
+    expect(render(<EquipoVista {...conTotal(2)} />).queryByTestId("primer-cobro")).toBeNull();
+  });
+
+  it("sin el total de la base (lectura sin RPC) no la muestra: no adivina", () => {
+    expect(render(<EquipoVista {...conTotal(null)} />).queryByTestId("primer-cobro")).toBeNull();
+  });
+
+  it("GIVEN un coach con 5 alumnos en la org WHEN abre Equipo THEN no ve la tarjeta", () => {
+    const coach = permisosStudio({ esSuperadmin: false, rol: "COACH", veFinanzas: false });
+    expect(render(<EquipoVista {...conTotal(5, { permisos: coach })} />).queryByTestId("primer-cobro")).toBeNull();
+  });
+
+  it("el superadmin en la vista del head coach la ve desde 3", () => {
+    const sa = permisosStudio({ esSuperadmin: true, rol: "COACH", veFinanzas: false });
+    expect(render(<EquipoVista {...conTotal(2, { permisos: sa })} />).queryByTestId("primer-cobro")).toBeNull();
+    expect(render(<EquipoVista {...conTotal(3, { permisos: sa })} />).getByTestId("primer-cobro")).toBeTruthy();
+  });
+
+  it("estados: al releer con 3+ conserva el esqueleto; con error no se repite; sin conexión sigue con el monto", () => {
+    expect(render(<EquipoVista {...conTotal(3, { estado: "cargando" })} />).getByTestId("primer-cobro-cargando")).toBeTruthy();
+    expect(render(<EquipoVista {...conTotal(2, { estado: "cargando" })} />).queryByTestId("primer-cobro")).toBeNull();
+    expect(render(<EquipoVista {...conTotal(3, { estado: "error" })} />).queryByTestId("primer-cobro")).toBeNull();
+    const off = render(<EquipoVista {...conTotal(3, { sinConexion: true, permisos: HEAD })} />);
     expect(off.getByTestId("primer-cobro-monto").textContent).toBe("$3.000 ARS");
   });
 });
