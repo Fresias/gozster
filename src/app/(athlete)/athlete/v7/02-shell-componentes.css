@@ -229,6 +229,19 @@
   display: none;
 }
 
+/* GOZS-1888: si taparía «Empezar Día» (data-fab-cede), el botón de chat se corre hasta que el scroll lo libere. */
+.theme-athlete[data-v7] .a-fab {
+  transition: opacity var(--a-mo-conmuta-corta), transform var(--a-mo-conmuta-corta), visibility 0s;
+}
+
+.theme-athlete[data-v7] .a-fab[data-cede] {
+  opacity: 0;
+  transform: scale(0.6);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--a-mo-conmuta-corta), transform var(--a-mo-conmuta-corta), visibility 0s linear 150ms;
+}
+
 /* ===== Componentes ===== */
 .theme-athlete[data-v7] .a-card {
   background: var(--a-surface);

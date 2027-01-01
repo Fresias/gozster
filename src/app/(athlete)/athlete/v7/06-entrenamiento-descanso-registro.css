@@ -228,6 +228,13 @@
   padding: 8px 8px 8px 10px;
 }
 
+/* GOZS-1888: «Registrar» / «Hecha» de aproximación con objetivo táctil ≥ 48 px (el .a-mini base mide 40). */
+.theme-athlete[data-v7] .a-wrow .a-mini {
+  min-height: 48px;
+  min-width: 48px;
+  justify-content: center;
+}
+
 .theme-athlete[data-v7] .a-wrow .a-w {
   background: var(--a-sel);
   color: var(--a-on-sel);
@@ -286,7 +293,7 @@
 
 .theme-athlete[data-v7] .a-logged .a-vbtn {
   margin-left: auto;
-  min-height: 40px;
+  min-height: 48px; /* GOZS-1888: objetivo táctil ≥ 48 px */
   border-radius: 999px;
   border: 1.5px solid var(--a-line-strong);
   background: transparent;
