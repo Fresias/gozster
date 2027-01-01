@@ -36,7 +36,7 @@ const TAM_PAGINA = 2000;
 
 /**
  * Columnas con datos personales y cómo se reemplazan. Tipos:
- * email, nombre, alias, telefono, texto, plan, json, token, url.
+ * email, nombre, alias, telefono, texto, plan, json, token, url, ruta.
  */
 export const ANONIMIZAR = {
   perfiles: { email: "email", nombre_completo: "nombre", nombre_preferido: "alias", telefono: "telefono" },
@@ -60,7 +60,9 @@ export const ANONIMIZAR = {
   invitaciones: { email: "email", token_hash: "token" },
   mensajes: { contenido: "texto" },
   mensajes_predeterminados: { texto: "texto" },
-  pagos: { idempotency_key: "token", nota: "texto" },
+  // Pago informado por el alumno: el motivo del rechazo es texto libre y el nombre de la foto del
+  // comprobante lo arma el cliente. La ruta conserva la carpeta (el id del alumno) porque la base lo exige.
+  pagos: { idempotency_key: "token", nota: "texto", motivo_rechazo: "texto", comprobante_path: "ruta" },
   planes_entrenamiento: { nombre: "plan", comentarios: "texto" },
   planes_membresia: { notas: "texto" },
   push_suscripciones: { endpoint: "url", p256dh: "token", auth: "token" },
@@ -226,6 +228,14 @@ export function valorAnonimo(tipo, clave, semilla, original) {
       return h;
     case "url":
       return `https://${DOMINIO_ANON}/${h.slice(0, 16)}`;
+    case "ruta": {
+      // Ruta de un archivo privado, <carpeta>/<archivo>.<ext>. La carpeta se conserva solo si es un id
+      // (uuid) y la extensión solo si es de imagen: ninguna es un dato personal. El nombre del archivo se reemplaza.
+      const partes = String(original).split("/");
+      const carpeta = partes.length > 1 && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(partes[0]) ? partes[0] : h.slice(16, 32);
+      const ext = /\.(jpg|jpeg|png|webp)$/.exec(partes.at(-1))?.[1] ?? "jpg";
+      return `${carpeta}/anon-${h.slice(0, 16)}.${ext}`;
+    }
     default:
       throw new Error(`replica: tipo de anonimización desconocido ${tipo}`);
   }

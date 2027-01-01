@@ -56,10 +56,13 @@ de salida es 1 si la verificación falla.
 | Nombre de plan | `Plan <hash>` |
 | JSON libre (auditoría, respuestas extra, payload de errores) | `{"anonimizado": true}` |
 | Push (endpoint, claves), clave de idempotencia de pagos | hash o URL falsa |
+| Ruta del comprobante de un pago informado | `<id del alumno>/anon-<hash>.<ext>`: se conserva la carpeta (un id) y cambia el nombre del archivo |
 | Contraseñas y metadatos de usuario de Auth | vacíos |
 
 Los valores falsos se derivan del id de la fila, no del valor real: no se pueden revertir, dos
 personas con el mismo nombre no quedan vinculadas, y otra corrida produce exactamente lo mismo.
+La única excepción es la ruta del comprobante, que conserva la carpeta (el id del alumno, que la
+base exige) y la extensión. Las fotos no se copian: en dev esa ruta no abre ningún archivo.
 `null` y `""` se conservan. Roles, categorías, montos, fechas, catálogo de ejercicios y métricas
 de entrenamiento se copian tal cual.
 

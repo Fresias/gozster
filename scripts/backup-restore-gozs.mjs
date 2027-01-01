@@ -94,12 +94,6 @@ export const TABLAS = [
   { nombre: "mensajes", fks: { organizacion_id: "organizaciones", conversacion_id: "conversaciones", remitente_id: "perfiles" } },
   { nombre: "push_suscripciones", fks: { usuario_id: "perfiles" } },
   { nombre: "push_cola", fks: { destinatario_id: "perfiles", mensaje_id: "mensajes", sesion_id: "registro_sesiones" } },
-  // GOZS-1853: avisos de «Actividad» que cada persona descartó en Inicio.
-  {
-    nombre: "actividad_descartes",
-    fks: { organizacion_id: "organizaciones", usuario_id: "perfiles", sesion_id: "registro_sesiones" },
-    opcional: true,
-  },
   {
     nombre: "alumno_historial_dolor",
     fks: { organizacion_id: "organizaciones",
@@ -134,6 +128,12 @@ export const TABLAS = [
   {
     nombre: "pagos",
     fks: { organizacion_id: "organizaciones", alumno_id: "perfiles", confirmado_por: "perfiles", contratacion_id: "contrataciones", cobro_id: "cobros" },
+  },
+  // GOZS-1853: avisos de «Actividad» que cada persona descartó en Inicio (después de pagos por pago_id, GOZS-1871).
+  {
+    nombre: "actividad_descartes",
+    fks: { organizacion_id: "organizaciones", usuario_id: "perfiles", sesion_id: "registro_sesiones", pago_id: "pagos" },
+    opcional: true,
   },
   { nombre: "auditoria_cambios", fks: { organizacion_id: "organizaciones", autorizado_por: "perfiles", usuario_id: "perfiles" } },
   {

@@ -35,6 +35,8 @@ const CONTR_A1 = uid(0x311);
 const CONTR_AP = uid(0x312);
 const COBRO_A1 = uid(0x321);
 const COBRO_AP = uid(0x322);
+// Pago informado por el alumno de GOZS, por confirmar (migración 20261231274000).
+const PAGO_INF_A1 = uid(0x331);
 const SES_A1 = uid(0x401);
 const SES_AP = uid(0x402);
 const DOLOR_A1 = uid(0x411);
@@ -55,6 +57,9 @@ const FAMILIAS: Record<string, string[]> = {
     "registrar_y_confirmar_renovacion", "renovar_contratacion", "contar_alumnos", "vista_alumnos", "ficha_alumno",
     "obtener_alumnos_estancados", "sync_studio", "actualizar_perfil_alumno", "configurar_tambien_entrena",
     "listar_entrenadores_staff",
+    // Pagos informados por el alumno («Por confirmar»). El detalle por rol y por organización está en
+    // pagos-informados-por-confirmar.db.spec.ts.
+    "informar_pago", "confirmar_pago_informado", "rechazar_pago_informado",
   ],
   entrenamiento: [
     "obtener_ranking_funcional_alumno", "activar_rutina", "actualizar_estado_dolor", "asignar_rutina_a_alumno",
@@ -133,6 +138,7 @@ function argumento(fn: string, nombre: string, tipo: string): string {
     if (/conversacion/.test(n)) return lit(CONV_A1);
     if (/contratacion/.test(n)) return lit(CONTR_A1);
     if (/cobro/.test(n)) return lit(COBRO_A1);
+    if (/pago/.test(n)) return lit(PAGO_INF_A1);
     if (/sesion/.test(n)) return lit(SES_A1);
     if (/reporte/.test(n)) return lit(DOLOR_A1);
     if (/profesor|responsable|titular/.test(n)) return lit(CO_G);
@@ -318,6 +324,11 @@ beforeAll(async () => {
     INSERT INTO public.pagos (contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key) VALUES
       ('${CONTR_A1}', '${A1}', '${COBRO_A1}', 35000, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1765d-a1'),
       ('${CONTR_AP}', '${A_P}', '${COBRO_AP}', 20000, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1765d-ap');
+    INSERT INTO public.pagos
+      (id, contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key, comprobante_path, informado_por, informado_at)
+    VALUES
+      ('${PAGO_INF_A1}', '${CONTR_A1}', '${A1}', '${COBRO_A1}', 35000, 'TRANSFERENCIA', 'PENDIENTE', 'informe-1765d-a1',
+       '${A1}/comprobante-1765.jpg', '${A1}', now());
 
     INSERT INTO public.registro_sesiones (id, alumno_id, duracion_minutos, volumen_total_kg, estado) VALUES
       ('${SES_A1}', '${A1}', 50, 1200, 'COMPLETADA'),

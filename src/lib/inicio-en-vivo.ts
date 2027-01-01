@@ -1,5 +1,6 @@
 import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
-import { formatearNumero } from "@/lib/formato";
+import { formatearDinero, formatearNumero } from "@/lib/formato";
+import type { AccesoFinanzas } from "@/lib/permisos-org";
 
 /**
  * Inicio · «Entrenando ahora» y «Actividad» (Coach Studio). Todo puro: los bloques llegan en `sync_studio`
@@ -9,8 +10,7 @@ import { formatearNumero } from "@/lib/formato";
  *  - Sesión en curso: solo en «Entrenando ahora».
  *  - Dolor sin atender: en «Para revisar hoy». «Entrenando ahora» solo marca la sesión con el nivel, sin detalle.
  *  - Alta de alumno: en los avisos de alta de Equipo.
- *  - «Actividad»: sesión terminada en las últimas 24 horas. El aviso de pago informado espera a «Cobros por
- *    confirmar» (columnas `pagos.informado_*`), que todavía no está en la base (GOZS-1853).
+ *  - «Actividad»: pago informado que espera confirmación (según rol) y sesión terminada en las últimas 24 horas.
  * La base ya filtra así; `leerActividad` descarta cualquier otro tipo para que la pantalla no dependa de eso.
  */
 
@@ -39,16 +39,18 @@ export interface EntrenandoAhora {
   sesiones: SesionEnVivo[];
 }
 
-export type TipoAviso = "sesion_terminada";
+export type TipoAviso = "pago_informado" | "sesion_terminada";
 
 export interface AvisoActividad {
-  /** Clave estable: `sesion:<id>`. */
+  /** Clave estable: `pago:<id>` o `sesion:<id>`. */
   id: string;
   tipo: TipoAviso;
   refId: string;
   alumnoId: string;
   alumnoNombre: string;
   cuando: string;
+  /** Solo pago informado. null = sin permiso para ver montos. */
+  monto: number | null;
   diaNombre: string | null;
   duracionMin: number | null;
   cierreAutomatico: boolean;
@@ -163,13 +165,14 @@ export function leerActividad(bloque: unknown): AvisoActividad[] {
   const vistos = new Set<string>();
   for (const a of bloque.avisos) {
     if (!esObjeto(a)) continue;
-    const tipo = a.tipo === "sesion_terminada" ? a.tipo : null;
+    const tipo = a.tipo === "pago_informado" || a.tipo === "sesion_terminada" ? a.tipo : null;
     const id = texto(a.id);
     const refId = texto(a.ref_id);
     const alumnoId = texto(a.alumno_id);
     const cuando = texto(a.cuando);
     if (!tipo || !id || !refId || !alumnoId || !cuando || vistos.has(id)) continue;
     vistos.add(id);
+    const monto = tipo === "pago_informado" ? numero(a.monto) : null;
     const duracion = numero(a.duracion_min);
     avisos.push({
       id,
@@ -178,6 +181,7 @@ export function leerActividad(bloque: unknown): AvisoActividad[] {
       alumnoId,
       alumnoNombre: texto(a.alumno_nombre) ?? "Alumno",
       cuando,
+      monto: monto !== null && monto > 0 ? monto : null,
       diaNombre: texto(a.dia_nombre),
       duracionMin: duracion !== null && duracion > 0 ? Math.round(duracion) : null,
       cierreAutomatico: a.cierre_automatico === true,
@@ -186,15 +190,28 @@ export function leerActividad(bloque: unknown): AvisoActividad[] {
   return avisos;
 }
 
-/** Lo que esta persona ve en «Actividad»: sin lo que descartó. */
+/**
+ * Lo que esta persona ve en «Actividad»: sin lo que descartó y, sin acceso a finanzas, sin los pagos
+ * (lo que el rol no puede no se renderiza, aunque llegara).
+ */
 export function avisosVisibles(
   avisos: readonly AvisoActividad[],
-  opciones: { descartados?: ReadonlySet<string> },
+  opciones: { finanzas: AccesoFinanzas; descartados?: ReadonlySet<string> },
 ): AvisoActividad[] {
-  return avisos.filter((a) => !opciones.descartados?.has(a.id));
+  return avisos.filter(
+    (a) => !opciones.descartados?.has(a.id) && (a.tipo !== "pago_informado" || opciones.finanzas !== "ninguno"),
+  );
+}
+
+/** Solo el head coach confirma: para el resto el pago informado es de lectura. */
+export function esperaRespuesta(aviso: Pick<AvisoActividad, "tipo">, finanzas: AccesoFinanzas): boolean {
+  return aviso.tipo === "pago_informado" && finanzas === "completo";
 }
 
 export function textoAviso(aviso: AvisoActividad): string {
+  if (aviso.tipo === "pago_informado") {
+    return aviso.monto !== null ? `Informó un pago de ${formatearDinero(aviso.monto)}` : "Informó un pago";
+  }
   if (aviso.cierreAutomatico) {
     return aviso.diaNombre
       ? `Su sesión de ${aviso.diaNombre} se cerró sola tras 3 horas sin actividad`
@@ -205,10 +222,8 @@ export function textoAviso(aviso: AvisoActividad): string {
 }
 
 /** Tipo que espera `descartar_actividad` (lista cerrada en la base). */
-const TIPO_DESCARTE: Record<TipoAviso, "SESION_TERMINADA"> = { sesion_terminada: "SESION_TERMINADA" };
-
-export function tipoDescarte(tipo: TipoAviso): "SESION_TERMINADA" {
-  return TIPO_DESCARTE[tipo];
+export function tipoDescarte(tipo: TipoAviso): "PAGO_INFORMADO" | "SESION_TERMINADA" {
+  return tipo === "pago_informado" ? "PAGO_INFORMADO" : "SESION_TERMINADA";
 }
 
 export function textoCuentaAvisos(n: number): string {

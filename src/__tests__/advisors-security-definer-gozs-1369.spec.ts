@@ -85,6 +85,13 @@ const DEFINER_EXPUESTAS = [
   // (la RLS solo deja al superadmin); valida rol y org adentro. Dueño org_definer, sin BYPASSRLS
   // (multi-org-definer-gozs-1765 y multi-org-finanzas-catalogo-gozs-1768, dos orgs).
   "fijar_ve_finanzas_coach",
+  // Pagos por confirmar: el alumno informa un pago de una cuota suya (la RLS de pagos no tiene escritura) y el
+  // head coach de su org lo confirma o lo rechaza. Validan rol, org y cuota adentro, bloquean la cuota con
+  // FOR UPDATE y cobran el monto guardado. Dueño org_definer, sin BYPASSRLS
+  // (pagos-informados-por-confirmar.db.spec.ts, dos orgs y cada rol que no puede).
+  "informar_pago",
+  "confirmar_pago_informado",
+  "rechazar_pago_informado",
 ].sort();
 
 const HELPERS_RLS = [

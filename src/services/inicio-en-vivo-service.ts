@@ -13,7 +13,7 @@ interface ErrorRemoto {
 
 /**
  * Lo que este servicio usa del cliente de Supabase. Las dos RPC (20261231266000) todavía no están en los tipos
- * generados (`types/database.types.ts`): se tipan acá con lo mínimo que se usa.
+ * generados (`types/database.types.ts`): mismo criterio que `pagos-informados-service.ts`.
  */
 export interface ClienteInicioEnVivo {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: ErrorRemoto | null }>;
@@ -40,7 +40,7 @@ export async function leerSeriesSesionEnVivo(sesionId: string, c?: ClienteInicio
 }
 
 /**
- * `descartar_actividad`: oculta el aviso solo para quien llama. No toca la sesión. La persona, la
+ * `descartar_actividad`: oculta el aviso solo para quien llama. No toca la sesión ni el pago. La persona, la
  * organización y la fecha las pone la base.
  */
 export async function descartarAvisoActividad(
