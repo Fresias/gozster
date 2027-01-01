@@ -1666,14 +1666,15 @@
     {
       "id": "L-005",
       "title": "Gate a la mitad, encadenamiento por wakeups de condición, menciones canónicas y contexto acotado, medido contra la base v5 (GOZS-1731 / GOZS-1732)",
-      "status": "blocked",
+      "status": "completed",
+      "closed_at": "2027-01-01T17:56:06Z",
       "hypothesis": "Con las etapas de conducta de L-005 (contexto con --compact-window, gate nuevo, ship con reintento por wakeup, multica-post, reglas en observe) y el brief actualizado, el gate verde p50 baja de 403,6 s a ≤ 179,5 s, las sesiones con 3 o más verificaciones completas bajan de 47,1 % a ≤ 25 %, las señales orch.plain-mention y orch.content-file-outside casi desaparecen y el cache read de fullstack-eng en sesiones de 10 M o más baja de 84,7 % a ≤ 60 %, sin bloqueos de seguridad perdidos.",
       "start_condition": "Merge de la PR de GOZS-1732, reinstalación con install.mjs --check en código 0, validación en el host y aprobación escrita de Gabriel sobre L-005-targets.json. after.start se registra al final de GOZS-1732.",
-      "caveat": "La base es corta (2,7 días, 50 sesiones en el almacén del repo) y mezcla modelos: fullstack-eng y qa-eng-high en Opus 5.5, PM, qa-eng y UI en Sonnet 5.5; las metas por agente se leen por agente y modelo. No hay base de bloqueos perdidos (la meta es 0 por criterio). La latencia del hook por llamada no está medida. La descripción de GOZS-1731 citaba solo ~/.harness (926 eventos, 0 bloqueos): ese almacén tiene únicamente las sesiones fuera del repo; la base es el almacén del repo (27 bloqueos crudos, 24 comparables). El tok de v5 es acumulado por sesión: los tokens por sesión salen del último snapshot, no de la suma.",
+      "caveat": "La base es corta (2,7 días, 50 sesiones en el almacén del repo) y mezcla modelos: fullstack-eng y qa-eng-high en Opus 5.5, PM, qa-eng y UI en Sonnet 5.5; las metas por agente se leen por agente y modelo. No hay base de bloqueos perdidos (la meta es 0 por criterio). La latencia del hook por llamada no está medida. La descripción de GOZS-1731 citaba solo ~/.harness (926 eventos, 0 bloqueos): ese almacén tiene únicamente las sesiones fuera del repo; la base es el almacén del repo (27 bloqueos crudos, 24 comparables). El tok de v5 es acumulado por sesión: los tokens por sesión salen del último snapshot, no de la suma. Cierre anticipado (GOZS-1894, decisión escrita de Gabriel del 2027-01-01, permitida por exitCriteria.duration.earlyClose): ventana after de 3,14 días de 7 (2026-12-29T14:31:58Z a 2027-01-01T17:56:06Z, 75,4 h), con el volumen mínimo cumplido (137 sesiones claude-code y 143 corridas del gate). window.durationDays = 3 corresponde a la ventana before (invariante GOZS-767 del LEDGER, como en L-003); la ventana planeada de after era de 7 días (exitCriteria.duration.plannedDays y plannedEnd) y la real está en window.after.durationDays. Excepciones con harness-exception durante la ventana: #1276 (GOZS-1834, orch.*), #1278 (GOZS-1833, gate G1/G3) y #1282 (GOZS-1808, gate all_on_branch); por la regla de exitCriteria, las metas de la hipótesis que tocan se midieron desde su merge.",
       "experience": "EXPERIENCE-L-005.md",
       "targets": "L-005-targets.json",
       "window": {
-        "durationDays": 7,
+        "durationDays": 3,
         "before": {
           "start": "2026-12-25T21:17:00Z",
           "end": "2026-12-28T13:46:00Z",
@@ -1681,9 +1682,12 @@
         },
         "after": {
           "start": "2026-12-29T14:31:58Z",
-          "end": null,
+          "end": "2027-01-01T17:56:06Z",
           "plannedEnd": "2027-01-05T14:31:58Z",
-          "maxEnd": "2027-01-12T14:31:58Z"
+          "maxEnd": "2027-01-12T14:31:58Z",
+          "durationDays": 3.14,
+          "durationHours": 75.4,
+          "earlyClose": "Decisión de Gabriel del 2027-01-01 (GOZS-1894): cierre antes de los 7 días, a las 2027-01-01T17:56:06Z."
         },
         "exitCriteria": "L-005-targets.json#exitCriteria: 7 d desde after.start con volumen mínimo (30 sesiones claude-code y 20 corridas del gate), extensión de a 1 día hasta 14 d; funcionó = lost_blocks 0, las 5 metas de la hipótesis y a lo sumo 1 de 3 secundarias sin cumplir; parcial, no funcionó e inconcluso según el mismo bloque. Fijado antes de after.start (GOZS-1786)."
       },
@@ -1693,6 +1697,13 @@
           "totalEvents": 5069,
           "totalActions": 2526,
           "totalSessions": 50,
+          "byRuntime": {
+            "claude-code": {
+              "sessions": 50,
+              "callsP50": 30.5,
+              "comparableBlocksPerSession": 0.48
+            }
+          },
           "comparableBlocks": {
             "total": 24,
             "raw": 27,
@@ -1748,9 +1759,166 @@
           "compactEvents": 0,
           "envKeys": "51/51 session-start con envKeys (8 MULTICA_* siempre, 4 de proxy gh en 4 sesiones)",
           "outsideRepoStore": "Quitado por decisión de Gabriel (2026-12-28): el almacén ~/.harness no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo."
+        },
+        "after": {
+          "source": "harness-telemetry.mjs <git-common-dir>/harness/telemetry/events.jsonl --deep --since 2026-12-29T14:31:58Z --until 2027-01-01T17:56:06Z --idle-min 15 --min-schema 5 --compare <deep-dive de base regenerado con el mismo binario> --targets docs/harness-library/L-005-targets.json, sobre main 5bb13ab7; gate con harness-gate-runner.mjs --summary mismo corte (gate_green_p50 y gate_infra_red_pct no tienen path, GOZS-1893); replay con harness-bench.mjs corpus --from-events y replay contra la decisión real (GOZS-1894)",
+          "totalEvents": 12179,
+          "totalActions": 6085,
+          "totalSessions": 137,
+          "byRuntime": {
+            "claude-code": {
+              "sessions": 137,
+              "callsP50": 26,
+              "comparableBlocksPerSession": 0.82
+            }
+          },
+          "comparableBlocks": {
+            "total": 112,
+            "raw": 130,
+            "perSession": 0.82
+          },
+          "byModel": {
+            "claude-opus-5-5": {
+              "sessions": 80,
+              "actions": 4631,
+              "blocks": 81
+            },
+            "claude-sonnet-5-5": {
+              "sessions": 57,
+              "actions": 1454,
+              "blocks": 49
+            }
+          },
+          "callsP50": 26,
+          "gate": {
+            "runs": 143,
+            "green": 61,
+            "red": 58,
+            "noTurn75": 6,
+            "exit124": 34,
+            "greenP50Ms": 387836,
+            "greenP90Ms": 517436,
+            "infraRedPct": 48.8,
+            "shipP90Ms": 570212,
+            "fullVerifGe3Pct": 23.3,
+            "sinceExceptions": {
+              "GOZS-1833 (#1278, 2026-12-30T18:34:44Z)": {
+                "runs": 91,
+                "green": 44,
+                "greenP50Ms": 338475,
+                "infraRedPct": 34
+              },
+              "GOZS-1808 (#1282, 2026-12-31T04:32:38Z)": {
+                "runs": 74,
+                "green": 41,
+                "greenP50Ms": 338184,
+                "infraRedPct": 15.2
+              }
+            }
+          },
+          "signals": {
+            "orch.plain-mention": 31,
+            "orch.content-file-outside": 14,
+            "gate.exit-124": 70,
+            "vitest.rpc-timeout": 45,
+            "sinceGOZS1834": {
+              "since": "2026-12-30T17:58:13Z",
+              "sessions": 93,
+              "orch.plain-mention": 15,
+              "orch.content-file-outside": 2
+            }
+          },
+          "wakeups": {
+            "total": 148,
+            "until": 50,
+            "at": 16,
+            "every": 3,
+            "cron": 0,
+            "event": 40,
+            "other": 39
+          },
+          "fullstackEng": {
+            "sessions": 56,
+            "cacheReadGe10MPct": 53.2,
+            "cacheReadGe20MPct": 16.4,
+            "ctxPeakOver200k": 0,
+            "ctx0P50": 55269
+          },
+          "sessionBloatInjections": 32,
+          "compactEvents": 86,
+          "shellRmRfBlocks": 5,
+          "replay": {
+            "calls": 5995,
+            "sessions": 136,
+            "agreementPct": 99.9,
+            "lostBlocks": 0,
+            "newBlocks": 6,
+            "newBlocksRule": "multica.post-required (los 6 del 2026-12-29, antes de #1276; correctos, GOZS-1891)",
+            "excludedStateful": 166,
+            "excludedCut": 30
+          },
+          "goals": {
+            "gate_green_p50": {
+              "base": 403615,
+              "after": 387836,
+              "afterPerRule": 338184,
+              "target": "≤ 179500 ms",
+              "met": false
+            },
+            "full_verif_ge3_pct": {
+              "base": 47.1,
+              "after": 23.3,
+              "target": "≤ 25 %",
+              "met": true
+            },
+            "plain_mention_per_session": {
+              "base": 14,
+              "after": 31,
+              "afterPerRule": 15,
+              "target": "≤ 3 por cada 50 sesiones (8,2 en la ventana; 5,6 desde #1276)",
+              "met": false
+            },
+            "content_file_outside": {
+              "base": 15,
+              "after": 14,
+              "afterPerRule": 2,
+              "target": "≤ 3",
+              "met": true
+            },
+            "spend_ge10m_fullstack": {
+              "base": 84.7,
+              "after": 53.2,
+              "target": "≤ 60 %",
+              "met": true
+            },
+            "gate_infra_red_pct": {
+              "base": 32.3,
+              "after": 48.8,
+              "target": "≤ 15 %",
+              "met": false
+            },
+            "c4_claude_code": {
+              "base": 0.48,
+              "after": 0.82,
+              "target": "≤ 0,5",
+              "met": false
+            },
+            "spend_ge20m_fullstack": {
+              "base": 49.7,
+              "after": 16.4,
+              "target": "≤ 30 %",
+              "met": true
+            },
+            "lost_blocks": {
+              "after": 0,
+              "target": "= 0",
+              "met": true
+            }
+          },
+          "verdict": "parcial: lost_blocks = 0 y 3 de 5 metas de la hipótesis (full_verif_ge3_pct, content_file_outside desde #1276, spend_ge10m_fullstack); secundarias sin cumplir 2 de 3. Sobre la ventana completa, sin la regla de excepciones, content_file_outside no se cumple y serían 2 de 5 («no funcionó»)."
         }
       },
-      "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo. Métricas observe sin umbral (OK de Gabriel, 2026-12-28) en L-005-targets.json#observeExtra: 15 ítems, 9 con fuente y 6 huecos declarados (el principal: los eventos v5 no traen el id de la corrida). Etapa 2 (GOZS-1786): supuestos del rol pm corregidos (brief de Multica del PM en el sandbox y squad y dueño reales en harness/bench/fakes.json) y nivel 1 repetido: 4/4, ctx0 del PM 43,9 k; criterio de salida en L-005-targets.json#exitCriteria; respaldo diario del almacén de telemetría con harness-telemetry-backup.mjs (lo dispara harness-ship). Métrica 7 (wakeup_until) confirmada como observe por el PM. Ventana abierta en GOZS-1805 (padre GOZS-1800): after.start 2026-12-29T14:31:58Z, al merge de GOZS-1806 (#1266, deuda de lecciones en 0; GOZS-1807), tras la validación en el host sobre main 1d2b999a (#1256, #1262 y #1263): install.mjs --check en código 0 con autoCompactWindow 200000 en la raíz y en los dos modelos; briefs con L-005; harness-export real con las secciones de Multica (multica-mensajes-humanos parcial a propósito, GOZS-1796); multica-post --expect-handoff detecta el disparo con trigger_outcomes (GOZS-1801); daemon reiniciado (pid 21336) con HARNESS_GATE_SLOTS=2 en su entorno y en gate-runs.jsonl. Respaldo de telemetría solo local (decisión de Gabriel). Cierre previsto 2027-01-05T14:31:58Z con el volumen mínimo; si no, se extiende de a 1 día hasta 2027-01-12T14:31:58Z. status sigue en blocked hasta el cierre, como L-004."
+      "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo. Métricas observe sin umbral (OK de Gabriel, 2026-12-28) en L-005-targets.json#observeExtra: 15 ítems, 9 con fuente y 6 huecos declarados (el principal: los eventos v5 no traen el id de la corrida). Etapa 2 (GOZS-1786): supuestos del rol pm corregidos (brief de Multica del PM en el sandbox y squad y dueño reales en harness/bench/fakes.json) y nivel 1 repetido: 4/4, ctx0 del PM 43,9 k; criterio de salida en L-005-targets.json#exitCriteria; respaldo diario del almacén de telemetría con harness-telemetry-backup.mjs (lo dispara harness-ship). Métrica 7 (wakeup_until) confirmada como observe por el PM. Ventana abierta en GOZS-1805 (padre GOZS-1800): after.start 2026-12-29T14:31:58Z, al merge de GOZS-1806 (#1266, deuda de lecciones en 0; GOZS-1807), tras la validación en el host sobre main 1d2b999a (#1256, #1262 y #1263): install.mjs --check en código 0 con autoCompactWindow 200000 en la raíz y en los dos modelos; briefs con L-005; harness-export real con las secciones de Multica (multica-mensajes-humanos parcial a propósito, GOZS-1796); multica-post --expect-handoff detecta el disparo con trigger_outcomes (GOZS-1801); daemon reiniciado (pid 21336) con HARNESS_GATE_SLOTS=2 en su entorno y en gate-runs.jsonl. Respaldo de telemetría solo local (decisión de Gabriel). Cierre previsto 2027-01-05T14:31:58Z con el volumen mínimo; si no, se extiende de a 1 día hasta 2027-01-12T14:31:58Z. status sigue en blocked hasta el cierre, como L-004. Cierre anticipado en GOZS-1894 (decisión de Gabriel, 2027-01-01): ventana medida 2026-12-29T14:31:58Z a 2027-01-01T17:56:06Z (75,4 h, 3,14 de 7 días). Resultado según exitCriteria: parcial. Metas, línea base y criterio sin cambios; la base se regeneró con el mismo binario y coincide. Quedan las etapas con metas cumplidas (contexto con --compact-window, verificaciones, multica-post); pasan como candidatas a L-006 el gate, las menciones en texto plano y C4. Insumos de L-006: GOZS-1891 y GOZS-1893 (sin implementar en este cierre). Detalle en EXPERIENCE-L-005.md."
     }
   ]
 }
