@@ -376,7 +376,10 @@ export function EquipoStudio() {
   const catalogoHabilitado = useOrganizacion((s) => s.catalogoHabilitado);
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
   const [estado, setEstado] = React.useState<"cargando" | "error" | "listo">("cargando");
-  const [datos, setDatos] = React.useState<DatosEquipo>(VACIO);
+  const [datosLeidos, setDatos] = React.useState<DatosEquipo>(VACIO);
+  /** GOZS-1879: org de la última lectura buena. Al cambiar de org no se muestran los datos (ni el total) de la anterior. */
+  const [orgDeDatos, setOrgDeDatos] = React.useState<string | null>(null);
+  const datos = orgDeDatos === orgId ? datosLeidos : VACIO;
   const [vuelta, setVuelta] = React.useState(0);
   /** Número de la última lectura pedida: una respuesta vieja no pisa a una más nueva. */
   const lectura = React.useRef(0);
@@ -401,6 +404,7 @@ export function EquipoStudio() {
         return;
       }
       setDatos(d);
+      setOrgDeDatos(orgId);
       setEstado("listo");
     });
     return () => {
