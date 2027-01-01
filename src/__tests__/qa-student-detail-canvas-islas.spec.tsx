@@ -434,7 +434,9 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(source).not.toContain('gridTemplateColumns: isLgScreen');
     });
 
-    it("IslaCardShell en modo Personalizar incluye controles de resize horizontal (-, +, ⤢) y asa grip-vertical sin flechas visibles", async () => {
+    // Reescrito con «Ficha · personalizar paneles»: los controles −, + y ⤢ con porcentaje (que la ficha nunca
+    // mostró) son ahora un botón que conmuta entre los dos anchos que existen: medio (su columna) o entero.
+    it("IslaCardShell en modo Personalizar incluye el botón de ancho (medio o entero), quitar y el asa grip-vertical sin flechas visibles", async () => {
       const { IslaCardShell } = await import(
         "@/components/coach/student-detail/islas/isla-card-shell"
       );
@@ -447,9 +449,10 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
           onToggleCollapse={vi.fn()}
           isCanvasMode={true}
           isSharedRow={true}
-          currentWidth={60}
+          currentWidth={67}
           onResizeWidth={vi.fn()}
           onSeparateRow={vi.fn()}
+          onHide={vi.fn()}
           onMoveLeft={vi.fn()}
           onMoveRight={vi.fn()}
           canMoveLeft={true}
@@ -459,11 +462,17 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
         </IslaCardShell>
       );
 
-      // Controles de resize horizontal en fila compartida
-      expect(html).toContain('data-testid="resize-dec-test-shared"');
-      expect(html).toContain('data-testid="resize-inc-test-shared"');
-      expect(html).toContain('data-testid="separate-row-test-shared"');
-      expect(html).toContain("60 %");
+      // Ancho: un solo botón, sin presionar mientras el panel ocupa su columna
+      const ancho = html.match(/<button[^>]*data-testid="ancho-test-shared"[^>]*>/)?.[0];
+      expect(ancho).toContain('aria-pressed="false"');
+      expect(ancho).toContain('aria-label="Panel Isla Compartida a lo ancho"');
+      expect(html).not.toContain('data-testid="resize-dec-test-shared"');
+      expect(html).not.toContain('data-testid="resize-inc-test-shared"');
+      expect(html).not.toContain("67 %");
+
+      // Quitar, con el nombre del panel
+      expect(html).toContain('data-testid="quitar-test-shared"');
+      expect(html).toContain('aria-label="Quitar panel Isla Compartida de la ficha"');
 
       // Asa grip-vertical en Personalizar sin flechas visibles
       expect(html).toContain('data-testid="drag-handle-test-shared"');

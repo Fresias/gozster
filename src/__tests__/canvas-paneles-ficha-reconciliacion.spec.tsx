@@ -43,6 +43,7 @@ import { fireEvent, render, within, type RenderResult } from "@/test-utils/no-de
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { ConfigurarIslasDialog } from "@/components/coach/student-detail/configurar-islas-dialog";
 import { NOMBRE_PANEL, PANELES_FICHA, type CanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { parsearComoClienteV2 } from "@/__tests__/helpers/canvas-cliente-v2";
 import { parsearCanvasLayout, type CanvasLayoutV2 } from "@/lib/canvas-layout-entrenador";
 import { reconciliarColumnas } from "@/lib/canvas-paneles-ficha";
 import type { Perfil } from "@/types/database.types";
@@ -109,7 +110,10 @@ describe("Paneles de la ficha · «Puesta a punto» está registrado como panel"
   it("tiene nombre, y la lista de paneles (la que cuenta «Personalizar paneles») lo incluye", () => {
     expect(NOMBRE_PANEL.puesta_a_punto).toBe("Puesta a punto");
     expect(PANELES_FICHA).toContain("puesta_a_punto");
-    expect(PANELES_FICHA).toHaveLength(7);
+    // Ocho desde «Ejercicios por día» (panel nuevo, convive con «Cargas y 1RM»).
+    expect(NOMBRE_PANEL.ejercicios_por_dia).toBe("Ejercicios por día");
+    expect(PANELES_FICHA).toContain("ejercicios_por_dia");
+    expect(PANELES_FICHA).toHaveLength(8);
     expect(PANELES_FICHA.every((id) => Boolean(NOMBRE_PANEL[id]))).toBe(true);
   });
 
@@ -126,7 +130,7 @@ describe("Paneles de la ficha · «Puesta a punto» está registrado como panel"
     const casillas = html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
     expect(casillas).toHaveLength(PANELES_FICHA.length);
     // Solo «Puesta a punto» (la última fila) está destildada.
-    expect(casillas.map((c) => /\schecked(?:=""|\s|>)/.test(c))).toEqual([true, true, true, true, true, true, false]);
+    expect(casillas.map((c) => /\schecked(?:=""|\s|>)/.test(c))).toEqual([true, true, true, true, true, true, true, false]);
   });
 });
 
@@ -180,7 +184,7 @@ const localStorageFalso = {
   },
 };
 
-const ISLAS = ["isla-routine-workbench", "isla-metricas-1rm", "isla-puesta-a-punto", "isla-salud-anamnesis", "isla-activity-feed", "isla-administrativa"];
+const ISLAS = ["isla-routine-workbench", "isla-metricas-1rm", "isla-ejercicios-por-dia", "isla-puesta-a-punto", "isla-salud-anamnesis", "isla-activity-feed", "isla-administrativa"];
 
 /** Orden de las islas en una columna, tal como se ven. */
 function ordenColumna(r: RenderResult, columna: "left" | "right"): string[] {
@@ -224,7 +228,8 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
   it("GIVEN un coach sin nada guardado WHEN abre la ficha THEN «Puesta a punto» va primero en la columna derecha, arriba de Salud", async () => {
     const ficha = abrirFicha();
     await vi.waitFor(() => expect(db.lecturas).toBe(1));
-    expect(ordenColumna(ficha, "left")).toEqual(["isla-routine-workbench", "isla-metricas-1rm"]);
+    // «Ejercicios por día» (panel nuevo) va en la columna izquierda, debajo de «Cargas y 1RM».
+    expect(ordenColumna(ficha, "left")).toEqual(["isla-routine-workbench", "isla-metricas-1rm", "isla-ejercicios-por-dia"]);
     expect(ordenColumna(ficha, "right")).toEqual(["isla-puesta-a-punto", "isla-salud-anamnesis", "isla-administrativa", "isla-activity-feed"]);
     // Convive con el resumen: no lo reemplaza.
     expect(ficha.queryByTestId("ficha-resumen")).not.toBeNull();
@@ -233,7 +238,10 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
   it("GIVEN un coach que personalizó su ficha antes del panel (fila en la base) WHEN la abre THEN el panel le aparece en su lugar por defecto y su orden queda igual", async () => {
     db.filas.set(COACH, layout(["metricas_1rm", "routine_workbench"], ["activity_feed", "salud_anamnesis", "administracion"]));
     const ficha = abrirFicha();
-    await vi.waitFor(() => expect(ordenColumna(ficha, "left")).toEqual(["isla-metricas-1rm", "isla-routine-workbench"]));
+    // Su orden (Cargas arriba de Rutina) queda igual; «Ejercicios por día» entra en su lugar por defecto (tercero).
+    await vi.waitFor(() =>
+      expect(ordenColumna(ficha, "left")).toEqual(["isla-metricas-1rm", "isla-routine-workbench", "isla-ejercicios-por-dia"]),
+    );
     expect(ordenColumna(ficha, "right")).toEqual(["isla-puesta-a-punto", "isla-activity-feed", "isla-salud-anamnesis", "isla-administrativa"]);
     // Leer no escribe: no hay un viaje más por abrir la ficha.
     expect(db.upserts).toBe(0);
@@ -244,11 +252,15 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
     db.uid = null; // sin sesión: queda la caché
     storage[CLAVE_CACHE] = JSON.stringify(layout(["metricas_1rm"], ["routine_workbench", "administracion", "salud_anamnesis", "activity_feed"]));
     const ficha = abrirFicha();
-    expect(ordenColumna(ficha, "left")).toEqual(["isla-metricas-1rm"]);
+    // La columna izquierda quedó más corta que el lugar por defecto: «Ejercicios por día» entra al final.
+    expect(ordenColumna(ficha, "left")).toEqual(["isla-metricas-1rm", "isla-ejercicios-por-dia"]);
     expect(ordenColumna(ficha, "right")).toEqual(["isla-puesta-a-punto", "isla-routine-workbench", "isla-administrativa", "isla-salud-anamnesis", "isla-activity-feed"]);
   });
 
-  it("GIVEN el panel ya reconciliado WHEN el coach cambia algo THEN se guarda con el panel adentro y con la misma forma (version 2)", async () => {
+  // Reescrito con «Ficha · personalizar paneles»: lo que se guarda es ahora la forma v3 (la v2 más el ancho por
+  // panel). Lo que el caso cuidaba sigue en pie y se comprueba con el lector de la versión anterior: un cliente
+  // viejo lo lee y encuentra todos los paneles en las dos columnas de siempre.
+  it("GIVEN el panel ya reconciliado WHEN el coach cambia algo THEN se guarda con el panel adentro, en la forma v3 que un cliente v2 sigue leyendo", async () => {
     db.filas.set(COACH, layout(["routine_workbench", "metricas_1rm"], ["salud_anamnesis", "administracion", "activity_feed"]));
     vi.useFakeTimers();
     const ficha = abrirFicha();
@@ -258,11 +270,15 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
 
     expect(db.upserts).toBe(1);
     expect(guardado()).toMatchObject({
-      version: 2,
-      leftColumn: ["metricas_1rm", "routine_workbench"],
+      version: 3,
+      leftColumn: ["metricas_1rm", "routine_workbench", "ejercicios_por_dia"],
       rightColumn: ["puesta_a_punto", "salud_anamnesis", "administracion", "activity_feed"],
     });
-    // Un cliente viejo lo sigue leyendo: es un layout v2 válido.
+    // Un cliente viejo lo sigue leyendo: las dos columnas están, con todos los paneles.
+    expect(parsearComoClienteV2(guardado())).toMatchObject({
+      leftColumn: ["metricas_1rm", "routine_workbench", "ejercicios_por_dia"],
+      rightColumn: ["puesta_a_punto", "salud_anamnesis", "administracion", "activity_feed"],
+    });
     expect(parsearCanvasLayout(guardado())).not.toBeNull();
   });
 
@@ -298,14 +314,17 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
     const ficha = abrirFicha();
     await vi.advanceTimersByTimeAsync(0);
     // Se dibujan solo los paneles que este cliente conoce: sin bloque vacío en el medio.
-    expect(ordenColumna(ficha, "left")).toEqual(["isla-routine-workbench", "isla-metricas-1rm"]);
-    expect(bloquesDe(ficha, "left")).toBe(2);
+    // «Ejercicios por día» (que ese layout tampoco traía) entra en su lugar por defecto, el tercero de la columna.
+    expect(ordenColumna(ficha, "left")).toEqual(["isla-routine-workbench", "isla-ejercicios-por-dia", "isla-metricas-1rm"]);
+    expect(bloquesDe(ficha, "left")).toBe(3);
     expect(bloquesDe(ficha, "right")).toBe(4);
 
     subirCargas(ficha);
     await vi.advanceTimersByTimeAsync(1000);
     expect(guardado()?.leftColumn).toContain("panel_futuro");
-    expect(guardado()?.leftColumn).toHaveLength(3);
+    // Los dos de siempre, el del futuro y «Ejercicios por día».
+    expect(guardado()?.leftColumn).toContain("ejercicios_por_dia");
+    expect(guardado()?.leftColumn).toHaveLength(4);
     expect(guardado()?.visible).toMatchObject({ panel_futuro: false });
     expect(guardado()?.collapsed).toMatchObject({ panel_futuro: true });
   });
@@ -318,15 +337,15 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
     expect(bloquesDe(ficha, "right")).toBe(4);
   });
 
-  it("GIVEN paneles ocultos WHEN se abre el menú THEN el contador cuenta sobre los siete paneles que existen acá", async () => {
+  it("GIVEN paneles ocultos WHEN se abre el menú THEN el contador cuenta sobre los ocho paneles que existen acá", async () => {
     db.filas.set(
       COACH,
       layout(VIGENTE.left, VIGENTE.right, { visible: { puesta_a_punto: false, panel_futuro: false } }),
     );
     const ficha = render(<StudentDetail {...props} headerMenuOpen />);
     await vi.waitFor(() => expect(ficha.queryByTestId("isla-puesta-a-punto")).toBeNull());
-    // Seis de siete: el oculto resta; el panel de otra versión no cuenta ni para un lado ni para el otro.
-    expect(ficha.getByTestId("btn-configurar-islas").textContent).toBe("Personalizar paneles (6/7)");
+    // Siete de ocho (ocho desde «Ejercicios por día»): el oculto resta; el panel de otra versión no cuenta ni para un lado ni para el otro.
+    expect(ficha.getByTestId("btn-configurar-islas").textContent).toBe("Personalizar paneles (7/8)");
   });
 
   it("GIVEN «Restablecer» WHEN se guarda el orden por defecto THEN incluye el panel nuevo, a la vista y desplegado", async () => {
@@ -337,11 +356,12 @@ describe("Paneles de la ficha · la ficha reconcilia al cargar lo guardado", () 
     fireEvent.click(ficha.getByRole("button", { name: "Restablecer" }));
     await vi.advanceTimersByTimeAsync(1000);
     expect(guardado()).toMatchObject({
-      leftColumn: VIGENTE.left,
+      leftColumn: [...VIGENTE.left, "ejercicios_por_dia"],
       rightColumn: VIGENTE.right,
-      visible: { puesta_a_punto: true },
-      collapsed: { puesta_a_punto: false },
+      visible: { puesta_a_punto: true, ejercicios_por_dia: true },
+      collapsed: { puesta_a_punto: false, ejercicios_por_dia: false },
     });
     expect(guardado()?.order).toContain("puesta_a_punto");
+    expect(guardado()?.order).toContain("ejercicios_por_dia");
   });
 });

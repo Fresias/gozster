@@ -93,7 +93,7 @@ function formatDescanso(segundos?: number | null, max?: number | null): string {
 }
 
 /** «Día 1: Torso pesado» → rótulo «Día 1» y nombre «Torso pesado». Sin ese prefijo, el rótulo sale del orden. */
-function partesDelDia(nombre: string, indice: number): { rotulo: string; texto: string | null } {
+export function partesDelDia(nombre: string, indice: number): { rotulo: string; texto: string | null } {
   const m = /^\s*(d[ií]a\s+\w{1,2})\s*(?:[:·.–—-]\s*(.+))?$/i.exec(nombre);
   if (m) return { rotulo: m[1]!, texto: m[2]?.trim() || null };
   return { rotulo: `Día ${indice + 1}`, texto: nombre };

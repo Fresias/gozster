@@ -4,6 +4,7 @@ import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { StudioButton } from "@/components/coach/glass";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import type { PedidoBajaHeadCoach, ResultadoOrg } from "@/services/organizacion-service";
@@ -12,6 +13,38 @@ const DIA_MS = 86_400_000;
 
 export function diasParaVencer(venceEl: string, ahora: number): number {
   return Math.max(0, Math.ceil((Date.parse(venceEl) - ahora) / DIA_MS));
+}
+
+export interface ConfirmarPedirBajaProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Nombre del head coach cuya baja se pide. */
+  nombre: string;
+  busy: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  "data-testid"?: string;
+}
+
+/**
+ * La pregunta para pedir la baja de un head coach. Es una sola: la abren «Más opciones» y el panel de
+ * acceso de la fila («Pedir baja», junto al motivo de un nivel bloqueado).
+ */
+export function ConfirmarPedirBaja({ open, onOpenChange, nombre, busy, error, onConfirm, "data-testid": dataTestId }: ConfirmarPedirBajaProps) {
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`¿Pedir la baja de ${nombre}?`}
+      description="Con 2 head coaches, deben aprobar ambos; con más, la mayoría de los demás. El pedido vence a los 7 días."
+      confirmLabel="Pedir baja"
+      destructive
+      busy={busy}
+      error={error}
+      onConfirm={onConfirm}
+      data-testid={dataTestId}
+    />
+  );
 }
 
 export interface EstadoPedidoBajaProps {

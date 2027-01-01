@@ -79,6 +79,12 @@ export const TABLAS = [
   },
   { nombre: "dias_rutina", fks: { organizacion_id: "organizaciones", plan_id: "planes_entrenamiento" } },
   { nombre: "ejercicios_en_rutina", fks: { organizacion_id: "organizaciones", dia_id: "dias_rutina", ejercicio_id: "ejercicios" } },
+  // GOZS-1855: ejercicios que un coach destacó para un alumno (Ficha · Ejercicios por día).
+  {
+    nombre: "ejercicios_destacados",
+    fks: { organizacion_id: "organizaciones", entrenador_id: "perfiles", alumno_id: "perfiles", ejercicio_id: "ejercicios" },
+    opcional: true,
+  },
   { nombre: "registro_sesiones", fks: { organizacion_id: "organizaciones", alumno_id: "perfiles", dia_id: "dias_rutina", dia_sugerido_id: "dias_rutina" } },
   {
     nombre: "registro_series",

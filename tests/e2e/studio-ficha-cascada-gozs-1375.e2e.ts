@@ -33,8 +33,12 @@ interface Pieza {
 interface Medida {
   tipos: string[];
   piezas: Pieza[];
-  /** `view-transition-name` que tuvieron, durante la ventana, la tarjeta de adherencia y el <main> de la página. */
-  nombres: { tarjeta: string[]; pagina: string[] };
+  /**
+   * `view-transition-name` que tuvieron, durante la ventana, el cuerpo del panel Rutina (`tarjeta`), los cuerpos de
+   * todos los paneles de la ficha (`paneles`) y el <main> de la página. «Ficha · carga por paneles»: lo que se
+   * revela es el cuerpo del panel (silueta → contenido, `IslaCardShell`), no la tarjeta de adherencia.
+   */
+  nombres: { tarjeta: string[]; paneles: string[]; pagina: string[] };
 }
 
 const TIPOS = ["ficha-entra", "ficha-sale", "revela"];
@@ -55,7 +59,7 @@ async function empezarMuestreo(page: Page, ventanaMs = 1500): Promise<void> {
   await page.evaluate(
     ({ ventana, tiposPosibles }) => {
       const w = window as unknown as { __vt1375?: { tipos: string[]; piezas: unknown[]; nombres: unknown; fin: boolean } };
-      const medida = { tipos: [] as string[], piezas: [] as unknown[], nombres: { tarjeta: [] as string[], pagina: [] as string[] }, fin: false };
+      const medida = { tipos: [] as string[], piezas: [] as unknown[], nombres: { tarjeta: [] as string[], paneles: [] as string[], pagina: [] as string[] }, fin: false };
       const nombreDe = (sel: string, en: string[]) => {
         const el = document.querySelector(sel);
         const n = el ? getComputedStyle(el).viewTransitionName : "none";
@@ -89,7 +93,12 @@ async function empezarMuestreo(page: Page, ventanaMs = 1500): Promise<void> {
             easing: String(e!.getKeyframes()[0]?.easing ?? "linear"),
           });
         }
-        nombreDe('[data-testid="adherencia-card"]', medida.nombres.tarjeta);
+        // El cuerpo de un panel es el último hijo de su tarjeta (`IslaCardShell`).
+        nombreDe("#isla-routine_workbench > div:last-child", medida.nombres.tarjeta);
+        for (const cuerpo of document.querySelectorAll(".s-card[id^='isla-'] > div:last-child")) {
+          const n = getComputedStyle(cuerpo).viewTransitionName;
+          if (n && n !== "none" && !medida.nombres.paneles.includes(n)) medida.nombres.paneles.push(n);
+        }
         nombreDe("main.s-pagina", medida.nombres.pagina);
         if (performance.now() < fin) {
           requestAnimationFrame(cuadro);
@@ -228,10 +237,13 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     expect(m.piezas.filter((p) => p.pseudo.includes("(s-vt-ficha-")).map((p) => p.pseudo)).toEqual([]);
   });
 
-  test("@safari-escritorio la adherencia en esqueleto se revela con una transición `revela` cuando llega el dato, sin animar la página", async ({ page, browserName }) => {
+  // «Ficha · carga por paneles»: en la primera apertura, mientras `ficha_alumno` no llegó, el panel muestra su
+  // silueta (sin pestañas ni contenido debajo) y es el cuerpo del panel lo que se revela; antes era la tarjeta de
+  // adherencia dentro de la pestaña Registros. Reescrito sin correr Playwright.
+  test("@safari-escritorio el panel en silueta se revela con una transición `revela` cuando llega el dato, sin animar la página", async ({ page, browserName }) => {
     await abrirDirectorio(page);
 
-    // Se retiene la lectura de la adherencia (bloque `adherencia` de `ficha_alumno`, GOZS-1654) hasta que se pide.
+    // Se retiene la lectura de `ficha_alumno` (GOZS-1654) hasta que se pide.
     const retenidas: Route[] = [];
     let soltar = false;
     await page.route("**/rest/v1/rpc/ficha_alumno", (route) => {
@@ -240,11 +252,12 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     });
 
     await filaDe(page, "Cecilia Godoy").click();
-    await page.getByTestId("tab-registros-sesiones").click();
-    await expect(page.getByTestId("adherencia-cargando")).toBeVisible();
+    await expect(page.getByTestId("isla-silueta-routine_workbench")).toBeVisible();
+    // Sin dato no hay pestañas que tocar: llegan con el contenido.
+    await expect(page.getByTestId("tab-registros-sesiones")).toHaveCount(0);
     await expect.poll(() => retenidas.length).toBeGreaterThan(0);
-    // GOZS-1385: el cambio de pestaña tiene su propia transición (GOZS-1376). Se suelta el dato con la pestaña quieta
-    // para que la ventana mida solo `revela`.
+    // GOZS-1385: la entrada a la ficha tiene su propia transición. Se suelta el dato con la página quieta para que
+    // la ventana mida solo `revela`.
     await page.waitForFunction(() => {
       try {
         return !document.documentElement.matches(":active-view-transition");
@@ -261,7 +274,8 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
       },
       2000,
     );
-    await expect(page.getByTestId("adherencia-cargando")).toHaveCount(0);
+    await expect(page.getByTestId("isla-silueta-routine_workbench")).toHaveCount(0);
+    await expect(page.getByTestId("tab-registros-sesiones")).toBeVisible();
 
     if (browserName === "webkit") {
       // Sin transición de vista: el dato reemplaza al esqueleto y no corre ninguna pieza `::view-transition-*`.
@@ -270,8 +284,8 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
       return;
     }
     expect(m.tipos).toEqual(["revela"]);
-    // El par old/new tiene que ser el del límite de la tarjeta (el nombre que React le pone mientras dura).
-    expect(m.nombres.tarjeta, "la tarjeta de adherencia se captura como grupo propio").toHaveLength(1);
+    // El par old/new tiene que ser el del cuerpo del panel (el nombre que React le pone mientras dura).
+    expect(m.nombres.tarjeta, "el cuerpo del panel Rutina se captura como grupo propio").toHaveLength(1);
     const tarjeta = m.nombres.tarjeta[0] ?? "";
     // Ficha 18: lo viejo se funde en 150 ms; lo nuevo entra en 400 ms con «Entra».
     const nuevo = pieza(m, "new", tarjeta);
@@ -283,14 +297,19 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     expect(nuevo.easing).toBe(ENTRA);
     expect(viejo.nombre).toBe("s-vt-funde-sale");
     expect(viejo.duracion).toBe(150);
-    // La página no anima: el <main> del armazón no recibe nombre y no hay otra pieza que la de la tarjeta
-    // (fuera de `::view-transition` y `group(root)`, que pone el navegador en 0 ms). Sin `revela: "none"` en
+    // La página no anima: el <main> del armazón no recibe nombre y no hay otra pieza que las de los cuerpos de
+    // los paneles que salen de `ficha_alumno` (se revelan juntos, una fuente = un momento), fuera de
+    // `::view-transition` y `group(root)`, que pone el navegador en 0 ms. Sin `revela: "none"` en
     // studio-shell.tsx el <main> toma nombre y este bloque falla.
     expect(m.nombres.pagina, "el límite de la página no participa").toEqual([]);
     // Con la ficha en un solo pedido (GOZS-1654) el mismo cambio toca la cabecera: React descarta la captura del
     // nombre con una animación sin nombre de 0 ms. No se ve; cualquier otra pieza, con nombre o duración, falla.
     const ajenas = m.piezas.filter(
-      (p) => !(p.nombre === "" && p.duracion === 0) && !p.pseudo.endsWith(`(${tarjeta})`) && p.pseudo !== "::view-transition" && p.pseudo !== "::view-transition-group(root)",
+      (p) =>
+        !(p.nombre === "" && p.duracion === 0) &&
+        !m.nombres.paneles.some((panel) => p.pseudo.endsWith(`(${panel})`)) &&
+        p.pseudo !== "::view-transition" &&
+        p.pseudo !== "::view-transition-group(root)",
     );
     expect(ajenas.map((p) => `${p.pseudo}|${p.nombre}`)).toEqual([]);
   });

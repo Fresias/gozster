@@ -9,7 +9,7 @@ import { aplicarMigracion, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./he
 // 20261231246000…272000. Dev ya las tiene y no tiene la réplica de prod (GOZS-1771 cancelada), así que
 // el antes/después se ensaya acá: base migrada hasta 245000 + datos sintéticos con la forma de prod
 // (Gonzalo, Gabriel ADMIN que también entrena, alumnos con sesiones, series, planes, cobros, pagos y chat),
-// foto con scripts/pase-multi-org/2-foto.sql, las 22 migraciones y otra foto. Sin datos reales.
+// foto con scripts/pase-multi-org/2-foto.sql, las 24 migraciones y otra foto. Sin datos reales.
 
 const PRIMERA_PENDIENTE = "20261231246000";
 const PASE = path.resolve(__dirname, "../../scripts/pase-multi-org");
@@ -202,8 +202,8 @@ describe.each(["ENTRENADOR", "ADMIN"])("GOZS-1835 · pase multi-org con Gonzalo 
     despues = await foto(db);
   }, 300_000);
 
-  it("el pase son las 22 migraciones 246000…272000 y el chequeo previo da luz verde", () => {
-    expect(pendientes).toHaveLength(22);
+  it("el pase son las 24 migraciones 246000…272000 y el chequeo previo da luz verde", () => {
+    expect(pendientes).toHaveLength(24);
     expect(pendientes[0]).toMatch(/^20261231246000_/);
     expect(pendientes.at(-1)).toMatch(/^20261231272000_/);
     expect(precheck).toMatchObject({

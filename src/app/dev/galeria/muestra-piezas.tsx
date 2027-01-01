@@ -29,6 +29,7 @@ import { AgendaDia, AgendaMesDia } from "@/components/ui/agenda";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { Filter, Pencil, Plus, Trash2, Users } from "@/components/ui/icons";
+import { PanelAncho, PanelAsa, PanelQuitar } from "@/components/ui/panel-controles";
 import { FilterBar } from "@/components/ui/toolbar";
 import { toast } from "@/components/ui/toast";
 import { CUOTA, type EstadoCuota } from "@/lib/estado-cuota";
@@ -90,6 +91,8 @@ export function MuestraPiezas() {
   const [confirma, setConfirma] = React.useState(false);
   const [descarta, setDescarta] = React.useState(false);
   const [estadoBoton, setEstadoBoton] = React.useState<EstadoBoton>("reposo");
+  const [panelLevantado, setPanelLevantado] = React.useState(false);
+  const [panelEntero, setPanelEntero] = React.useState(false);
 
   return (
     <div className="s-pagina">
@@ -237,6 +240,19 @@ export function MuestraPiezas() {
             { value: "salud", trigger: "Salud", content: <p className="s-t-body">Sin restricciones cargadas.</p> },
           ]}
         />
+      </Pieza>
+
+      <Pieza nombre="PanelAsa, PanelAncho y PanelQuitar">
+        {/* Controles del encabezado de un panel que se reordena (la ficha en Personalizar). El de ancho solo se
+            ve donde hay dos columnas (desde 960 px). */}
+        <div style={enFila}>
+          <PanelAsa aria-label="Arrastrar panel Rutina" levantado={panelLevantado} onClick={() => setPanelLevantado((v) => !v)} data-testid="panel-asa" />
+          <PanelAncho aria-label="Panel Rutina a lo ancho" entero={panelEntero} onClick={() => setPanelEntero((v) => !v)} data-testid="panel-ancho" />
+          <PanelQuitar aria-label="Quitar panel Rutina de la ficha" onClick={nada} data-testid="panel-quitar" />
+          <span className="s-t-sec">
+            {panelLevantado ? "Levantado" : "Apoyado"} · {panelEntero ? "entero (las dos columnas)" : "medio (su columna)"}
+          </span>
+        </div>
       </Pieza>
 
       <Pieza nombre="AgendaDia y AgendaMesDia">

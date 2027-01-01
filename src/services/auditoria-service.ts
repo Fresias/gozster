@@ -77,6 +77,8 @@ export const ENTIDADES_AUDITADAS: Record<string, string> = {
   planes_entrenamiento: "Rutina",
   dias_rutina: "Día de rutina",
   ejercicios_en_rutina: "Ejercicio en rutina",
+  // Equipo · acceso por persona: cambios de rol y de finanzas de alguien del equipo (con su fecha de fin).
+  organizacion_miembros: "Equipo",
 };
 
 export const ACCIONES_AUDITADAS: Record<string, string> = {
@@ -146,6 +148,9 @@ export function resumirCambio(anteriores: Json | null, nuevos: Json | null, nomb
 
 /** Nombre legible de un campo para el coach: sin sufijo `_id`, sin guiones bajos, en mayúscula de oración. */
 const NOMBRES_CAMPO: Record<string, string> = {
+  perfil_id: "Persona",
+  ve_finanzas: "Ve finanzas",
+  ve_finanzas_hasta: "Ve finanzas hasta",
   plan_membresia_id: "Plan",
   vigente_desde: "Vigente desde",
   limite_semanal: "Clases por semana",

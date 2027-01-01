@@ -35,6 +35,15 @@ const TABLAS = [
   "sustituciones_ejercicios",
 ];
 const CON_NOT_NULL = TABLAS.filter((t) => t !== "ejercicios");
+/**
+ * Tablas creadas después del backfill que completan su organización con el mismo trigger
+ * (`private.completar_organizacion_id`). El backfill no las rellena, pero el rollback tiene que soltarles el
+ * trigger para poder borrar la función. Una tabla nueva que reuse el trigger se suma acá.
+ */
+const TABLAS_POSTERIORES = [
+  "ejercicios_destacados", // Ficha · ejercicios por día (20261231270500)
+  "alumno_dias_entreno", // Días de entreno del alumno (20261231272000, GOZS-1854)
+];
 const VIEJO = "2026-01-01T00:00:00Z";
 
 /** Plan de rollback del encabezado de la migración: deja la base como la dejó GOZS-1763. */
@@ -58,8 +67,7 @@ DELETE FROM public.organizacion_features;
 DELETE FROM public.organizacion_miembros;
 DELETE FROM public.platform_admins;
 DELETE FROM public.organizaciones;
--- GOZS-1854: alumno_dias_entreno (20261231272000) es posterior al backfill y reusa el trigger de organización.
-DROP TRIGGER IF EXISTS trg_organizacion_id_por_defecto ON public.alumno_dias_entreno;
+${TABLAS_POSTERIORES.map((t) => `DROP TRIGGER IF EXISTS trg_organizacion_id_por_defecto ON public.${t};`).join("\n")}
 DROP FUNCTION IF EXISTS private.completar_organizacion_id();
 DROP FUNCTION IF EXISTS private.org_por_defecto();
 `;

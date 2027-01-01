@@ -54,6 +54,8 @@ export interface ResultadoPostAlta {
   actividadesGuardadas: boolean;
   clasesFijasGuardadas: HorarioClaseDisponible[];
   cobroRegistrado: boolean;
+  /** El pedido del cuestionario inicial quedó guardado en el perfil (viaja con sexo y peso). */
+  cuestionarioPedido: boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ export async function persistirDatosPostAlta(
   const conPerfil = Object.keys(perfilUpdate).length > 0;
   const conActividades = d.actividades.length > 0;
   let actividadesGuardadas = true;
+  let perfilGuardado = true;
   if (conPerfil || conActividades) {
     try {
       const { error } = await supabase.rpc("actualizar_perfil_alumno", {
@@ -110,6 +113,7 @@ export async function persistirDatosPostAlta(
       if (error) throw error;
     } catch (e) {
       // Una sola transacción: si falla, no quedó guardado ni el perfil ni las actividades.
+      perfilGuardado = false;
       if (conPerfil) {
         fallo(
           "perfil",
@@ -253,7 +257,39 @@ export async function persistirDatosPostAlta(
     }
   }
 
-  return { advertencias, actividadesGuardadas, clasesFijasGuardadas, cobroRegistrado };
+  return {
+    advertencias,
+    actividadesGuardadas,
+    clasesFijasGuardadas,
+    cobroRegistrado,
+    cuestionarioPedido: Boolean(d.cuestionarioRequerido) && perfilGuardado,
+  };
+}
+
+/**
+ * Pide el cuestionario inicial después del alta (paso «Pedir el cuestionario inicial»): la misma escritura
+ * que hace el formulario cuando se tilda la opción. Devuelve si quedó pedido; no lanza.
+ */
+export async function pedirCuestionarioInicial(
+  supabase: ReturnType<typeof createClient>,
+  alumnoId: string,
+): Promise<boolean> {
+  try {
+    const { error } = await supabase.rpc("actualizar_perfil_alumno", {
+      p_alumno_id: alumnoId,
+      p_cambios: { perfil: { cuestionario_requerido: true } },
+    });
+    if (error) throw error;
+    return true;
+  } catch (e) {
+    void reportarErrorApp({
+      contexto: "alta_alumno_post_creacion",
+      mensajeHumano: "No pudimos pedir el cuestionario inicial.",
+      error: e,
+      payloadResumen: { paso: "cuestionario", alumno_id: alumnoId },
+    }).catch(() => {});
+    return false;
+  }
 }
 
 /**
@@ -275,13 +311,16 @@ export async function fusionarCobrosDelAlta(supabase: ReturnType<typeof createCl
 /** Arma el resumen mostrando como confirmado solo lo que realmente se guardó (G12). */
 export function aplicarResultadoPostAlta(
   base: AltaExitosa,
-  d: Pick<DatosPostAlta, "actividades" | "monto" | "pagado" | "medioPago" | "nota">,
+  d: Pick<DatosPostAlta, "actividades" | "monto" | "pagado" | "medioPago" | "nota" | "beca">,
   r: ResultadoPostAlta,
 ): AltaExitosa {
   return {
     ...base,
     actividades: r.actividadesGuardadas ? d.actividades : [],
     clases_fijas: r.clasesFijasGuardadas,
+    suscripcion_registrada: r.cobroRegistrado,
+    beca: Boolean(d.beca) && r.cobroRegistrado,
+    cuestionario_pedido: r.cuestionarioPedido,
     cobro_inicial:
       d.monto > 0 && r.cobroRegistrado
         ? {

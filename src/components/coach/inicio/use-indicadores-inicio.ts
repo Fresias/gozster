@@ -9,6 +9,7 @@ import {
 import { clienteNavegadorSiCargado, obtenerClienteNavegador, type ClienteSupabase } from "@/lib/supabase/perezoso";
 import { esSesionVencida, cerrarPorSesionVencida } from "@/lib/sesion-vencida";
 import { type DolorActivo, molestiasActivasCache, type EstadoDolor } from "@/lib/dolor";
+import { alFallar, alLlegar, alPedir, FUENTE_PENDIENTE, type EstadoFuente } from "@/lib/ficha-carga-fuente";
 import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import {
   claveKpisNegocio,
@@ -70,6 +71,16 @@ export function useIndicadoresInicio({
   const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>(
     () => molestiasActivasCache.leer(activeUserId) ?? dolorSync ?? [],
   );
+  // Cómo va la lectura de las molestias, para la ficha (una de sus tres fuentes, `src/lib/ficha-carga.ts`):
+  // con una lectura de esta cuenta ya se ve lo que hay; sin ninguna, la ficha espera o dice que falló.
+  const [cargaMolestias, setCargaMolestias] = React.useState<EstadoFuente>(() =>
+    !isLiveInicio || molestiasActivasCache.leer(activeUserId) || dolorSync ? alLlegar() : FUENTE_PENDIENTE,
+  );
+  React.useEffect(() => {
+    if (!isLiveInicio || molestiasActivasCache.leer(activeUserId)) {
+      setCargaMolestias((previo) => (previo.llego && previo.fase === "listo" ? previo : alLlegar()));
+    }
+  }, [isLiveInicio, activeUserId]);
   // Cada `sync_studio` con molestias nuevas reemplaza la lista y cuenta como lectura en ese momento
   // (una vez por bloque: volver a Inicio no lo da por recién leído).
   React.useEffect(() => {
@@ -77,6 +88,7 @@ export function useIndicadoresInicio({
     bloquesSyncGuardados.add(dolorSync);
     molestiasActivasCache.guardar(activeUserId, dolorSync);
     setMolestiasActivas(dolorSync);
+    setCargaMolestias(alLlegar());
   }, [dolorSync, activeUserId]);
   // null = todavía no se sabe (bloque diferido cargando o primera lectura en curso): el saludo muestra «—».
   const [conteoClasesHoy, setConteoClasesHoy] = React.useState<number | null>(null);
@@ -89,6 +101,7 @@ export function useIndicadoresInicio({
   // dataset SSR, isLiveDatabase pasa a true y relanzaba la misma petición (v_dolor_activo y KPIs ×2).
   const cargarMolestias = React.useCallback(async () => {
     if (!isLiveInicio) return;
+    setCargaMolestias(alPedir);
     try {
       const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
       const { data, error } = await supabase
@@ -99,9 +112,13 @@ export function useIndicadoresInicio({
         const lista = data as unknown as DolorActivo[];
         molestiasActivasCache.guardar(activeUserId, lista);
         setMolestiasActivas(lista);
+        setCargaMolestias(alLlegar());
+      } else {
+        setCargaMolestias((previo) => alFallar(previo));
       }
     } catch {
-      // Error silencioso en modo live sin inventar datos demo
+      // En modo live no se inventan datos: queda lo que había y la ficha sabe que esta lectura falló.
+      setCargaMolestias((previo) => alFallar(previo));
     }
   }, [isLiveInicio, activeUserId]);
 
@@ -178,6 +195,7 @@ export function useIndicadoresInicio({
     kpis,
     kpisError,
     molestiasActivas,
+    cargaMolestias,
     conteoClasesHoy,
     setConteoClasesHoy,
     totalParaRevisar,

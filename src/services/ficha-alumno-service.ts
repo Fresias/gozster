@@ -7,6 +7,7 @@ import type {
   EjercicioEnRutina,
   Json,
 } from "@/types/database.types";
+import type { CargasPorEjercicio } from "@/lib/cargas-por-ejercicio";
 import type { HistoricalLoadEntry } from "@/types/historial";
 
 /**
@@ -46,6 +47,11 @@ export interface FichaAlumnoRespuesta {
   rutinas?: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] };
   totalSesiones?: number;
   marcas?: MarcasFichaAlumno;
+  /**
+   * «Ejercicios por día»: últimas 8 sesiones de cada ejercicio de la rutina y los ejercicios que destacó quien
+   * mira. El tipo vive en `src/lib/cargas-por-ejercicio.ts`; no está en los tipos generados todavía.
+   */
+  cargasPorEjercicio?: CargasPorEjercicio;
 }
 
 /** Error de la ficha: `sinAcceso` cuando la base respondió 42501 (entrenador ajeno). */
@@ -95,6 +101,7 @@ export async function fetchFichaAlumno(
     rutinas?: { dias?: DiaRutina[] | null; ejercicios_en_rutina?: EjercicioEnRutina[] | null };
     total_sesiones?: number | null;
     marcas?: { mejores?: MarcasFichaAlumno["mejores"] | null; prs?: MarcasFichaAlumno["prs"] | null };
+    cargas_por_ejercicio?: Partial<CargasPorEjercicio> | null;
   };
   const r = data as unknown as Bruta;
   return {
@@ -118,7 +125,64 @@ export async function fetchFichaAlumno(
           },
         }
       : {}),
+    ...(r.cargas_por_ejercicio ? { cargasPorEjercicio: normalizarCargas(r.cargas_por_ejercicio) } : {}),
   };
+}
+
+/** numeric llega como número en jsonb; se normaliza por si un proxy lo serializa como texto (igual que `marcas`). */
+function normalizarCargas(bruto: Partial<CargasPorEjercicio>): CargasPorEjercicio {
+  return {
+    plan_id: bruto.plan_id ?? null,
+    ejercicios: (bruto.ejercicios ?? []).map((e) => ({
+      ejercicio_id: e.ejercicio_id,
+      nombre: e.nombre,
+      bloque_num: e.bloque_num ?? null,
+      tipo_registro: e.tipo_registro ?? null,
+      sesiones: (e.sesiones ?? []).map((s) => ({
+        sesion_id: s.sesion_id,
+        fecha: s.fecha,
+        marcas: (s.marcas ?? []).map((m) => ({ peso_kg: Number(m.peso_kg), reps: Number(m.reps) })),
+        tope: Number(s.tope),
+      })),
+    })),
+    destacados: listaDeIds(bruto.destacados),
+  };
+}
+
+const listaDeIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/**
+ * Lo que `destacarEjercicioAlumno` usa del cliente. La RPC todavía no está en los tipos generados
+ * (`types/database.types.ts`): mismo criterio que `pagos-informados-service.ts`.
+ */
+interface ClienteDestacar {
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
+}
+
+/**
+ * «Ejercicios por día»: destaca (o deja de destacar) un ejercicio de un alumno para quien llama. La base
+ * valida el acceso (la misma puerta que `ficha_alumno`) y devuelve los destacados que quedan.
+ */
+export async function destacarEjercicioAlumno(
+  alumnoId: string,
+  ejercicioId: string,
+  destacado: boolean,
+  clientParam?: ClienteDestacar,
+): Promise<string[]> {
+  const client = clientParam ?? ((supabaseSiCargado() ?? (await obtenerSupabase())) as unknown as ClienteDestacar);
+  const { data, error } = await client.rpc("destacar_ejercicio_alumno", {
+    p_alumno_id: alumnoId,
+    p_ejercicio_id: ejercicioId,
+    p_destacado: destacado,
+  });
+  if (error || !Array.isArray(data)) {
+    const sinAcceso = error?.code === "42501";
+    throw new FichaAlumnoError(
+      sinAcceso ? "No tenés acceso a la ficha de este alumno." : "No pudimos guardar el ejercicio destacado.",
+      sinAcceso,
+    );
+  }
+  return listaDeIds(data);
 }
 
 

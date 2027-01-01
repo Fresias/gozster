@@ -342,14 +342,29 @@ describe("GOZS-1769 · opciones de persona y baja de head coach (spec §2-§3)",
     expect(a.darDeBaja).toHaveBeenCalledWith("co-n", "hc-a");
   });
 
-  it("switch «Ve finanzas»: guarda al instante y vuelve atrás si falla", async () => {
-    const a = acciones({ fijarFinanzas: vi.fn(() => Promise.resolve({ ok: false as const, error: { codigo: "no_disponible" as const, mensaje: "Esta acción todavía no está disponible." } })) });
-    const r = render(<OpcionesMiembro miembro={COACH_N} miembros={[HEAD_A, COACH_N]} pedido={null} permisos={hc} yoId="hc-a" sinConexion={false} ahora={0} acciones={a} />);
-    await fireEvent.change(r.getByTestId("miembro-ve-finanzas"), { target: { value: "on", checked: false } });
-    await Promise.resolve();
-    expect(a.fijarFinanzas).toHaveBeenCalledWith("co-n", false);
-    expect(r.getByTestId("miembro-ve-finanzas-error").textContent).toContain("todavía no está disponible");
-    expect((r.getByTestId("miembro-ve-finanzas") as unknown as { checked: boolean }).checked).toBe(true);
+  // Equipo · acceso por persona: el interruptor «Ve finanzas» y «Cambiar a…» dejaron «Más opciones». El nivel se
+  // cambia desde la pastilla de la fila (equipo-acceso-por-persona.spec.tsx cubre guardar, revertir y el error).
+  it("el acceso ya no está en «Más opciones»: se cambia desde la pastilla de la fila", () => {
+    const coach = render(<OpcionesMiembro miembro={COACH_N} miembros={[HEAD_A, COACH_N]} pedido={null} permisos={hc} yoId="hc-a" sinConexion={false} ahora={0} acciones={acciones()} />);
+    expect(coach.queryByTestId("miembro-ve-finanzas")).toBeNull();
+    expect(coach.queryByTestId("miembro-cambiar-rol")).toBeNull();
+    expect(coach.getByTestId("miembro-dar-de-baja")).toBeTruthy();
+    // Sobre un head coach ya no se ofrece «Cambiar a Coach», que la base rechazaba: queda la baja por mayoría.
+    const head = render(<OpcionesMiembro miembro={HEAD_B} miembros={[HEAD_A, HEAD_B]} pedido={null} permisos={hc} yoId="hc-a" sinConexion={false} ahora={0} acciones={acciones()} />);
+    expect(head.queryByTestId("miembro-cambiar-rol")).toBeNull();
+    expect(head.getByTestId("miembro-pedir-baja")).toBeTruthy();
+
+    const equipo = render(<EquipoVista {...vista()} />);
+    expect(equipo.getByTestId("acceso-co-n").textContent).toContain("Ve finanzas");
+    expect(equipo.getByTestId("acceso-hc-a").textContent).toContain("Head coach");
+    expect(equipo.getByTestId("equipo-mas-co-n").getAttribute("aria-label")).toBe("Más opciones de Nico G.");
+  });
+
+  it("«Más opciones» de la propia fila no queda vacía: dice quién decide", () => {
+    const yo = render(<OpcionesMiembro miembro={HEAD_A} miembros={[HEAD_A, HEAD_B]} pedido={null} permisos={hc} yoId="hc-a" sinConexion={false} ahora={0} acciones={acciones()} />);
+    expect(yo.getByTestId("miembro-sin-opciones").textContent).toContain("tu baja la piden los demás head coaches");
+    const otro = render(<OpcionesMiembro miembro={HEAD_B} miembros={[HEAD_A, HEAD_B]} pedido={null} permisos={hc} yoId="hc-a" sinConexion={false} ahora={0} acciones={acciones()} />);
+    expect(otro.queryByTestId("miembro-sin-opciones")).toBeNull();
   });
 
   it("estado del pedido: faltan, vence, el afectado no vota y el pendiente vota", async () => {
@@ -438,10 +453,26 @@ describe("GOZS-1769 · adaptador: contexto real de la fundación", () => {
       const q: any = { select: () => q, eq: () => q, maybeSingle: () => Promise.resolve({ data, error: null }) };
       return q;
     };
-    const rpc = vi.fn(async (fn: string) => ({ data: fn === "es_superadmin" ? false : fn === "mi_rol_org" ? "COACH" : "org-gozs", error: null }));
-    const from = vi.fn((t: string) => tabla(t === "organizaciones" ? { nombre: "GOZS" } : { ve_finanzas: true }));
+    // Finanzas vigentes: responde el helper de la base (`tiene_acceso_financiero`), que descuenta un permiso
+    // con la fecha de fin pasada. Ya no se lee la bandera `ve_finanzas` de la tabla.
+    const base = (rol: string, finanzas: boolean) =>
+      vi.fn(async (fn: string) => ({
+        data: fn === "es_superadmin" ? false : fn === "mi_rol_org" ? rol : fn === "tiene_acceso_financiero" ? finanzas : "org-gozs",
+        error: null,
+      }));
+    const from = vi.fn(() => tabla({ nombre: "GOZS" }));
+    const rpc = base("COACH", true);
     const r = await servicio.leerContextoOrg("co-n", { rpc, from } as unknown as ClienteOrg);
     expect(r).toEqual({ ok: true, data: { esSuperadmin: false, rol: "COACH", veFinanzas: true, organizacionId: "org-gozs", organizacionNombre: "GOZS" } });
+    expect(from).not.toHaveBeenCalledWith("organizacion_miembros");
+    // Permiso vencido (o nunca dado): el helper responde false y el coach queda sin finanzas.
+    const vencido = await servicio.leerContextoOrg("co-n", { rpc: base("COACH", false), from } as unknown as ClienteOrg);
+    expect(vencido.ok && vencido.data.veFinanzas).toBe(false);
+    // Un head coach no depende de esa bandera: no se pregunta.
+    const rpcHead = base("HEAD_COACH", true);
+    const head = await servicio.leerContextoOrg("hc-a", { rpc: rpcHead, from } as unknown as ClienteOrg);
+    expect(head.ok && head.data.veFinanzas).toBe(false);
+    expect(rpcHead).not.toHaveBeenCalledWith("tiene_acceso_financiero");
     const vieja = { rpc: vi.fn().mockResolvedValue({ data: null, error: { code: "PGRST202" } }), from } as unknown as ClienteOrg;
     const r2 = await servicio.leerContextoOrg("x", vieja);
     expect(r2.ok && r2.data.rol).toBeNull();
