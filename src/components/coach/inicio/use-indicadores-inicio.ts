@@ -9,7 +9,7 @@ import {
 import { clienteNavegadorSiCargado, obtenerClienteNavegador, type ClienteSupabase } from "@/lib/supabase/perezoso";
 import { esSesionVencida, cerrarPorSesionVencida } from "@/lib/sesion-vencida";
 import { type DolorActivo, molestiasActivasCache, type EstadoDolor } from "@/lib/dolor";
-import { alFallar, alLlegar, alPedir, FUENTE_PENDIENTE, type EstadoFuente } from "@/lib/ficha-carga";
+import { alFallar, alLlegar, alPedir, FUENTE_PENDIENTE, type EstadoFuente } from "@/lib/ficha-carga-fuente";
 import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import {
   claveKpisNegocio,

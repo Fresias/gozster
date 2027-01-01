@@ -6,11 +6,14 @@
  * alto. No hay datos de ningún alumno: son píxeles por panel, de quien mira.
  *
  * ADR-007 (invariante 4, R-01), igual que `studio-prepintado.ts`: una sola entrada en `localStorage`, con el
- * `userId`; si la cuenta no coincide se borra, y `purgarAltosFicha()` corre dentro de `purgarSnapshotStudio()`
- * (cierre de sesión, `SIGNED_OUT`, cambio de cuenta y `resetStores()`).
+ * `userId`; si la cuenta no coincide se borra. `purgarSnapshotStudio()` (cierre de sesión, `SIGNED_OUT`, cambio
+ * de cuenta y `resetStores()`) borra la entrada en el acto y avanza la generación, que deja sin valor la copia en
+ * memoria; así la purga no trae este módulo al JS inicial de /studio.
  */
 
-export const CLAVE_ALTOS_FICHA = "gozs:ficha-altos";
+import { CLAVE_ALTOS_FICHA, obtenerGeneracionSnapshotStudio } from "@/lib/studio-snapshot-cache";
+
+export { CLAVE_ALTOS_FICHA };
 
 /** La ficha se lee en una columna (menos de 960 px) o en dos: el mismo panel no mide lo mismo. */
 export type ColumnasFicha = 1 | 2;
@@ -24,6 +27,8 @@ const TOPE_PANELES = 40;
 
 interface EntradaAltos {
   u: string;
+  /** Generación del snapshot con la que se leyó: si `purgarSnapshotStudio()` la avanzó, no vale más. */
+  g: number;
   /** Clave `<columnas>:<panel>`, valor en px. */
   a: Record<string, number>;
 }
@@ -43,8 +48,9 @@ const altoValido = (v: unknown): v is number =>
 
 /** Lo guardado, solo si es de esta cuenta y tiene la forma esperada; si es de otra, se borra. */
 function entradaDe(userId: string): EntradaAltos {
-  if (memoria?.u === userId) return memoria;
-  const vacia: EntradaAltos = { u: userId, a: {} };
+  const g = obtenerGeneracionSnapshotStudio();
+  if (memoria?.u === userId && memoria.g === g) return memoria;
+  const vacia: EntradaAltos = { u: userId, g, a: {} };
   const store = almacen();
   if (!store) return (memoria = vacia);
   try {
@@ -62,7 +68,7 @@ function entradaDe(userId: string): EntradaAltos {
         if (altoValido(valor)) altos[clave] = Math.round(valor);
       }
     }
-    return (memoria = { u: userId, a: altos });
+    return (memoria = { u: userId, g, a: altos });
   } catch {
     return (memoria = vacia);
   }
@@ -99,9 +105,9 @@ export function recordarAltoFicha(
   const previo = entrada.a[k];
   if (previo !== undefined && Math.abs(previo - redondo) < AJUSTE_CHICO_PX) return false;
   if (previo === undefined && Object.keys(entrada.a).length >= TOPE_PANELES) return false;
-  memoria = { u: userId, a: { ...entrada.a, [k]: redondo } };
+  memoria = { u: userId, g: entrada.g, a: { ...entrada.a, [k]: redondo } };
   try {
-    almacen()?.setItem(CLAVE_ALTOS_FICHA, JSON.stringify(memoria));
+    almacen()?.setItem(CLAVE_ALTOS_FICHA, JSON.stringify({ u: memoria.u, a: memoria.a }));
   } catch {
     // Cuota llena o almacenamiento bloqueado: queda en memoria por esta pestaña.
   }

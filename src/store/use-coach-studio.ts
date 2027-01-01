@@ -47,7 +47,7 @@ import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alum
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
 import { comoVolcado } from "@/lib/volcado-stores";
-import { alFallar, alLlegar, alPedir, type EstadoFuente } from "@/lib/ficha-carga";
+import { alFallar, alLlegar, alPedir, type EstadoFuente } from "@/lib/ficha-carga-fuente";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import {
   extenderContratacionExcepcionalRpc,
