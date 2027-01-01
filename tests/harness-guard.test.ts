@@ -126,7 +126,7 @@ describe("guard.sh — Read token-waste rules", () => {
     tmp = mkdtempSync(path.join(tmpdir(), "gozs-guard-"));
     bigFile = path.join(tmp, "big.txt");
     smallFile = path.join(tmp, "small.txt");
-    writeFileSync(bigFile, Array.from({ length: 400 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
+    writeFileSync(bigFile, Array.from({ length: 600 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
     writeFileSync(smallFile, Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
   });
 
@@ -136,7 +136,7 @@ describe("guard.sh — Read token-waste rules", () => {
 
   const posix = (p: string) => p.replace(/\\/g, "/");
 
-  it("blocks Read without limit on a >300-line file", () => {
+  it("blocks Read without limit on a >500-line file", () => {
     expect(runGuard(readPayload(posix(bigFile))).code).toBe(2);
   });
 
@@ -144,7 +144,7 @@ describe("guard.sh — Read token-waste rules", () => {
     expect(runGuard(readPayload(posix(bigFile), 150)).code).toBe(0);
   });
 
-  it("allows Read without limit on a <=300-line file", () => {
+  it("allows Read without limit on a <=500-line file", () => {
     expect(runGuard(readPayload(posix(smallFile))).code).toBe(0);
   });
 });
@@ -175,7 +175,7 @@ describe("guard.sh — multi-runtime payloads and output contracts", () => {
   beforeAll(() => {
     tmp = mkdtempSync(path.join(tmpdir(), "gozs-guard-rt-"));
     bigFile = path.join(tmp, "big.txt").replace(/\\/g, "/");
-    writeFileSync(bigFile, Array.from({ length: 400 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
+    writeFileSync(bigFile, Array.from({ length: 600 }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
   });
 
   afterAll(() => {
@@ -212,7 +212,7 @@ describe("guard.sh — multi-runtime payloads and output contracts", () => {
       expect(JSON.parse(r.stdout)).toEqual({});
     });
 
-    it("blocks read_file without limit on a >300-line file", () => {
+    it("blocks read_file without limit on a >500-line file", () => {
       const r = runGuard({ tool_name: "read_file", tool_input: { absolute_path: bigFile } }, gemini);
       expect(r.code).toBe(2);
     });
@@ -252,7 +252,7 @@ describe("guard.sh — multi-runtime payloads and output contracts", () => {
       expect(JSON.parse(r.stdout)).toEqual({ decision: "allow" });
     });
 
-    it("denies view_file without a line range on a >300-line file", () => {
+    it("denies view_file without a line range on a >500-line file", () => {
       const r = runGuard(viewFile({ AbsolutePath: bigFile }), ag);
       expect(JSON.parse(r.stdout).decision).toBe("deny");
     });

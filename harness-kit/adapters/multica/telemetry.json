@@ -1,5 +1,5 @@
 {
-  "_doc": "Extensiones de telemetría v5 del adaptador de Multica (las lee core/guard/telemetry.mjs: solo registro, nunca decide). `requires: \"orch\"`: la señal cuenta solo si el comando shell corrió el CLI de Multica (GOZS-1834).",
+  "_doc": "Extensiones de telemetría v5 del adaptador de Multica (las lee core/guard/telemetry.mjs: solo registro, nunca decide). `requires: \"orch\"`: la señal cuenta solo si el comando shell corrió el CLI de Multica (GOZS-1834). `orch`: solo si corrió uno de esos subcomandos; `requiresFlags`: solo si el comando trae uno de esos flags (GOZS-1896).",
   "run": {
     "cwd": "(?:^|[\\\\/])[A-Za-z][A-Za-z0-9]*-\\d+-([0-9a-f]{8,32})[\\\\/]workdir(?:[\\\\/]|$)"
   },
@@ -23,8 +23,11 @@
     },
     {
       "id": "orch.content-file-outside",
-      "pattern": "resolves outside the current working directory",
-      "requires": "orch"
+      "pattern": "^(?!.*attachment).*resolves outside the current working directory",
+      "flags": "im",
+      "requires": "orch",
+      "orch": ["issue comment add", "issue create", "issue update"],
+      "requiresFlags": ["--content-file", "--description-file"]
     }
   ],
   "wake": {

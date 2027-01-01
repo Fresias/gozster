@@ -59,8 +59,9 @@ describe("O2: multica.post-required (enforce)", () => {
   it("--content-file fuera de la cwd: deniega con el comando multica-post exacto, con --parent y adjuntos", () => {
     const res = run(`${CLI} issue comment add GOZS-7 --parent c-1 --content-file ../x.md --attachment ../shot.png --output table`);
     expect(res).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+    // L-006: el adjunto fuera de la cwd también lo rechaza el CLI: se copia adentro antes de publicar.
     expect(res.reason).toContain(
-      "node harness-kit/adapters/multica/scripts/multica-post.mjs GOZS-7 --file ../x.md --parent c-1 --attachment ../shot.png",
+      "cp ../shot.png ./shot.png && node harness-kit/adapters/multica/scripts/multica-post.mjs GOZS-7 --file ../x.md --parent c-1 --attachment ./shot.png",
     );
     expect(res.reason).toContain("--status in_review");
   });

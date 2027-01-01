@@ -148,7 +148,7 @@ describe("GOZS-1271: las aprobaciones sobreviven a merges de la rama base", () =
     expect(riskErrors(B, [...approvedOnA, qa(A, "CHANGES_REQUESTED - falta test")])).toEqual([
       "risk: nivel high requiere 1 review(s) APPROVED de agentes (@qa-eng); hay 0.",
     ]);
-    expect(riskErrors(B, [...approvedOnA, owner(A, "DISMISSED")])).toEqual(["risk: nivel high requiere la aprobación de @Fresias en GitHub."]);
+    expect(riskErrors(B, [...approvedOnA, owner(A, "DISMISSED")])).toEqual(["risk: nivel high requiere la aprobación de Gabriel (Fresias en GitHub)."]);
     expect(riskErrors(B, [...approvedOnA, qa(B, "CHANGES_REQUESTED - regresión")])).toHaveLength(1);
   });
 
