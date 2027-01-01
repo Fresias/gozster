@@ -43,6 +43,8 @@ import { puedeOperarFinanzas, puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { useAvisoPasajero } from "@/components/coach/avisos-studio";
 import { MONTO_OCULTO } from "@/components/coach/monto-oculto";
 import { claveDia } from "@/lib/clases";
+import { CobrosPorConfirmar } from "@/components/coach/cobros/cobros-por-confirmar";
+import { usePermisosStudio } from "@/store/use-organizacion";
 
 const TEST_IDS_PAGO = {
   monto: "input-pago-monto",
@@ -161,6 +163,9 @@ export function CobrosPanel({
   const ocultarMontos = !puedeVerFinanzas({ userId: currentUserId, rol: userRole, accesoFinanciero });
   // GOZS-1768: el coach con finanzas habilitadas ve montos en solo lectura; cobrar y planes son del head coach.
   const puedeOperar = !ocultarMontos && puedeOperarFinanzas(userRole);
+  // GOZS-1885: confirmar o rechazar un pago informado es del head coach de la organización activa.
+  const { finanzas: finanzasOrg } = usePermisosStudio();
+  const verPorConfirmar = isLiveMode && puedeOperar && finanzasOrg === "completo";
 
   const cobrosRaw = storeIsLiveMode ? storeCobros : (mappedInitial?.cobros ?? storeCobros);
   const cobros = React.useMemo(() => (ocultarMontos ? [] : cobrosRaw), [cobrosRaw, ocultarMontos]);
@@ -576,6 +581,8 @@ export function CobrosPanel({
           testIdReintentar="cobros-error-reintentar"
         />
       )}
+
+      {verPorConfirmar && <CobrosPorConfirmar userId={currentUserId} onResuelto={() => void cargarCobros()} />}
 
       {/* GOZS-1496: el selector semana/mes/trimestre se mudó del Inicio a Cobros. */}
       <div className="flex flex-wrap items-center justify-between gap-3" data-testid="periodo-selector-container">

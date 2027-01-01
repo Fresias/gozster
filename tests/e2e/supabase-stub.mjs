@@ -2691,6 +2691,15 @@ http
       return send(fallosTabla[tabla], { code: "PGRST000", message: `Fallo forzado en ${tabla}` });
     }
 
+    // GOZS-1885: «Cobros por confirmar» lee los pedidos informados (pagos PENDIENTE con informado_at). Los pagos
+    // de los fixtures no son pedidos: sin este corte el filtro `not.is.null` no aplica y aparecerían todos.
+    if (req.method === "GET" && tabla === "pagos" && parsedUrl.searchParams.has("informado_at")) {
+      const pedidos = (Array.isArray(fixtures.pagos) ? fixtures.pagos : []).filter(
+        (p) => p.informado_at && p.estado === "PENDIENTE",
+      );
+      return send(200, pedidos);
+    }
+
     if (req.method === "GET" && tabla) {
       let sourceRows = Array.isArray(fixtures[tabla]) ? fixtures[tabla] : null;
       if (sourceRows === null) {

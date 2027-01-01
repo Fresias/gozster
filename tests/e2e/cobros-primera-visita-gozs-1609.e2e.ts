@@ -39,7 +39,7 @@ async function abrirInicio(page: Page) {
 }
 
 test.describe("GOZS-1609 · primera visita a Cobros", () => {
-  test("GIVEN Studio recién abierto WHEN entra a Cobros THEN ve los importes de `sync_studio` sin esqueleto, con 7 lecturas, y al registrar un pago se actualizan", async ({ page }) => {
+  test("GIVEN Studio recién abierto WHEN entra a Cobros THEN ve los importes de `sync_studio` sin esqueleto, con 8 lecturas, y al registrar un pago se actualizan", async ({ page }) => {
     await prepararStudio(page);
     const { lecturas, entrarACobros } = contarLecturas(page);
     const soltarPagos = await retenerPagos(page);
@@ -79,6 +79,7 @@ test.describe("GOZS-1609 · primera visita a Cobros", () => {
       "cobros", // impagas
       "cobros", // pagadas
       "contrataciones",
+      "pagos", // GOZS-1885: «Cobros por confirmar» (pedidos informados, solo el head coach)
       "perfiles",
       "rpc/kpi_ingresos_mensuales",
       "rpc/vista_pagos",
