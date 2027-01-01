@@ -209,6 +209,40 @@ describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", 
     expect(res.errores.join("\n")).toMatch(/'services\/organizacion-service' está en el JS inicial/);
   });
 
+  it("GOZS-1867 TRAMPA: los modales de Inicio y sus declaraciones diferidas no pueden volver al JS inicial", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": [
+          "[project]/src/components/coach/coach-studio-view.tsx",
+          "[project]/src/components/coach/inicio/modales-inicio.tsx",
+          "[project]/src/components/coach/inicio/diferidos.tsx",
+        ],
+      },
+    });
+    const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
+    expect(res.ok).toBe(false);
+    expect(res.errores.join("\n")).toMatch(/'coach\/inicio\/modales-inicio' está en el JS inicial/);
+    expect(res.errores.join("\n")).toMatch(/'coach\/inicio\/diferidos' está en el JS inicial/);
+  });
+
+  it("GOZS-1867: «Clases de hoy» diferido sí puede estar en el shell (se ve en el primer render de Inicio)", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": [
+          "[project]/src/components/coach/inicio/resumen-inicio.tsx",
+          "[project]/src/components/coach/inicio/clases-hoy-diferido.tsx",
+        ],
+        "static/chunks/modales.js": [
+          "[project]/src/components/coach/inicio/modales-inicio.tsx",
+          "[project]/src/components/coach/inicio/diferidos.tsx",
+        ],
+      },
+    });
+    expect(ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true }).ok).toBe(true);
+  });
+
   it("GOZS-1773: el store y los permisos de organización sí pueden estar en el shell (filtran la navegación)", () => {
     const dir = crearNextFixture({
       scripts: ["static/chunks/a.js"],

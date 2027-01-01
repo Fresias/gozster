@@ -10,7 +10,7 @@ import type { ConteoDirectorio, PaginaVistaAlumnos } from "@/services/vista-alum
 import type { Perfil } from "@/types/database.types";
 import { pedirCobroDeAlumno } from "@/lib/pedir-cobro";
 import type { CuotaPendiente } from "@/lib/pendientes-hoy";
-import { ClasesHoyAtajosChat } from "./diferidos";
+import { ClasesHoyAtajosChat } from "./clases-hoy-diferido";
 
 interface PropsResumenInicio {
   kpis: KpisNegocio | null;
