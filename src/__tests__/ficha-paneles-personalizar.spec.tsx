@@ -609,6 +609,19 @@ describe("Personalizar paneles · una sola columna (celular y ventana angosta)",
   });
 });
 
+describe("Personalizar paneles · v10 (GOZS-1856): el asa se describe con la ayuda del teclado", () => {
+  it("GIVEN Personalizar THEN cada asa tiene `aria-describedby` a la ayuda del teclado, que existe y nombra las teclas", async () => {
+    const ficha = await fichaEnPersonalizar();
+    const ayuda = ficha.getByTestId("ayuda-paneles-teclado");
+    expect(ayuda.id).toBe("ayuda-paneles-teclado");
+    expect(ayuda.textContent).toContain("las flechas lo mueven");
+    for (const id of IDS) {
+      if (!ficha.queryByTestId(`drag-handle-${id}`)) continue;
+      expect(asa(ficha, id).getAttribute("aria-describedby"), id).toBe(ayuda.id);
+    }
+  });
+});
+
 describe("Personalizar paneles · la ayuda dice solo lo que existe", () => {
   it("GIVEN la banda THEN nombra el asa, levantar y apoyar, quitar, las flechas, Mayús y Esc; no promete lo que la ficha no hace", async () => {
     const ficha = await fichaEnPersonalizar();

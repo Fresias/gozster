@@ -1,13 +1,16 @@
 import * as React from "react";
 import { ViewTransition } from "react";
-import { ErrorSeccion } from "@/components/coach/error-seccion";
 import { CargaFichaContexto } from "@/components/coach/student-detail/carga-ficha-contexto";
 import { LienzoFichaContexto } from "@/components/coach/student-detail/lienzo-ficha-contexto";
 import { IconButton } from "@/components/ui/icon-button";
-import { ChevronDown } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
+import { AlertTriangle, ChevronDown, CloudOff } from "@/components/ui/icons";
 import { PanelAncho, PanelAsa, PanelQuitar } from "@/components/ui/panel-controles";
 import { Skeleton } from "@/components/ui/skeleton";
 import { textoDeFalla, TIPO_REVELA, type FuenteFicha } from "@/lib/ficha-carga";
+
+/** Id de la ayuda de teclado del aviso de Personalizar (la ficha): el asa la usa de descripción. */
+export const AYUDA_PANELES_TECLADO_ID = "ayuda-paneles-teclado";
 
 /** Silueta → contenido: solo con la Transition `revela` (el resto de los cambios del panel no se anima). */
 const REVELA_CUERPO = { [TIPO_REVELA]: "s-vt-revela", default: "none" };
@@ -106,6 +109,7 @@ export function IslaCardShell({
   const falla = vista?.tipo === "falla" ? vista : null;
   const conContenido = !silueta && !falla;
   const textoFalla = falla ? textoDeFalla(falla.fuente, falla.sinAcceso, title) : null;
+  const sinConexion = carga?.sinConexion === true;
   const altoReservado = conContenido ? undefined : carga?.altoDe(id);
 
   // Con el contenido a la vista se recuerda cuánto mide el cuerpo: es el alto que reserva la próxima silueta.
@@ -181,6 +185,8 @@ export function IslaCardShell({
               data-testid={`drag-handle-${id}`}
               title="Arrastrá el panel o usá las flechas del teclado para reordenarlo"
               levantado={lienzo ? levantado : undefined}
+              // En la ficha, la ayuda de teclado del aviso de Personalizar dice qué hacen las teclas en el asa.
+              aria-describedby={lienzo ? AYUDA_PANELES_TECLADO_ID : undefined}
               onClick={lienzo ? () => lienzo.alTocarAsa(id) : undefined}
               onKeyDown={handleHandleKeyDown}
               className="shrink-0"
@@ -249,7 +255,7 @@ export function IslaCardShell({
         {silueta ? (
           <>
             <span className="sr-only">Cargando {title}</span>
-            <Skeleton shape="text" style={{ width: "60%" }} />
+            <Skeleton shape="text" className="s-esq--w60" />
           </>
         ) : textoFalla ? (
           <span>{textoFalla.titulo}</span>
@@ -271,28 +277,63 @@ export function IslaCardShell({
               >
                 <span className="sr-only">Cargando {title}</span>
                 <Skeleton shape="title" />
-                <Skeleton shape="text" style={{ width: "90%" }} />
-                <Skeleton shape="text" style={{ width: "70%" }} />
+                <Skeleton shape="text" className="s-esq--w90" />
+                <Skeleton shape="text" className="s-esq--w70" />
                 <Skeleton className="min-h-16 flex-1" />
               </div>
             ) : falla && textoFalla ? (
+              // Banda de estado arriba y la silueta del panel debajo (v10, pieza 10): dice qué pasó, que los
+              // datos están a salvo y ofrece un único «Reintentar». Sin conexión, la banda va en aviso y el botón
+              // espera a la red. Sin `role="alert"`: la ficha anuncia las fallas una sola vez.
               <div
-                className="s-isla-cuerpo flex flex-col justify-center"
+                className="s-isla-cuerpo s-isla-falla"
                 style={{ minHeight: altoReservado }}
                 data-testid={`isla-falla-${id}`}
               >
-                <ErrorSeccion
-                  forma="bloque"
-                  // Una sola región viva anuncia las fallas de la ficha: la misma fuente falla en varios paneles.
-                  anunciar={false}
-                  className="s-vacio--compacto"
-                  titulo={textoFalla.titulo}
-                  detalle={textoFalla.detalle}
-                  // Sin acceso (42501) reintentar no sirve: no se ofrece.
-                  onReintentar={falla.sinAcceso ? undefined : () => carga.reintentar(falla.fuente)}
-                  reintentando={falla.reintentando}
-                  testIdReintentar={`isla-reintentar-${id}`}
-                />
+                <div
+                  className={`s-aviso s-isla-banda ${sinConexion ? "s-aviso--aviso" : "s-aviso--error"}`}
+                  data-red={sinConexion ? "sin-conexion" : undefined}
+                  data-testid={`isla-banda-${id}`}
+                >
+                  {sinConexion ? (
+                    <CloudOff className="s-ic s-ic-20" aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle className="s-ic s-ic-20" aria-hidden="true" />
+                  )}
+                  <div className="s-isla-banda__txt">
+                    <h3 className="s-aviso__titulo">{textoFalla.titulo}</h3>
+                    <p className="s-aviso__desc">
+                      {falla.sinAcceso
+                        ? textoFalla.detalle
+                        : sinConexion
+                          ? "Sin conexión: reintentá cuando vuelva. Tus datos están a salvo."
+                          : `${textoFalla.detalle} Tus datos están a salvo.`}
+                    </p>
+                    {/* Sin acceso (42501) reintentar no sirve: no se ofrece. */}
+                    {falla.sinAcceso ? null : (
+                      <StudioButton
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        // Se repite por panel: botón plano (con el vidrio prendido también), como pide StudioButton.
+                        plano
+                        onClick={() => carga.reintentar(falla.fuente)}
+                        loading={falla.reintentando}
+                        disabled={falla.reintentando || sinConexion}
+                        title={sinConexion ? "Sin conexión" : undefined}
+                        data-testid={`isla-reintentar-${id}`}
+                      >
+                        {falla.reintentando ? "Reintentando…" : "Reintentar"}
+                      </StudioButton>
+                    )}
+                  </div>
+                </div>
+                {/* Silueta quieta: qué falta, sin fingir que está cargando. */}
+                <div className="s-isla-falla__silueta" aria-hidden="true" data-testid={`isla-falla-silueta-${id}`}>
+                  <Skeleton shape="title" />
+                  <Skeleton shape="text" className="s-esq--w90" />
+                  <Skeleton shape="text" className="s-esq--w60" />
+                </div>
               </div>
             ) : (
               children

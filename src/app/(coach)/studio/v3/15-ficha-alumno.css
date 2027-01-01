@@ -189,3 +189,43 @@
   .theme-studio[data-v3] .s-puesta__ir,
   .theme-studio[data-v3] .s-puesta__ok { grid-column: 2; justify-self: start; }
 }
+
+/* ───────── Paneles, ejercicios y carga (v10, GOZS-1856) ─────────
+   08 · Personalizar: los controles del encabezado miden 2,75 rem (44 px) también con el mouse; el panel levantado
+   queda por encima de los demás (--s-z-arrastre) con sombra y borde de tinta, no solo el cursor.
+   09 · Tabla de la rutina: números tabulares y a la derecha; la superserie lleva barra lateral además de su
+   etiqueta; la fila con dolor se distingue por forma (barra de aviso), no solo por el fondo.
+   10 · Falla de un panel: banda de estado arriba (qué pasó, que los datos están a salvo, un único «Reintentar» de
+   2,75 rem) y la silueta del panel debajo, quieta y punteada. La silueta de carga sí late: su par de movimiento
+   reducido (y el del panel levantado) vive en 09-movimiento-reducido.css. */
+.theme-studio[data-v3] .s-isla-cab { min-block-size: 2.75rem; }
+.theme-studio[data-v3] .s-card[id^="isla-"][draggable="true"] .s-isla-cab :is(.s-isla-asa, .s-isla-ancho, .s-isla-plegar, .s-icon-btn) {
+  min-inline-size: 2.75rem; min-block-size: 2.75rem;
+}
+.theme-studio[data-v3] .s-card[id^="isla-"][data-arrastrando="true"] { position: relative; z-index: var(--s-z-arrastre); }
+
+/* Siluetas sin `style`: anchos por clase. */
+.theme-studio[data-v3] .s-esq.s-esq--w90 { inline-size: 90%; }
+.theme-studio[data-v3] .s-esq.s-esq--w70 { inline-size: 70%; }
+.theme-studio[data-v3] .s-esq.s-esq--w60 { inline-size: 60%; }
+
+/* 09 · Tabla de la rutina */
+@media (min-width: 48rem) {
+  .theme-studio[data-v3] .s-tabla--rutina :is(th, td).s-tabla__num { text-align: end; }
+}
+.theme-studio[data-v3] .s-tabla--rutina td.s-tabla__num { font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-rutina-sup { padding-inline-start: 0.625rem; border-inline-start: 0.1875rem solid var(--s-fg); }
+.theme-studio[data-v3] .s-tabla--rutina tr[data-tono="aviso"] > td:first-child { box-shadow: inset 0.1875rem 0 0 var(--s-aviso); }
+
+/* 10 · Falla de un panel: banda + silueta */
+.theme-studio[data-v3] .s-isla-falla { display: flex; flex-direction: column; gap: 0.75rem; }
+.theme-studio[data-v3] .s-isla-banda { align-items: flex-start; }
+.theme-studio[data-v3] .s-isla-banda__txt { display: grid; justify-items: start; gap: 0.25rem; min-width: 0; }
+.theme-studio[data-v3] .s-isla-banda__txt > h3,
+.theme-studio[data-v3] .s-isla-banda__txt > p { margin: 0; }
+.theme-studio[data-v3] .s-isla-banda .s-btn { min-block-size: 2.75rem; margin-block-start: 0.25rem; }
+.theme-studio[data-v3] .s-isla-falla__silueta {
+  display: flex; flex: 1; flex-direction: column; gap: 0.75rem; padding: 1rem;
+  border: 0.0625rem dashed var(--s-line); border-radius: var(--s-r-sm); background: var(--s-surface-2);
+}
+.theme-studio[data-v3] .s-isla-falla__silueta .s-esq { animation: none; background: var(--s-line-soft); }

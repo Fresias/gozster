@@ -225,7 +225,9 @@ describe("A · El cuerpo de un panel según su fuente (IslaCardShell)", () => {
     const bloque = falla("routine_workbench")!;
     expect(tarjeta("routine_workbench").getAttribute("data-carga")).toBe("falla");
     expect(tarjeta("routine_workbench").hasAttribute("aria-busy")).toBe(false);
-    expect(bloque.querySelector(".s-vacio")).not.toBeNull();
+    // v10 (GOZS-1856): banda de estado arriba y la silueta del panel debajo.
+    expect(bloque.querySelector(".s-isla-banda.s-aviso--error")).not.toBeNull();
+    expect(bloque.textContent).toContain("Tus datos están a salvo.");
     expect(bloque.querySelector("h3")?.textContent).toBe("No pudimos cargar el panel Rutina.");
     expect(bloque.textContent).toContain("El resto de la ficha se puede usar.");
     expect(bloque.style.minHeight).toBe("321px");
@@ -239,6 +241,34 @@ describe("A · El cuerpo de un panel según su fuente (IslaCardShell)", () => {
     act(() => boton.click());
     expect(carga.reintentar).toHaveBeenCalledTimes(1);
     expect(carga.reintentar).toHaveBeenCalledWith("ficha");
+  });
+
+  it("v10 · falla: banda arriba, silueta quieta debajo (oculta al lector) y un único «Reintentar»", async () => {
+    await montar(<Panel carga={cargaFalsa(fallaDe())} />);
+    const bloque = falla("routine_workbench")!;
+    const [banda, silueta] = Array.from(bloque.children) as [HTMLElement, HTMLElement];
+    expect(banda.getAttribute("data-testid")).toBe("isla-banda-routine_workbench");
+    expect(silueta.getAttribute("data-testid")).toBe("isla-falla-silueta-routine_workbench");
+    expect(silueta.getAttribute("aria-hidden")).toBe("true");
+    expect(silueta.querySelectorAll(".s-esq").length).toBeGreaterThanOrEqual(3);
+    for (const hueco of silueta.querySelectorAll<HTMLElement>(".s-esq")) expect(hueco.getAttribute("style")).toBeNull();
+    expect(bloque.querySelectorAll("button")).toHaveLength(1);
+    expect(reintentar("routine_workbench")!.className).toContain("s-btn");
+  });
+
+  it("v10 · falla sin conexión: banda de aviso, lo dice y «Reintentar» espera a la red", async () => {
+    const carga = cargaFalsa(fallaDe(), { sinConexion: true });
+    await montar(<Panel carga={carga} />);
+    const banda = uno("isla-banda-routine_workbench")!;
+    expect(banda.className).toContain("s-aviso--aviso");
+    expect(banda.className).not.toContain("s-aviso--error");
+    expect(banda.getAttribute("data-red")).toBe("sin-conexion");
+    expect(banda.textContent).toContain("Sin conexión");
+    expect(banda.textContent).toContain("Tus datos están a salvo.");
+    const boton = reintentar("routine_workbench")!;
+    expect(boton.disabled).toBe(true);
+    act(() => boton.click());
+    expect(carga.reintentar).not.toHaveBeenCalled();
   });
 
   it("falla: no lleva `role=\"alert\"` propio (la ficha lo anuncia una sola vez, no una por panel)", async () => {

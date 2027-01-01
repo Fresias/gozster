@@ -346,6 +346,35 @@ describe("GOZS-383: Coach Studio - Ficha de Alumno: Isla de Rutina Actual (Tabs,
       expect(html).toContain('data-testid="workbench-superserie-connector"');
       expect(html).toContain("Superserie A1");
     });
+
+    it("v10 (GOZS-1856) · superserie con barra lateral además de la etiqueta; números tabulares y a la derecha", () => {
+      const html = renderToStaticMarkup(
+        <IslaRoutineWorkbench
+          rutinaActiva={mockRutina}
+          dias={mockDias}
+          ejerciciosEnRutina={mockEjerciciosEnRutina}
+          ejerciciosCatalogo={mockCatalogo}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          selectedDiaId="dia-3-torso-volumen"
+        />
+      );
+      const filas = html.split('data-testid="workbench-exercise-row"').slice(1).map((f) => f.split("</tr>")[0] ?? "");
+      expect(filas.length).toBeGreaterThan(0);
+      const conSuperserie = filas.filter((f) => f.includes("workbench-superserie-connector"));
+      expect(conSuperserie.length).toBeGreaterThan(0);
+      for (const fila of conSuperserie) {
+        expect(fila).toContain('data-superserie="true"');
+        expect(fila).toMatch(/class="[^"]*s-rutina-sup/);
+      }
+      for (const fila of filas.filter((f) => !f.includes("workbench-superserie-connector"))) {
+        expect(fila).not.toContain("data-superserie");
+        expect(fila).not.toContain("s-rutina-sup");
+      }
+      // Series × reps, última carga, descanso y RPE: las cuatro columnas numéricas por fila.
+      for (const fila of filas) expect(fila.match(/<td[^>]*class="[^"]*s-tabla__num/g)).toHaveLength(4);
+      expect(html.match(/<th[^>]*class="[^"]*s-tabla__num/g)).toHaveLength(4);
+    });
   });
 
   describe("3. Criterio de Aceptación Gherkin: Resaltado Semántico de Dolor Activo", () => {
