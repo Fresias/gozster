@@ -103,6 +103,74 @@ describe("cuerpo generado por el mismo comando (cp, >, sed -i)", () => {
   });
 });
 
+describe("QA GOZS-1896 ronda 1: `cat <archivo>`, `>>` y sustituciones", () => {
+  const cli = '"$MULTICA_CLI_PATH" issue comment add GOZS-7 --content-file r.md';
+
+  it("GIVEN `cat ../reply.md > r.md && CLI` con @ en la fuente THEN deniega revisando la fuente", () => {
+    const { repo } = workdir("Listo, @qa-eng.\n");
+    const res = run(`cat ../reply.md > r.md && ${cli}`, repo);
+    expect(res).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+    expect(res.reason).toContain("@qa-eng suelto");
+  });
+
+  it("GIVEN `cat in.md > r.md` dentro de la cwd con @ THEN deniega (igual que `--content-file in.md`)", () => {
+    const { root } = workdir("Listo, @qa-eng.\n");
+    const res = run(`cat reply.md > r.md && ${cli}`, root);
+    expect(res).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+  });
+
+  it("GIVEN `cat < ../reply.md > r.md` con @ THEN deniega", () => {
+    const { repo } = workdir("Listo, @qa-eng.\n");
+    expect(run(`cat < ../reply.md > r.md && ${cli}`, repo)).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+  });
+
+  it("GIVEN `cat a b > r.md` donde solo la segunda fuente tiene @ THEN deniega", () => {
+    const { root } = workdir("Listo, @qa-eng.\n");
+    writeFileSync(path.join(root, "a.md"), "Intro.\n");
+    expect(run(`cat a.md reply.md > r.md && ${cli}`, root)).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+  });
+
+  it("GIVEN `cat ../reply.md >> r.md` con @ en la fuente THEN deniega", () => {
+    const { repo } = workdir("Listo, @qa-eng.\n");
+    expect(run(`cat ../reply.md >> r.md && ${cli}`, repo)).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+  });
+
+  it("GIVEN `echo ... >> r.md` sobre un r.md existente con @ THEN deniega (suma el contenido previo)", () => {
+    const { repo } = workdir("");
+    writeFileSync(path.join(repo, "r.md"), "Hola @qa-eng.\n");
+    expect(run(`echo "Listo." >> r.md && ${cli}`, repo)).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+  });
+
+  it("GIVEN `cat` de una fuente inexistente THEN deniega como opaco", () => {
+    const { repo } = workdir("");
+    const res = run(`cat ../nada.md > r.md && ${cli}`, repo);
+    expect(res).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+    expect(res.reason).toContain("lo genera el mismo comando");
+  });
+
+  it("GIVEN `echo \"$(cat ../reply.md)\" > r.md` THEN deniega como opaco", () => {
+    const { repo } = workdir("Listo.\n");
+    const res = run(`echo "$(cat ../reply.md)" > r.md && ${cli}`, repo);
+    expect(res).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+    expect(res.reason).toContain("lo genera el mismo comando");
+  });
+
+  it("GIVEN un literal con backtick THEN deniega como opaco", () => {
+    const { repo } = workdir("Listo.\n");
+    expect(run(`echo "\`cat ../reply.md\`" > r.md && ${cli}`, repo)).toMatchObject({ allowed: false, ruleId: "multica.post-required" });
+  });
+
+  it("GIVEN `printf '...`código`...'` entre comillas simples THEN permite: el backtick de Markdown no se ejecuta", () => {
+    const { repo } = workdir("");
+    expect(run(`printf 'PR listo: \`harness-render --check\` sin drift, $(nada).\\n' > r.md && ${cli}`, repo).allowed).toBe(true);
+  });
+
+  it("GIVEN `cat ../reply.md > r.md` sin menciones THEN permite", () => {
+    const { repo } = workdir("Listo: PR abierto.\n");
+    expect(run(`cat ../reply.md > r.md && ${cli}`, repo).allowed).toBe(true);
+  });
+});
+
 describe("--attachment fuera de la cwd (opcional del alcance)", () => {
   it("GIVEN un adjunto ../shot.png THEN deniega con la copia adentro", () => {
     const { repo } = workdir("Listo.\n");

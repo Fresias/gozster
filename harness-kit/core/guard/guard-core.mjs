@@ -3571,6 +3571,46 @@ const LITERAL_WRITERS = new Set(["echo", "printf", "cat", "write-output", "write
 const keyPath = (p) => (process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p));
 
 /**
+ * Command substitutions the shell really runs (QA GOZS-1896): `$(…)` and `` `…` `` outside single quotes and outside
+ * heredoc bodies. A backtick escaped with `\`, or followed by a PowerShell escape letter (`` `n ``), is literal, so the
+ * Markdown code of a `printf '…'` body does not count.
+ * @returns {string[]} the substituted snippets, as the tokenizer leaves them inside a token
+ */
+function liveSubstitutions(cmd) {
+  const s = stripHeredocBodies(String(cmd || ""));
+  const out = [];
+  let single = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (single) {
+      if (ch === "'") single = false;
+      continue;
+    }
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === "'") single = true;
+    else if (ch === "$" && s[i + 1] === "(") {
+      let depth = 0;
+      let j = i + 1;
+      for (; j < s.length; j++) {
+        if (s[j] === "(") depth++;
+        else if (s[j] === ")" && --depth === 0) break;
+      }
+      out.push(s.slice(i, j + 1));
+      i = j;
+    } else if (ch === "`" && !/[0abefnrtv"'`$]/.test(s[i + 1] || "")) {
+      const j = s.indexOf("`", i + 1);
+      if (j < 0) break;
+      out.push(s.slice(i, j + 1));
+      i = j;
+    }
+  }
+  return out;
+}
+
+/**
  * Ordered walk of a compound command for `multica.post-required` (L-006): the effective cwd of every Multica clause
  * (following earlier `cd` / `Set-Location` / `pushd` clauses) and the files earlier clauses generate, keyed by
  * absolute path: `{ src }` for a copy, `{ text }` when the written text is visible in the command (literal writer,
@@ -3581,6 +3621,7 @@ function postClauses(cmd, baseCwd) {
   const text = String(cmd || "");
   const aliases = multicaAliases(text);
   const generated = new Map();
+  const live = liveSubstitutions(text);
   let cwd = baseCwd;
   const out = [];
   const heredocs = () => {
@@ -3615,16 +3656,47 @@ function postClauses(cmd, baseCwd) {
       continue;
     }
     const targets = [];
+    const consumed = new Set();
     for (let i = 1; i < tokens.length; i++) {
-      const m = /^(?:\d|&)?>>?(.*)$/.exec(tokens[i]) || /^.*?[^\d&>]>>?(.+)$/.exec(tokens[i]);
-      if (m) targets.push(m[1] || tokens[i + 1] || "");
+      const m = /^(?:\d|&)?(>>?)(.*)$/.exec(tokens[i]) || /^.*?[^\d&>](>>?)(.+)$/.exec(tokens[i]);
+      if (!m) continue;
+      consumed.add(i);
+      if (!m[2]) consumed.add(i + 1);
+      targets.push({ file: m[2] || tokens[i + 1] || "", append: m[1] === ">>" });
     }
-    if (WRITE_PROGRAMS.has(prog)) targets.push(...args.filter((a) => !a.startsWith("-")).slice(0, 1));
+    if (WRITE_PROGRAMS.has(prog)) targets.push(...args.filter((a) => !a.startsWith("-")).slice(0, 1).map((file) => ({ file, append: /^add-content$/.test(prog) })));
+    // QA GOZS-1896: `cat <archivo>` (o `cat < archivo`) copia esos archivos; solo el `cat` de un heredoc es texto literal.
+    const catSources =
+      prog === "cat"
+        ? tokens
+            .slice(1)
+            .filter((t, j) => !consumed.has(j + 1) && t !== "<" && t !== "-" && !t.startsWith("-") && !/^<</.test(t))
+            .map((t) => t.replace(/^</, ""))
+            .filter(Boolean)
+        : [];
+    const substitution = live.length > 0 && tokens.slice(1).some((t) => live.some((sub) => t.includes(sub)));
     const literal =
       (LITERAL_WRITERS.has(prog) && !WRITE_PROGRAMS.has(prog)) ||
       (WRITE_PROGRAMS.has(prog) && tokens.some((t) => /^-(?:Value|InputObject)$/i.test(t)));
-    for (const t of targets.filter((x) => x && !/^&?\d$/.test(x) && !/^\/dev\//.test(x))) {
-      generated.set(keyPath(at(t)), literal ? { text: `${tokens.slice(1).join(" ")}\n${heredocs()}` } : { opaque: true });
+    for (const { file: t, append } of targets.filter((x) => x.file && !/^&?\d$/.test(x.file) && !/^\/dev\//.test(x.file))) {
+      const key = keyPath(at(t));
+      const entry = catSources.length
+        ? { srcs: catSources.map(at) }
+        : literal && !substitution
+          ? { text: `${tokens.slice(1).join(" ")}\n${heredocs()}` }
+          : { opaque: true };
+      // `>>` suma al contenido previo: lo generado antes en el comando o el archivo que ya existe.
+      const prev = append ? generated.get(key) ?? (existsSync(at(t)) ? { srcs: [at(t)] } : null) : null;
+      generated.set(
+        key,
+        prev
+          ? {
+              opaque: Boolean(prev.opaque || entry.opaque),
+              srcs: [...(prev.srcs || []), ...(prev.src ? [prev.src] : []), ...(entry.srcs || [])],
+              text: [prev.text, entry.text].filter(Boolean).join("\n"),
+            }
+          : entry,
+      );
     }
   }
   const top = out.length;
@@ -3654,8 +3726,14 @@ function evaluatePostRequired(call, repoRoot) {
     const outside = Boolean(file) && outsideCwd(file, cwd);
     const gen = file && !outside ? generated.get(keyPath(path.resolve(cwd || ".", file))) : null;
     // A copy whose source is missing fails on its own (nothing gets published): only an unreadable generator blocks.
-    const opaque = Boolean(gen?.opaque);
-    const body = gen?.src && existsSync(gen.src) ? bodyText(gen.src, "", "") : gen?.text ?? (file || inline ? bodyText(file, cwd, call.command) : "");
+    // `cat` de archivos: si una fuente no se puede leer, el cuerpo no se puede revisar (QA GOZS-1896).
+    const srcs = gen?.srcs || [];
+    const opaque = Boolean(gen?.opaque) || srcs.some((s) => !existsSync(s));
+    const body = gen?.src
+      ? existsSync(gen.src) ? bodyText(gen.src, "", "") : ""
+      : gen
+        ? [...srcs.filter((s) => existsSync(s)).map((s) => bodyText(s, "", "")), gen.text || ""].join("\n")
+        : file || inline ? bodyText(file, cwd, call.command) : "";
     const mentions = plainMentions(`${inline}\n${body}`);
     const attOutside = flagValues(args, "--attachment").filter((a) => outsideCwd(a, cwd));
     if (!outside && !opaque && !mentions.length && !attOutside.length) continue;
