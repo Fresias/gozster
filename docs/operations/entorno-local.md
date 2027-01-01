@@ -27,10 +27,10 @@ Todo corre en tu máquina. Las claves son las locales del CLI de Supabase.
 
 ## Qué carga el reset
 
-`supabase/config.toml` → `[db.seed]` aplica, en este orden:
+Tanto `node scripts/entorno-local.mjs reset` como `npx supabase db reset` aplican las migraciones y después los seeds de `supabase/config.toml` → `[db.seed]`, en este orden:
 
 1. `seed.sql`: catálogo de ejercicios.
-2. `seed_gozs.sql`: org GOZS, coach `coach.gozs@gozster.local` y 13 alumnos ficticios.
+2. `seed_gozs.sql`: org GOZS, coach `coach.gozs@gozster.local` (contraseña `TempPasswordGozster2026!`) y 13 alumnos ficticios.
 3. `seed_local.sql`: las orgs y los usuarios de abajo.
 
 No se cargan `seed_produccion.sql` ni `seed_tester.sql`, porque usan cuentas reales.
