@@ -79,6 +79,12 @@ const FAMILIAS: Record<string, string[]> = {
   // Inicio · «Entrenando ahora» y «Actividad» (20261231266000): INVOKER que leen con la RLS de quien llama. Los
   // bloques viajan en sync_studio (ya clasificada). El detalle por rol y por org está en inicio-en-vivo.db.spec.ts.
   "inicio en vivo": ["sesion_en_vivo_series", "descartar_actividad"],
+  // Métricas · «Alumnos que siguen» (20261231268000): INVOKER, entra a la superficie porque lee el rol y el directorio
+  // por private. El detalle por rol y por org, con cohortes sembradas, está en metricas-permanencia-cohorte.db.spec.ts.
+  "métricas de permanencia": ["obtener_permanencia_cohortes"],
+  // Métricas · Lesiones y molestias: INVOKER que leen con la RLS de quien llama (detalle, con consentimiento y
+  // sin texto libre, en metricas-salud-matriz.db.spec.ts).
+  "métricas de salud": ["metricas_salud_matriz", "metricas_salud_rutina"],
 };
 
 // Superficie RPC con acceso privilegiado: DEFINER directas o envoltorios que llaman a private (GOZS-1369).

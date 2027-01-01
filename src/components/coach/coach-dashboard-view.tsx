@@ -46,6 +46,16 @@ const HistoricalLoadsDrawer = dynamic(() =>
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
 );
+// GOZS-1857: las tarjetas de Métricas «Alumnos que siguen» y «Lesiones y molestias» bajan en su propio
+// chunk para no sumar al JS inicial de /studio (presupuesto ADR-007 T03). Cada una trae su esqueleto.
+const CurvaPermanencia = dynamic(() =>
+  import("@/components/coach/curva-permanencia").then((m) => m.CurvaPermanencia),
+  { loading: () => null },
+);
+const MetricasSaludCard = dynamic(() =>
+  import("@/components/coach/metricas-salud/metricas-salud-card").then((m) => m.MetricasSaludCard),
+  { loading: () => null },
+);
 
 export interface CoachDashboardViewProps {
   initialDataset?: LiveSupabaseDataset | null;
@@ -344,6 +354,9 @@ export function CoachDashboardView({
         onAssignPlanClick={() => setIsAssignModalOpen(true)}
       />
 
+      {/* Alumnos que siguen: permanencia de las altas de un mes (RPC: obtener_permanencia_cohortes, al entrar a Métricas) */}
+      <CurvaPermanencia userId={userId} actividad={filtroActividad} activa={isLive} sinConexion={!isOnline} />
+
       {/* Alerta de estancamiento: 30+ días sin PR (GOZS-226) */}
       {estancados === null && (
         <div role="status" aria-label="Cargando alumnos estancados" data-testid="estancados-cargando">
@@ -379,6 +392,9 @@ export function CoachDashboardView({
           getLabelsAlumno={getLabelsAlumno}
         />
       </div>
+
+      {/* Lesiones y molestias: cuestionario inicial × dolor activo. Solo con datos reales; se lee al entrar. */}
+      {isLive && <MetricasSaludCard userId={userId} sinConexion={!isOnline} onVerFicha={handleSelectAlumno} />}
 
       {/* Modal de Asignación Urgente de Rutinas */}
       <AssignPlanModal
