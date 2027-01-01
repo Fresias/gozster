@@ -35,6 +35,10 @@ const MONTO_COBRO = 36451;
 const MONTO_PAGO = 29383;
 const MONTOS = [PRECIO_PLAN, PRECIO_PACTADO, MONTO_COBRO, MONTO_PAGO].map(String);
 
+// El calendario del estudio (Buenos Aires), igual que obtener_kpis_negocio: con la sesión en UTC, de 21 a 24 h ART
+// del último día del mes CURRENT_DATE ya es el mes siguiente y los KPIs del mes dan 0 (GOZS-1873).
+const HOY_AR = `(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`;
+
 const SEED = `
   INSERT INTO auth.users (id, email, raw_app_meta_data) VALUES
     ('${ADMIN}', 'admin@t1412', '{"rol":"ADMIN"}'),
@@ -59,14 +63,14 @@ const SEED = `
   INSERT INTO public.contrataciones
     (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, plan_membresia_id, precio_pactado)
   VALUES
-    ('${CONTR_ID}', '${ALUMNO}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO}),
-    ('${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO}),
-    ('${CONTR_B_ID}', '${ALUMNO_B}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO});
+    ('${CONTR_ID}', '${ALUMNO}', 'PRESENCIAL', 5, ${HOY_AR} - 10, ${HOY_AR} + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO}),
+    ('${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', 'PRESENCIAL', 5, ${HOY_AR} - 10, ${HOY_AR} + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO}),
+    ('${CONTR_B_ID}', '${ALUMNO_B}', 'PRESENCIAL', 5, ${HOY_AR} - 10, ${HOY_AR} + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO});
 
   INSERT INTO public.cobros (id, contratacion_id, alumno_id, periodo, monto, fecha_vencimiento) VALUES
-    ('${COBRO_ID}', '${CONTR_ID}', '${ALUMNO}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_COBRO}, CURRENT_DATE + 5),
-    ('${COBRO_OTRO_ID}', '${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_COBRO}, CURRENT_DATE + 5),
-    ('${COBRO_B_ID}', '${CONTR_B_ID}', '${ALUMNO_B}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_COBRO}, CURRENT_DATE + 5);
+    ('${COBRO_ID}', '${CONTR_ID}', '${ALUMNO}', date_trunc('month', ${HOY_AR})::date, ${MONTO_COBRO}, ${HOY_AR} + 5),
+    ('${COBRO_OTRO_ID}', '${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', date_trunc('month', ${HOY_AR})::date, ${MONTO_COBRO}, ${HOY_AR} + 5),
+    ('${COBRO_B_ID}', '${CONTR_B_ID}', '${ALUMNO_B}', date_trunc('month', ${HOY_AR})::date, ${MONTO_COBRO}, ${HOY_AR} + 5);
 
   INSERT INTO public.pagos (contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key, confirmado_at) VALUES
     ('${CONTR_ID}', '${ALUMNO}', NULL, ${MONTO_PAGO}, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1412', now()),
@@ -95,7 +99,7 @@ type Kpis = Record<string, unknown>;
 async function kpis(sub: string): Promise<Kpis> {
   const r = await como<Kpis>(
     sub,
-    `SELECT * FROM public.obtener_kpis_negocio(date_trunc('month', CURRENT_DATE)::date, (date_trunc('month', CURRENT_DATE) + interval '1 month - 1 day')::date)`,
+    `SELECT * FROM public.obtener_kpis_negocio(date_trunc('month', ${HOY_AR})::date, (date_trunc('month', ${HOY_AR}) + interval '1 month - 1 day')::date)`,
   );
   return r.rows[0]!;
 }
