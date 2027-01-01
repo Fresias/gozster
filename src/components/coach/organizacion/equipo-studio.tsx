@@ -34,6 +34,7 @@ import { ConfirmarPedirBaja } from "./baja-head-coach";
 import { InvitarMiembroDialog } from "./invitar-miembro";
 import { OpcionesMiembro, type AccionesMiembro } from "./opciones-miembro";
 import { PrimerCobroTarjeta } from "./primer-cobro-tarjeta";
+import { muestraPrimerCobro } from "@/lib/precio-studio";
 
 const ROTULO_ROL: Record<string, string> = { HEAD_COACH: "Head coach", COACH: "Coach", ALUMNO: "Alumno" };
 
@@ -279,8 +280,9 @@ export function EquipoVista(p: EquipoVistaProps) {
       ) : null}
       {p.permisos.verAvisosAlta ? <AvisosAltaAlumno avisos={avisos} onDescartar={p.onDescartarAviso} /> : null}
       {cuerpo}
-      {/* GOZS-1865: el error y la falta de conexión ya los avisa la página; la tarjeta no los repite. */}
-      {p.permisos.gestionarEquipo && p.estado !== "error" ? (
+      {/* GOZS-1865: el error y la falta de conexión ya los avisa la página; la tarjeta no los repite.
+          GOZS-1879: aparece desde el 3.er alumno activo. Al releer se conserva el último total, así la carga muestra su esqueleto. */}
+      {muestraPrimerCobro(p.permisos.gestionarEquipo, total) && p.estado !== "error" ? (
         <PrimerCobroTarjeta estado={p.estado} sinConexion={false} onReintentar={p.onReintentar} />
       ) : null}
       {p.permisos.ajustesOrg ? (
@@ -374,7 +376,10 @@ export function EquipoStudio() {
   const catalogoHabilitado = useOrganizacion((s) => s.catalogoHabilitado);
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
   const [estado, setEstado] = React.useState<"cargando" | "error" | "listo">("cargando");
-  const [datos, setDatos] = React.useState<DatosEquipo>(VACIO);
+  const [datosLeidos, setDatos] = React.useState<DatosEquipo>(VACIO);
+  /** GOZS-1879: org de la última lectura buena. Al cambiar de org no se muestran los datos (ni el total) de la anterior. */
+  const [orgDeDatos, setOrgDeDatos] = React.useState<string | null>(null);
+  const datos = orgDeDatos === orgId ? datosLeidos : VACIO;
   const [vuelta, setVuelta] = React.useState(0);
   /** Número de la última lectura pedida: una respuesta vieja no pisa a una más nueva. */
   const lectura = React.useRef(0);
@@ -399,6 +404,7 @@ export function EquipoStudio() {
         return;
       }
       setDatos(d);
+      setOrgDeDatos(orgId);
       setEstado("listo");
     });
     return () => {
