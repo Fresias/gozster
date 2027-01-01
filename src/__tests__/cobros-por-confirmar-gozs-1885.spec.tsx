@@ -262,7 +262,7 @@ describe("C · rechazar", () => {
     red.lectura = () => ({ data: [fila(), fila({ id: PAGO_2, alumno: { nombre_completo: "Bruno Sur" } })], error: null });
     const onResuelto = vi.fn();
     await montar(<CobrosPorConfirmar userId={USUARIO} onResuelto={onResuelto} />);
-    await clic($$("cobro-por-confirmar-rechazar")[0]);
+    await clic($$("cobro-por-confirmar-rechazar")[0] ?? null);
     const enviar = $("cobro-por-confirmar-rechazar-enviar") as HTMLButtonElement;
     expect(enviar.disabled).toBe(true);
     await escribir($("cobro-por-confirmar-motivo"), "   ");
