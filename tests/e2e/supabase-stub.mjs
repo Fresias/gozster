@@ -1338,6 +1338,19 @@ http
       // Devuelve solo los bloques cuya versión difiere; sin cambios responde `sin_cambios: true, bloques: {}`.
       // GOZS-1769: contexto multi-org de Studio (después del arranque). Por defecto, sin organización:
       // Studio queda como antes del backfill. Un spec puede fijar `fixtures.contexto_org` para otro rol.
+      // GOZS-1883: Equipo de la organización (`listar_equipo_org`) y sus listas auxiliares. Sin `fixtures.equipo_org`
+      // la RPC responde como base sin desplegar (PGRST202) y la app cae a la lectura por tablas (total_alumnos = null).
+      // `fixtures.equipo_org` = { [organizacion_id]: { total_alumnos, miembros[] } }. El stub NO calcula el total:
+      // la regla «activos en la org, sin BAJA» vive en SQL y la cubren los specs db.
+      if (rpcName === "listar_equipo_org") {
+        const orgId = body?.p_organizacion_id ?? fixtures.contexto_org?.organizacion_id ?? null;
+        const equipo = fixtures.equipo_org && typeof fixtures.equipo_org === "object" ? fixtures.equipo_org[orgId] : null;
+        if (!equipo) return send(404, { code: "PGRST202", message: "Could not find the function public.listar_equipo_org in the schema cache" });
+        return send(200, equipo);
+      }
+      if (rpcName === "listar_invitaciones_org" || rpcName === "listar_pedidos_baja" || rpcName === "listar_avisos_alta_alumno") {
+        return send(200, Array.isArray(fixtures[rpcName]) ? fixtures[rpcName] : []);
+      }
       if (rpcName === "es_superadmin" || rpcName === "mi_rol_org" || rpcName === "mi_organizacion") {
         const c = fixtures.contexto_org || {};
         const valor = rpcName === "es_superadmin" ? c.es_superadmin === true : rpcName === "mi_rol_org" ? c.rol ?? null : c.organizacion_id ?? null;
