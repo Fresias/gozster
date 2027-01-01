@@ -637,10 +637,12 @@ export function InviteStudentModal({
     ];
 
   const estadoDelPaso = (id: string, index: number, falta: boolean): StepStatus => {
-    if (falta) return "incomplete";
+    // GOZS-1889: el paso actual manda; «falta» solo marca pasos que el coach ya dejó atrás. Un paso que
+    // todavía no alcanzó (p. ej. el cobro sin monto) queda pendiente: si no, se ve resaltado estando en el 1.
     const actual = pasosDelIndice.findIndex((p) => p.id === pasoActual);
     if (index === actual) return "current";
-    return index < actual ? "done" : "pending";
+    if (index > actual) return "pending";
+    return falta ? "incomplete" : "done";
   };
 
   const irASeccion = (id: string) => {
