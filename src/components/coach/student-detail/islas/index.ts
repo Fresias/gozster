@@ -6,3 +6,4 @@ export * from "./isla-metricas-1rm";
 export * from "./isla-salud-anamnesis";
 export * from "./isla-administrativa";
 export * from "./isla-puesta-a-punto";
+export * from "./isla-ejercicios-por-dia";

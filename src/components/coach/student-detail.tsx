@@ -30,10 +30,12 @@ import {
   IslaSaludAnamnesis,
   IslaAdministrativa,
   IslaPuestaAPunto,
+  IslaEjerciciosPorDia,
   type ActivityFeedItem,
 } from "@/components/coach/student-detail/islas";
 import { armarActividadFicha } from "@/components/coach/student-detail/actividad-ficha";
 import { CabeceraFicha } from "@/components/coach/student-detail/cabecera-ficha";
+import { CargaFichaContexto } from "@/components/coach/student-detail/carga-ficha-contexto";
 import { bloqueCascada } from "@/components/coach/student-detail/cascada-ficha";
 import { ChatResponsableCard } from "@/components/coach/student-detail/chat-responsable-card";
 import { ConfigurarIslasDialog } from "@/components/coach/student-detail/configurar-islas-dialog";
@@ -44,6 +46,7 @@ import { DialogosCobroFicha } from "@/components/coach/student-detail/dialogos-c
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
 import { HistorialPagosCard } from "@/components/coach/student-detail/historial-pagos-card";
+import { LienzoFichaContexto } from "@/components/coach/student-detail/lienzo-ficha-contexto";
 import { NivelVistaCard } from "@/components/coach/student-detail/nivel-vista-card";
 import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
@@ -51,13 +54,16 @@ import { ResumenFicha } from "@/components/coach/student-detail/resumen-ficha";
 import { RutinaPestanas, type FiltroRutinaRegistros } from "@/components/coach/student-detail/rutina-pestanas";
 import { SuscripcionCard } from "@/components/coach/student-detail/suscripcion-card";
 import { useBloquesFicha } from "@/components/coach/student-detail/use-bloques-ficha";
-import { PANELES_FICHA, useCanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { NOMBRE_PANEL, PANELES_FICHA, useCanvasFicha } from "@/components/coach/student-detail/use-canvas-ficha";
+import { useCargaFicha } from "@/components/coach/student-detail/use-carga-ficha";
 import { useChatFicha } from "@/components/coach/student-detail/use-chat-ficha";
 import { useDolorFicha } from "@/components/coach/student-detail/use-dolor-ficha";
 import { useEquipoFicha } from "@/components/coach/student-detail/use-equipo-ficha";
 import { useFichaFinanzas } from "@/components/coach/student-detail/use-ficha-finanzas";
 import { useNivelVistaFicha } from "@/components/coach/student-detail/use-nivel-vista-ficha";
+import { ChipButton } from "@/components/ui/chip";
 import { fechaCorta, mesAnio } from "@/lib/fechas-ar";
+import type { EstadoFuente } from "@/lib/ficha-carga";
 import { formatearNumero } from "@/lib/formato";
 import { mensajeDeError } from "@/lib/mensaje-error";
 import { planActivoDirectorio } from "@/lib/plan-activo-directorio";
@@ -102,6 +108,14 @@ export interface StudentDetailProps {
     nuevoEstado: EstadoDolor,
   ) => Promise<boolean | void> | void;
   onQuickSwap?: (alert: CriticalAlert) => void;
+  /**
+   * Carga por fuente de datos (`src/lib/ficha-carga.ts`). `fuentesPedidas`: quien abre la ficha pide
+   * `ficha_alumno` y la parte comercial de este alumno, así que los paneles las esperan desde el primer render.
+   */
+  fuentesPedidas?: boolean;
+  /** Cómo va la lectura de las molestias del coach (una de las fuentes de la ficha). Sin dato, no se espera. */
+  cargaMolestias?: EstadoFuente;
+  onReintentarMolestias?: () => void;
   onPreviewAthlete?: (alumno: Perfil) => void;
   onAssignRoutine?: (alumno: Perfil) => void;
   onEditProfile?: (alumno: Perfil) => void;
@@ -148,6 +162,9 @@ export function StudentDetail({
   dolorActivo: dolorActivoProp = null,
   onDolorEstadoChange,
   onQuickSwap,
+  fuentesPedidas,
+  cargaMolestias,
+  onReintentarMolestias,
   onPreviewAthlete,
   onAssignRoutine,
   onEditProfile,
@@ -233,6 +250,14 @@ export function StudentDetail({
     montoReal,
   } = finanzas;
   const canvas = useCanvasFicha(currentUserId);
+  // Carga por fuente de datos: qué panel muestra su silueta, su falla o su contenido (`IslaCardShell`).
+  const { carga, avisoCarga } = useCargaFicha({
+    alumnoId: alumno.id,
+    fuentesPedidas,
+    userId: currentUserId,
+    cargaMolestias,
+    onReintentarMolestias,
+  });
 
   // GOZS-1374: «Editar perfil» abre la hoja propia salvo que el padre inyecte otra acción.
   const [editarPerfilAbierto, setEditarPerfilAbierto] = React.useState(false);
@@ -451,6 +476,28 @@ export function StudentDetail({
           />
         );
 
+      case "ejercicios_por_dia":
+        // Los datos son el bloque `cargas_por_ejercicio` de `ficha_alumno`; sin base en vivo, el historial cargado.
+        return (
+          <IslaEjerciciosPorDia
+            key="ejercicios_por_dia"
+            {...canvas.propsIsla(islandId)}
+            enVivo={isLiveDatabase}
+            estado={estadoFicha}
+            onReintentar={reintentarFicha}
+            cargasServidor={paginasHistorial?.cargasPorEjercicio}
+            rutinaActiva={rutinaActiva}
+            dias={dias}
+            ejerciciosEnRutina={ejerciciosEnRutina}
+            ejerciciosCatalogo={ejerciciosCatalogo}
+            historialCargas={effectiveHistorialCargas}
+            onDestacar={(ejercicioId, destacado) =>
+              useCoachStudioStore.getState().destacarEjercicioFicha(alumno.id, ejercicioId, destacado)
+            }
+            sinConexion={isOffline}
+          />
+        );
+
       case "salud_anamnesis":
         return (
           <IslaSaludAnamnesis
@@ -624,6 +671,13 @@ export function StudentDetail({
     }
   };
 
+  // La ficha siempre tiene un bloque de dos columnas, aunque esté vacío (con todo quitado o todo a lo ancho).
+  const tramosFicha = canvas.tramos.some((t) => t.tipo === "columnas")
+    ? canvas.tramos
+    : [...canvas.tramos, { tipo: "columnas" as const, left: [], right: [] }];
+  const primerBloque = tramosFicha.find((t) => t.tipo === "columnas");
+  const panelesQuitados = PANELES_FICHA.filter((id) => canvas.visibleIslands[id] === false);
+
   return (
     <div className="space-y-4">
       {/* 1. Cabecera de la ficha (objetivo Ficha.html): avatar, nombre, insignias con texto
@@ -700,8 +754,13 @@ export function StudentDetail({
       >
         {canvas.liveAnnouncement}
       </div>
+      {/* El único aviso de la carga: una frase cuando la ficha terminó de cargar o cuando algo falló. */}
+      <p role="status" className="sr-only" data-testid="ficha-carga-aviso">
+        {avisoCarga}
+      </p>
 
-      {/* Banner de Modo Canvas / Personalizar */}
+      {/* Banner de Modo Canvas / Personalizar. La ayuda dice solo lo que la ficha hace; lo que pasa al mover se
+          anuncia en la región viva de arriba (una sola), no acá. */}
       {canvas.isPersonalizing && (
         <div
           data-testid="banner-modo-canvas"
@@ -710,7 +769,10 @@ export function StudentDetail({
           <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
             <Settings className="s-ic s-ic-16" aria-hidden="true" />
             <span>
-              <strong>Estás personalizando la ficha.</strong> Arrastrá los paneles desde su asa o achicalos con el botón de colapsar. Se guarda solo en tu cuenta, para todas las fichas.
+              <strong>Estás personalizando la ficha.</strong> Arrastrá los paneles desde su asa, o tocá el asa de uno
+              para levantarlo y la de otro para dejarlo debajo. También podés plegarlos o quitarlos.
+              <span className="max-[959px]:hidden"> Con el botón de ancho, un panel pasa a ocupar las dos columnas.</span>{" "}
+              Se guarda solo en tu cuenta, para todas las fichas.
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -727,6 +789,7 @@ export function StudentDetail({
               type="button"
               variant="ghost"
               size="sm"
+              id="paneles-listo"
               onClick={() => {
                 canvas.setIsPersonalizing(false);
                 canvas.announce("Personalización desactivada");
@@ -736,6 +799,44 @@ export function StudentDetail({
               Listo
             </StudioButton>
           </div>
+
+          {/* Con teclado: no se ofrece en el celular, y el ancho solo donde la ficha tiene dos columnas. */}
+          <p data-testid="ayuda-paneles-teclado" className="basis-full max-md:hidden">
+            Con el teclado, parado en el asa de un panel: las flechas lo mueven
+            <span className="max-[959px]:hidden">
+              , <kbd className="s-kbd">Mayús</kbd> con flecha derecha lo pasa a lo ancho y con flecha izquierda lo
+              devuelve a su columna
+            </span>{" "}
+            y <kbd className="s-kbd">Esc</kbd> apoya el que esté levantado.
+          </p>
+
+          {/* Lo que se quitó vuelve desde acá (o desde «Personalizar paneles», en el menú). */}
+          {panelesQuitados.length > 0 && (
+            <div
+              data-testid="paneles-para-agregar"
+              role="group"
+              aria-label="Paneles quitados"
+              className="flex basis-full flex-wrap items-center gap-2"
+            >
+              <span className="s-t-label" aria-hidden="true">
+                Agregar
+              </span>
+              {panelesQuitados.map((id) => (
+                <ChipButton
+                  key={id}
+                  id={`agregar-panel-${id}`}
+                  variant="add"
+                  onClick={() => canvas.agregarPanel(id)}
+                  aria-label={`Agregar panel ${NOMBRE_PANEL[id] ?? ""}`}
+                  // «Sesiones» no está en la grilla: quien la agrega la encuentra en Registros.
+                  title={id === "timeline" ? "Se ve en la pestaña Registros de la rutina" : undefined}
+                  data-testid={`agregar-panel-${id}`}
+                >
+                  {NOMBRE_PANEL[id]}
+                </ChipButton>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -764,41 +865,66 @@ export function StudentDetail({
         data-testid="student-detail-modular-canvas"
         className="space-y-4 pt-1 max-w-full overflow-x-hidden"
       >
-        {/* Grilla balanceada en 2 columnas en desktop (≥ 960px) y 1 columna en < 960px.
+        {/* Grilla de 12 en desktop (≥ 960px) y 1 columna en < 960px. Cada tramo es un bloque de dos columnas
+            (8 y 4) o un panel a lo ancho (12), uno debajo del otro: el orden en que se ven es el orden del DOM,
+            y el alto sale del contenido (sin filas fijas ni `dense`).
             Se dibujan solo los paneles que este cliente conoce: un id guardado por una versión más nueva
-            sigue en el layout (no se pierde al guardar) pero no deja un bloque vacío. */}
-        <div
-          data-testid="student-detail-grid-columns"
-          className="grid grid-cols-1 min-[960px]:grid-cols-12 gap-4 items-start w-full max-w-full overflow-x-hidden"
-        >
-          {/* Columna Izquierda (≥ 960px: 8 cols): Rutina y Fuerza */}
+            sigue en el layout (no se pierde al guardar) pero no deja un bloque vacío.
+            `-mt-1 pt-1`: el lienzo recorta lo que se sale, y un panel levantado sube 4 px. */}
+        <CargaFichaContexto.Provider value={carga}>
+        <LienzoFichaContexto.Provider value={canvas.lienzo}>
           <div
-            data-testid="canvas-column-left"
-            className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-8"
+            data-testid="student-detail-grid-columns"
+            className="grid grid-cols-1 min-[960px]:grid-cols-12 gap-4 items-start w-full max-w-full overflow-x-hidden -mt-1 pt-1"
+            onDragEnd={canvas.handleDragEnd}
           >
-            {canvas.layoutColumns.left
-              .filter((id) => canvas.visibleIslands[id] !== false && PANELES_FICHA.includes(id))
-              .map((id, index) => (
-                <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 2 : 4)}>
-                  {renderIsland(id)}
-                </div>
-              ))}
-          </div>
+            {tramosFicha.map((tramo, lugar) => {
+              if (tramo.tipo === "entero") {
+                return (
+                  <div
+                    key={`entero-${tramo.id}`}
+                    data-testid={`canvas-row-${tramo.id}`}
+                    className="w-full min-w-0 col-span-1 min-[960px]:col-span-12"
+                    {...bloqueCascada(tramo.id, lugar === 0 ? 2 : 4)}
+                  >
+                    {renderIsland(tramo.id)}
+                  </div>
+                );
+              }
+              // El primer bloque de dos columnas lleva los `data-testid` de siempre; los siguientes, su número.
+              // Una columna vacía guarda su lugar en la grilla de dos (la otra no se corre); en una sola, se oculta.
+              const sufijo = tramo === primerBloque ? "" : `-${lugar + 1}`;
+              return (
+                <React.Fragment key={`bloque-${tramo === primerBloque ? 0 : lugar}`}>
+                  {/* Columna Izquierda (≥ 960px: 8 cols): Rutina y Fuerza */}
+                  <div
+                    data-testid={`canvas-column-left${sufijo}`}
+                    className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-8 max-[959px]:empty:hidden"
+                  >
+                    {tramo.left.map((id, index) => (
+                      <div key={id} className="w-full min-w-0" {...bloqueCascada(id, lugar === 0 && index === 0 ? 2 : 4)}>
+                        {renderIsland(id)}
+                      </div>
+                    ))}
+                  </div>
 
-          {/* Columna Derecha (≥ 960px: 4 cols): Salud, Actividad y Membresía */}
-          <div
-            data-testid="canvas-column-right"
-            className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-4"
-          >
-            {canvas.layoutColumns.right
-              .filter((id) => canvas.visibleIslands[id] !== false && PANELES_FICHA.includes(id))
-              .map((id, index) => (
-                <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 3 : 4)}>
-                  {renderIsland(id)}
-                </div>
-              ))}
+                  {/* Columna Derecha (≥ 960px: 4 cols): Salud, Actividad y Membresía */}
+                  <div
+                    data-testid={`canvas-column-right${sufijo}`}
+                    className="space-y-4 w-full min-w-0 col-span-1 min-[960px]:col-span-4 max-[959px]:empty:hidden"
+                  >
+                    {tramo.right.map((id, index) => (
+                      <div key={id} className="w-full min-w-0" {...bloqueCascada(id, lugar === 0 && index === 0 ? 3 : 4)}>
+                        {renderIsland(id)}
+                      </div>
+                    ))}
+                  </div>
+                </React.Fragment>
+              );
+            })}
           </div>
-        </div>
+        </LienzoFichaContexto.Provider>
+        </CargaFichaContexto.Provider>
       </div>
 
       {/* Diálogo de Configuración de Visibilidad de Islas en el Canvas */}

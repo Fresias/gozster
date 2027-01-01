@@ -12,6 +12,11 @@ import { CLAVES_BLOQUES_INICIO, type BloquesInicioStudio } from "@/store/use-ini
 import { purgarPrepintadoStudio } from "@/lib/studio-prepintado";
 
 export const NOMBRE_CACHE_STUDIO = "gozs-studio-snapshot-v1";
+/**
+ * Altos recordados de los paneles de la ficha (`src/lib/ficha-altos-cache.ts`). La clave vive acá para purgarla
+ * sin traer ese módulo al JS inicial de /studio (ADR-007); su copia en memoria se invalida con la generación.
+ */
+export const CLAVE_ALTOS_FICHA = "gozs:ficha-altos";
 export const VERSION_ESQUEMA_STUDIO = 1;
 
 export interface VersionesStudio {
@@ -197,6 +202,13 @@ export async function purgarSnapshotStudio(): Promise<void> {
   usuarioActivo = null;
   // GOZS-1560 (R-01): la pintura previa del Inicio se va con el snapshot, sincrónicamente.
   purgarPrepintadoStudio();
+  // R-01: los altos recordados de los paneles de la ficha son de la cuenta que se va (la memoria de
+  // `ficha-altos-cache` cae sola porque avanzó la generación).
+  try {
+    if (typeof window !== "undefined") window.localStorage?.removeItem(CLAVE_ALTOS_FICHA);
+  } catch {
+    // Sin permiso de almacenamiento: no hay nada guardado.
+  }
   const cacheStorage = almacen();
   if (!cacheStorage) return;
   try {

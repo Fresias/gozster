@@ -20,7 +20,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { OptionCard } from "@/components/ui/option-card";
 import { Stepper, type StepStatus } from "@/components/ui/stepper";
-import { ConfirmarDescarte } from "@/components/coach/confirmaciones";
+import { ConfirmacionStudio, ConfirmarDescarte } from "@/components/coach/confirmaciones";
 import { StudioButton } from "@/components/coach/glass";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { listarHorariosActivos } from "@/services/clases-fijas-service";
@@ -57,7 +57,9 @@ import {
   type ResultadoPostAlta,
   persistirDatosPostAlta,
   aplicarResultadoPostAlta,
+  pedirCuestionarioInicial,
 } from "@/components/coach/alta-alumno/persistir-alta";
+import { type AccesoCompartido, accesoDelAlta } from "@/components/coach/alta-alumno/pasos-alta";
 import { AltaExitosaResumen } from "@/components/coach/alta-alumno/alta-exitosa-resumen";
 import { SeccionDatosAlta } from "@/components/coach/alta-alumno/seccion-datos-alta";
 import { SeccionClasesAlta } from "@/components/coach/alta-alumno/seccion-clases-alta";
@@ -107,7 +109,39 @@ export interface InviteStudentModalProps {
    * `acceso_financiero`). Sin permiso, el alta no ofrece el cobro inicial ni llama a la RPC de cobro.
    */
   puedeRegistrarCobro?: boolean;
+  /**
+   * Paso «Asignar una rutina» del resultado: la pantalla que tiene la asignación de rutinas la abre para el
+   * alumno nuevo. El alta ya se cerró cuando se llama. Sin este prop, el paso lleva a la ficha.
+   */
+  onAsignarRutina?: (alumnoId: string) => void;
+  /** Pasos del resultado que se resuelven en la ficha (rutina, pago): abre la ficha con el alta ya cerrada. */
+  onAbrirFicha?: (alumnoId: string) => void;
 }
+
+/** Preguntas antes de perder la contraseña temporal sin haberla compartido (no se vuelve a mostrar). */
+const PREGUNTA_ACCESO = {
+  cerrar: {
+    titulo: "¿Cerrar sin compartir el acceso?",
+    descripcion:
+      "La contraseña temporal no se vuelve a mostrar. Si cerrás sin copiarla ni mandarla, vas a tener que generar otra desde su ficha.",
+    confirmar: "Cerrar sin compartir",
+    cancelar: "Volver al alta",
+  },
+  seguir: {
+    titulo: "¿Seguir sin compartir el acceso?",
+    descripcion:
+      "La contraseña temporal no se vuelve a mostrar. Si seguís sin copiarla ni mandarla, vas a tener que generar otra desde su ficha.",
+    confirmar: "Seguir sin compartir",
+    cancelar: "Volver al paso",
+  },
+  otra: {
+    titulo: "¿Empezar otra alta sin compartir el acceso?",
+    descripcion:
+      "La contraseña temporal no se vuelve a mostrar. Si empezás otra alta sin copiarla ni mandarla, vas a tener que generar otra desde su ficha.",
+    confirmar: "Empezar otra alta",
+    cancelar: "Volver al alta",
+  },
+} as const;
 
 export function InviteStudentModal({
   isOpen,
@@ -116,6 +150,8 @@ export function InviteStudentModal({
   horariosDisponibles: horariosProp,
   puedeAltaAuxiliar = false,
   puedeRegistrarCobro = true,
+  onAsignarRutina,
+  onAbrirFicha,
 }: InviteStudentModalProps) {
   const [rolAlta, setRolAlta] = React.useState<"ALUMNO" | "ENTRENADOR_AUXILIAR">("ALUMNO");
   // Un auxiliar no lleva actividades, clases fijas ni cobro: queda ENTRENADOR sin permiso financiero.
@@ -131,6 +167,16 @@ export function InviteStudentModal({
   const [error, setError] = React.useState<string | null>(null);
   const [alta, setAlta] = React.useState<AltaExitosa | null>(null);
   const [copiado, setCopiado] = React.useState(false);
+  // Resultado del alta: qué hizo el coach con el acceso y si ya avanzó de ese paso (la contraseña sale del DOM).
+  const [acceso, setAcceso] = React.useState<AccesoCompartido | null>(null);
+  const [accesoCerrado, setAccesoCerrado] = React.useState(false);
+  // La pregunta conserva su tipo al cerrarse: mientras sale, el texto no cambia.
+  const [preguntaAcceso, setPreguntaAcceso] = React.useState<{ tipo: keyof typeof PREGUNTA_ACCESO; abierta: boolean }>({
+    tipo: "cerrar",
+    abierta: false,
+  });
+  const preguntarAcceso = (tipo: keyof typeof PREGUNTA_ACCESO) => setPreguntaAcceso({ tipo, abierta: true });
+  const cerrarPreguntaAcceso = () => setPreguntaAcceso((p) => ({ ...p, abierta: false }));
   const [loading, setLoading] = React.useState(false);
   const submittingRef = React.useRef(false);
   const emailInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -206,6 +252,9 @@ export function InviteStudentModal({
     setError(null);
     setAlta(null);
     setCopiado(false);
+    setAcceso(null);
+    setAccesoCerrado(false);
+    setPreguntaAcceso((p) => ({ ...p, abierta: false }));
     setLoading(false);
     setMontosEditados({});
     setBeca(false);
@@ -234,15 +283,21 @@ export function InviteStudentModal({
       clasesFijasSeleccionadas.length > 0 ||
       Object.keys(montosEditados).length > 0 ||
       JSON.stringify(actividades) !== JSON.stringify(ACTIVIDADES_INICIALES));
+  // Resultado: la contraseña temporal sigue a la vista y nadie la compartió (ni el coach ni el mail del servidor).
+  // No se guarda en ningún lado: perderla obliga a generar otra desde la ficha.
+  const sinCompartir = alta !== null && !accesoCerrado && accesoDelAlta(alta, { acceso }) === null;
   const pedirCierre = () => {
     if (loading) return;
     if (conDatos) setConfirmarDescarte(true);
+    else if (sinCompartir) preguntarAcceso("cerrar");
     else handleClose();
   };
-  // GOZS-1577 (C4): Atrás del navegador cierra solo el modal; la pestaña de Studio no cambia. Con la
-  // pregunta abierta, Atrás la cierra a ella y vuelve al formulario.
-  useCerrarConAtras(isOpen && !confirmarDescarte, pedirCierre);
+  // GOZS-1577 (C4): Atrás del navegador cierra solo el modal; la pestaña de Studio no cambia. Con una
+  // pregunta abierta, Atrás la cierra a ella y vuelve a la ventana.
+  const conPregunta = confirmarDescarte || preguntaAcceso.abierta;
+  useCerrarConAtras(isOpen && !conPregunta, pedirCierre);
   useCerrarConAtras(isOpen && confirmarDescarte, () => setConfirmarDescarte(false));
+  useCerrarConAtras(isOpen && preguntaAcceso.abierta, cerrarPreguntaAcceso);
 
   const toggleActividad = (act: ActividadTipo) => {
     setActividades((prev) => {
@@ -495,6 +550,7 @@ export function InviteStudentModal({
             actividadesGuardadas: false,
             clasesFijasGuardadas: [],
             cobroRegistrado: false,
+            cuestionarioPedido: false,
           };
 
       const altaLista = aplicarResultadoPostAlta(
@@ -524,6 +580,7 @@ export function InviteStudentModal({
       if (typeof navigator !== "undefined" && navigator.clipboard) {
         await navigator.clipboard.writeText(texto);
         setCopiado(true);
+        setAcceso("copiado");
         window.setTimeout(() => setCopiado(false), 2500);
       }
     } catch {
@@ -541,6 +598,30 @@ export function InviteStudentModal({
       })()
     : "#";
 
+  // Avanzar del paso de acceso: la contraseña temporal sale del documento y del estado de la ventana.
+  const cerrarAcceso = () => {
+    setAccesoCerrado(true);
+    setCopiado(false);
+    setError(null);
+    setAlta((previa) => (previa ? { ...previa, password_temporal: "" } : previa));
+  };
+  const confirmarPreguntaAcceso = () => {
+    cerrarPreguntaAcceso();
+    if (preguntaAcceso.tipo === "cerrar") handleClose();
+    else if (preguntaAcceso.tipo === "seguir") cerrarAcceso();
+    else reset();
+  };
+  // Pasos que se resuelven en otra pantalla: primero se cierra el alta (nada de ventanas encima de ventanas).
+  const salirHacia = (destino: ((alumnoId: string) => void) | undefined) => {
+    const alumnoId = alta?.alumno_id;
+    if (!destino || !alumnoId) return undefined;
+    return () => {
+      if (loading) return;
+      handleClose();
+      destino(alumnoId);
+    };
+  };
+  const tituloExito = nombreLimpio ? `${nombreLimpio} ya tiene su cuenta` : "La cuenta ya está creada";
 
   const pasosDelIndice: { id: string; titulo: string; falta: boolean }[] = esAuxiliar
     ? [{ id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido }]
@@ -609,11 +690,22 @@ export function InviteStudentModal({
 
           <DialogHeader>
             <DialogTitle id="alta-alumno-modal-title" className="flex items-center gap-2">
-              <UserPlus className="s-ic s-ic-24 shrink-0" aria-hidden="true" /> Alta de alumno
+              {alta ? (
+                <>
+                  <span className="s-proximos__sello" aria-hidden="true">
+                    <Check className="s-ic s-ic-20" />
+                  </span>
+                  <span className="min-w-0">{tituloExito}</span>
+                </>
+              ) : (
+                <>
+                  <UserPlus className="s-ic s-ic-24 shrink-0" aria-hidden="true" /> Alta de alumno
+                </>
+              )}
             </DialogTitle>
             <DialogDescription>
               {alta
-                ? "Cuenta creada con acceso inmediato. Compartí las credenciales."
+                ? "Compartí el acceso y seguí con los próximos pasos."
                 : "Creá la cuenta al instante, configurá actividades y vinculá sus clases fijas."}
             </DialogDescription>
           </DialogHeader>
@@ -627,63 +719,70 @@ export function InviteStudentModal({
           </IconButton>
 
           {alta ? (
-            /* Tarjeta de contingencia y resumen */
-            <>
-              <DialogBody>
-                <AltaExitosaResumen alta={alta} nombre={nombreLimpio}>
-                  <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-                    <StudioButton
-                      type="button"
-                      variant="outline"
-                      onClick={handleCopiar}
-                      data-testid="alta-alumno-copiar"
-                    >
-                      {copiado ? (
-                        <>
-                          <Check className="s-ic s-ic-16" aria-hidden="true" />
-                          Credenciales copiadas
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="s-ic s-ic-16" aria-hidden="true" />
-                          Copiar credenciales
-                        </>
-                      )}
-                    </StudioButton>
-                    {/* Botón dibujado como enlace (L10 §4.9): `Button` solo dibuja `<button>` */}
-                    <a
-                      href={whatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="alta-alumno-whatsapp"
-                      className="s-btn s-btn--contorno"
-                    >
-                      <WhatsApp className="s-ic s-ic-16" aria-hidden="true" />
-                      Enviar por WhatsApp
-                    </a>
-                  </div>
-
-                  {error && (
-                    <Alert
-                      variant="destructive"
-                      icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
-                      className="w-full text-left"
-                    >
-                      {error}
-                    </Alert>
+            /* Resultado: próximos pasos (cuenta creada, acceso, rutina, cobro y cuestionario) */
+            <AltaExitosaResumen
+              alta={alta}
+              nombre={nombreLimpio}
+              esAuxiliar={esAuxiliar}
+              conCobro={conCobro}
+              acceso={accesoDelAlta(alta, { acceso })}
+              accesoCerrado={accesoCerrado}
+              ocupado={loading}
+              onAccesoCompartido={setAcceso}
+              onCerrarAcceso={() => (sinCompartir ? preguntarAcceso("seguir") : cerrarAcceso())}
+              onListo={handleClose}
+              onOtraAlta={() => (sinCompartir ? preguntarAcceso("otra") : reset())}
+              onAsignarRutina={salirHacia(onAsignarRutina)}
+              onAbrirFicha={salirHacia(onAbrirFicha)}
+              onPedirCuestionario={
+                alta.alumno_id ? () => pedirCuestionarioInicial(createClient(), alta.alumno_id) : undefined
+              }
+            >
+              <div className="flex flex-wrap gap-2">
+                <StudioButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCopiar}
+                  data-testid="alta-alumno-copiar"
+                >
+                  {copiado ? (
+                    <>
+                      <Check className="s-ic s-ic-16" aria-hidden="true" />
+                      Credenciales copiadas
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="s-ic s-ic-16" aria-hidden="true" />
+                      Copiar credenciales
+                    </>
                   )}
-                </AltaExitosaResumen>
-              </DialogBody>
+                </StudioButton>
+                {/* Botón dibujado como enlace (L10 §4.9): `Button` solo dibuja `<button>`. Abrir WhatsApp no
+                    prueba que el mensaje se haya mandado: el paso queda como «WhatsApp abierto». */}
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="alta-alumno-whatsapp"
+                  className="s-btn s-btn--contorno s-btn--sm"
+                  onClick={() => setAcceso("whatsapp")}
+                >
+                  <WhatsApp className="s-ic s-ic-16" aria-hidden="true" />
+                  Enviar por WhatsApp
+                </a>
+              </div>
 
-              <DialogFooter>
-                <StudioButton type="button" variant="outline" onClick={reset} disabled={loading}>
-                  Dar de alta a otro
-                </StudioButton>
-                <StudioButton type="button" onClick={handleClose} disabled={loading}>
-                  Listo
-                </StudioButton>
-              </DialogFooter>
-            </>
+              {error && (
+                <Alert
+                  variant="destructive"
+                  icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+                  className="w-full text-left"
+                >
+                  {error}
+                </Alert>
+              )}
+            </AltaExitosaResumen>
           ) : (
             /* Formulario de alta completa con actividades, frecuencia y clases fijas */
             <>
@@ -863,6 +962,17 @@ export function InviteStudentModal({
         handleClose();
       }}
       data-testid="alta-descartar"
+    />
+    <ConfirmacionStudio
+      open={isOpen && preguntaAcceso.abierta}
+      onOpenChange={(abierta) => !abierta && cerrarPreguntaAcceso()}
+      title={PREGUNTA_ACCESO[preguntaAcceso.tipo].titulo}
+      description={PREGUNTA_ACCESO[preguntaAcceso.tipo].descripcion}
+      confirmLabel={PREGUNTA_ACCESO[preguntaAcceso.tipo].confirmar}
+      cancelLabel={PREGUNTA_ACCESO[preguntaAcceso.tipo].cancelar}
+      destructive
+      onConfirm={confirmarPreguntaAcceso}
+      data-testid="alta-sin-compartir"
     />
     </>
   );

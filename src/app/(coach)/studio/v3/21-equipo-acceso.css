@@ -1,0 +1,78 @@
+/* Studio v3 · 21 · Equipo: acceso por persona (K40)
+   La pastilla de cada persona del equipo abre un panel con sus tres niveles de acceso, una frase que dice qué
+   ve y una tira con una marca por alumno. El panel es un `Popover` (bajo 768 px, la hoja inferior de `Sheet`)
+   y los niveles son un grupo de radios (`OptionCard`, K30): acá va solo su aspecto.
+   Mismo contrato que el resto de v3: color y tiempos por token, ninguna capa con número (la fila abierta sube
+   con `--s-z-abierta` desde la pantalla) y el par de `:active` en 09-movimiento-reducido.css. */
+
+/* ───────── Fila de persona: nombre, pastilla de acceso y «Más opciones» ───────── */
+.theme-studio[data-v3] .s-acceso-fila__acciones { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; min-width: 0; }
+@media (max-width: 767px) {
+  /* En el celular el nombre va arriba y la pastilla abajo, con «Más opciones» al final: nada desborda */
+  .theme-studio[data-v3] .s-fila.s-acceso-fila { flex-wrap: wrap; row-gap: 8px; padding-block: 12px; }
+  .theme-studio[data-v3] .s-acceso-fila > .s-fila__txt { flex-basis: calc(100% - 44px); }
+  .theme-studio[data-v3] .s-acceso-fila__acciones { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
+  .theme-studio[data-v3] .s-acceso-fila__acciones > .s-icon-btn { margin-left: auto; }
+}
+
+/* ───────── Pastilla ───────── */
+.theme-studio[data-v3] .s-acceso { position: relative; flex: none; max-width: 100%; }
+.theme-studio[data-v3] .s-acceso__pastilla {
+  position: relative; isolation: isolate;
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: 100%; height: var(--s-h-sm); padding: 0 8px 0 10px;
+  border: 1px solid var(--s-line-control); border-radius: var(--s-r-full);
+  background: var(--s-surface); color: var(--s-fg);
+  font: inherit; font-size: 0.75rem; line-height: 1rem; font-weight: 600; white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--s-mo-efecto-rapido), border-radius var(--s-mo-espacial-rapido);
+}
+.theme-studio[data-v3] .s-acceso__pastilla > .s-ic { flex: none; width: 14px; height: 14px; }
+.theme-studio[data-v3] .s-acceso__pastilla > .s-ic:last-child { color: var(--s-fg-3); transition: transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-acceso__pastilla[aria-expanded="true"] { background: var(--s-sel-soft); }
+.theme-studio[data-v3] .s-acceso__pastilla[aria-expanded="true"] > .s-ic:last-child { transform: rotate(180deg); }
+.theme-studio[data-v3] .s-acceso__pastilla[data-nivel="head"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-acceso__pastilla[data-nivel="head"] > .s-ic:last-child { color: inherit; opacity: 0.72; }
+/* Presionada cede la forma, como el botón (K1); con «reducir movimiento» no (par en 09) */
+.theme-studio[data-v3] .s-acceso__pastilla:active { border-radius: var(--s-r-boton-press); transition-duration: var(--s-d-presion); transition-timing-function: var(--s-ease-std); }
+.theme-studio[data-v3] .s-acceso__hasta { overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--s-fg-3); }
+
+/* ───────── Panel ───────── */
+/* Sobre `Popover`: abre hacia abajo, alineado al borde derecho de la pastilla */
+.theme-studio[data-v3] .s-acceso__panel { top: calc(100% + 6px); bottom: auto; margin: 0; width: 448px; max-width: none; padding: 8px; }
+.theme-studio[data-v3] .s-acceso__cuerpo { display: grid; gap: 8px; text-align: left; white-space: normal; }
+
+/* Niveles: tarjetas de opción (K30) sin borde, una debajo de otra como filas de un menú */
+.theme-studio[data-v3] .s-opciones.s-acceso__modos { gap: 2px; }
+.theme-studio[data-v3] .s-opcion.s-acceso__modo { align-items: center; padding: 8px 10px; border-color: transparent; border-radius: var(--s-r-sm); background: transparent; }
+@media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] .s-opcion.s-acceso__modo:hover { background: var(--s-sel-soft); } }
+.theme-studio[data-v3] .s-opcion.s-acceso__modo:has(input:checked) { border-color: transparent; box-shadow: none; background: var(--s-sel-soft); }
+.theme-studio[data-v3] .s-acceso__modo .s-opcion__tit { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme-studio[data-v3] .s-acceso__nombre { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.theme-studio[data-v3] .s-acceso__nombre > .s-ic { flex: none; width: 16px; height: 16px; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-acceso__cuenta { flex: none; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; line-height: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-acceso__modo:has(input:checked) .s-acceso__cuenta { color: var(--s-fg); font-weight: 600; }
+/* Un nivel que quien mira no puede elegir sigue a la vista, recibe foco y dice quién decide (no se oculta) */
+.theme-studio[data-v3] .s-opcion.s-acceso__modo:has(input[aria-disabled="true"]) { cursor: not-allowed; }
+.theme-studio[data-v3] .s-acceso__modo:has(input[aria-disabled="true"]) :is(.s-acceso__nombre, .s-acceso__nombre > .s-ic, .s-acceso__cuenta) { color: var(--s-fg-3); }
+
+/* Lo que se pregunta al elegir un nivel (hasta cuándo, quitar finanzas) y el motivo de un nivel bloqueado */
+.theme-studio[data-v3] .s-acceso__pregunta { display: grid; gap: 8px; margin: 0 0 4px; padding: 10px; border-radius: var(--s-r-sm); background: var(--s-surface-2); animation: s-sube-corto var(--s-mo-efecto-lento) backwards; }
+.theme-studio[data-v3] .s-acceso__pregunta > p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+.theme-studio[data-v3] .s-acceso__botones { display: flex; flex-wrap: wrap; gap: 6px; }
+.theme-studio[data-v3] .s-acceso__motivo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; padding: 10px; border-radius: var(--s-r-sm); background: var(--s-surface-2); font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-acceso__motivo > .s-ic { width: 14px; height: 14px; margin-top: 1px; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-acceso__motivo > p { margin: 0; }
+.theme-studio[data-v3] .s-acceso__motivo > .s-btn { grid-column: 2; justify-self: start; }
+
+/* Pie: la tira y la frase que dice lo mismo con palabras */
+.theme-studio[data-v3] .s-acceso__pie { display: grid; gap: 8px; padding: 12px 10px 6px; border-top: 1px solid var(--s-line-soft); }
+/* Una marca por alumno de la organización: baja = no lo ve; media = lo ve sin montos; entera = lo ve con su cuota.
+   La altura distingue los tres casos aunque la marca mida 4 px de ancho, y no hay transición por marca.
+   Con muchos alumnos son dos tramos: el mismo dibujo, con el ancho de cada uno en `--s-acceso-peso`. */
+.theme-studio[data-v3] .s-acceso__marcas { display: flex; align-items: flex-end; gap: 2px; height: 16px; }
+.theme-studio[data-v3] .s-acceso__marca { flex: var(--s-acceso-peso, 1) 1 0; min-width: 0; height: 4px; border-radius: var(--s-r-full); background: var(--s-plata); }
+.theme-studio[data-v3] .s-acceso__marca[data-ve="alumno"] { height: 10px; background: var(--s-fg-2); }
+.theme-studio[data-v3] .s-acceso__marca[data-ve="cuota"] { height: 16px; background: var(--s-fg); }
+.theme-studio[data-v3] .s-acceso__frase { margin: 0; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-acceso__frase > strong { color: var(--s-fg); font-weight: 600; }

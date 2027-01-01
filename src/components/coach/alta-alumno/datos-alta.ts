@@ -60,6 +60,20 @@ export interface AltaExitosa {
   };
   /** Pasos secundarios que fallaron tras crear la cuenta (G12). */
   advertencias?: string[];
+  /**
+   * La suscripción y su primera cuota quedaron registradas, aunque el monto sea $0 (beca o sin cargo).
+   * `cobro_inicial` solo viene cuando esa cuota tiene monto.
+   */
+  suscripcion_registrada?: boolean;
+  /** GOZS-1584: la primera cuota quedó bonificada por beca. */
+  beca?: boolean;
+  /** GOZS-1495: el cuestionario inicial quedó pedido en el perfil (la app del alumno lo exige al entrar). */
+  cuestionario_pedido?: boolean;
+  /**
+   * GOZS-1781: lo responde la Edge Function. `true` solo si la base registró el aviso del alta para al menos
+   * un head coach (el alta la hizo un COACH de la organización). Sin este dato no se promete ningún aviso.
+   */
+  aviso_head_coach?: boolean;
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -5,7 +5,8 @@
 //
 // POST { email, nombre_completo?, telefono?, rol?: "ALUMNO" | "ENTRENADOR_AUXILIAR" (solo ADMIN, GOZS-1412) }
 // Authorization: Bearer <access_token del ENTRENADOR o ADMIN>
-// 201 { alumno_id, email, password_temporal, email_enviado, mensaje } | 400 | 401 | 403 | 409
+// 201 { alumno_id, email, password_temporal, email_enviado, aviso_head_coach, mensaje } | 400 | 401 | 403 | 409
+// `aviso_head_coach`: true solo si la base registró el aviso del alta para algún head coach (GOZS-1781).
 //
 // Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (automáticos),
 // GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN), RESEND_API_KEY + GOZSTER_EMAIL_FROM (opcionales: sin

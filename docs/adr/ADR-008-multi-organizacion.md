@@ -161,6 +161,13 @@ Diferencias con hoy, que se derivan de las decisiones del padre:
 
 `perfiles.acceso_financiero` se migra a `organizacion_miembros.ve_finanzas`.
 
+**Finanzas con fecha de fin (Equipo · acceso por persona, migración `20261231270000`).** El permiso de un coach puede llevar vencimiento: `organizacion_miembros.ve_finanzas_hasta` (`NULL` = sin fecha de fin).
+
+- La fecha la calcula la base. `fijar_ve_finanzas_coach(p_perfil_id, p_habilitado, p_dias DEFAULT NULL)` acepta solo una duración de la lista cerrada (hoy, 30 días) y nunca una fecha del cliente. El permiso vale hasta el último día inclusive, en días civiles de Buenos Aires.
+- Vence en el servidor: `private.tiene_acceso_financiero()` (la única puerta de lectura de montos de un coach) deja de dar acceso pasada la fecha, sin depender de la pantalla ni de un proceso. Un barrido diario (`apagar_ve_finanzas_vencidas`, pg_cron) solo ordena la fila y el espejo `perfiles.acceso_financiero`.
+- Cada cambio de rol o de finanzas de alguien del equipo deja rastro en `auditoria_cambios` (entidad `organizacion_miembros`): quién, a quién, qué y hasta cuándo. El vencimiento por barrido queda sin autor.
+- Equipo se lee en un viaje con `listar_equipo_org`: personas, acceso vigente, último día, total de alumnos de la org y cuántos ve cada persona.
+
 ### 2.8 Catálogo de ejercicios
 
 - `organizacion_features (org, 'CATALOGO_EJERCICIOS')` habilita el catálogo global (`ejercicios.creado_por IS NULL`) para esa org.

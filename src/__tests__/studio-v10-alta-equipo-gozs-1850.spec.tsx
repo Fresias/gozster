@@ -35,22 +35,23 @@ const ALTA = {
 };
 
 describe("GOZS-1850 · 11 Alta · próximos pasos", () => {
+  // GOZS-1855: la lista de pasos es la del parche 05 (cuenta, acceso, rutina, cobro y cuestionario, con
+  // «Seguir» y «Omitir pasos»); de la v10 queda el título en voz del coach con el nombre.
   it("título en voz del coach con el nombre y pasos con marca y estado", () => {
     const r = render(<AltaExitosaResumen alta={ALTA} nombre="Ana Fernández" />);
-    const pasos = r.getByTestId("alta-proximos-pasos");
-    expect(pasos.textContent).toContain("¡Ana Fernández ya está en tu equipo!");
-    expect(pasos.textContent).toContain("Quedan 2 pasos para que pueda entrenar.");
-    expect(r.getByTestId("alta-paso-crear").getAttribute("data-estado")).toBe("hecho");
-    expect(r.getByTestId("alta-paso-crear").textContent).toContain("Hecho");
-    expect(r.getByTestId("alta-paso-acceso").getAttribute("aria-current")).toBe("step");
-    expect(r.getByTestId("alta-paso-rutina").textContent).toContain("(pendiente)");
-    // Las credenciales siguen debajo: el paso actual es compartirlas.
+    expect(r.getByTestId("alta-titulo").textContent).toBe("¡Ana Fernández ya está en tu equipo!");
+    const cuenta = r.getByTestId("alta-proximos-pasos-cuenta");
+    expect(cuenta.getAttribute("data-estado")).toBe("hecho");
+    expect(cuenta.querySelector("svg")).toBeTruthy();
+    expect(r.getByTestId("alta-proximos-pasos-acceso").getAttribute("aria-current")).toBe("step");
+    expect(r.getByTestId("alta-proximos-pasos-rutina").getAttribute("aria-current")).toBeNull();
+    // Las credenciales siguen a la vista: el paso actual es compartirlas.
     expect(r.getByTestId("alta-copiar-email")).toBeTruthy();
   });
 
   it("sin nombre el título no inventa uno", () => {
     const r = render(<AltaExitosaResumen alta={ALTA} nombre="   " />);
-    expect(r.getByTestId("alta-proximos-pasos").textContent).toContain("¡Ya está en tu equipo!");
+    expect(r.getByTestId("alta-titulo").textContent).toBe("¡Ya está en tu equipo!");
   });
 });
 

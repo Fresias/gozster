@@ -42,10 +42,12 @@ import {
   type SyncStudioVersiones,
 } from "@/services/alumnos-service";
 import type { CursorHistorialFicha, MarcasFichaAlumno } from "@/services/ficha-alumno-service";
+import type { CargasPorEjercicio } from "@/lib/cargas-por-ejercicio";
 import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
 import { comoVolcado } from "@/lib/volcado-stores";
+import { alFallar, alLlegar, alPedir, type EstadoFuente } from "@/lib/ficha-carga-fuente";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import {
   extenderContratacionExcepcionalRpc,
@@ -125,6 +127,11 @@ export interface CoachStudioState {
   historialCargas: Record<string, HistoricalLoadEntry[]>;
   /** OPT-03: bloques de la ficha que llegan con `ficha_alumno` (adherencia, cuestionario, cursor del historial). */
   fichaAlumno: Record<string, FichaAlumnoEstado>;
+  /**
+   * Carga de la parte comercial de cada ficha (contrataciones, cuotas, actividades), por alumno. Es una de las
+   * tres fuentes de la ficha (`src/lib/ficha-carga.ts`); la de `ficha_alumno` va en `fichaAlumno`.
+   */
+  cargaComercialFicha: Record<string, EstadoFuente>;
   contrataciones: Contratacion[];
   /** Filas de v_estado_alumno (undefined = no disponible, se usa el criterio local). */
   estadosAlumno?: EstadoAlumno[];
@@ -177,6 +184,11 @@ export interface CoachStudioState {
   cargarFichaAlumno: (alumnoId: string) => Promise<void>;
   /** OPT-03: trae la página siguiente del historial con el cursor (scroll). No hace nada si no hay más. */
   cargarMasHistorial: (alumnoId: string) => Promise<void>;
+  /**
+   * Ficha · «Ejercicios por día»: destaca (o deja de destacar) un ejercicio de un alumno para quien mira.
+   * Se ve enseguida y se deshace si la base lo rechaza. Devuelve `false` si no se guardó.
+   */
+  destacarEjercicioFicha: (alumnoId: string, ejercicioId: string, destacado: boolean) => Promise<boolean>;
   /** ADR-007 T05b: carga bajo demanda `planes_entrenamiento` + `planes_compartidos` (sin cobros). */
   asegurarPlanesRutinas: () => Promise<void>;
   /** ADR-007 T05b: garantiza alumnos en store vía `vista_alumnos` para selectores (chat/agenda/preview). */
@@ -303,6 +315,10 @@ export interface FichaAlumnoEstado {
   estado: "cargando" | "listo" | "error";
   /** true si el error fue 42501 (entrenador sin acceso a ese alumno). */
   sinAcceso?: boolean;
+  /** true desde que una lectura de `ficha_alumno` llegó bien: al releer se ve lo que había (`ficha-carga.ts`). */
+  llego?: boolean;
+  /** true mientras se relee después de una falla. */
+  reintentando?: boolean;
   adherencia?: { fechas: string[]; primera: string | null };
   cuestionario?: AlumnoCuestionarioInicial | null;
   cuestionarioRequerido?: boolean | null;
@@ -310,6 +326,8 @@ export interface FichaAlumnoEstado {
   totalSesiones?: number;
   /** Mejores pesos y PR sobre todo el historial, calculados en el servidor. */
   marcas?: MarcasFichaAlumno;
+  /** «Ejercicios por día»: últimas sesiones por ejercicio de la rutina y los destacados de quien mira. */
+  cargasPorEjercicio?: CargasPorEjercicio;
   /** Cursor de la página siguiente del historial; null cuando no hay más. */
   siguiente: CursorHistorialFicha | null;
   cargandoMas?: boolean;
@@ -363,6 +381,21 @@ export function olvidarFichasComercialesLeidas(): void {
 }
 
 /**
+ * Carga por fuente de la ficha: anota cómo va la lectura comercial de cada alumno del lote. Es una lectura,
+ * no un cambio del entrenador (va como volcado), y no toca `contrataciones` ni `alumnoActividades`.
+ */
+function marcarCargaComercial(ids: readonly string[], paso: (previo: EstadoFuente | undefined) => EstadoFuente): void {
+  if (ids.length === 0) return;
+  comoVolcado(() => {
+    useCoachStudioStore.setState((prev) => {
+      const cargaComercialFicha = { ...prev.cargaComercialFicha };
+      for (const id of ids) cargaComercialFicha[id] = paso(cargaComercialFicha[id]);
+      return { cargaComercialFicha };
+    });
+  });
+}
+
+/**
  * GOZS-1665: lee contrataciones, cobros, actividades y estado de un lote de alumnos y lo vuelca en los
  * stores. Es una lectura, no un cambio del entrenador: va como volcado para no invalidar el directorio
  * (antes cada ficha leída volvía a pedir `vista_alumnos` y `contar_alumnos`).
@@ -371,7 +404,10 @@ async function leerLoteFichasLazy(ids: string[]): Promise<void> {
   try {
     const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
     const res = await fetchFichasComercialesLazy(ids, supabase);
-    if (!res) return;
+    if (!res) {
+      marcarCargaComercial(ids, (previo) => alFallar(previo));
+      return;
+    }
     const delLote = new Set(ids);
     comoVolcado(() => {
       useCoachStudioStore.setState((prev) => ({
@@ -394,8 +430,11 @@ async function leerLoteFichasLazy(ids: string[]): Promise<void> {
       }
     });
     if (res.completa) for (const id of ids) fichasLazyLeidas.guardar(id, true);
+    // Con alguna de las lecturas caída no se da por cargada: el panel lo dice y ofrece «Reintentar».
+    marcarCargaComercial(ids, res.completa ? alLlegar : (previo) => alFallar(previo));
   } catch {
     // Sin red: la ficha se vuelve a pedir en el próximo intento.
+    marcarCargaComercial(ids, (previo) => alFallar(previo));
   } finally {
     for (const id of ids) fichasLazyEnCurso.delete(id);
   }
@@ -411,6 +450,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     ejercicios: [],
     historialCargas: {},
     fichaAlumno: {},
+    cargaComercialFicha: {},
     contrataciones: [],
     alumnoActividades: [],
     filtroActividad: "TODAS",
@@ -622,6 +662,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       // GOZS-1665: lo leído hace menos de la frescura o ya en camino no se vuelve a pedir; el resto se
       // junta en un lote (1 pedido por tabla) que sale al terminar la tarea actual.
       const esperas: Promise<void>[] = [];
+      const pedidos: string[] = [];
+      const yaLeidas: string[] = [];
+      const carga = get().cargaComercialFicha;
       for (const id of alumnoIds) {
         if (!esUuid(id)) continue;
         const enCurso = fichasLazyEnCurso.get(id);
@@ -629,13 +672,20 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           esperas.push(enCurso);
           continue;
         }
-        if (fichasLazyLeidas.faltaParaVencer(id) > 0) continue;
+        if (fichasLazyLeidas.faltaParaVencer(id) > 0) {
+          // Leída hace poco y no se vuelve a pedir: para la ficha ya llegó (que no se quede esperando).
+          if (carga[id]?.llego !== true) yaLeidas.push(id);
+          continue;
+        }
         // Lote lleno (`.in()` tiene tope): sale ese y lo que sigue va en otro, no se descarta.
         if (loteFichasLazy.ids.size >= FICHAS_COMERCIALES_LOTE_MAX) programarLoteFichasLazy(true);
         loteFichasLazy.ids.add(id);
         fichasLazyEnCurso.set(id, loteFichasLazy.promesa);
         esperas.push(loteFichasLazy.promesa);
+        pedidos.push(id);
       }
+      marcarCargaComercial(pedidos, alPedir);
+      marcarCargaComercial(yaLeidas, alLlegar);
       if (loteFichasLazy.ids.size > 0) programarLoteFichasLazy(false);
       return Promise.all(esperas).then(() => undefined);
     },
@@ -646,12 +696,22 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       if (existente) return existente;
 
       const promesa = (async () => {
-        set((prev) => ({
-          fichaAlumno: {
-            ...prev.fichaAlumno,
-            [alumnoId]: { ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }), estado: "cargando" },
-          },
-        }));
+        set((prev) => {
+          const previa = prev.fichaAlumno[alumnoId];
+          return {
+            fichaAlumno: {
+              ...prev.fichaAlumno,
+              [alumnoId]: {
+                ...(previa ?? { siguiente: null }),
+                estado: "cargando",
+                // Lo que ya había llegado se sigue viendo mientras se relee.
+                llego: previa?.llego === true || previa?.estado === "listo",
+                // Después de una falla, esto es un reintento: el aviso sigue a la vista con «Reintentando…».
+                reintentando: previa?.estado === "error" || previa?.reintentando === true,
+              },
+            },
+          };
+        });
         // OPT-03: el servicio de la ficha baja al abrir una ficha, no en el JS inicial de /studio. El import()
         // va dentro del try: sin red (o con el chunk de otro deploy) la ficha termina en error con «Reintentar».
         let ficha: typeof import("@/services/ficha-alumno-service") | null = null;
@@ -665,11 +725,13 @@ export const useCoachStudioStore = create<CoachStudioState>()(
               ...prev.fichaAlumno,
               [alumnoId]: {
                 estado: "listo",
+                llego: true,
                 adherencia: res.adherencia,
                 cuestionario: res.cuestionario ?? null,
                 cuestionarioRequerido: res.cuestionarioRequerido ?? null,
                 totalSesiones: res.totalSesiones,
                 marcas: res.marcas,
+                cargasPorEjercicio: res.cargasPorEjercicio,
                 siguiente: res.siguiente,
               },
             },
@@ -683,6 +745,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
                 estado: "error",
                 // Si el módulo no llegó a cargar, el error no es de acceso.
                 sinAcceso: ficha ? ficha.esSinAccesoFicha(e) : false,
+                reintentando: false,
               },
             },
           }));
@@ -721,6 +784,31 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       } catch {
         marcar({ cargandoMas: false, errorMas: true });
+      }
+    },
+
+    destacarEjercicioFicha: async (alumnoId, ejercicioId, destacado) => {
+      if (!get().isLiveDatabase || !esUuid(alumnoId) || !esUuid(ejercicioId)) return false;
+      // Solo se toca este ejercicio: dos cambios seguidos sobre ejercicios distintos no se pisan entre sí.
+      const marcar = (queda: boolean) =>
+        set((prev) => {
+          const actual = prev.fichaAlumno[alumnoId];
+          const cargas = actual?.cargasPorEjercicio;
+          if (!actual || !cargas) return {};
+          const resto = cargas.destacados.filter((id) => id !== ejercicioId);
+          const destacados = queda ? [...resto, ejercicioId] : resto;
+          return {
+            fichaAlumno: { ...prev.fichaAlumno, [alumnoId]: { ...actual, cargasPorEjercicio: { ...cargas, destacados } } },
+          };
+        });
+      marcar(destacado);
+      try {
+        const ficha = await import("@/services/ficha-alumno-service");
+        await ficha.destacarEjercicioAlumno(alumnoId, ejercicioId, destacado);
+        return true;
+      } catch {
+        marcar(!destacado);
+        return false;
       }
     },
 

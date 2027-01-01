@@ -93,6 +93,10 @@ interface SerieInterna {
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
+/** La regla de progreso de la ficha: ventana de días y cambio mínimo para decir «sube» o «baja». */
+export const VENTANA_PROGRESION_DIAS = 60;
+export const UMBRAL_PROGRESION_PCT = 2.5;
+
 /**
  * Detecta si una serie está marcada como calentamiento / warmup.
  */
@@ -271,13 +275,13 @@ function encontrarMejorTopSet(series: SerieInterna[]): SerieInterna | null {
  */
 export function calcularProgresion(
   registros: any[],
-  ventanaDias: number = 60,
+  ventanaDias: number = VENTANA_PROGRESION_DIAS,
   claves?: string[],
   opciones?: OpcionesProgresion
 ): ResultadoProgresion {
   const formula = opciones?.formula ?? "epley";
   const metrica = opciones?.metrica ?? "1rm";
-  const umbral = opciones?.umbralCambioPct ?? 2.5;
+  const umbral = opciones?.umbralCambioPct ?? UMBRAL_PROGRESION_PCT;
 
   const resultadoVacio: ResultadoProgresion = {
     enProgresion: 0,
