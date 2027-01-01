@@ -25,8 +25,7 @@ test.describe("Roles y organización activa (datos reales)", () => {
   // sidebar y queda fuera de pantalla (listbox y=-130 a 1440x900): no se puede elegir otra organización con el
   // mouse. Además el superadmin entra con la org GOZS y Equipo dice «No pudimos cargar el equipo».
   // Habilitar cuando se corrija.
-  // harness-allow: hallazgo de producto documentado en GOZS-1883
-  test.fixme("el superadmin cambia de organización activa y lo que ve cambia", async ({ page }) => {
+  test.fixme("el superadmin cambia de organización activa y lo que ve cambia", async ({ page }) => { // harness-allow: hallazgo de producto documentado en GOZS-1883
     await entrar(page, "superadmin", /\/studio/);
     await page.goto("/studio/equipo");
     await expect(page.getByTestId("equipo-invitar")).toBeVisible({ timeout: 30_000 });

@@ -107,8 +107,7 @@ test.describe("GOZS-1883 · Studio: roles, Equipo y Primer cobro", () => {
   // HALLAZGO GOZS-1883 (por confirmar): con el selector de org del superadmin abierto en 1440×900, la opción «Org Beta»
   // nunca queda estable y Playwright la ve fuera del viewport (click con force: «Element is outside of the viewport»).
   // Habilitar (quitar fixme) cuando se corrija o se confirme que es un artefacto del entorno headless.
-  // harness-allow: hallazgo de producto pendiente, ver comentario de GOZS-1883
-  test.fixme("organización activa: al cambiar de org la tarjeta sigue el total de la org nueva, sin arrastrar el de la anterior", async ({ page }) => {
+  test.fixme("organización activa: al cambiar de org la tarjeta sigue el total de la org nueva, sin arrastrar el de la anterior", async ({ page }) => { // harness-allow: hallazgo de producto documentado en GOZS-1883
     await preparar(page, { rol: "HEAD_COACH", superadmin: true, totalA: 3, totalB: 2 });
     await abrirStudio(page, "/studio/equipo");
     await expect(page.getByTestId("primer-cobro-linea")).toBeVisible();
