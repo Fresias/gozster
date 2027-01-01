@@ -795,6 +795,8 @@ function CoachStudioViewContenido({
               navegar={navegar}
               setAssignRoutineTarget={setAssignRoutineTarget}
               openChatForAlumno={openChatForAlumno}
+              setConteoClasesHoy={setConteoClasesHoy}
+              setTotalParaRevisar={setTotalParaRevisar}
             />
           ) : (
             <ResumenInicio

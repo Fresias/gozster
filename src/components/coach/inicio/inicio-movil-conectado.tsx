@@ -15,6 +15,7 @@ import type { Perfil } from "@/types/database.types";
 import { estaDeBaja } from "@/lib/baja-alumno";
 import { InicioMovil, type CobroHojaInicio } from "./inicio-movil";
 import { agruparCuotas } from "./franja-cuotas";
+import { useConteoClasesHoy } from "@/components/coach/clases-hoy-atajos-chat";
 
 interface PropsInicioMovilConectado {
   kpis: KpisNegocio | null;
@@ -37,6 +38,9 @@ interface PropsInicioMovilConectado {
   navegar: (url: string, opciones?: { scroll: boolean }) => void;
   setAssignRoutineTarget: React.Dispatch<React.SetStateAction<Perfil | null>>;
   openChatForAlumno: (alumnoId: string) => void;
+  /** GOZS-1887: el saludo de Inicio («N clases hoy · N pendientes») también en el celular. */
+  setConteoClasesHoy: (conteo: number | null) => void;
+  setTotalParaRevisar: (total: number | null) => void;
 }
 
 /**
@@ -63,8 +67,11 @@ export function InicioMovilConectado({
   navegar,
   setAssignRoutineTarget,
   openChatForAlumno,
+  setConteoClasesHoy,
+  setTotalParaRevisar,
 }: PropsInicioMovilConectado) {
   "use no memo"; // Igual que ResumenInicio: sin React Compiler.
+  useConteoClasesHoy(isLiveInicio, setConteoClasesHoy);
   const molestias = React.useMemo(
     () => (isLiveInicio ? molestiasPendientes(molestiasActivas) : []),
     [isLiveInicio, molestiasActivas],
@@ -162,6 +169,7 @@ export function InicioMovilConectado({
       onAsignarRutina={(id) => setAssignRoutineTarget(personas.find((a) => a.id === id) ?? null)}
       onEscribirle={openChatForAlumno}
       onVerAlumnos={() => navegar("/studio/alumnos")}
+      onTotalPendientes={setTotalParaRevisar}
     />
   );
 }
