@@ -60,10 +60,8 @@ export const OBSERVE_ALLOWED_RULES = Object.freeze([
   "shell.oversize-cat",
   "shell.cat-lockfile",
   "shell.polling",
-  "shell.covert-wait",
   "db.migration-test-reminder",
   "post.outside-scope",
-  "multica.agent-list",
   "multica.prefer-ctx",
   "shell.native-read",
   "gh.prefer-pr-status",
@@ -238,10 +236,21 @@ function checkSensitivePath(filePath, repoRoot) {
   return null;
 }
 
-/** Default line threshold of `read.oversize` / `shell.oversize-cat` when rules.json declares no `maxLines`. */
-const DEFAULT_MAX_LINES = 300;
+/**
+ * GOZS-1896 (`shell.env-leak`): value of a free-text flag (`--lesson`, `--title`, `--message`, `--body`, `--note`,
+ * `--description`, `--content` as `--flag "…"`, `--flag '…'`, `--flag=…` or `--flag valor`; `-m` only quoted).
+ * A double-quoted value with `$(` or a backtick is kept: it runs a command, it is not prose.
+ */
+const FREE_TEXT_FLAG_VALUE_RE =
+  /(^|\s)(--(?:lesson|title|message|body|note|description|content)(?:\s+|=)|-m\s+)(?:"(?:[^"\\$`]|\\.|\$(?!\())*"|'[^']*'|(?<!-m\s+)[^\s;&|<>()$`"']+)/g;
 
-/** `maxLines` declared on `ruleId` in the loaded rules (single source of truth: rules.json), or 300. */
+/** Default line threshold of `read.oversize` / `shell.oversize-cat` when rules.json declares no `maxLines`. */
+const DEFAULT_MAX_LINES = 500;
+
+/** Max lines of one bounded read (`limit` / `EndLine - StartLine + 1`), as enforced by normalize.mjs `isBounded`. */
+const BOUNDED_READ_MAX = 300;
+
+/** `maxLines` declared on `ruleId` in the loaded rules (single source of truth: rules.json), or 500. */
 function ruleMaxLines(rules, ruleId) {
   const n = Number((Array.isArray(rules) ? rules : []).find((r) => r && r.id === ruleId)?.maxLines);
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_LINES;
@@ -282,13 +291,14 @@ function countLines(fullPath) {
 
 /** Format runtime-specific read.oversize message with relative path and exact line count. */
 function formatOversizeReason(displayPath, lines, runtime, max = DEFAULT_MAX_LINES) {
+  const per = BOUNDED_READ_MAX;
   if (runtime === "antigravity") {
-    return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá \`read_file\` con \`StartLine\` y \`EndLine\` (máximo ${max}, rango inclusivo; recomendado 200) o buscá con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
+    return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá \`read_file\` con \`StartLine\` y \`EndLine\` (máximo ${per}, rango inclusivo; recomendado 200) o buscá con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
   }
   if (runtime === "claude-code") {
-    return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá \`Read\` con \`offset\` y \`limit\` (máximo ${max}; recomendado 200) o buscá primero con \`Grep\`.`;
+    return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá \`Read\` con \`offset\` y \`limit\` (máximo ${per}; recomendado 200) o buscá primero con \`Grep\`.`;
   }
-  return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá una lectura acotada por rango de líneas (máximo ${max}; recomendado 200) o buscá primero con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
+  return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá una lectura acotada por rango de líneas (máximo ${per}; recomendado 200) o buscá primero con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
 }
 
 /** Evaluate native search requests (Grep/Glob): allowed unless targeting a sensitive path. */
@@ -373,7 +383,7 @@ function evaluateReadMany(call, repoRoot) {
 }
 
 /**
- * Lines a `cat`/`head`/`tail` segment would print from a >300-line file, or 0.
+ * Lines a `cat`/`head`/`tail` segment would print from a file over `max` lines (default 500), or 0.
  * Covers `-n N`, `-nN`, `--lines=N`, `-N`, `head -n -K` and `tail -n +N`.
  */
 function oversizeCatLines(cmd, repoRoot, max = DEFAULT_MAX_LINES) {
@@ -1546,7 +1556,7 @@ function runsHarnessGenerator(cmd) {
 }
 
 /** Heredoc bodies are data written somewhere, not paths read by the command. */
-function stripHeredocBodies(cmd) {
+export function stripHeredocBodies(cmd) {
   return cmd.replace(/(<<-?\s*(["']?)([A-Za-z_]\w*)\2[^\r\n]*)\r?\n[\s\S]*?\r?\n[ \t]*\3[ \t]*(?=\r?\n|$)/g, "$1");
 }
 
@@ -2483,24 +2493,6 @@ function isLocalCheckClause(tokens) {
     }
   }
   return false;
-}
-
-/**
- * `shell.covert-wait` (observe): waiting on another process instead of running work in the foreground —
- * `Wait-Process`, or `Get-CimInstance`/`Get-WmiObject` filtering processes by `CommandLine`.
- */
-export function evaluateCovertWait(cmd) {
-  if (skipped("shell.covert-wait")) return null;
-  const clauses = splitPollingClauses(stripHeredocBodies(cmd)).map((c) => tokenizeShellSegment(c));
-  const progs = clauses.map((t) => programBaseName(t[0] || ""));
-  const cim = progs.some((p) => p === "get-ciminstance" || p === "get-wmiobject" || p === "gcim" || p === "gwmi");
-  if (!progs.includes("wait-process") && !(cim && /\bCommandLine\b/i.test(cmd))) return null;
-  return {
-    allowed: false,
-    ruleId: "shell.covert-wait",
-    reason:
-      "Espera encubierta (`Wait-Process` / `Get-CimInstance … CommandLine`): corré el trabajo en primer plano en una sola llamada bloqueante (timeout hasta 600000 ms) en lugar de esperar a otro proceso.",
-  };
 }
 
 /**
@@ -3473,9 +3465,10 @@ const WAKEUP_UNTIL_HELP = {
 };
 
 /**
- * `multica.prefer-until` (L-005, all runtimes): `multica issue|chat wakeup create` in command position with
- * `--cron` or `--every` under WAKEUP_MIN_EVERY_MINUTES is a paid empty check on every tick. Condition wakeups
- * (`--until-*`, `--event`), one-shots (`--kind at`, `--after`, `--at`) and `--help` pass.
+ * `multica.prefer-until` (L-005/L-006, all runtimes): `multica issue|chat wakeup create|update` in command
+ * position is blocked when it would wake the agent with nothing new: `--cron`, `--every` or `--after` under
+ * WAKEUP_MIN_EVERY_MINUTES, or `--mode continuous` (re-fires on every matching event, even with `--event`).
+ * Condition wakeups (`--until-*`, `--event` once), `--at`, `--after`/`--every` of 60m or more and `--help` pass.
  */
 function evaluatePreferUntil(call) {
   if (skipped("multica.prefer-until")) return null;
@@ -3483,23 +3476,29 @@ function evaluatePreferUntil(call) {
     if (isHelpClause(tokens)) continue;
     const args = tokens.slice(1);
     const pos = positionalArgs(args, 3);
-    if ((pos[0] !== "issue" && pos[0] !== "chat") || pos[1] !== "wakeup" || pos[2] !== "create") continue;
+    if ((pos[0] !== "issue" && pos[0] !== "chat") || pos[1] !== "wakeup") continue;
+    if (pos[2] !== "create" && pos[2] !== "update") continue;
     const flag = (a) => (a.includes("=") ? a.slice(0, a.indexOf("=")) : a);
-    if (args.some((a) => flag(a).startsWith("--until-") || flag(a) === "--event")) continue;
+    const value = (i) => (args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1]);
     let why = "";
     for (let i = 0; i < args.length && !why; i++) {
+      if (flag(args[i]) === "--mode" && String(value(i) ?? "").replace(/^["']|["']$/g, "").toLowerCase() === "continuous") {
+        why = "`--mode continuous` (se vuelve a disparar en cada evento)";
+      }
+    }
+    const condition = args.some((a) => flag(a).startsWith("--until-") || flag(a) === "--event");
+    for (let i = 0; i < args.length && !why && !condition; i++) {
       const name = flag(args[i]);
       if (name === "--cron") why = "`--cron`";
-      if (name !== "--every") continue;
-      const value = args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1];
-      const minutes = wakeupEveryMinutes(value);
-      if (minutes !== null && minutes < WAKEUP_MIN_EVERY_MINUTES) why = `\`--every ${value}\``;
+      if (name !== "--every" && name !== "--after") continue;
+      const minutes = wakeupEveryMinutes(value(i));
+      if (minutes !== null && minutes < WAKEUP_MIN_EVERY_MINUTES) why = `\`${name} ${value(i)}\``;
     }
     if (!why) continue;
     return {
       allowed: false,
       ruleId: "multica.prefer-until",
-      reason: `Un wakeup con ${why} despierta al agente aunque no haya novedad (cada chequeo vacío se paga). Esperá por condición: \`multica ${pos[0]} wakeup create\` con ${WAKEUP_UNTIL_HELP[pos[0]]}. Si de verdad hace falta un intervalo, \`--every\` de ${WAKEUP_MIN_EVERY_MINUTES}m o más. Regla: un wakeup sin novedad termina sin comentar.`,
+      reason: `Un wakeup con ${why} despierta al agente aunque no haya novedad (cada chequeo vacío se paga). Esperá por condición: \`multica ${pos[0]} wakeup ${pos[2]}\` con ${WAKEUP_UNTIL_HELP[pos[0]]}, una sola vez (sin \`--mode continuous\`). Si de verdad hace falta esperar tiempo, \`--every\`/\`--after\` de ${WAKEUP_MIN_EVERY_MINUTES}m o más, o \`--at <hora>\`. Regla: un wakeup sin novedad termina sin comentar.`,
     };
   }
   return null;
@@ -3564,6 +3563,76 @@ function bodyText(file, cwd, cmd) {
 
 const shellArg = (v) => (/^[\w./:@=-]+$/.test(v) ? v : `"${String(v).replace(/"/g, '\\"')}"`);
 
+const CD_PROGRAMS = new Set(["cd", "set-location", "sl", "chdir", "pushd", "push-location"]);
+const COPY_PROGRAMS = new Set(["cp", "copy", "copy-item", "mv", "move", "move-item"]);
+const WRITE_PROGRAMS = new Set(["out-file", "set-content", "add-content", "tee", "tee-object"]);
+/** Programs whose redirected output is the literal text of the clause (or a heredoc / here-string of the command). */
+const LITERAL_WRITERS = new Set(["echo", "printf", "cat", "write-output", "write-host", "print"]);
+const keyPath = (p) => (process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p));
+
+/**
+ * Ordered walk of a compound command for `multica.post-required` (L-006): the effective cwd of every Multica clause
+ * (following earlier `cd` / `Set-Location` / `pushd` clauses) and the files earlier clauses generate, keyed by
+ * absolute path: `{ src }` for a copy, `{ text }` when the written text is visible in the command (literal writer,
+ * heredoc, `sed -i`), `{ opaque: true }` when it is not (e.g. `Get-Content a | Out-File b`).
+ * @returns {{ tokens: string[], cwd: string, generated: Map<string, {src?: string, text?: string, opaque?: boolean}> }[]}
+ */
+function postClauses(cmd, baseCwd) {
+  const text = String(cmd || "");
+  const aliases = multicaAliases(text);
+  const generated = new Map();
+  let cwd = baseCwd;
+  const out = [];
+  const heredocs = () => {
+    try {
+      return parseHeredocs(text).records.map((r) => r.body || "").join("\n");
+    } catch {
+      return "";
+    }
+  };
+  for (const tokens of commandPositionClauses(text)) {
+    const prog = programBaseName(tokens[0]);
+    if (isMulticaProgram(tokens[0], aliases)) {
+      out.push({ tokens, cwd, generated: new Map(generated) });
+      continue;
+    }
+    const args = tokens.slice(1).filter((t) => !/^-(?:Path|LiteralPath|Destination|FilePath|Encoding|Force|Recurse|NoNewline)$/i.test(t));
+    if (CD_PROGRAMS.has(prog)) {
+      const target = args.find((a) => !a.startsWith("-"));
+      if (target && !/^~/.test(target) && !/\$/.test(target)) cwd = path.resolve(cwd || ".", target);
+      else if (target) cwd = "";
+      continue;
+    }
+    const at = (f) => path.resolve(cwd || ".", f);
+    if (COPY_PROGRAMS.has(prog)) {
+      const files = args.filter((a) => !a.startsWith("-"));
+      if (files.length >= 2) generated.set(keyPath(at(files[files.length - 1])), { src: at(files[0]) });
+      continue;
+    }
+    if (prog === "sed" && tokens.some((t) => /^-i/.test(t) || t === "--in-place")) {
+      const file = tokens[tokens.length - 1];
+      generated.set(keyPath(at(file)), { text: `${bodyText(file, cwd, "")}\n${tokens.slice(1, -1).join(" ").replace(/[/|#,]/g, " ")}` });
+      continue;
+    }
+    const targets = [];
+    for (let i = 1; i < tokens.length; i++) {
+      const m = /^(?:\d|&)?>>?(.*)$/.exec(tokens[i]) || /^.*?[^\d&>]>>?(.+)$/.exec(tokens[i]);
+      if (m) targets.push(m[1] || tokens[i + 1] || "");
+    }
+    if (WRITE_PROGRAMS.has(prog)) targets.push(...args.filter((a) => !a.startsWith("-")).slice(0, 1));
+    const literal =
+      (LITERAL_WRITERS.has(prog) && !WRITE_PROGRAMS.has(prog)) ||
+      (WRITE_PROGRAMS.has(prog) && tokens.some((t) => /^-(?:Value|InputObject)$/i.test(t)));
+    for (const t of targets.filter((x) => x && !/^&?\d$/.test(x) && !/^\/dev\//.test(x))) {
+      generated.set(keyPath(at(t)), literal ? { text: `${tokens.slice(1).join(" ")}\n${heredocs()}` } : { opaque: true });
+    }
+  }
+  const top = out.length;
+  const all = multicaClauses(text);
+  for (const tokens of all.slice(top)) out.push({ tokens, cwd: baseCwd, generated: new Map() });
+  return out;
+}
+
 /**
  * `multica.post-required` (GOZS-1834, enforce; switchable from rules.local.json): `multica issue comment add`,
  * `issue create` or `issue update` with a `--content-file` / `--description-file` outside the cwd (the CLI rejects it
@@ -3572,8 +3641,7 @@ const shellArg = (v) => (/^[\w./:@=-]+$/.test(v) ? v : `"${String(v).replace(/"/
  */
 function evaluatePostRequired(call, repoRoot) {
   if (skipped("multica.post-required")) return null;
-  const cwd = shellCwd(call);
-  for (const tokens of multicaClauses(call.command)) {
+  for (const { tokens, cwd, generated } of postClauses(call.command, shellCwd(call))) {
     if (isHelpClause(tokens)) continue;
     const args = tokens.slice(1);
     const pos = positionalArgs(args, 4, new Set(["--parent", "--content-file", "--content", "--attachment", "--output"]));
@@ -3584,10 +3652,17 @@ function evaluatePostRequired(call, repoRoot) {
     const file = flagValues(args, fileFlag)[0] || "";
     const inline = flagValues(args, comment ? "--content" : "--description").join("\n");
     const outside = Boolean(file) && outsideCwd(file, cwd);
-    const mentions = plainMentions(`${inline}\n${file || inline ? bodyText(file, cwd, call.command) : ""}`);
-    if (!outside && !mentions.length) continue;
+    const gen = file && !outside ? generated.get(keyPath(path.resolve(cwd || ".", file))) : null;
+    // A copy whose source is missing fails on its own (nothing gets published): only an unreadable generator blocks.
+    const opaque = Boolean(gen?.opaque);
+    const body = gen?.src && existsSync(gen.src) ? bodyText(gen.src, "", "") : gen?.text ?? (file || inline ? bodyText(file, cwd, call.command) : "");
+    const mentions = plainMentions(`${inline}\n${body}`);
+    const attOutside = flagValues(args, "--attachment").filter((a) => outsideCwd(a, cwd));
+    if (!outside && !opaque && !mentions.length && !attOutside.length) continue;
     const why = [
       outside ? `\`${fileFlag} ${file}\` queda fuera de la cwd (el CLI lo rechaza y no se publica nada)` : "",
+      attOutside.length ? `\`--attachment ${attOutside.join(" ")}\` queda fuera de la cwd (el CLI lo rechaza)` : "",
+      opaque ? `\`${file}\` lo genera el mismo comando y su contenido no se puede revisar antes de publicar; escribí primero el archivo (herramienta Write) y publicalo en otra llamada` : "",
       mentions.length ? `${mentions.map((m) => `@${m}`).join(", ")} suelto queda como texto y no avisa a nadie` : "",
     ].filter(Boolean).join("; ");
     const names =
@@ -3610,20 +3685,21 @@ function evaluatePostRequired(call, repoRoot) {
     const issue = args.find((a, i) => i > args.findIndex((x) => x.toLowerCase() === "add") && !a.startsWith("-") && !/^--/.test(args[i - 1] || "")) || "<ISSUE>";
     const parts = ["node", shellArg(script), shellArg(issue), "--file", shellArg(file || "./reply.md")];
     for (const parent of flagValues(args, "--parent").slice(0, 1)) parts.push("--parent", shellArg(parent));
-    for (const att of flagValues(args, "--attachment")) parts.push("--attachment", shellArg(att));
+    for (const att of flagValues(args, "--attachment")) parts.push("--attachment", shellArg(attOutside.includes(att) ? `./${path.basename(att)}` : att));
+    const copyAtt = attOutside.map((a) => `cp ${shellArg(a)} ./${path.basename(a)}`).join(" && ");
     return {
       allowed: false,
       ruleId: "multica.post-required",
       reason:
         `\`multica issue comment add\`: ${why}. Publicá con multica-post (copia el archivo adentro de la cwd, convierte @nombre en mención y puede cambiar el estado en la misma llamada):\n` +
-        `${parts.join(" ")}${file ? "" : "   # antes escribí el cuerpo en ./reply.md"}\n` +
+        `${copyAtt ? `${copyAtt} && ` : ""}${parts.join(" ")}${file && !opaque ? "" : `   # antes escribí el cuerpo en ${shellArg(file || "./reply.md")} con Write`}\n` +
         `Si es el comentario final, sumá \`--status in_review\` en vez de un \`issue status\` aparte. ${names}`,
     };
   }
   return null;
 }
 
-/** `multica.agent-list` (all runtimes) and `multica.prefer-ctx` (Antigravity only): point to the cached/bounded helper. */
+/** `multica.prefer-until`, `multica.post-required` and `multica.prefer-ctx` (Antigravity only): point to the bounded helpers. */
 function evaluateMulticaHelpers(call, repoRoot) {
   const invocations = multicaInvocations(call.command);
   if (!invocations.length) return null;
@@ -3631,13 +3707,6 @@ function evaluateMulticaHelpers(call, repoRoot) {
   if (until) return until;
   const post = evaluatePostRequired(call, repoRoot);
   if (post) return post;
-  if (!skipped("multica.agent-list") && invocations.some((p) => p[0] === "agent" && p[1] === "list")) {
-    return {
-      allowed: false,
-      ruleId: "multica.agent-list",
-      reason: `Usá \`${MULTICA_CTX} --agents\` (lista compacta cacheada 24 h) en lugar de \`multica agent list\`.`,
-    };
-  }
   if (call.runtime === "antigravity" && !skipped("multica.prefer-ctx")) {
     const raw = invocations.find(
       (p) => p[0] === "issue" && (p[1] === "get" || p[1] === "children" || (p[1] === "comment" && p[2] === "list")),
@@ -3962,7 +4031,9 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
 
   // Access to .env in shell
   const envCmd = stripHeredocBodies(cmd);
-  const stripped = envCmd
+  // GOZS-1896: a `.env` that only appears in the value of a free-text flag (lesson, title, commit message…) is prose.
+  const envScan = envCmd.replace(FREE_TEXT_FLAG_VALUE_RE, "$1$2 \"\"");
+  const stripped = envScan
     .replace(/\.env\.(example|sample|template)/gi, "")
     // Code references to environment variables are not .env files.
     .replace(/(process|import\.meta)\.env\b/g, "")
@@ -3970,7 +4041,7 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   if (/\.env([^A-Za-z0-9]|$)/.test(stripped)) {
     if (
       /(^|[^a-zA-Z0-9_-])(cat|less|more|head|tail|bat|nl|tac|xxd|od|strings|source|cp|mv|scp|rsync|dd|ln|openssl|type|gc|Get-Content|Copy-Item|Move-Item|Select-String)(\s|$)/i.test(
-        envCmd
+        envScan
       ) ||
       />\s*[^|&;]*\.env([^A-Za-z0-9]|$)/.test(stripped) ||
       /<\s*[^|&;]*\.env([^A-Za-z0-9]|$)/.test(stripped)
@@ -4160,7 +4231,7 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
     };
   }
 
-  // Unbounded cat/head/tail of a >300-line file
+  // Unbounded cat/head/tail of a file over maxLines (500 by default)
   const catMax = ruleMaxLines(loadRules({ repoRoot, rules: options.rules }), "shell.oversize-cat");
   const shown = oversizeCatLines(cmd, repoRoot, catMax);
   if (shown && !skipped("shell.oversize-cat")) {
@@ -4428,8 +4499,6 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   // Active waits & polling (`shell.polling` block / `shell.wait` telemetry allow)
   const pollingResult = evaluateShellPolling(cmd);
   if (pollingResult?.allowed === false) return pollingResult;
-  const covertWait = evaluateCovertWait(cmd);
-  if (covertWait) return covertWait;
 
   if (depth === 0) {
     // The redundant-cd rewrite is decoupled from the efficiency short-circuit: the rest of the command is
@@ -4894,30 +4963,47 @@ export function classifyNativeRead(command, repoRoot, cwd) {
 }
 
 /** Atomically claim the once-per-session marker; false when already claimed (or not writable). */
-function claimSessionMarker(name, normalizedCall, repoRoot) {
+function sessionMarkerPath(name, normalizedCall, repoRoot) {
+  const session = resolveSession(normalizedCall.raw).replace(/[^\w.-]/g, "_").slice(0, 120);
+  return path.join(resolveTelemetryDir(repoRoot), `${name}-${session}.flag`);
+}
+
+function claimSessionMarker(name, normalizedCall, repoRoot, extra = "") {
   try {
-    const dir = resolveTelemetryDir(repoRoot);
-    mkdirSync(dir, { recursive: true });
-    const session = resolveSession(normalizedCall.raw).replace(/[^\w.-]/g, "_").slice(0, 120);
-    writeFileSync(path.join(dir, `${name}-${session}.flag`), new Date().toISOString(), { flag: "wx" });
+    mkdirSync(resolveTelemetryDir(repoRoot), { recursive: true });
+    writeFileSync(sessionMarkerPath(name, normalizedCall, repoRoot), `${new Date().toISOString()}${extra ? `\n${extra}` : ""}`, { flag: "wx" });
     return true;
   } catch {
     return false;
   }
 }
 
+/** Tool calls recorded in the level-1 marker (`tools=<n>`), or null when the marker is missing or older. */
+function sessionMarkerTools(name, normalizedCall, repoRoot) {
+  try {
+    const m = /^tools=(\d+)$/m.exec(readFileSync(sessionMarkerPath(name, normalizedCall, repoRoot), "utf8"));
+    return m ? Number(m[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Thresholds of remediate.session-bloat; the rule entry in rules.json may override each one. */
 export const SESSION_BLOAT_DEFAULTS = Object.freeze({
   ctxWarn: 150_000,
-  ctxStrong: 220_000,
+  ctxStrong: 185_000,
   cacheReadWarn: 10_000_000,
   callsWarn: 90,
   cacheReadStrong: 20_000_000,
+  callsStrongDelta: 60,
 });
 
 /**
  * remediate.session-bloat (L-004, L-005): Claude Code only (it needs the transcript and post injection).
  * L-005: fires on the context of the latest API call (`usage.ctx`): level 1 at `ctxWarn`, level 2 at `ctxStrong`.
+ * L-006 (D5): autocompaction runs near 200K, so a context threshold above it never fires (max ctx after the warning
+ * was 166-167K); level 2 also fires `callsStrongDelta` tool calls after level 1 (the level-1 marker records
+ * `tools=<n>`), which survives the context drop of a compaction or a resumed turn.
  * Without `ctx` (older state, no usage yet) it falls back to the cumulative thresholds: level 1 at
  * `cacheReadWarn` cache_read tokens or `callsWarn` tool calls; level 2 at `cacheReadStrong`.
  * It never asks to close the session (the orchestrator always resumes the same one): it asks to save the state.
@@ -4937,12 +5023,21 @@ function evaluateSessionBloat(normalizedCall, repoRoot, rules) {
   if (!usage) return null;
   const limit = (key) => (Number(rule[key]) > 0 ? Number(rule[key]) : SESSION_BLOAT_DEFAULTS[key]);
   const ctx = Number(usage.ctx) > 0 ? Number(usage.ctx) : 0;
-  const level = ctx
+  const baseLevel = ctx
     ? ctx >= limit("ctxStrong") ? 2 : ctx >= limit("ctxWarn") ? 1 : 0
     : usage.cr >= limit("cacheReadStrong") ? 2 : usage.cr >= limit("cacheReadWarn") || usage.tools >= limit("callsWarn") ? 1 : 0;
+  let level = baseLevel;
+  let byDelta = false;
+  if (level < 2) {
+    const atWarn = sessionMarkerTools("session-bloat-1", normalizedCall, repoRoot);
+    if (atWarn !== null && usage.tools - atWarn >= limit("callsStrongDelta")) {
+      level = 2;
+      byDelta = true;
+    }
+  }
   if (!level) return null;
   if (ruleMode(rule.id, rules) !== "observe") {
-    if (!claimSessionMarker(`session-bloat-${level}`, normalizedCall, repoRoot)) return null;
+    if (!claimSessionMarker(`session-bloat-${level}`, normalizedCall, repoRoot, level === 1 ? `tools=${usage.tools}` : "")) return null;
     // A session that jumps straight to level 2 does not get the level-1 text afterwards.
     if (level === 2) claimSessionMarker("session-bloat-1", normalizedCall, repoRoot);
   }
@@ -4961,7 +5056,7 @@ function evaluateSessionBloat(normalizedCall, repoRoot, rules) {
     inject: true,
     ruleId: rule.id,
     context,
-    matchDetail: `nivel ${level}: ${ctx ? `ctx ${ctx}, ` : ""}cache_read ${usage.cr}, llamadas ${usage.tools}`,
+    matchDetail: `nivel ${level}${byDelta ? ` (por delta de ${limit("callsStrongDelta")} llamadas)` : ""}: ${ctx ? `ctx ${ctx}, ` : ""}cache_read ${usage.cr}, llamadas ${usage.tools}`,
   };
 }
 

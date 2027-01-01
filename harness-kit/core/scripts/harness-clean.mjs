@@ -40,6 +40,8 @@ export const REPO_TEMP = Object.freeze([
   "node_modules", "probes", "pkg", "paquete*", "scratch", "bench", "capturas*", "evidencia*", "shots", "caps",
   "att", "attachments", "probe*", "trap*", "tmp*", "qa-*", "*.log", "*.zip", "*.tgz",
   "reply.md", "pr-body.md", "review.md",
+  // GOZS-1896: scratch names seen in L-005 runs. `zz-*` is the agreed prefix for a repo temporary.
+  ".tmp*", "q-*.json", "q-*.md", "q[0-9]*.*", "wake.md", "zz-*", "*.rej", "*.orig",
 ]);
 
 /**
@@ -51,6 +53,8 @@ export const WORKDIR_TEMP = Object.freeze([
   "tmp*", ".tmp-*", "qa-*", "capturas*", "evidencia*", "paquete*", "pkg*", "trap*", "probe*", "base", "base-*",
   "base[0-9]*", "bak*", "wt", "wt-*", "*-wt", "scratch", "bench", "shots", "caps", "att", "attachments",
   "*.log", "*.zip", "*.tgz", "reply*.md", "pr-body*.md", "review*.md", "comment*.md",
+  // GOZS-1896: scratch names seen in L-005 runs (still no generic `*.json` / `*.html`).
+  "ci-logs*", "diag*", "tele-*", "aside", "att[0-9]*", "*.err", "*.bak",
 ]);
 
 export const EXIT_REFUSED = 2;

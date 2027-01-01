@@ -9,7 +9,7 @@ import { PR_VIEW_FIELDS, analyzePrStatus, formatPrStatus, main, parseDurationMs,
 const projectJson = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "harness", "project.json");
 const PROJECT = {
   issue_prefix: "GOZS",
-  authorizers: { owner: "Fresias", delegates: [] },
+  authorizers: { owner: "Fresias", owner_name: "Gabriel", delegates: [] },
   gate: JSON.parse(readFileSync(projectJson, "utf8")).gate as string,
 };
 
@@ -139,7 +139,7 @@ describe("GOZS-773: harness-pr-status.mjs", () => {
     expect(out).toContain("Próximo paso: listo para aprobar");
   });
 
-  it("GIVEN merge-check bloqueado solo por la etiqueta harness-authorized con StatusContext y CheckRun «Harness² merge check» fallidos WHEN corre harness-pr-status THEN muestra «falta harness-authorized (solo @Fresias)»", async () => {
+  it("GIVEN merge-check bloqueado solo por la etiqueta harness-authorized con StatusContext y CheckRun «Harness² merge check» fallidos WHEN corre harness-pr-status THEN muestra «falta harness-authorized (solo Gabriel (Fresias en GitHub))»", async () => {
     const pr = makePr({
       labels: [],
       statusCheckRollup: [
@@ -167,8 +167,8 @@ describe("GOZS-773: harness-pr-status.mjs", () => {
 
     expect(res.exitCode).toBe(0);
     expect(res.data.labels.harnessAuthorized).toBe(false);
-    expect(res.data.next).toBe("falta harness-authorized (solo @Fresias)");
-    expect(out).toContain("falta harness-authorized (solo @Fresias)");
+    expect(res.data.next).toBe("falta harness-authorized (solo Gabriel (Fresias en GitHub))");
+    expect(out).toContain("falta harness-authorized (solo Gabriel (Fresias en GitHub))");
   });
 
   it("GIVEN statusCheckRollup con ejecuciones previas CANCELLED o FAILURE superadas por un SUCCESS más reciente WHEN corre harness-pr-status THEN deduplica conservando la ejecución más reciente y no reporta fallos viejos", () => {

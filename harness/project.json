@@ -5,7 +5,7 @@
   "issue_prefix": "GOZS",
   "default_base_branch": "develop",
   "bot_noreply_email": "356475546+AgentsMultica@users.noreply.github.com",
-  "authorizers": { "owner": "Fresias", "delegates": [] },
+  "authorizers": { "owner": "Fresias", "owner_name": "Gabriel", "delegates": [] },
   "gate": "npm run typecheck && npm run build && npm test",
   "gate_projects": {
     "always": ["unit"],

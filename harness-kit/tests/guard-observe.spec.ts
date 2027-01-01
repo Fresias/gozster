@@ -67,10 +67,8 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
         "shell.oversize-cat",
         "shell.cat-lockfile",
         "shell.polling",
-        "shell.covert-wait",
         "db.migration-test-reminder",
         "post.outside-scope",
-        "multica.agent-list",
         "multica.prefer-ctx",
         "shell.native-read",
         "gh.prefer-pr-status",
@@ -91,7 +89,9 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
     expect(isObserveAllowed("remediate.native-read")).toBe(true);
     expect(isObserveAllowed("remediate.cwd-lost")).toBe(true);
     expect(isObserveAllowed("shell.polling")).toBe(true);
-    expect(isObserveAllowed("shell.covert-wait")).toBe(true);
+    // GOZS-1896: shell.covert-wait y multica.agent-list se eliminaron (reglas y entradas de la allowlist).
+    expect(isObserveAllowed("shell.covert-wait")).toBe(false);
+    expect(isObserveAllowed("multica.agent-list")).toBe(false);
     // GOZS-1129 (12): entrada muerta retirada de la allowlist (ninguna regla la emitía).
     expect(isObserveAllowed("multica.prefer-helper")).toBe(false);
     expect(isObserveAllowed("guard.circuit-breaker")).toBe(true);

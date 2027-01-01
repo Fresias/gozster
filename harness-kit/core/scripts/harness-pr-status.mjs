@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ghSpawnOptions, resolveGhInvocation } from "../lib/gh-exec.mjs";
-import { GH_MAX_BUFFER, main as mergeCheckMain, parseSealBlock } from "./harness-merge-check.mjs";
+import { GH_MAX_BUFFER, main as mergeCheckMain, ownerLabel, parseSealBlock } from "./harness-merge-check.mjs";
 
 export const PR_VIEW_FIELDS =
   "number,url,state,isDraft,headRefName,headRefOid,baseRefName,mergeStateStatus,reviewDecision,labels,statusCheckRollup,body,changedFiles,mergedAt";
@@ -425,7 +425,7 @@ export function analyzePrStatus({ pr, mergeCheck, project = {}, waitResult = nul
   } else if (checks.pending.length > 0) {
     next = "esperar checks: `--wait-checks`";
   } else if (onlyMissingAuthzLabel) {
-    next = `falta harness-authorized (solo @${owner})`;
+    next = `falta harness-authorized (solo ${ownerLabel({ ...project?.authorizers, owner })})`;
   } else if (checks.failed.length > 0) {
     next =
       normalizedMergeCheck.errors.length > 0

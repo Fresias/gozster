@@ -131,7 +131,9 @@ describe("harness-clean: lo que borra", () => {
   it("un nombre extra demasiado amplio, o que calza con una ruta protegida, se ignora", () => {
     writeFileSync(inRepo("harness", "project.json"), JSON.stringify({ clean: { repo: ["*", "s*", "*.json", "??", "har*"], workdir: ["*", "*.*", "re*"] } }));
     const listed = run(["--list"]).out;
-    for (const glob of [" * ", " s* ", "*.json", " ?? ", "har*", "*.*"]) expect(listed, glob).not.toContain(glob);
+    // Token a token: `q-*.json` o `q[0-9]*.*` (GOZS-1896) contienen `*.json`/`*.*` como substring y son válidos.
+    const tokens = listed.split(/\s+/);
+    for (const glob of ["*", "s*", "*.json", "??", "har*", "*.*"]) expect(tokens, glob).not.toContain(glob);
     file(inRepo("cosa", "x"));
     expect(run(["cosa"]).code).toBe(EXIT_REFUSED);
     file(inWork("resto", "x"));
@@ -491,5 +493,48 @@ describe("harness-clean: listas y clasificación", () => {
     const res = spawnSync(process.execPath, [script, "test-results"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
     expect(res.status).toBe(1);
     expect(existsSync(inRepo("test-results", "x"))).toBe(true);
+  });
+});
+
+describe("harness-clean: temporales observados en L-005 (GOZS-1896)", () => {
+  const repoNew = [".tmp-x", ".tmp", "q-1.json", "q-resp.md", "q1.json", "q20.md", "wake.md", "zz-notas.md", "zz-dir", "a.ts.rej", "a.ts.orig"];
+  const workNew = ["ci-logs", "ci-logs-1896", "diag", "diag-gate.txt", "tele-1.jsonl", "aside", "att1", "att23", "out.err", "cfg.bak"];
+
+  it("cada patrón nuevo del repo se acepta y se borra", () => {
+    for (const name of repoNew) expect(matchesAny(name, REPO_TEMP), name).toBe(true);
+    for (const name of repoNew) file(inRepo(name));
+    const res = run(repoNew);
+    expect(res.code).toBe(0);
+    for (const name of repoNew) expect(existsSync(inRepo(name)), name).toBe(false);
+  });
+
+  it("cada patrón nuevo del directorio de trabajo se acepta y se borra", () => {
+    for (const name of workNew) expect(matchesAny(name, WORKDIR_TEMP), name).toBe(true);
+    for (const name of workNew) file(inWork(name));
+    const res = run(workNew.map((n) => `../${n}`));
+    expect(res.code).toBe(0);
+    for (const name of workNew) expect(existsSync(inWork(name)), name).toBe(false);
+  });
+
+  it("q-/q<n> exigen la forma exacta: `q.json`, `qa.md` o `query.txt` no son temporales del repo", () => {
+    for (const name of ["q.json", "q-x.txt", "quick.md", "query.txt"]) expect(matchesAny(name, REPO_TEMP), name).toBe(false);
+  });
+
+  it("un archivo versionado que calza con un patrón nuevo se niega y queda intacto", () => {
+    file(inRepo("zz-fixture.md"));
+    file(inRepo("src", "a.ts.orig"));
+    execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "tracked"], { cwd: repo, stdio: "ignore" });
+    expect(run(["zz-fixture.md"]).code).toBe(EXIT_REFUSED);
+    expect(run(["src/a.ts.orig"]).code).toBe(EXIT_REFUSED);
+    expect(existsSync(inRepo("zz-fixture.md"))).toBe(true);
+    expect(existsSync(inRepo("src", "a.ts.orig"))).toBe(true);
+  });
+
+  it("en el directorio de trabajo sigue sin aceptar un `.json` o `.html` genérico", () => {
+    for (const name of ["x.json", "datos.json", "reporte.html"]) expect(matchesAny(name, WORKDIR_TEMP), name).toBe(false);
+    file(inWork("x.json"));
+    expect(run(["../x.json"]).code).toBe(EXIT_REFUSED);
+    expect(existsSync(inWork("x.json"))).toBe(true);
   });
 });

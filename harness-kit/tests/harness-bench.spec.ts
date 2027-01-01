@@ -167,10 +167,10 @@ describe("replay por el guard del árbol", () => {
       shell(3, "cd <repo> && git status -s"),
       { src: "events", tool: "Edit", kind: "write", runtime: "claude-code", path: "<repo>/AGENTS.md", session: "s1", ts: new Date(T0 + 4000).toISOString() },
     ]);
-    // shell.redundant-cd nace en observe: en enforce es la única regla que reescribe el comando.
-    const observe = replayCorpus(calls, { repoRoot: repo }).results;
+    // shell.redundant-cd está en enforce desde GOZS-1896 (única regla que reescribe); con un overlay observe solo se registra.
+    const observe = replayCorpus(calls, { repoRoot: repo, rulesOverlay: [{ id: "shell.redundant-cd", mode: "observe" }] }).results;
     expect(observe[3]).toMatchObject({ allowed: true, rule: "shell.redundant-cd", observed: ["shell.redundant-cd"], rewrite: false });
-    const { results, errors } = replayCorpus(calls, { repoRoot: repo, rulesOverlay: [{ id: "shell.redundant-cd", mode: "enforce" }] });
+    const { results, errors } = replayCorpus(calls, { repoRoot: repo });
     expect(errors).toBe(0);
     expect(results.map((r: Call) => [r.allowed, r.rule])).toEqual([
       [true, null],
