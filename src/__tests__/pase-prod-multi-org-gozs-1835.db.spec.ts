@@ -12,6 +12,8 @@ import { aplicarMigracion, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./he
 // foto con scripts/pase-multi-org/2-foto.sql, las 24 migraciones y otra foto. Sin datos reales.
 
 const PRIMERA_PENDIENTE = "20261231246000";
+// El pase es un conjunto cerrado: las migraciones posteriores (p. ej. 274000, GOZS-1871) van en otro pase.
+const ULTIMA_DEL_PASE = "20261231272000";
 const PASE = path.resolve(__dirname, "../../scripts/pase-multi-org");
 const sqlPase = (f: string) => fs.readFileSync(path.join(PASE, f), "utf-8");
 
@@ -39,7 +41,7 @@ async function basePrevia(): Promise<PGlite> {
 }
 
 async function aplicarPase(db: PGlite) {
-  const pendientes = listarMigraciones().filter((f) => f >= PRIMERA_PENDIENTE);
+  const pendientes = listarMigraciones().filter((f) => f >= PRIMERA_PENDIENTE && f.slice(0, ULTIMA_DEL_PASE.length) <= ULTIMA_DEL_PASE);
   for (const f of pendientes) await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf-8"));
   return pendientes;
 }

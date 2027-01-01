@@ -41,6 +41,10 @@ const PII = {
   push: "https://fcm.googleapis.com/fcm/send/secreto-real",
   idem: "pago-lucia-1",
   conceptoCobro: "Cuota de Lucía Pérez",
+  // Pago informado por el alumno y rechazado: motivo libre y nombre de la foto del comprobante.
+  idemInforme: "informe-lucia-1",
+  motivoRechazo: "Lucía, la transferencia no figura en la cuenta",
+  comprobante: "transferencia-lucia-perez",
 };
 
 // Se siembra sin triggers (replica) para que prod tenga solo lo que se inserta aquí.
@@ -74,6 +78,11 @@ const SEMILLA_PROD = `
     ('${COBRO}','${CONTR}','${ALU}',date_trunc('month', CURRENT_DATE)::date,30000,CURRENT_DATE + 5,'${PII.conceptoCobro}');
   INSERT INTO public.pagos (contratacion_id, alumno_id, cobro_id, monto, medio_pago, idempotency_key, confirmado_por, nota)
     VALUES ('${CONTR}','${ALU}','${COBRO}',30000,'EFECTIVO','${PII.idem}','${COACH}','${PII.nota}');
+  INSERT INTO public.pagos
+    (contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key,
+     comprobante_path, informado_por, informado_at, resuelto_por, resuelto_at, motivo_rechazo)
+    VALUES ('${CONTR}','${ALU}','${COBRO}',30000,'TRANSFERENCIA','RECHAZADO','${PII.idemInforme}',
+     '${ALU}/${PII.comprobante}.png','${ALU}',now() - interval '2 days','${ADMIN}',now() - interval '1 day','${PII.motivoRechazo}');
   SET session_replication_role = origin;
 `;
 
@@ -161,6 +170,23 @@ describe("replica-anonimizada: guardas", () => {
     expect(valorAnonimo("nombre", "perfiles.nombre_completo", "otro-id", PII.nombreAlu)).not.toBe(a.nombre_completo);
   });
 
+  it("la ruta de un comprobante conserva la carpeta del alumno y cambia el nombre del archivo", () => {
+    const fila = { id: COBRO, alumno_id: ALU, comprobante_path: `${ALU}/${PII.comprobante}.webp`, motivo_rechazo: PII.motivoRechazo, nota: null };
+    const a = anonimizarFila("pagos", fila);
+    expect(a).toEqual(anonimizarFila("pagos", fila));
+    expect(a.comprobante_path).toMatch(new RegExp(`^${ALU}/anon-[0-9a-f]{16}\\.webp$`));
+    expect(a.comprobante_path).not.toContain("lucia");
+    expect(a.motivo_rechazo).not.toContain("Lucía");
+    expect(String(a.motivo_rechazo).length).toBeLessThanOrEqual(120);
+    expect(a.nota).toBeNull();
+    // Sin pago informado no hay ruta ni motivo: null se conserva.
+    expect(anonimizarFila("pagos", { id: COBRO, comprobante_path: null, motivo_rechazo: null })).toMatchObject({ comprobante_path: null, motivo_rechazo: null });
+    // Una carpeta que no es un id, o una extensión que no es de imagen, no se copian.
+    const rara = String(valorAnonimo("ruta", "pagos.comprobante_path", COBRO, "lucia-perez/foto.lucia"));
+    expect(rara).toMatch(/^[0-9a-f]{16}\/anon-[0-9a-f]{16}\.jpg$/);
+    expect(rara).not.toContain("lucia");
+  });
+
   it("una columna de texto sin clasificar se detecta", () => {
     const cols = [
       { table_schema: "public", table_name: "perfiles", column_name: "email", data_type: "text" },
@@ -223,6 +249,18 @@ describe("replica-anonimizada: prod → dev en PGlite migrada", () => {
     const volcado = await huellaVolcado(dev);
     for (const valor of Object.values(PII)) expect(volcado).not.toContain(valor);
     expect(volcado).not.toContain("$2a$10$hashreal");
+
+    // El pago informado llega entero y válido para las reglas de dev: la ruta del comprobante conserva la
+    // carpeta del alumno y la extensión, con otro nombre de archivo; el motivo es texto anonimizado.
+    const informados = (
+      await dev.query<{ estado: string; comprobante_path: string; motivo_rechazo: string }>(
+        `SELECT estado, comprobante_path, motivo_rechazo FROM public.pagos WHERE informado_at IS NOT NULL`,
+      )
+    ).rows;
+    expect(informados).toHaveLength(1);
+    expect(informados[0]!.estado).toBe("RECHAZADO");
+    expect(informados[0]!.comprobante_path).toMatch(new RegExp(`^${ALU}/anon-[0-9a-f]{16}\\.png$`));
+    expect(informados[0]!.motivo_rechazo).toMatch(/^Texto anonimizado [0-9a-f]{8}$/);
 
     // Relaciones y roles preservados; auth y perfil siguen con el mismo email.
     const perfiles = (
