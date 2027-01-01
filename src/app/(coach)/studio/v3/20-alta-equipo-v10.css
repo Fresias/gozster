@@ -2,28 +2,10 @@
    Sin hex, rgba ni px: colores y radios salen de tokens `--s-*`; medidas en rem.
    Sin animación propia: no necesita par de movimiento reducido. */
 
-/* 11 · Próximos pasos después del alta: título en voz del coach y lista con marca y estado. */
-.theme-studio[data-v3] .s-alta-pasos { display: grid; gap: 0.5rem; width: 100%; text-align: left; }
+/* 11 · Título en voz del coach sobre los próximos pasos del alta (la lista es la del parche 05, GOZS-1855). */
 .theme-studio[data-v3] .s-alta-pasos__titulo {
   margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; letter-spacing: -0.01em; color: var(--s-fg);
 }
-.theme-studio[data-v3] .s-alta-pasos__lista {
-  display: grid; margin: 0.25rem 0 0; padding: 0; list-style: none;
-  border: 0.0625rem solid var(--s-line-soft); border-radius: var(--s-r-sm);
-}
-.theme-studio[data-v3] .s-alta-paso {
-  display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.75rem;
-}
-.theme-studio[data-v3] .s-alta-paso + .s-alta-paso { border-top: 0.0625rem solid var(--s-line-soft); }
-.theme-studio[data-v3] .s-alta-paso > .s-t-strong { flex: 1; min-width: 0; }
-.theme-studio[data-v3] .s-alta-paso__marca {
-  display: inline-grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem;
-  border: 0.125rem solid var(--s-line-control); border-radius: var(--s-r-full); color: var(--s-on-primary);
-}
-.theme-studio[data-v3] .s-alta-paso[data-estado="hecho"] .s-alta-paso__marca { border-color: var(--s-primary); background: var(--s-primary); }
-.theme-studio[data-v3] .s-alta-paso[data-estado="actual"] { background: var(--s-surface-2); }
-.theme-studio[data-v3] .s-alta-paso[data-estado="actual"] .s-alta-paso__marca { border-color: var(--s-primary); }
-.theme-studio[data-v3] .s-alta-paso[data-estado="pendiente"] > .s-t-strong { color: var(--s-fg-2); }
 
 /* 12 · Fila de invitación pendiente: avatar neutro, mail y rol en dos líneas, estado con ícono. */
 .theme-studio[data-v3] .s-equipo-invitacion {
