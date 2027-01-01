@@ -71,6 +71,8 @@ export interface InicioMovilProps {
   onAsignarRutina: (alumnoId: string) => void;
   onEscribirle: (alumnoId: string) => void;
   onVerAlumnos: () => void;
+  /** GOZS-1887: alumnos para revisar, para el saludo de Inicio («N pendientes»). Se informa con los datos cargados. */
+  onTotalPendientes?: (total: number) => void;
 }
 
 const ACCION: Readonly<Record<TipoPendiente, string>> = {
@@ -167,6 +169,7 @@ export function InicioMovil(props: InicioMovilProps) {
     onAsignarRutina,
     onEscribirle,
     onVerAlumnos,
+    onTotalPendientes,
   } = props;
 
   const pendientes = React.useMemo(
@@ -179,6 +182,9 @@ export function InicioMovil(props: InicioMovilProps) {
   );
   const motivos = React.useMemo(() => motivosPorAlumno(pendientes), [pendientes]);
   const alumnosPendientes = contarAlumnosPendientes(pendientes, fichas.conteo);
+  React.useEffect(() => {
+    if (!cargando) onTotalPendientes?.(alumnosPendientes);
+  }, [cargando, alumnosPendientes, onTotalPendientes]);
 
   const [activa, setActiva] = React.useState<FichaInicio | null>(null);
   const [abierta, setAbierta] = React.useState(false);
