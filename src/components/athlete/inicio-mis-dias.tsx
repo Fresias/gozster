@@ -1262,6 +1262,7 @@ export function InicioMisDias() {
             type="button"
             onClick={() => empezarDia(diaHero.id)}
             className="a-btn a-hbtn a-gym"
+            data-fab-cede=""
             data-testid="empezar-dia-btn"
           >
             <Play width={16} height={16} className="a-i" />
