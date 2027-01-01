@@ -15,6 +15,8 @@ const PLAN = "13740000-0000-4000-8000-000000000010";
 const DIA = "13740000-0000-4000-8000-000000000020";
 const ER = "13740000-0000-4000-8000-000000000030";
 
+const HOY_AR = `(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date`;
+
 const SEED = `
   INSERT INTO auth.users (id, email, raw_app_meta_data) VALUES
     ('${ADMIN}', 'admin@t1374', '{"rol":"ADMIN"}'),
@@ -72,7 +74,9 @@ async function ejerciciosVisiblesParaAlumno() {
 async function bajasDelMes() {
   const r = await como<{ bajas: string }>(
     ADMIN,
-    `SELECT bajas FROM public.obtener_kpis_negocio(date_trunc('month', now())::date, (date_trunc('month', now()) + interval '1 month - 1 day')::date)`,
+    // El mes del estudio (Buenos Aires), igual que la RPC: con la sesión en UTC, de 21 a 24 h ART del último día
+    // date_trunc('month', now()) ya es el mes siguiente y la baja no entra en el rango (GOZS-1873).
+    `SELECT bajas FROM public.obtener_kpis_negocio(date_trunc('month', ${HOY_AR})::date, (date_trunc('month', ${HOY_AR}) + interval '1 month - 1 day')::date)`,
   );
   return Number(r.rows[0]!.bajas);
 }
