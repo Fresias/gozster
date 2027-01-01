@@ -40,7 +40,13 @@ describe("GOZS-688 (E-3/E-4): Supabase CLI config, check de migraciones y docume
       const content = readFileSync(configPath, "utf8");
       expect(content).toContain('project_id = "gozster"');
       expect(content).toMatch(/\[db\.migrations\][\s\S]*enabled\s*=\s*true/);
-      expect(content).toMatch(/\[db\.seed\][\s\S]*sql_paths\s*=\s*\["\.\/seed\.sql"\]/);
+      expect(content).toMatch(
+        /\[db\.seed\][\s\S]*sql_paths\s*=\s*\["\.\/seed\.sql", "\.\/seed_gozs\.sql", "\.\/seed_local\.sql"\]/,
+      );
+      // GOZS-1884: el reset local nunca carga seeds con cuentas reales.
+      const sqlPaths = content.match(/^sql_paths\s*=.*$/m)?.[0] ?? "";
+      expect(sqlPaths).not.toBe("");
+      expect(sqlPaths).not.toMatch(/seed_produccion|seed_tester/);
       expect(content).not.toMatch(/sbp_[a-zA-Z0-9]{10,}/);
     });
   });
