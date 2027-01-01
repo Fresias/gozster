@@ -19,6 +19,8 @@ export interface CargaFicha {
   alMedir: (panelId: string, alto: number) => void;
   /** Vuelve a pedir una fuente que falló. */
   reintentar: (fuente: FuenteFicha) => void;
+  /** Sin red: la falla de un panel lo dice y «Reintentar» espera a que vuelva la conexión. */
+  sinConexion?: boolean;
 }
 
 export const CargaFichaContexto = React.createContext<CargaFicha | null>(null);

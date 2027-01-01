@@ -437,10 +437,10 @@ export function IslaRoutineWorkbench({
                       <TableHeader>
                         <TableRow>
                           <TableHead>Ejercicio</TableHead>
-                          <TableHead className="whitespace-nowrap">Series × reps</TableHead>
-                          <TableHead className="whitespace-nowrap">Última carga</TableHead>
-                          <TableHead className="whitespace-nowrap">Descanso</TableHead>
-                          <TableHead className="whitespace-nowrap">RPE</TableHead>
+                          <TableHead className="s-tabla__num whitespace-nowrap">Series × reps</TableHead>
+                          <TableHead className="s-tabla__num whitespace-nowrap">Última carga</TableHead>
+                          <TableHead className="s-tabla__num whitespace-nowrap">Descanso</TableHead>
+                          <TableHead className="s-tabla__num whitespace-nowrap">RPE</TableHead>
                           <TableHead className="text-right">
                             <span className="sr-only">Acciones</span>
                           </TableHead>
@@ -457,10 +457,12 @@ export function IslaRoutineWorkbench({
                               key={item.id || `ej-${idx}`}
                               data-testid="workbench-exercise-row"
                               data-tono={hasPain ? "aviso" : undefined}
+                              data-superserie={item.es_superserie ? "true" : undefined}
                               className={hasPain ? "bg-warning-soft" : undefined}
                             >
                               <TableCell className="s-tabla__principal">
-                                <div className="space-y-0.5">
+                                {/* La superserie se marca también con una barra lateral, no solo con su etiqueta (v10). */}
+                                <div className={`space-y-0.5 ${item.es_superserie ? "s-rutina-sup" : ""}`}>
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <span className="s-t-strong text-foreground">
                                       {ejercicioInfo?.nombre ?? "Ejercicio personalizado"}
@@ -488,16 +490,16 @@ export function IslaRoutineWorkbench({
                                   )}
                                 </div>
                               </TableCell>
-                              <TableCell data-rot="Series × reps" className="s-t-num whitespace-nowrap text-foreground">
+                              <TableCell data-rot="Series × reps" className="s-tabla__num s-t-num whitespace-nowrap text-foreground">
                                 {item.series} × {item.repeticiones}
                               </TableCell>
-                              <TableCell data-rot="Última carga" className="s-t-num whitespace-nowrap text-foreground">
+                              <TableCell data-rot="Última carga" className="s-tabla__num s-t-num whitespace-nowrap text-foreground">
                                 {getUltimaCarga(item, ejercicioInfo, historialCargas)}
                               </TableCell>
-                              <TableCell data-rot="Descanso" className="s-t-num whitespace-nowrap text-foreground">
+                              <TableCell data-rot="Descanso" className="s-tabla__num s-t-num whitespace-nowrap text-foreground">
                                 {formatDescanso(item.descanso_segundos, item.descanso_max_segundos)}
                               </TableCell>
-                              <TableCell data-rot="RPE" className="whitespace-nowrap">
+                              <TableCell data-rot="RPE" className="s-tabla__num whitespace-nowrap">
                                 {item.rpe_objetivo ? (
                                   <span className="s-t-num text-foreground">
                                     {formatRPE(item.rpe_objetivo)}

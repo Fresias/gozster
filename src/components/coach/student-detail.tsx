@@ -38,6 +38,7 @@ import { CabeceraFicha } from "@/components/coach/student-detail/cabecera-ficha"
 import { CargaFichaContexto } from "@/components/coach/student-detail/carga-ficha-contexto";
 import { bloqueCascada } from "@/components/coach/student-detail/cascada-ficha";
 import { ChatResponsableCard } from "@/components/coach/student-detail/chat-responsable-card";
+import { AYUDA_PANELES_TECLADO_ID } from "@/components/coach/student-detail/islas/isla-card-shell";
 import { ConfigurarIslasDialog } from "@/components/coach/student-detail/configurar-islas-dialog";
 import { ContratacionPanel } from "@/components/coach/student-detail/contratacion-panel";
 import { CuestionarioCard } from "@/components/coach/student-detail/cuestionario-card";
@@ -258,6 +259,8 @@ export function StudentDetail({
     cargaMolestias,
     onReintentarMolestias,
   });
+  // La falla de un panel sin red lo dice y no ofrece reintentar hasta que vuelva la conexión (v10, pieza 10).
+  const cargaConRed = React.useMemo(() => ({ ...carga, sinConexion: isOffline }), [carga, isOffline]);
 
   // GOZS-1374: «Editar perfil» abre la hoja propia salvo que el padre inyecte otra acción.
   const [editarPerfilAbierto, setEditarPerfilAbierto] = React.useState(false);
@@ -801,7 +804,7 @@ export function StudentDetail({
           </div>
 
           {/* Con teclado: no se ofrece en el celular, y el ancho solo donde la ficha tiene dos columnas. */}
-          <p data-testid="ayuda-paneles-teclado" className="basis-full max-md:hidden">
+          <p id={AYUDA_PANELES_TECLADO_ID} data-testid="ayuda-paneles-teclado" className="basis-full max-md:hidden">
             Con el teclado, parado en el asa de un panel: las flechas lo mueven
             <span className="max-[959px]:hidden">
               , <kbd className="s-kbd">Mayús</kbd> con flecha derecha lo pasa a lo ancho y con flecha izquierda lo
@@ -871,7 +874,7 @@ export function StudentDetail({
             Se dibujan solo los paneles que este cliente conoce: un id guardado por una versión más nueva
             sigue en el layout (no se pierde al guardar) pero no deja un bloque vacío.
             `-mt-1 pt-1`: el lienzo recorta lo que se sale, y un panel levantado sube 4 px. */}
-        <CargaFichaContexto.Provider value={carga}>
+        <CargaFichaContexto.Provider value={cargaConRed}>
         <LienzoFichaContexto.Provider value={canvas.lienzo}>
           <div
             data-testid="student-detail-grid-columns"

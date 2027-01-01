@@ -50,6 +50,10 @@
   .theme-studio[data-v3] [data-arrastrando="true"] { transform: none; }
   /* Panel de la ficha levantado: mismo selector que la regla de 15, que si no le gana a la de arriba. */
   .theme-studio[data-v3] .s-card[id^="isla-"][data-arrastrando="true"] { transform: none; }
+  /* Ficha v10 (GOZS-1856): el panel arrastrable no anima, la silueta no late y el «Reintentar» de la banda no gira. */
+  .theme-studio[data-v3] .s-card[id^="isla-"][draggable="true"] { transition: none; }
+  .theme-studio[data-v3] .s-card[id^="isla-"] .s-esq { animation: none; background: var(--s-surface-2); }
+  .theme-studio[data-v3] .s-isla-banda .s-btn[aria-busy="true"]::before { animation: none; border-right-color: transparent; }
 
   /* Guardando: el anillo no gira; queda un anillo partido fijo */
   .theme-studio[data-v3] .s-btn[aria-busy="true"]::before { border-right-color: transparent; }
