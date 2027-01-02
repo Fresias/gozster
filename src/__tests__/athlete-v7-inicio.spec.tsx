@@ -298,6 +298,34 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     expect(html).toContain("Lucía, hoy subí 2,5 kg en la sentadilla");
   });
 
+  it("GOZS-1910: GIVEN un ejercicio del plan con RPE obligatorio sin cargar WHEN abre el inicio THEN no ve el cartel 'RPE obligatorio (sin bloqueo)'", () => {
+    const baseEx = useAthleteStore.getState().currentSession.ejercicios[0]!;
+    useAthleteStore.setState({
+      planAlumno: PLAN_BASE,
+      rpeReminderNotification: 'Recordatorio: Registrá el RPE en "Sentadilla".',
+      currentSession: {
+        ...useAthleteStore.getState().currentSession,
+        dia_id: "d1",
+        ejercicios: [
+          {
+            ...baseEx,
+            id: "er1",
+            ejercicio_id: "e1",
+            nombre: "Sentadilla",
+            force_rpe_required: true,
+            series: [{ ...baseEx.series[0]!, numero_serie: 1, peso_kg: 60, reps_hechas: 8, rpe_real: null, completada: true }],
+          },
+        ],
+      },
+    });
+    const html = renderToStaticMarkup(<InicioMisDias />);
+    expect(html).toContain('data-testid="heroe-te-toca-hoy"');
+    expect(html).not.toContain('data-testid="rpe-reminder-banner"');
+    expect(html).not.toContain("RPE obligatorio (sin bloqueo)");
+    expect(html).not.toContain("Tu Coach requiere registrar RPE");
+    expect(html).not.toContain("Registrá el RPE en");
+  });
+
   it("MembershipExpiredNotice usa banner y hoja centrada v7 sin botón QA ni emojis", () => {
     const html = renderToStaticMarkup(<MembershipExpiredNotice />);
     expect(html).toContain('data-testid="athlete-expired-banner"');
