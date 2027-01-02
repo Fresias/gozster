@@ -18,6 +18,7 @@ export type Fila = Record<string, unknown> & { id: string };
 
 export interface PlanSeed {
   perfiles: Fila[];
+  miembros: Array<{ perfil_id: string; rol: "HEAD_COACH" | "COACH" | "ALUMNO" }>;
   tablas: Array<{ tabla: string; filas: Fila[] }>;
 }
 

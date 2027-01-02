@@ -46,6 +46,11 @@ sembrada, las cuentas `5eed1913-` y la org. Aborta sin borrar si la org tiene un
 sembrado. La siembra aborta si un email `@seed.gozster.invalid` pertenece a una cuenta que no es
 sembrada, o si una cuenta sembrada quedó en otra organización.
 
+La Admin API de Auth da de alta la cuenta antes de escribir su `app_metadata`, así que el alta no
+deja miembros a los alumnos (GOZS-1914). La siembra crea la membresía que falte antes de la guarda.
+Por eso una corrida que abortó se retoma volviendo a correr `--execute` sobre las cuentas ya creadas,
+o se limpia con `--borrar --execute` (cuentas y org) para empezar de cero.
+
 `reset-dogfood-dev` no toca el studio, porque sus cuentas no son `dogfood-*`. La réplica
 anonimizada prod → dev sí vacía dev: después de una réplica, volvé a sembrar.
 

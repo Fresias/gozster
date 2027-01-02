@@ -14,6 +14,7 @@ import {
   SIN_SEXO,
   construirPlan,
   construirSqlLectura,
+  construirSqlOrg,
   construirSqlSiembra,
   construirUsuarios,
   crearClientesSupabase,
@@ -60,15 +61,37 @@ async function consultar(sql: string) {
   return filas[0]!.resultado;
 }
 
-/** Simula la Admin API: inserta en auth.users y deja correr los triggers reales (perfil + membresía). */
+/**
+ * Simula la Admin API como la hace GoTrue (GOZS-1914): inserta la cuenta solo con el proveedor en
+ * app_metadata y recién después escribe rol y organizacion_id con un UPDATE. Corren los triggers
+ * reales (perfil + membresía).
+ */
 const crearUsuarioAuth: CrearUsuarioAuth = async (u) => {
   await db.query(`INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES ($1, $2, $3, $4)`, [
     u.id,
     u.email,
-    JSON.stringify({ rol: u.rol, organizacion_id: u.organizacionId }),
+    JSON.stringify({ provider: "email", providers: ["email"] }),
     JSON.stringify({ nombre_completo: u.nombre, ...(u.sexo ? { sexo: u.sexo } : {}), ...(u.peso ? { peso_corporal_kg: u.peso } : {}) }),
   ]);
+  await db.query(`UPDATE auth.users SET raw_app_meta_data = raw_app_meta_data || $2::jsonb WHERE id = $1`, [
+    u.id,
+    JSON.stringify({ rol: u.rol, organizacion_id: u.organizacionId }),
+  ]);
 };
+
+/** Deja dev como la corrida abortada: org sembrada y las 29 cuentas dadas de alta, sin datos. */
+async function estadoParcial() {
+  await consultar(construirSqlOrg());
+  for (const u of [...staff, ...alumnos]) await crearUsuarioAuth({ ...u, organizacionId: ORG_ID });
+}
+
+async function rolesEnOrg() {
+  const r = await db.query<{ rol: string; n: number }>(
+    `SELECT rol::text, count(*)::int AS n FROM public.organizacion_miembros WHERE organizacion_id = $1 GROUP BY 1 ORDER BY 1`,
+    [ORG_ID]
+  );
+  return r.rows;
+}
 
 const deps = () => ({ consultarSql: vi.fn(consultar), crearUsuarioAuth: vi.fn(crearUsuarioAuth) });
 
@@ -394,5 +417,50 @@ describe("seed-studio-dev: siembra en la base migrada (PGlite)", () => {
       expect({ t, n: despues[t] }).toEqual({ t, n: fotoSembrada[t] });
     }
     expect(idSeed("org")).toBe(ORG_ID);
+  });
+  it("estado parcial (GOZS-1914): cuentas del alta real y org sin datos; --execute completa con los conteos del dry-run", async () => {
+    await ejecutarBorrado({ projectRef: PROYECTO_DEV, ejecutar: true, consultarSql: consultar });
+    await estadoParcial();
+    // Así quedó dev: el alta solo dejó miembros al staff (los alumnos no cambian de rol).
+    expect(await rolesEnOrg()).toEqual([
+      { rol: "COACH", n: 2 },
+      { rol: "HEAD_COACH", n: 2 },
+    ]);
+
+    const dry = await ejecutarSiembra({ projectRef: PROYECTO_DEV, hoy: HOY, ...deps() });
+    expect(dry).toMatchObject({ usuariosNuevos: 0, usuariosExistentes: 29 });
+    const d = deps();
+    const r = await ejecutarSiembra({ projectRef: PROYECTO_DEV, ejecutar: true, hoy: HOY, ...d });
+    expect(d.crearUsuarioAuth).not.toHaveBeenCalled();
+    expect(await rolesEnOrg()).toEqual([
+      { rol: "ALUMNO", n: 25 },
+      { rol: "COACH", n: 2 },
+      { rol: "HEAD_COACH", n: 2 },
+    ]);
+    expect(r.insertadas?.["public.organizacion_miembros"]).toBe(25);
+    for (const [tabla, filas] of Object.entries(dry.plan)) {
+      if (tabla.startsWith("public.perfiles") || tabla === "public.organizacion_miembros") continue;
+      expect({ tabla, filas: r.insertadas?.[tabla] }).toEqual({ tabla, filas });
+    }
+    // La baja del alumno inactivo llega a su membresía; los roles de perfil no cambian.
+    const inactivo = await db.query<{ estado: string }>(`SELECT estado FROM public.organizacion_miembros WHERE perfil_id = $1`, [
+      alumnos[ALUMNO_INACTIVO]!.id,
+    ]);
+    expect(inactivo.rows[0]?.estado).toBe("BAJA");
+    expect(await n(`SELECT count(*)::int AS n FROM public.perfiles WHERE id = ANY($1) AND rol = 'ALUMNO'`, [alumnos.map((a) => a.id)])).toBe(25);
+    expect(await n(`SELECT count(*)::int AS n FROM public.perfiles WHERE id = $1 AND rol = 'ADMIN'`, [HEAD_1!.id])).toBe(1);
+    expect(await huellaReal()).toBe(huellaInicial);
+  });
+
+  it("estado parcial (GOZS-1914): --borrar --execute elimina cuentas y org sin tocar datos ajenos", async () => {
+    await ejecutarBorrado({ projectRef: PROYECTO_DEV, ejecutar: true, consultarSql: consultar });
+    await estadoParcial();
+    const r = await ejecutarBorrado({ projectRef: PROYECTO_DEV, ejecutar: true, consultarSql: consultar });
+    expect(r.usuarios).toBe(29);
+    expect(await n(`SELECT count(*)::int AS n FROM auth.users WHERE id::text LIKE '${PREFIJO_ID}-%'`)).toBe(0);
+    expect(await n(`SELECT count(*)::int AS n FROM public.perfiles WHERE id::text LIKE '${PREFIJO_ID}-%'`)).toBe(0);
+    expect(await n(`SELECT count(*)::int AS n FROM public.organizaciones WHERE id = $1`, [ORG_ID])).toBe(0);
+    expect(await huellaReal()).toBe(huellaInicial);
+    expect(await n(`SELECT count(*)::int AS n FROM public.registro_series WHERE sesion_id = $1`, [REAL_SES])).toBe(1);
   });
 });
