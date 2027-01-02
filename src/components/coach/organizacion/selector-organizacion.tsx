@@ -44,8 +44,8 @@ export function SelectorOrganizacion({ className }: { className?: string }) {
           aria-label={`Organización: ${nombre || "elegí una"}`}
           data-testid="selector-org"
         >
-          <span className="inline-flex items-center gap-1">
-            {nombre || "Elegí una organización"}
+          <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+            <span className="truncate">{nombre || "Elegí una organización"}</span>
             <ChevronDown className="s-ic s-ic-16" aria-hidden="true" />
           </span>
         </PopoverTrigger>
