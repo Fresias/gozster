@@ -180,6 +180,8 @@ beforeAll(async () => {
   db = await crearDbMigrada();
   // Idempotencia: la migración se puede volver a aplicar sobre sí misma.
   await aplicarMigracion(db, SQL);
+  // GOZS-1905 redefine listar_equipo_org después: se vuelve a aplicar para no probar la versión vieja.
+  await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, "20261231275000_superadmin_invita_primer_head_coach.sql"), "utf-8"));
 
   ORG_GOZS = (await db.query<{ id: string }>(`SELECT id FROM public.organizaciones WHERE slug = 'gozs'`)).rows[0]!.id;
   await db.query(`INSERT INTO auth.users (id, email) VALUES ($1, 'super@t2610')`, [SUPER]);
@@ -461,8 +463,10 @@ describe("Equipo · lectura en un viaje (listar_equipo_org)", () => {
     await como(SUPER, `SELECT public.fijar_organizacion_activa($1)`, [ORG_PIRULO]);
     const e = await equipo(SUPER, ORG_PIRULO);
     expect(e.miembros.map((m) => m.perfil_id).sort()).toEqual([HC_P, CO_P].sort());
-    // Con otra org en el argumento no devuelve la activa por las dudas: rechaza.
-    expect(await codigo(equipo(SUPER, ORG_GOZS))).toBe("42501");
+    // GOZS-1905: con otra org en el argumento lee esa (nunca la activa), sin 403.
+    const otra = await equipo(SUPER, ORG_GOZS);
+    expect(otra.miembros.map((m) => m.perfil_id)).toEqual(expect.arrayContaining([HC_G, CO_A]));
+    expect(otra.miembros.map((m) => m.perfil_id)).not.toContain(HC_P);
   });
 
   // GOZS-1886: el panel de plataforma, ante ese 42501, lee la tabla con la RLS de quien llama (misma consulta
