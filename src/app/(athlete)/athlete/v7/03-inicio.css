@@ -117,10 +117,9 @@
   cursor: pointer;
 }
 
-.theme-athlete[data-v7] .a-racha-btn .a-racha-flama,
-.theme-athlete[data-v7] .a-racha-perm-mini .a-racha-flama,
-.theme-athlete[data-v7] .a-racha-perm-card .a-racha-flama,
-.theme-athlete[data-v7] .a-racha-ciclo-card .a-racha-flama {
+/* GOZS-1911: la flama toma el color de su propia categoría (data-category en el <svg>) en cualquier
+   contenedor: chip del inicio, desplegable, tarjetas. Una sola regla, sin colores fijos por contenedor. */
+.theme-athlete[data-v7] .a-racha-flama {
   color: var(--a-racha-ic, currentColor);
   overflow: visible;
   flex-shrink: 0;

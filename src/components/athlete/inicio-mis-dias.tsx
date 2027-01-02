@@ -216,7 +216,7 @@ export function IndicadorRachaSemanas({
         >
           <div className="a-racha-cab">
             <span className="a-racha-llama" aria-hidden="true">
-              <RachaFlama semanas={Math.max(1, spec.semanaCiclo)} diamantes={spec.diamantes} width={56} height={56} />
+              <RachaFlama semanas={spec.semanaCiclo} diamantes={spec.diamantes} width={56} height={56} />
             </span>
             <div>
               <span className="a-racha-num" data-testid="racha-popover-num">{semanas}</span>
