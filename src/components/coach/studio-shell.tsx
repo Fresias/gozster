@@ -738,7 +738,7 @@ export function StudioShell({
           </div>
 
           <div className="s-cab__fin">
-            <SelectorOrganizacion className="max-w-[40vw]" />
+            <SelectorOrganizacion className="s-cab__org max-w-[40vw]" />
             {Novedades ? <Novedades testIdPrefijo="mobile-novedades" /> : huecoNovedades}
 
             {/* Buscador rápido móvil: abre su hoja */}

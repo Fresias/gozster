@@ -124,6 +124,9 @@
   /* Controles de 44 × 44: entran en la barra de 48 sin asomar a la zona segura (con dedo, el sistema los subía a 48). */
   .theme-studio[data-v3] .s-cab--movil .s-cab__fin :is(button, a) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .theme-studio[data-v3] .s-cab--movil .s-cab__hueco { width: 44px; height: 44px; }
+  /* GOZS-1909: el selector de organización lleva el nombre; a 44 px de ancho se recortaba y se metía
+     debajo de 💡. Ancho según el nombre, hasta 40vw, y el nombre se corta con puntos suspensivos. */
+  .theme-studio[data-v3] .s-cab--movil .s-cab__fin .s-cab__org { width: auto; max-width: 40vw; flex: 0 1 auto; overflow: hidden; }
   .theme-studio[data-v3] .s-cab__textos { display: grid; min-width: 0; line-height: 1.15; }
   .theme-studio[data-v3] .s-cab__nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .theme-studio[data-v3] .s-cab__resumen {
