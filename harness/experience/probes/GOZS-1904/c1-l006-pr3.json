@@ -1,0 +1,43 @@
+{
+  "candidate_id": "c1-l006-pr3",
+  "probe_branch": "probe/c1-l006-pr3-mydrw0cp",
+  "probe_cmd": "npx vitest run harness-kit/tests/ledger-l006.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 4234,
+  "tests": {
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: metas con path explícito GIVEN L-006-targets.json WHEN se lee THEN toda meta de metrics trae path explícito y las del gate apuntan a gateTypes": "passed",
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: metas con path explícito GIVEN las metas propuestas en la issue WHEN se comparan THEN el umbral es el de la issue": "passed",
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: metas con path explícito GIVEN gate_green_p50 WHEN se calibra THEN usa el p50 de las smoke del gate completo y no arrastra 179,5 s": "passed",
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: metas con path explícito GIVEN las metas que ya se midieron en L-005 WHEN se leen THEN usan la misma ruta que resolvió datos reales al cierre": "passed",
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: metas con path explícito GIVEN deep-dives reales del analizador WHEN corre --compare con L-006-targets.json THEN el gate da números y las señales ausentes dan 0, sin «sin datos»": "passed",
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: t0 en LEDGER e INDEX GIVEN el pre-checklist cumplido WHEN se abre la ventana THEN LEDGER registra t0 exacto, fin previsto a 7 d y tope a 14 d": "passed",
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: t0 en LEDGER e INDEX GIVEN L-005 cerrada WHEN se abre L-006 THEN t0 es posterior al cierre y la base es la ventana after de L-005": "passed",
+    "harness-kit/tests/ledger-l006.spec.ts::L-006: t0 en LEDGER e INDEX GIVEN INDEX.md WHEN se lee THEN lista L-006 con el mismo t0": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2027-01-02T01:58:38.849Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  unit  harness-kit/tests/ledger-l006.spec.ts (8 tests) 11ms\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  22:58:38\n   Duration  599ms (transform 158ms, setup 0ms, collect 210ms, tests 11ms, environment 0ms, prepare 109ms)\n\nJSON report written to [repo]/.harness/probes/vitest-c1-l006-pr3-mydrw1n3.json\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/ledger-l006.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-l006-pr3-mydrw1n3.json\n",
+  "files_touched": [
+    "docs/harness-library/EXPERIENCE-L-006.md",
+    "docs/harness-library/INDEX.md",
+    "docs/harness-library/L-006-targets.json",
+    "docs/harness-library/LEDGER.json",
+    "harness-kit/tests/ledger-l006.spec.ts",
+    "harness/experience/GOZS-1904.jsonl"
+  ],
+  "in_scope_files": [
+    "docs/harness-library/EXPERIENCE-L-006.md",
+    "docs/harness-library/INDEX.md",
+    "docs/harness-library/L-006-targets.json",
+    "docs/harness-library/LEDGER.json",
+    "harness-kit/tests/ledger-l006.spec.ts",
+    "harness/experience/GOZS-1904.jsonl"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
