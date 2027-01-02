@@ -14,6 +14,7 @@ vi.mock("react", async (importOriginal) => {
       const v = estadoInyectado.shift();
       if (v !== undefined) return [v as T, () => {}] as const;
     }
+    // oxlint-disable-next-line react/rules-of-hooks -- mock de React.useState, no es un componente
     return R.useState(init);
   }) as typeof R.useState;
   return { ...R, default: { ...R, useState }, useState };

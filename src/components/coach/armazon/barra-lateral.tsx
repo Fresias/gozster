@@ -160,9 +160,9 @@ export function BarraLateral({
   posCuenta,
   menuCuenta,
 }: PropsBarraLateral) {
+  "use no memo"; // Igual que el armazón antes de partirlo: sin React Compiler.
   const secciones = useSeccionesVisibles();
   const verPlataforma = usePermisosStudio().verPlataforma;
-  "use no memo"; // Igual que el armazón antes de partirlo: sin React Compiler.
   return (
     <aside className="s-lado hidden md:flex flex-col">
       <div className="s-lado__marca">

@@ -206,7 +206,9 @@ export function DataTable<TData>({
     }
   };
 
-  const esMovil = isMobileProp ?? useEsMovil();
+  // El hook se llama siempre (rules-of-hooks); la prop, si viene, manda.
+  const esMovilViewport = useEsMovil();
+  const esMovil = isMobileProp ?? esMovilViewport;
   const usaTarjetas = esMovil && columns.some((c) => c.mobile);
   const enSlot = (slot: ColumnDef<TData>["mobile"]) => columns.filter((c) => c.mobile === slot);
   const colKey = (col: ColumnDef<TData>, i: number) => (col.id || col.accessorKey || i).toString();

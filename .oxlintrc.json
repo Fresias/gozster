@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "react",
+    "typescript"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2024": true
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "no-unused-vars": "warn",
+    "react/set-state-in-effect": "warn",
+    "react/refs": "warn",
+    "react/purity": "warn",
+    "react/immutability": "warn",
+    "react/preserve-manual-memoization": "warn",
+    "react/globals": "warn",
+    "react/static-components": "warn",
+    "no-unsafe-optional-chaining": "warn",
+    "no-control-regex": "warn",
+    "no-useless-escape": "warn",
+    "no-unused-expressions": "warn",
+    "typescript/no-this-alias": "warn",
+    "no-constant-binary-expression": "warn"
+  },
+  "ignorePatterns": [
+    "node_modules/**",
+    ".next/**",
+    "out/**",
+    "coverage/**",
+    "supabase/migrations/**",
+    "types/database.types.ts",
+    "next-env.d.ts",
+    "harness/**",
+    "harness-kit/**",
+    ".harness/**",
+    ".claude/**"
+  ]
+}
