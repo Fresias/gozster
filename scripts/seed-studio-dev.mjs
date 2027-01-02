@@ -376,7 +376,14 @@ export function construirPlan({ hoy, ejercicios }) {
     ["public.pagos", pagos],
   ].map(([tabla, filas]) => ({ tabla, filas }));
 
-  return { perfiles, tablas };
+  // Membresía de cada cuenta sembrada en la org sembrada (GOZS-1914): la Admin API de Auth
+  // inserta la cuenta antes de escribir app_metadata, así que el alta no deja miembro al alumno.
+  const miembros = [
+    ...staff.map((s) => ({ perfil_id: s.id, rol: s.rol === "ADMIN" ? "HEAD_COACH" : "COACH" })),
+    ...alumnos.map((a) => ({ perfil_id: a.id, rol: "ALUMNO" })),
+  ];
+
+  return { perfiles, miembros, tablas };
 }
 
 const literal = (texto) => `'${String(texto).replaceAll("'", "''")}'`;
@@ -407,7 +414,7 @@ export function construirSqlLectura() {
 }
 
 const FUNCION_SIEMBRA = String.raw`
-CREATE OR REPLACE FUNCTION pg_temp.seed_studio_dev(p_org uuid, p_perfiles jsonb, p_tablas jsonb)
+CREATE OR REPLACE FUNCTION pg_temp.seed_studio_dev(p_org uuid, p_perfiles jsonb, p_miembros jsonb, p_tablas jsonb)
 RETURNS jsonb LANGUAGE plpgsql AS $fn$
 DECLARE
   v_t record;
@@ -416,11 +423,26 @@ DECLARE
   v_insertadas jsonb := '{}';
   v_ajenas int;
 BEGIN
-  -- Las cuentas sembradas tienen que vivir en la org sembrada (las crea la Admin API con
-  -- app_metadata.organizacion_id); si alguna quedó en otra org, se aborta en vez de moverla.
-  SELECT count(*) INTO v_ajenas FROM jsonb_array_elements(p_perfiles) e
+  -- La Admin API inserta la cuenta y recién después escribe app_metadata: al insertar, el alta
+  -- no ve la org pedida y, con varias orgs, no crea la membresía (el staff la recibe después,
+  -- cuando cambia su rol; el alumno no). Se crea acá la que falte; una cuenta que ya es miembro
+  -- de otra org no se toca (una org por persona) y la guarda de abajo aborta.
+  INSERT INTO public.organizacion_miembros (perfil_id, organizacion_id, rol)
+  SELECT (e ->> 'perfil_id')::uuid, p_org, (e ->> 'rol')::public.rol_organizacion
+    FROM jsonb_array_elements(p_miembros) e
+   WHERE e ->> 'perfil_id' LIKE '5eed1913-%'
+     AND EXISTS (SELECT 1 FROM public.perfiles p WHERE p.id = (e ->> 'perfil_id')::uuid)
+  ON CONFLICT (perfil_id) DO NOTHING;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  v_insertadas := v_insertadas || jsonb_build_object('public.organizacion_miembros', v_n);
+
+  -- Las cuentas sembradas tienen que vivir en la org sembrada; si alguna quedó en otra org, se
+  -- aborta en vez de moverla.
+  SELECT count(*) INTO v_ajenas
+    FROM (SELECT e ->> 'id' AS id FROM jsonb_array_elements(p_perfiles) e
+          UNION SELECT e ->> 'perfil_id' FROM jsonb_array_elements(p_miembros) e) c
    WHERE NOT EXISTS (SELECT 1 FROM public.organizacion_miembros m
-                      WHERE m.perfil_id = (e ->> 'id')::uuid AND m.organizacion_id = p_org);
+                      WHERE m.perfil_id = c.id::uuid AND m.organizacion_id = p_org);
   IF v_ajenas > 0 THEN
     RAISE EXCEPTION 'seed-studio: % cuenta(s) sembradas no son miembros de la org sembrada; abortado', v_ajenas;
   END IF;
@@ -469,7 +491,7 @@ SELECT jsonb_build_object('org_id', id) AS resultado FROM public.organizaciones 
 /** Inserta el plan en una sola consulta (transacción implícita) y devuelve las filas insertadas por tabla. */
 export function construirSqlSiembra(plan) {
   return `${FUNCION_SIEMBRA}
-SELECT pg_temp.seed_studio_dev(${literal(ORG_ID)}, ${jsonLiteral(plan.perfiles)}, ${jsonLiteral(plan.tablas)}) AS resultado;`;
+SELECT pg_temp.seed_studio_dev(${literal(ORG_ID)}, ${jsonLiteral(plan.perfiles)}, ${jsonLiteral(plan.miembros ?? [])}, ${jsonLiteral(plan.tablas)}) AS resultado;`;
 }
 
 const FUNCION_BORRADO = String.raw`
@@ -542,7 +564,7 @@ SELECT pg_temp.seed_studio_borrar(${literal(ORG_ID)}, ${ejecutar ? "true" : "fal
 }
 
 const contar = (plan) => {
-  const filas = { "public.perfiles (a actualizar)": plan.perfiles.length };
+  const filas = { "public.perfiles (a actualizar)": plan.perfiles.length, "public.organizacion_miembros": plan.miembros.length };
   for (const { tabla, filas: f } of plan.tablas) filas[tabla] = f.length;
   return filas;
 };
