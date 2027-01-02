@@ -134,6 +134,17 @@ describe("GOZS-1711 · clonar, asignar, copiar día y ficha (trampa)", () => {
     expect(await marcas(asignada.rows[0]!.id)).toEqual(ESPERADO);
   });
 
+  // GOZS-1906: el nombre es opcional; NULL, vacío o solo espacios toman el nombre de la rutina origen.
+  it.each([[null], [""], ["   "]])("asignar_rutina_a_alumno con nombre %j usa el nombre de la rutina origen", async (nombre) => {
+    const r = await nueva();
+    const plan = (id: string) => db.query<{ nombre: string; alumno_id: string }>(
+      `SELECT nombre, alumno_id FROM public.planes_entrenamiento WHERE id = $1`, [id]).then((q) => q.rows[0]!);
+    const origen = await plan(r.plan.id);
+    const [a] = await como<{ id: string }>(COACH, `SELECT public.asignar_rutina_a_alumno($1, $2, $3) AS id`, [r.plan.id, ALUMNO, nombre]);
+    expect(origen.nombre).toMatch(/^Rutina /);
+    expect(await plan(a!.id)).toEqual({ nombre: origen.nombre, alumno_id: ALUMNO });
+  });
+
   it("copiar_dia_a_rutina no borra la marca de los otros días y lleva la del copiado", async () => {
     const r = await nueva();
     const copiar = async (dia: object) =>

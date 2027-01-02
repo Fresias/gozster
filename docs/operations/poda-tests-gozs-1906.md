@@ -604,7 +604,7 @@ Solo se borran archivos B o C enteros, y los BINV cuyo invariante ya cubre un sp
 | `routine-builder-weekly-board.spec.tsx` | A | Se conserva | No lee fuente ni SQL como texto: importa módulos, renderiza o llama al store y verifica la salida. | - |
 | `routine-helpers.spec.ts` | A | Se conserva | No lee fuente ni SQL como texto: importa módulos, renderiza o llama al store y verifica la salida. | - |
 | `rpc-alumnos-estancados-gozs-1256.spec.ts` | A | Se conserva | PGlite: ejecuta las migraciones reales y verifica filas, RLS o RPC. | - |
-| `rpc-asignar-nombre-opcional.spec.ts` | BINV | Borrado | Regex sobre el SQL de la migración: SECURITY DEFINER, REVOKE anon y GRANT authenticated. Ya cubierto en PGlite. | catalogo-seguridad-invariantes.spec.ts + dias-repetibles-gozs-1711.db.spec.ts |
+| `rpc-asignar-nombre-opcional.spec.ts` | BINV | Borrado | Regex sobre el SQL de la migración: SECURITY DEFINER, REVOKE anon y GRANT authenticated. Ya cubierto en PGlite. | catalogo-seguridad-invariantes.spec.ts (grants) + dias-repetibles-gozs-1711.db.spec.ts (nombre explícito y fallback al nombre origen con NULL, vacío y espacios; caso agregado en GOZS-1906) |
 | `rpc-conversaciones-resumen-gozs-1256.spec.ts` | A | Se conserva | PGlite: ejecuta las migraciones reales y verifica filas, RLS o RPC. | - |
 | `rpc-guardar-asignar-rutina.spec.ts` | BINV | Borrado | SQL como texto: autorización es_entrenador_de, sin anon, nunca borra planes, un solo plan ACTIVO. Cubierto por tests PGlite. | guardar-rutina-con-arbol.db.spec.ts + activar-rutina-atomica.db.spec.ts + catalogo-seguridad-invariantes.spec.ts |
 | `rpc-kpis-negocio.spec.ts` | A | Se conserva | PGlite: ejecuta las migraciones reales y verifica filas, RLS o RPC. | - |
