@@ -11,8 +11,23 @@ import path from "node:path";
 
 /** Spec paths kept in the report (and in the gate-runs.jsonl row). */
 export const MAX_FAILED_FILES = 20;
-/** Vitest's worker RPC timeout: the run goes red although no test failed. */
-export const RPC_TIMEOUT_RE = /Timeout calling "onTaskUpdate"/;
+/**
+ * Vitest's worker RPC timeout: the run goes red although no test failed. GOZS-1897 (L-006 D3): only vitest's own
+ * error line (`Error: [vitest-worker]: Timeout calling "<method>"` at the start of a line) counts. A test title
+ * that quotes it (`✓ … > … Timeout calling "onTaskUpdate"`) gave 104 false positives out of 123 rows.
+ */
+export const RPC_TIMEOUT_RE = /^[ \t]*Error: \[vitest-worker\]: Timeout calling "[^"\r\n]+"/m;
+
+/** How many vitest RPC timeout error lines the (ANSI-free) text has. */
+export function countRpcTimeoutErrors(text) {
+  return (String(text || "").match(new RegExp(RPC_TIMEOUT_RE.source, "gm")) || []).length;
+}
+
+/** True when an unhandled error of the run is the worker RPC timeout (vitest throws it as a plain Error). */
+export function isRpcTimeoutError(error) {
+  const head = `${error?.name || "Error"}: ${error?.message || ""}`;
+  return RPC_TIMEOUT_RE.test(head) || RPC_TIMEOUT_RE.test(String(error?.stack || ""));
+}
 
 function modulePath(testModule) {
   try {
@@ -106,7 +121,7 @@ export default class StageReporter {
     try {
       const errors = Array.isArray(unhandledErrors) ? unhandledErrors : [];
       unhandled = errors.length;
-      rpcErrors = errors.filter((e) => RPC_TIMEOUT_RE.test(`${e?.message || ""}\n${e?.stack || ""}`)).length;
+      rpcErrors = errors.filter(isRpcTimeoutError).length;
       rpcTimeout = rpcErrors > 0;
     } catch {
       // telemetry only

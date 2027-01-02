@@ -33,6 +33,7 @@
       "db": "@electric-sql\\/pglite|pglite-migrada"
     },
     "all_on_branch": "^[a-z]+/\\d+-harness-",
+    "isolate": { "projects": ["harness"], "stage": "test", "max_workers": 2 },
     "ignore": ["harness/experience/GOZS-*.jsonl"]
   },
   "gate_stage_paths": {
