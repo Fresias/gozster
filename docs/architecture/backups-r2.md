@@ -232,7 +232,7 @@ cd .. && rm -rf ./restore-drill
 unset BACKUP_ENCRYPTION_PASSPHRASE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 ```
 
-> `supabase start` sobre un volumen viejo restaura el estado anterior de la base local: si `SELECT count(*) FROM supabase_migrations.schema_migrations` no coincide con `ls supabase/migrations | wc -l`, correr `npx supabase db reset` antes del ensayo.
+> `supabase start` sobre un volumen viejo restaura el estado anterior de la base local: si `SELECT count(*) FROM supabase_migrations.schema_migrations` no coincide con `ls supabase/migrations | wc -l`, correr `npx supabase db reset` antes del ensayo. Ese reset también carga `seed_gozs.sql` y `seed_local.sql` (org GOZS y usuarios ficticios de `docs/operations/entorno-local.md`).
 
 ### 3.4. Alternativa ligera (Docker Postgres 17 sin Supabase local)
 
