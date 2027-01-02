@@ -417,6 +417,7 @@ export async function main(argv, deps = {}) {
 }
 
 async function shipFlow(argv, deps, tele) {
+  const started = Date.now();
   const log = deps.log || ((s) => process.stdout.write(`${s}\n`));
   const err = deps.err || ((s) => process.stderr.write(`${s}\n`));
   const opts = parseArgs(argv, { lenient: true });
@@ -462,9 +463,11 @@ async function shipFlow(argv, deps, tele) {
   delete shEnv.HARNESS_GATE_PREFLIGHT_DONE;
   const sh = (script, ...args) => run(bash, [`${scripts}/${script}`, ...args], { cwd: repoRoot, env: shEnv });
   // gate-runs.jsonl row `preflight:<name>` for a cut of this script before the gate. Best-effort.
+  // GOZS-1897: `layers_ms.ship_preflight` = what this ship spent before the cut (the row had `{}`).
   const recordPreflight = (name) => {
     try {
-      run(process.execPath, [`${scripts}/harness-gate-runner.mjs`, "--repo", repoRoot, "--record-preflight", name, "--started-ms", String(Date.now())], {
+      const layers = `ship_preflight=${Math.max(0, Date.now() - started)}`;
+      run(process.execPath, [`${scripts}/harness-gate-runner.mjs`, "--repo", repoRoot, "--record-preflight", name, "--started-ms", String(Date.now()), "--layers", layers], {
         cwd: repoRoot,
         env: shEnv,
       });

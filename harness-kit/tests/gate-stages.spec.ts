@@ -172,7 +172,7 @@ describe("L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia", (
     expect(readdirSync(lockDir).filter((f) => f.startsWith("gate-slot-")).sort()).toEqual(["gate-slot-0", "gate-slot-1"]);
   });
 
-  it("GOZS-1624: GIVEN HARNESS_GATE_WAIT_S sin definir WHEN un gate espera turno THEN espera como máximo 240 s (L-005) y sale con 75", async () => {
+  it("GOZS-1624: GIVEN HARNESS_GATE_WAIT_S sin definir WHEN un gate espera turno THEN espera como máximo 90 s en una rama de producto (GOZS-1897; antes 240 s) y sale con 75", async () => {
     const dir = gateRepo(touch(".ran-a"));
     const lockDir = path.join(dir, ".git", "harness", "locks");
     occupy(lockDir, 0, process.pid);
@@ -207,14 +207,14 @@ describe("L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia", (
     }
     const text = out.join("\n");
     expect(code).toBe(75);
-    expect(text).toContain("espero turno hasta 240 s");
+    expect(text).toContain("espero turno hasta 90 s");
     // L-005: el mensaje de espera dice quién tiene el turno.
     expect(text).toContain("El turno lo tiene fix/0-otro (pid ");
     expect(text).toContain("no hubo turno: reintentá más tarde, no cambies código");
     const last = JSON.parse(readFileSync(path.join(dir, ".harness", "last-gate.json"), "utf8"));
     expect(last).toMatchObject({ ok: false, failed_stage: "lock", exit_code: 75 });
-    expect(last.lock_wait_ms).toBeGreaterThanOrEqual(240_000);
-    expect(last.lock_wait_ms).toBeLessThan(241_000);
+    expect(last.lock_wait_ms).toBeGreaterThanOrEqual(90_000);
+    expect(last.lock_wait_ms).toBeLessThan(91_000);
     expect(existsSync(path.join(dir, ".ran-a"))).toBe(false);
   });
 

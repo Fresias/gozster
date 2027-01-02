@@ -250,11 +250,13 @@ export function loteDe(archivo: string): string | undefined {
   return LOTE_DE[archivo] ?? LOTE_DE[`${path.posix.dirname(archivo)}/*`];
 }
 
-function caminar(dir: string, out: string[]): void {
-  if (!fs.existsSync(dir)) return;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+// `root` explícito en vez de `process.chdir`: los workers de `pool: "threads"` no admiten chdir (GOZS-1897).
+function caminar(root: string, dir: string, out: string[]): void {
+  const abs = path.resolve(root, dir);
+  if (!fs.existsSync(abs)) return;
+  for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
     const rel = path.posix.join(dir, e.name);
-    if (e.isDirectory()) caminar(rel, out);
+    if (e.isDirectory()) caminar(root, rel, out);
     else if (e.name.endsWith(".tsx") && !/\.(spec|test)\.tsx$/.test(e.name)) out.push(rel);
   }
 }
@@ -262,13 +264,7 @@ function caminar(dir: string, out: string[]): void {
 /** Archivos `.tsx` de Coach Studio (rutas relativas a la raíz del repo, con `/`). */
 export function archivosStudio(root = process.cwd()): string[] {
   const out: string[] = [];
-  const previo = process.cwd();
-  process.chdir(root);
-  try {
-    for (const r of RAICES) caminar(r, out);
-  } finally {
-    process.chdir(previo);
-  }
+  for (const r of RAICES) caminar(root, r, out);
   return out.sort();
 }
 
@@ -347,10 +343,10 @@ export const REGLAS_DE_TEXTO = {
   cuotaConOtroNombre: /["'`>](?:Vencido|Vencidos|Debe|Pagado|Pagados|Liquidado)["'`<]/g,
 } as const satisfies Record<string, RegExp>;
 
-function caminarTs(dir: string, out: string[]): void {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+function caminarTs(root: string, dir: string, out: string[]): void {
+  for (const e of fs.readdirSync(path.resolve(root, dir), { withFileTypes: true })) {
     const rel = path.posix.join(dir, e.name);
-    if (e.isDirectory()) caminarTs(rel, out);
+    if (e.isDirectory()) caminarTs(root, rel, out);
     else if (/(?<!\.d)\.ts$/.test(e.name) && !/\.(spec|test)\.ts$/.test(e.name)) out.push(rel);
   }
 }
@@ -370,16 +366,10 @@ export const TEXTO_DE_STORE_PERMITIDO: Readonly<Record<string, string>> = {
 /** Apariciones de cada regla de texto («archivo · regla · lo que encontró») en todo Studio, `.ts` y stores incluidos. */
 export function medirTexto(root = process.cwd()): string[] {
   const ts: string[] = [];
-  const previo = process.cwd();
-  process.chdir(root);
-  try {
-    caminarTs("src/components/coach", ts);
-    const stores: string[] = [];
-    caminarTs("src/store", stores);
-    ts.push(...stores.filter((a) => !STORE_DE_ATHLETE.test(a)));
-  } finally {
-    process.chdir(previo);
-  }
+  caminarTs(root, "src/components/coach", ts);
+  const stores: string[] = [];
+  caminarTs(root, "src/store", stores);
+  ts.push(...stores.filter((a) => !STORE_DE_ATHLETE.test(a)));
   const out: string[] = [];
   for (const a of [...archivosStudio(root), ...ts].sort()) {
     const src = sinComentarios(fs.readFileSync(path.resolve(root, a), "utf8"));

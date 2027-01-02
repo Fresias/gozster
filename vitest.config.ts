@@ -99,6 +99,9 @@ export default defineConfig({
         extends: true as const,
         test: {
           name: "unit",
+          // GOZS-1897 (L-006 D1): threads instead of forks cuts `unit` ~8.6 %, mostly in collect. Only here: `db`
+          // (PGlite WASM) and `harness` (child processes, chdir) stay on the default forks pool.
+          pool: "threads",
           include: ALL_INCLUDE,
           exclude: [...configDefaults.exclude, ...dbSpecs, ...harnessSpecs],
         },
