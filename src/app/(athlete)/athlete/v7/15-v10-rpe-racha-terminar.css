@@ -158,7 +158,6 @@
 .theme-athlete[data-v7] .a-racha-llama {
   width: 3.5rem;
   height: 3.5rem;
-  color: var(--a-rec-ic);
   transform-origin: 50% 100%;
   animation: a-racha-llama 2.4s ease-in-out infinite;
 }
