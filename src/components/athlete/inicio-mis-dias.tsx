@@ -312,7 +312,6 @@ export function InicioMisDias() {
     errorPlanSinSenal,
     cargarPlanAlumno,
     cerrarSesionPendienteSiCorresponde,
-    rpeReminderNotification,
     diamantesRacha,
     verificarYRegistrarLogroDiamante,
   } = useAthleteStore();
@@ -354,11 +353,6 @@ export function InicioMisDias() {
   const resolvedAlumnoId =
     planAlumno?.alumnos[0]?.id || sessionStudentId || authUserId || undefined;
   const latestUnreadStaffMessage = getLatestUnreadPushStaffMessage(resolvedAlumnoId);
-  const pendingRpeExercise = currentSession.ejercicios.find(
-    (ej) =>
-      ej.force_rpe_required &&
-      ej.series.some((s) => !s.rpe_real || s.rpe_real < 6 || s.rpe_real > 10),
-  );
 
   const [isSheetOpen, setIsSheetOpen] = React.useState(false);
   const [sheetSelectedDiaId, setSheetSelectedDiaId] = React.useState<string | null>(null);
@@ -1189,24 +1183,6 @@ export function InicioMisDias() {
 
       {/* Feedback post-clase en 1 toque si asistió recientemente */}
       {tarjetaFeedbackPostClase}
-
-      {/* Recordatorio de RPE obligatorio sin bloqueo */}
-      {(rpeReminderNotification || pendingRpeExercise) && (
-        <section
-          role="alert"
-          className="a-banner"
-          data-testid="rpe-reminder-banner"
-        >
-          <b className="a-t-bs">
-            <TriangleAlert width={18} height={18} className="a-i" />
-            RPE obligatorio (sin bloqueo)
-          </b>
-          <span className="a-t-sec">
-            {rpeReminderNotification ||
-              `Tu Coach requiere registrar RPE en "${pendingRpeExercise?.nombre || "ejercicio indicado"}". Podés cargarlo sin detener tu entrenamiento.`}
-          </span>
-        </section>
-      )}
 
       {/* Aviso de próxima clase reservada activa (sin acciones) */}
       {tarjetaClaseReservada}
