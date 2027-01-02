@@ -31,6 +31,10 @@ jobs:
       - name: Clean install dependencies
         run: npm ci
 
+      # GOZS-1907: lint primero; build y tests dependen de este job (needs: typecheck).
+      - name: Lint (oxlint)
+        run: npm run lint
+
       - name: Harness² audit & drift check
         run: node scripts/qa-harness-audit.mjs --debt-mode warn
 
@@ -39,6 +43,7 @@ jobs:
 
   build:
     name: Build Next.js
+    needs: typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -112,6 +117,7 @@ jobs:
 
   test-db:
     name: Tests (DB)
+    needs: typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -135,6 +141,7 @@ jobs:
 
   test-rest:
     name: Tests (Unit & Harness)
+    needs: typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
