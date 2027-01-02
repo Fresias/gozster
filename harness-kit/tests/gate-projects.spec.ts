@@ -413,7 +413,8 @@ describe("GOZS-1833: el runner omite build cuando el diff no lo necesita y lo de
     expect(res.out).not.toContain("Etapas por diff");
     const docs = stageRepo();
     docs.commit("docs/x.md");
-    expect(docs.run(["--all"])).toMatchObject({ ran: "build test", row: { stages_skipped: [] } });
+    // GOZS-1897: con todo, la etapa test corre dos veces (unit,db y después harness aparte, gate_projects.isolate).
+    expect(docs.run(["--all"])).toMatchObject({ ran: "build test test", row: { stages_skipped: [] } });
   });
 });
 

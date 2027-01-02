@@ -308,6 +308,8 @@ describe("L-005: pre-flight de harness-ship antes de la lección y del turno", (
     expect(env.text()).toContain(detail);
     expect(env.text()).toContain("NO cuenta como intento de gate");
     expect(env.st.calls.some((c) => c.startsWith(`harness-gate-runner.mjs --repo /repo --record-preflight ${name}`))).toBe(true);
+    // GOZS-1897: la fila preflight de ship trae layers_ms (ship_preflight = lo que tardó ship antes del corte).
+    expect(env.st.calls.some((c) => c.startsWith(`harness-gate-runner.mjs --repo /repo --record-preflight ${name}`) && /--layers ship_preflight=\d+/.test(c))).toBe(true);
     expect(env.st.lessons).toEqual([]);
     expect(env.st.gateRuns).toBe(0);
     expect(shipRows(dir)).toMatchObject([{ outcome: name, attempt: null, preflight: name }]);

@@ -320,6 +320,8 @@ describe("v5 §21: gate por tipo y ship-runs", () => {
       infraPctOfRed: 66.7,
       codeByStage: { typecheck: 1 },
       preflight: {},
+      greenMs: { n: 3, p50: 200_000, p90: 280_000 },
+      infraRedPct: 66.7,
       greenAloneMs: { n: 1, p50: 100_000, p90: 100_000 },
       greenSharedMs: { n: 2, p50: 250_000, p90: 290_000 },
       sharedSource: { holdersAtStart: 0, overlap: 3 },

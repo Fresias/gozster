@@ -3950,6 +3950,10 @@ export function analyzeV5(rawEvents, options = {}) {
         infraPctOfRed: pctNum(redInfra, redInfra + redCode),
         codeByStage: Object.fromEntries(top(codeByStage, JSON_TOP)),
         preflight: Object.fromEntries(top(preflight, JSON_TOP)),
+        // GOZS-1897: every green run (alone + shared) and the infra share of the non-green ones, the paths
+        // `gateTypes.greenMs.p50` / `gateTypes.infraRedPct` of L-006-targets.json (same value as infraPctOfRed).
+        greenMs: dur([...alone, ...withOther]),
+        infraRedPct: pctNum(redInfra, redInfra + redCode),
         greenAloneMs: dur(alone),
         greenSharedMs: dur(withOther),
         sharedSource: { holdersAtStart: byHolders, overlap: byOverlap },

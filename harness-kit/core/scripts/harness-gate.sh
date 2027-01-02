@@ -181,10 +181,16 @@ GATE_START_MS="$(now_ms)"
 
 # Telemetría v5: one gate-runs.jsonl row (failed_stage "preflight:<name>") for a cut before the stages. It only
 # records: no output, never fails, and the caller keeps its own message and exit code.
+# GOZS-1897: the same `layers_ms` goes to every row (cut, declared pre-flight and full gate).
+layers_arg() {
+  printf 'migrations=%s,drift=%s,lesson=%s,ppc=%s,claim_check=%s' "${LAYER_MIGRATIONS_MS:-0}" "${LAYER_DRIFT_MS:-0}" \
+    "${LAYER_LESSON_MS:-0}" "${LAYER_PPC_MS:-0}" "${LAYER_CLAIM_CHECK_MS:-0}"
+}
+
 record_preflight() {
   node "$SCRIPT_DIR/harness-gate-runner.mjs" --repo "$REPO_ROOT" --record-preflight "$1" \
     --started-ms "$GATE_START_MS" --exit-code "${2:-1}" \
-    --layers "migrations=${LAYER_MIGRATIONS_MS:-0},drift=${LAYER_DRIFT_MS:-0},lesson=${LAYER_LESSON_MS:-0},ppc=${LAYER_PPC_MS:-0},claim_check=${LAYER_CLAIM_CHECK_MS:-0}" \
+    --layers "$(layers_arg)" \
     >/dev/null 2>&1 || true
   # harness-ship reads this line to say which quick check stopped it (a cut before the stages is not an attempt).
   if [ "$PREFLIGHT" = true ]; then
@@ -195,7 +201,7 @@ record_preflight() {
 # Quick checks declared in project.json (`gate_preflight`) whose paths the diff touches. The runner prints why
 # one failed and leaves its own gate-runs.jsonl row (preflight:<name>).
 run_declared_preflight() {
-  local args=(--repo "$REPO_ROOT" --project "$PROJECT_JSON" --preflight-checks)
+  local args=(--repo "$REPO_ROOT" --project "$PROJECT_JSON" --preflight-checks --layers "$(layers_arg)")
   if [ -n "$EXPLICIT_BASE" ]; then
     args+=(--base "$EXPLICIT_BASE")
   fi
@@ -473,7 +479,7 @@ fi
 # commands, same order), times each stage, keeps the full output in a log file and holds one of the K gate
 # slots shared by the worktrees of this clone (exit 75 = no slot within the wait, nothing ran).
 T0="$(now_ms)"
-RUNNER_ARGS=(--repo "$REPO_ROOT" --project "$PROJECT_JSON")
+RUNNER_ARGS=(--repo "$REPO_ROOT" --project "$PROJECT_JSON" --layers "$(layers_arg)")
 if [ -n "$EXPLICIT_BASE" ]; then
   RUNNER_ARGS+=(--base "$EXPLICIT_BASE")
 fi
