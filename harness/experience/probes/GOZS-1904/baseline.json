@@ -1,0 +1,20 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-mydrvuiy",
+  "probe_cmd": "npx vitest run harness-kit/tests/ledger-l006.spec.ts",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 4299,
+  "tests": {},
+  "target_components": [],
+  "timestamp": "2027-01-02T01:58:31.682Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  22:58:30\n   Duration  543ms (transform 154ms, setup 0ms, collect 0ms, tests 0ms, environment 0ms, prepare 109ms)\n\nJSON report written to [repo]/.harness/probes/vitest-baseline-mydrvw37.json\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/ledger-l006.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-baseline-mydrvw37.json\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL   unit  harness-kit/tests/ledger-l006.spec.ts [ harness-kit/tests/ledger-l006.spec.ts ]\nError: ENOENT: no such file or directory, open '[repo]/docs\\harness-library\\L-006-targets.json'\n ❯ read harness-kit/tests/ledger-l006.spec.ts:16:32\n     14| const here = path.dirname(fileURLToPath(import.meta.url));\n     15| const libraryDir = path.resolve(here, \"..\", \"..\", \"docs\", \"harness-lib…\n     16| const read = (name: string) => readFileSync(path.join(libraryDir, name…\n       |                                ^\n     17| const readJson = (name: string) => JSON.parse(read(name));\n     18| \n ❯ readJson harness-kit/tests/ledger-l006.spec.ts:17:47\n ❯ harness-kit/tests/ledger-l006.spec.ts:23:17\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}

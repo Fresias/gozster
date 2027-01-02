@@ -1919,6 +1919,30 @@
         }
       },
       "notes": "Bases y borrador de metas en GOZS-1731 (2026-12-28). Benchmark nivel 1 (reps 1) y replay del corpus de base calibrados contra el candidato chore/1732-harness-l005 bacc66eb, sin ver datos de la ventana; corpus y resultados en .harness/bench/ (no versionados). Metas aprobadas por Gabriel (@Fresias) el 2026-12-28, tal cual, con base en el almacén del repo; el almacén ~/.harness se quitó de observedByStore por decisión de Gabriel (2026-12-28): no se usa porque 50 de sus 63 sesiones son los mismos tramos previos al checkout del almacén del repo. Métricas observe sin umbral (OK de Gabriel, 2026-12-28) en L-005-targets.json#observeExtra: 15 ítems, 9 con fuente y 6 huecos declarados (el principal: los eventos v5 no traen el id de la corrida). Etapa 2 (GOZS-1786): supuestos del rol pm corregidos (brief de Multica del PM en el sandbox y squad y dueño reales en harness/bench/fakes.json) y nivel 1 repetido: 4/4, ctx0 del PM 43,9 k; criterio de salida en L-005-targets.json#exitCriteria; respaldo diario del almacén de telemetría con harness-telemetry-backup.mjs (lo dispara harness-ship). Métrica 7 (wakeup_until) confirmada como observe por el PM. Ventana abierta en GOZS-1805 (padre GOZS-1800): after.start 2026-12-29T14:31:58Z, al merge de GOZS-1806 (#1266, deuda de lecciones en 0; GOZS-1807), tras la validación en el host sobre main 1d2b999a (#1256, #1262 y #1263): install.mjs --check en código 0 con autoCompactWindow 200000 en la raíz y en los dos modelos; briefs con L-005; harness-export real con las secciones de Multica (multica-mensajes-humanos parcial a propósito, GOZS-1796); multica-post --expect-handoff detecta el disparo con trigger_outcomes (GOZS-1801); daemon reiniciado (pid 21336) con HARNESS_GATE_SLOTS=2 en su entorno y en gate-runs.jsonl. Respaldo de telemetría solo local (decisión de Gabriel). Cierre previsto 2027-01-05T14:31:58Z con el volumen mínimo; si no, se extiende de a 1 día hasta 2027-01-12T14:31:58Z. status sigue en blocked hasta el cierre, como L-004. Cierre anticipado en GOZS-1894 (decisión de Gabriel, 2027-01-01): ventana medida 2026-12-29T14:31:58Z a 2027-01-01T17:56:06Z (75,4 h, 3,14 de 7 días). Resultado según exitCriteria: parcial. Metas, línea base y criterio sin cambios; la base se regeneró con el mismo binario y coincide. Quedan las etapas con metas cumplidas (contexto con --compact-window, verificaciones, multica-post); pasan como candidatas a L-006 el gate, las menciones en texto plano y C4. Insumos de L-006: GOZS-1891 y GOZS-1893 (sin implementar en este cierre). Detalle en EXPERIENCE-L-005.md."
+    },
+    {
+      "id": "L-006",
+      "title": "Gate con todos los proyectos medido por tipo, menos ruido de orquestación y contexto acotado, medido contra la ventana after de L-005 (GOZS-1895 / GOZS-1904)",
+      "status": "blocked",
+      "hypothesis": "Con el gate de PR 1 y PR 2 de L-006 (GOZS-1896, GOZS-1897: tipos de gate medidos, capas con layers_ms, infraestructura separada del código), el gate verde p50 queda en ≤ 529,8 s (calibrado con las smoke del gate completo, sin arrastrar los 179,5 s de L-005), los rojos por infraestructura bajan de 48,8 % a ≤ 10 %, el cache read de fullstack-eng en sesiones de 10 M o más queda en ≤ 55 % y las sesiones con 3 o más verificaciones completas bajan de 23,3 % a ≤ 20 %, sin bloqueos de seguridad perdidos.",
+      "start_condition": "Pre-checklist de GOZS-1904 cumplido: install.mjs --check en código 0 en el host tras reinstalar hooks y plugins; ningún --every activo en chats ni wakeups de issue recurrentes activos (54 issues, 44 wakeups, 0 recurrentes); 2 smoke de harness-gate.sh --all con layers_ms poblado y rpc_timeout=false (560,8 s con código 124 por plazo y 529,8 s en verde). t0 = fin de la segunda smoke. Metas aprobadas con harness-authorized de Gabriel en la PR de GOZS-1904.",
+      "caveat": "El gate completo queda a ~30 s del plazo de 560 s: con otro gate en paralelo, la parte harness se corta por plazo (smoke 1) y cuenta como infraestructura. lost_blocks se mide con el replay de harness-bench (offlineMetrics), no con la telemetría. clean.refused y las sesiones de pm-gozster ≥ 10 M solo se observan. La base mezcla modelos (Opus 5.5 y Sonnet 5.5).",
+      "experience": "EXPERIENCE-L-006.md",
+      "targets": "L-006-targets.json",
+      "window": {
+        "durationDays": 7,
+        "before": {
+          "start": "2026-12-29T14:31:58Z",
+          "end": "2027-01-01T17:56:06Z"
+        },
+        "after": {
+          "start": "2027-01-02T01:47:22Z",
+          "end": null,
+          "plannedEnd": "2027-01-09T01:47:22Z",
+          "maxEnd": "2027-01-16T01:47:22Z"
+        },
+        "exitCriteria": "L-006-targets.json#exitCriteria: 7 días con volumen mínimo (30 sesiones claude-code y 20 corridas del gate); si no, se extiende de a un día hasta 14; cierre anticipado solo con decisión escrita de Gabriel."
+      }
     }
   ]
 }
