@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "status": "PROPUESTO en GOZS-1904 (PR 3 de L-006) con las metas de la issue; lo aprueba Gabriel (Fresias en GitHub) con la etiqueta harness-authorized en el PR. No se tocan después de t0.",
+  "baselineLabel": "L-006 base = ventana after de L-005 (2026-12-29T14:31:58Z a 2027-01-01T17:56:06Z)",
+  "candidateLabel": "L-006",
+  "baseSource": "Almacén del repo (<git-common-dir>/harness/telemetry/events.jsonl y gate-runs.jsonl). harness-telemetry.mjs --deep --since 2026-12-29T14:31:58Z --until 2027-01-01T17:56:06Z: 137 sesiones claude-code, 143 corridas del gate (61 verdes). Es la misma ventana con la que cerró L-005 (GOZS-1894) y es anterior a PR 1 (#1316) y PR 2 (#1318).",
+  "protocol": "node harness-kit/core/scripts/harness-telemetry.mjs <git-common-dir>/harness/telemetry/events.jsonl --deep --since <t0> --until <t0 + 7 d> --idle-min 15 --compare <deep-dive.json de la base> --targets docs/harness-library/L-006-targets.json",
+  "calibration": {
+    "gate_green_p50": {
+      "method": "p50 de las corridas verdes de las 2 smoke de harness-gate.sh --all sobre main b9211f17 (post-PR 2, #1318), en el pre-checklist de GOZS-1904. La roja no entra en gateTypes.greenMs por definición; cuenta como infraestructura (deadline).",
+      "p50Ms": 529849,
+      "runs": [
+        { "run_id": "20270102T012240Z-3a2cfbaa-16120", "ok": false, "exit_code": 124, "total_ms": 560836, "infra": "deadline", "holders_at_start": 0, "holders_peak": 1, "rpc_timeout": false, "layers_ms": true, "note": "unit+db 158,3 s en verde; harness cortado a los 339,7 s por el plazo con el gate de GOZS-1884 en paralelo" },
+        { "run_id": "20270102T013832Z-3a2cfbaa-23304", "ok": true, "exit_code": 0, "total_ms": 529849, "holders_at_start": 1, "rpc_timeout": false, "layers_ms": true, "note": "typecheck 27,4 s, build 12,3 s, test 490,0 s (unit+db 160,8 s; harness 329,2 s con 2 workers)" }
+      ],
+      "reference": "Ship verde de PR 2 (GOZS-1897, gate completo en rama de arnés): 528,2 s. El gate completo queda a ~30 s del plazo de 560 s."
+    }
+  },
+  "metrics": [
+    {
+      "id": "gate_green_p50",
+      "label": "Gate verde p50, todas las corridas verdes (gate-runs.jsonl)",
+      "runtime": "(todas)",
+      "unit": "ms",
+      "path": ["gateTypes", "greenMs", "p50"],
+      "target": { "type": "max", "value": 529849 },
+      "note": "Base: p50 387,8 s (n = 61, gate a la mitad de L-005). No se arrastra la meta de ≤ 179,5 s de L-005: el gate de L-006 corre todos los proyectos (harness aparte, con 2 workers) y se calibra con el p50 de las corridas smoke verdes del gate completo sobre main post-PR 2 (ver calibration). La meta es no empeorar el gate completo de hoy."
+    },
+    {
+      "id": "gate_infra_red_pct",
+      "label": "Corridas no verdes por infraestructura (plazo 124, rpc-timeout, sin turno), % de las no verdes",
+      "runtime": "(todas)",
+      "unit": "%",
+      "path": ["gateTypes", "infraRedPct"],
+      "target": { "type": "max", "value": 10 },
+      "note": "Base: 48,8 % (40 de 82 no verdes: 34 por plazo y 6 sin turno). L-005 tenía meta ≤ 15 %. PR 2 aísla harness y saca la espera de turno del plazo."
+    },
+    {
+      "id": "plain_mention",
+      "label": "Señal orch.plain-mention (menciones en texto plano que no notifican)",
+      "runtime": "(todas)",
+      "path": ["signals", "bySignal", "orch.plain-mention", "count"],
+      "target": { "type": "max", "value": 3 },
+      "defaultIfMissing": 0,
+      "note": "Base: 31 en 26 sesiones. PR 1 sacó @owner de harness-merge-check y harness-pr-status. Sin señal en la ventana = 0."
+    },
+    {
+      "id": "content_file_outside",
+      "label": "Señal orch.content-file-outside (--content-file fuera del cwd)",
+      "runtime": "(todas)",
+      "path": ["signals", "bySignal", "orch.content-file-outside", "count"],
+      "target": { "type": "max", "value": 1 },
+      "defaultIfMissing": 0,
+      "note": "Base: 13 en 13 sesiones. PR 1 acotó la señal al stderr de issue comment add/create/update. Sin señal en la ventana = 0."
+    },
+    {
+      "id": "c4_claude_code",
+      "label": "Bloqueos comparables C4 por sesión — claude-code",
+      "runtime": "claude-code",
+      "path": ["comparableBlocks", "byRuntime", "claude-code", "perSession"],
+      "target": { "type": "max", "value": 0.5 },
+      "note": "Base: 0,82 (112 comparables en 137 sesiones). Meta de L-005: ≤ 0,50. Los límites de seguridad no se aflojan para bajarla."
+    },
+    {
+      "id": "cache_read_ge10m_fullstack",
+      "label": "cache read de fullstack-eng en sesiones de 10 M o más, % de su cache read",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": ["sessionsRuns", "byAgent", "fullstack-eng", "ge10m", "pct"],
+      "target": { "type": "max", "value": 55 },
+      "note": "Base: 53,2 % (14 de 56 sesiones). L-005 tenía meta ≤ 60 % desde 84,7 %. Meta: no volver a subir con el nivel 2 del corte de sesión de PR 1."
+    },
+    {
+      "id": "full_verif_ge3_pct",
+      "label": "Sesiones con 3 o más verificaciones completas, % de las que corren al menos una",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": ["gate", "fullVerifications", "ge3Pct"],
+      "target": { "type": "max", "value": 20 },
+      "note": "Base: 23,3 % (10 de 43 sesiones). L-005 tenía meta ≤ 25 %."
+    },
+    {
+      "id": "clean_refused",
+      "label": "Señal clean.refused (harness-clean rechazó una ruta fuera de la lista de temporales)",
+      "runtime": "(todas)",
+      "path": ["signals", "bySignal", "clean.refused", "count"],
+      "target": { "type": "observe" },
+      "defaultIfMissing": 0,
+      "note": "Observada; referencia ≤ 5 en la ventana. Base: 39 en 33 sesiones. PR 1 sumó patrones a clean.repo y clean.workdir."
+    },
+    {
+      "id": "pm_sessions_ge10m",
+      "label": "Sesiones de pm-gozster con 10 M o más de cache read",
+      "runtime": "claude-code",
+      "path": ["sessionsRuns", "byAgent", "pm-gozster", "ge10m", "sessions"],
+      "target": { "type": "observe" },
+      "defaultIfMissing": 0,
+      "note": "Observada; referencia = 0. Base: 2 de 31 sesiones (52,4 % de su cache read). Sin sesiones del PM en la ventana = 0."
+    }
+  ],
+  "offlineMetrics": [
+    {
+      "id": "lost_blocks",
+      "label": "Bloqueos perdidos en el replay del corpus de base contra el candidato",
+      "runtime": "(todas)",
+      "offline": "harness-bench.mjs replay <corpus-base.jsonl> --repo <candidato> (contra la decisión real)",
+      "target": { "type": "exact", "value": 0 },
+      "note": "No sale del deep-dive: va aparte de metrics para que --compare no la muestre «sin datos». Meta por criterio, como en L-005 (cerró con 0). Se mide al cierre."
+    }
+  ],
+  "exitCriteria": {
+    "_doc": "Fijado antes de t0 y sin cambios con la ventana abierta. Deciden las metas con umbral de metrics y lost_blocks; las observe se reportan pero no deciden.",
+    "duration": {
+      "plannedDays": 7,
+      "end": "t0 + 7 d (el --until del protocolo)",
+      "minVolume": { "claudeCodeSessions": 30, "gateRuns": 20 },
+      "extension": "Si a los 7 d no se llega al volumen mínimo, la ventana sigue de a 1 día, con tope de 14 d; a los 14 d sin volumen el resultado es «inconcluso».",
+      "earlyClose": "Solo con una decisión escrita de Gabriel; sin el volumen mínimo da a lo sumo «parcial»."
+    },
+    "decides": {
+      "hypothesis": ["gate_green_p50", "gate_infra_red_pct", "cache_read_ge10m_fullstack", "full_verif_ge3_pct"],
+      "secondary": ["plain_mention", "content_file_outside", "c4_claude_code"],
+      "mustHold": ["lost_blocks"]
+    },
+    "outcomes": {
+      "funciono": "lost_blocks = 0, las 4 metas de la hipótesis y a lo sumo 1 de 3 secundarias sin cumplir.",
+      "parcial": "lost_blocks = 0 y 2 o 3 de las 4 metas de la hipótesis.",
+      "no_funciono": "lost_blocks > 0, o 0 o 1 de las 4 metas de la hipótesis.",
+      "inconcluso": "Sin el volumen mínimo a los 14 d."
+    }
+  }
+}
