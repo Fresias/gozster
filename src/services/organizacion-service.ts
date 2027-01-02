@@ -92,6 +92,7 @@ export type CodigoErrorOrg =
   | "duplicado"
   | "otra_organizacion"
   | "sin_permiso"
+  | "no_habilitado"
   | "nombre_existente"
   | "invalido"
   | "red";
@@ -146,6 +147,7 @@ const MENSAJES: Record<CodigoErrorOrg, string> = {
   duplicado: "Ya hay una invitación o una persona con ese mail.",
   otra_organizacion: "Esa persona ya pertenece a otra organización.",
   sin_permiso: "No tenés permiso para esta acción.",
+  no_habilitado: "La creación de más organizaciones todavía no está habilitada en la plataforma.",
   nombre_existente: "Ya existe una organización con ese nombre.",
   invalido: "Revisá los datos e intentá de nuevo.",
   red: "No pudimos completar la acción. Revisá la conexión e intentá de nuevo.",
@@ -160,6 +162,8 @@ export function traducirError(error: ErrorPostgrest): ErrorOrg {
   const code = error.code ?? "";
   const msg = (error.message ?? "").toLowerCase();
   if (code === "PGRST202" || code === "42883" || error.status === 404) return fallo("no_disponible").error;
+  // GOZS-1905: el candado de segunda organización (ADR-008 §2.4.4) también es 42501, pero no es falta de permiso.
+  if (code === "42501" && msg.includes("segunda organiz")) return fallo("no_habilitado").error;
   if (code === "42501") return fallo("sin_permiso").error;
   if (msg.includes("otra organiz")) return fallo("otra_organizacion").error;
   if (code === "23505") return fallo(msg.includes("slug") || msg.includes("nombre") ? "nombre_existente" : "duplicado").error;
